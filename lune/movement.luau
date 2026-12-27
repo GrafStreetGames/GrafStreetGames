@@ -1338,10 +1338,11 @@ for _, hz in { 30, 60, 120 } do
 		)
 	end
 end
--- A hard change of direction on the ground turns the velocity: old direction gone, speed kept.
+-- On the ground the velocity follows the wish by force alone: a change of direction turns it and keeps
+-- its speed, starting, stopping and reversing move it straight.
 for _, hz in { 30, 60, 120 } do
 	local dt = 1 / hz
-	local function ground(s, velocity, wish, now, sprint)
+	local function ground(s, velocity, wish, now, floorVelocity)
 		return Rules.Step(s, {
 			now = now,
 			dt = dt,
@@ -1351,9 +1352,10 @@ for _, hz in { 30, 60, 120 } do
 			up = V(0, 1, 0),
 			grounded = true,
 			buttons = 0,
-			sprint = sprint ~= false,
+			sprint = true,
 			gravity = gravity,
 			passiveTangentAccel = zero,
+			floorVelocity = floorVelocity,
 		}, config)
 	end
 	local base = {
@@ -1378,29 +1380,33 @@ for _, hz in { 30, 60, 120 } do
 		MantleReadyAt = 0,
 	}
 	local forth, right, sprint = V(0, 0, 1), V(1, 0, 0), config.SprintSpeed
-	local s = ground(base, forth * sprint, forth, 10).next
-	local velocity, at = forth * sprint, 0
-	while at < 0.15 - 1e-9 do
-		local result = ground(s, velocity, right, 10 + dt + at)
-		assert(ground(s, velocity, right, 10 + dt + at).accel == result.accel, "turn replays the same")
-		s, velocity, at = result.next, velocity + result.accel * dt, at + dt
-		assert(velocity.Magnitude >= 0.85 * sprint, "turn keeps speed " .. velocity.Magnitude)
+	local function run(from, wish, time)
+		local velocity, at = from, 0
+		while at < time - 1e-9 do
+			local result = ground(base, velocity, wish, 10 + at)
+			velocity, at = velocity + result.accel * dt, at + dt
+		end
+		return velocity
 	end
-	assert(math.abs(velocity.Z) < 5 and velocity.X > 0.85 * sprint, `90 degree turn left {velocity.Z}`)
-	-- A reversal and a steady push at an angle (a wall taking part of the speed) stay with the controller.
-	local s2 = ground(base, forth * sprint, forth, 10).next
-	assert(ground(s2, forth * sprint, -forth, 10 + dt).accel == zero, "reversal is braked, not turned")
-	local pushed = ground(base, forth * 29, V(1, 0, 1).Unit, 10).next
-	assert(ground(pushed, forth * 29, V(1, 0, 1).Unit, 10 + dt).accel == zero, "steady push is left alone")
-	assert(ground(s2, forth * 51, right, 10 + dt).accel == zero, "earned speed is not turned")
-	-- One step without the key or without sprint asks the controller for that step only.
-	assert(ground(s2, forth * sprint, zero, 10 + dt).drive == zero, "missing wish brakes one step")
+	local turning, at = forth * sprint, 0
+	while at < 0.15 - 1e-9 do
+		turning, at = turning + ground(base, turning, right, 10 + at).accel * dt, at + dt
+		assert(math.abs(turning.Magnitude - sprint) < 1e-3, "turn keeps speed " .. turning.Magnitude)
+	end
+	assert(math.abs(turning.Z) < 1e-3, `90 degree turn left {turning.Z}`)
+	assert(math.abs(run(zero, forth, 0.2).Z - sprint) < 1e-3, "starting reaches the sprint")
+	assert(run(forth * sprint, zero, 0.1).Magnitude < 1e-3, "letting go stops")
 	assert(
-		ground(s2, forth * sprint, forth, 10 + dt, false).drive == forth * config.WalkSpeed,
-		"missing sprint asks for walk"
+		(run(forth * sprint, -forth, 0.2) + forth * sprint).Magnitude < 1e-3,
+		"a reversal brakes through zero"
 	)
-	local after = ground(ground(s2, forth * sprint, zero, 10 + dt).next, forth * 33.5, forth, 10 + 2 * dt)
-	assert(after.drive == forth * sprint and after.accel == zero, "the key back resumes the sprint")
+	assert(math.abs(run(forth * sprint, forth, 0.5).Z - sprint) < 1e-3, "holding stays at the sprint")
+	local slower = ground(base, forth * 71, forth, 10).accel
+	assert(math.abs(slower.Z + config.GroundDecel) < 1e-3, "earned speed brakes at the ground rate")
+	-- A moving floor carries the body: standing on it asks for no force, walking is measured from it.
+	local floor = right * 12
+	assert(ground(base, floor, zero, 10, floor).accel.Magnitude < 1e-3, "standing on a moving floor")
+	assert(ground(base, floor + forth * sprint, forth, 10, floor).accel.Magnitude < 1e-3, "running on it")
 end
 -- The wall probe itself, against one flat wall at x = distance: a face caught with the body at one
 -- angle is still held at any other, and a face not being run on gets no extra reach.
