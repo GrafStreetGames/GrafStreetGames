@@ -23,6 +23,12 @@ type Weapon = {
 	read triggerBuffer: number?,
 }
 
+-- What the player carries. Without it, every weapon is carried and reserve runs out.
+export type Carry = {
+	read slots: { number }?,
+	read infiniteReserve: boolean?,
+}
+
 type Input = {
 	fire: boolean,
 	ads: boolean,
@@ -73,7 +79,15 @@ local function firstSlot(mask: number, count: number): number
 	return 0
 end
 
-local function switchTarget(root: Attributes, input: Input, index: number, count: number): number
+-- With slots, keys and cycling count through the carried weapons only.
+local function switchTarget(
+	root: Attributes,
+	input: Input,
+	index: number,
+	total: number,
+	slots: { number }?
+): number
+	local count = if slots then #slots else total
 	local cycle = edge(root, "CombatNextHeld", input.nextWeapon == true)
 	local prevMask = readPrevMask(root)
 	local mask: number
@@ -101,14 +115,21 @@ local function switchTarget(root: Attributes, input: Input, index: number, count
 		root:SetAttribute("CombatSlotMask", mask)
 	end
 	if overflowSlot ~= 0 then
-		return overflowSlot
+		return if slots then slots[overflowSlot] or index else overflowSlot
 	end
 	local rising = bit32.band(mask, bit32.bnot(prevMask))
 	local slotTarget = firstSlot(rising, count)
 	if slotTarget ~= 0 then
-		return slotTarget
+		return if slots then slots[slotTarget] else slotTarget
 	end
-	return if cycle then index % count + 1 else index
+	if not slots then
+		return if cycle then index % count + 1 else index
+	end
+	local at = table.find(slots, index)
+	if not at then
+		return slots[1]
+	end
+	return if cycle then slots[at % count + 1] else index
 end
 
 function WeaponState.step(
@@ -116,8 +137,11 @@ function WeaponState.step(
 	weapons: { read [number]: Weapon },
 	input: Input,
 	now: number,
-	inventory: Attributes
+	inventory: Attributes,
+	carry: Carry?
 ): (boolean, boolean)
+	local slots = if carry then carry.slots else nil
+	local infinite = carry ~= nil and carry.infiniteReserve == true
 	local index: number = root:GetAttribute("CombatWeapon") or 1
 	local weapon = weapons[index]
 	local ammo: number = root:GetAttribute("CombatAmmo") or weapon.magazine
@@ -131,14 +155,17 @@ function WeaponState.step(
 	local reloadPressed = edge(root, "CombatReloadHeld", input.reload == true)
 
 	if reloadUntil > 0 and now >= reloadUntil then
-		local rounds = math.min(weapon.magazine - ammo, reserve)
+		local rounds = weapon.magazine - ammo
+		if not infinite then
+			rounds = math.min(rounds, reserve)
+			reserve -= rounds
+		end
 		ammo += rounds
-		reserve -= rounds
 		reloadUntil = 0
 	end
 
 	-- Only inactive slots need saved copies. Switching interrupts unfinished actions.
-	local target = switchTarget(root, input, index, #weapons)
+	local target = switchTarget(root, input, index, #weapons, slots)
 	if target ~= index then
 		inventory:SetAttribute(`CombatAmmo{index}`, ammo)
 		inventory:SetAttribute(`CombatReserve{index}`, reserve)
@@ -162,7 +189,7 @@ function WeaponState.step(
 	local fired = false
 	local equipped = now >= equipUntil
 	if equipped and reloadUntil == 0 then
-		if reloadPressed and burstLeft == 0 and ammo < weapon.magazine and reserve > 0 then
+		if reloadPressed and burstLeft == 0 and ammo < weapon.magazine and (infinite or reserve > 0) then
 			burstAt = 0
 			reloadUntil = now + weapon.reloadTime
 		elseif ammo > 0 then
@@ -188,7 +215,7 @@ function WeaponState.step(
 				burstAt = if burstLeft > 0 then burstStart + weapon.burstDelay else 0
 			end
 		end
-		if ammo == 0 and reserve > 0 then
+		if ammo == 0 and (infinite or reserve > 0) then
 			burstAt = 0
 			reloadUntil = now + weapon.reloadTime
 		end

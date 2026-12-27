@@ -6,8 +6,8 @@ return table.freeze({
 
 	-- Maps choose where portals go by tagging wall parts with this CollectionService tag.
 	WallTag = "PortalWall",
-	-- Set to true once maps are tagged. Until then every wall counts.
-	RequireMarkedWalls = false,
+	-- Portals go only on designed spots. Off, every upright anchored wall counts.
+	RequireMarkedWalls = true,
 	-- How far a wall may lean before it counts as floor or ceiling, in degrees from vertical.
 	MaxWallTilt = 15,
 
@@ -17,6 +17,9 @@ return table.freeze({
 	-- How far a portal may slide from the aim point to find room. It has to reach a corner
 	-- of the box: 5.6 for 6.5 by 9.
 	MaxSlide = 6,
+	-- On marked walls, an opening this close above the floor is lowered onto it, so it can be walked into. A gate
+	-- panel aimed at its middle would otherwise leave a step of about 2 studs. 0 turns it off. Open for the team.
+	FloorSnap = 2.5,
 	-- Free space needed in front of an opening, so whoever comes out has somewhere to stand.
 	Clearance = 4,
 	-- How far the camera may be from the head before the aim starts at the head instead.
@@ -33,6 +36,17 @@ return table.freeze({
 	WallGroup = "PortalWall",
 	BodyGroup = "InPortal",
 
+	-- Combat remembers where a player aimed only this close to a linked portal, to turn that aim after a trip.
+	-- More than the fastest body can cover in the step before one.
+	AimMemoryRange = 20,
+
 	-- How many portals one shot can pass through.
 	MaxShotHops = 4,
+	-- Coming out of a portal, how far each way along a shot to look for a body standing across the opening, and how
+	-- many other parts it may have to step past there.
+	ExitProbe = 4,
+	ExitProbeParts = 12,
+	-- Whose portals let a player's shots through: "Everyone" (as with walking), "Team", "Owner" or "Nobody".
+	-- "Team" is the owner alone until there are teams. Open for the team to decide.
+	ShotsThrough = "Everyone",
 })

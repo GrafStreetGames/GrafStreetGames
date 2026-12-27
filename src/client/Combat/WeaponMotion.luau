@@ -15,6 +15,7 @@ type Config = {
 	read ImpactDecay: number,
 	read LandingSpeed: number,
 	read WallRoll: number,
+	read WallShift: number,
 }
 
 function Motion.new()
@@ -93,7 +94,15 @@ function Motion.step(
 		brace = brace * scale,
 		wall = s.wall * scale,
 		mantle = s.mantle * scale,
-		x = scale * (swing * c.StrideX * mass - 0.145 * tuck - 0.10 * slide - 0.08 * s.wall + 0.009 * breath),
+		x = scale
+			* (
+				swing * c.StrideX * mass
+				- 0.145 * tuck
+				- 0.10 * slide
+				- 0.08 * s.wall
+				+ c.WallShift * math.min(0, s.wall)
+				+ 0.009 * breath
+			),
 		y = scale
 			* (
 				step * c.StrideY * mass

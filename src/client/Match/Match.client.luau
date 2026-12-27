@@ -14,6 +14,7 @@ end
 local feed = ReplicatedStorage:WaitForChild("MatchFeed") :: RemoteEvent
 local Config = require(ReplicatedStorage:WaitForChild("Shared").Config.Match)
 
+local Collapse = require(script.Parent.Collapse)
 local DeathCard = require(script.Parent.DeathCard)
 local KillFeed = require(script.Parent.KillFeed)
 local Scoreboard = require(script.Parent.Scoreboard)
@@ -26,6 +27,8 @@ local player = Players.LocalPlayer
 
 -- The scoreboard replaces the player list, which also uses Tab.
 pcall(StarterGui.SetCoreGuiEnabled, StarterGui, Enum.CoreGuiType.PlayerList, false)
+-- The combat HUD shows health; Roblox's own bar would show it a second time.
+pcall(StarterGui.SetCoreGuiEnabled, StarterGui, Enum.CoreGuiType.Health, false)
 
 local context = Instance.new("InputContext")
 context.Name = "MatchInput"
@@ -49,6 +52,7 @@ local rings = ZoneRing.new(state)
 local mates = TeamMarkers.new()
 local killFeed = KillFeed.new()
 local card = DeathCard.new()
+local collapse = Collapse.new()
 
 feed.OnClientEvent:Connect(function(message: any)
 	if message.kind == "moved" then
@@ -109,4 +113,5 @@ RunService.RenderStepped:Connect(function()
 	mates.update(camera)
 	killFeed.update(viewport)
 	card.update(viewport)
+	collapse.update()
 end)
