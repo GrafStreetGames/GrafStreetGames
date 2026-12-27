@@ -15,7 +15,7 @@ local BACK = { 27, 31, 42 }
 local CAP = { 112, 120, 136 }
 -- A light is a small bright core in a dim rim, set deep, so that it shows on the walls round it.
 local RIM = { 34, 76, 88 }
-local CORE = { 80, 182, 198 }
+local CORE = { 164, 222, 228 } -- pale: it only ever sits on a thin tube
 local CAST = { 96, 206, 224 }
 local BEAM = { 40, 150, 170 }
 
@@ -45,7 +45,7 @@ return function(k: Kit.Kit)
 			solid("groove", 9.2, groove.low, groove.high, BACK)
 			lit(box("Column", "light rim", -9.4, mid - 1.3, -9.4, 9.4, mid + 1.3, 9.4, RIM, rim), "band", 0)
 			local core =
-				box("Glow", "light", -9.55, mid - 0.3, -9.55, 9.55, mid + 0.3, 9.55, CORE, Palette.GLOW)
+				box("Glow", "light", -9.55, mid - 0.1, -9.45, 9.45, mid + 0.1, 9.55, CORE, Palette.GLOW)
 			lit(core, "band", 0)
 			for _, face in { "Left", "Right", "Front", "Back" } do
 				k.effect(core, "SurfaceLight", {
@@ -91,13 +91,20 @@ return function(k: Kit.Kit)
 				slab("frame", 9, 12, from, recess.low, -8.5, 8.5, BODY, metal)
 				from = recess.high
 				slab("recess", 9, 9.2, recess.low, recess.high, -8.5, 8.5, BACK, metal)
+				-- A thin tube traces the mouth of the recess.
+				for _, z in { -8.4, 8.4 } do
+					slab("tube", 11.65, 11.85, recess.low, recess.high, z - 0.1, z + 0.1, CORE, Palette.GLOW)
+				end
+				for _, y in { recess.low + 0.08, recess.high - 0.08 } do
+					slab("tube", 11.67, 11.87, y - 0.1, y + 0.1, -8.3, 8.3, CORE, Palette.GLOW)
+				end
 				local step = (recess.high - recess.low) / recess.lights
 				local tall = math.min(step * 0.6, 4.6)
 				for n = 1, recess.lights do
 					local y = recess.low + (n - 0.5) * step
 					local at = n / 5
 					lit(slab("light rim", 9.2, 9.9, y - tall / 2, y + tall / 2, -5, 5, RIM, rim), "band", at)
-					local core = slab("light", 9.9, 10.1, y - 0.35, y + 0.35, -2.2, 2.2, CORE, Palette.GLOW)
+					local core = slab("light", 9.9, 10.05, y - 0.1, y + 0.1, -3.4, 3.4, CORE, Palette.GLOW)
 					lit(core, "band", at)
 					if n == 2 then
 						k.light(core, CAST, 11, 1.4)
