@@ -15,6 +15,8 @@ type Bit = {
 	size: number,
 	gravity: number,
 	group: number,
+	-- Share of the camera's own movement this bit keeps up with.
+	carry: number,
 }
 type Runner = {
 	root: BasePart,
@@ -38,6 +40,7 @@ folder.Parent = workspace
 local bits: { Bit } = {}
 local nextBit = 0
 local groups = 0
+local lastEye: Vector3? = nil
 local runners: { [Player]: Runner } = {}
 local device: AudioDeviceOutput? = nil
 
@@ -49,8 +52,16 @@ local function bit(): Bit
 		part.CanQuery = false
 		part.CanTouch = false
 		part.CastShadow = false
-		local made: Bit =
-			{ part = part, velocity = Vector3.zero, born = 0, life = 0, size = 0, gravity = 0, group = 0 }
+		local made: Bit = {
+			part = part,
+			velocity = Vector3.zero,
+			born = 0,
+			life = 0,
+			size = 0,
+			gravity = 0,
+			group = 0,
+			carry = 0,
+		}
 		table.insert(bits, made)
 		return made
 	end
@@ -67,16 +78,17 @@ local function spawnBit(
 	neon: boolean,
 	life: number,
 	gravity: number
-)
+): Bit
 	local b = bit()
 	b.velocity, b.born, b.life = velocity, os.clock(), life
-	b.size, b.gravity, b.group = size, gravity, group
+	b.size, b.gravity, b.group, b.carry = size, gravity, group, 0
 	b.part.Size = Vector3.one * size
 	b.part.CFrame = CFrame.new(position)
 	b.part.Color = color
 	b.part.Material = if neon then Enum.Material.Neon else Enum.Material.SmoothPlastic
 	b.part.Transparency = 0
 	b.part.Parent = folder
+	return b
 end
 
 local function burst(
@@ -153,7 +165,7 @@ local function ownSpot(root: BasePart, normal: Vector3, along: Vector3): (Vector
 		local screen, seen = camera:WorldToViewportPoint(spot)
 		local size = camera.ViewportSize
 		if
-			seen and (math.abs(screen.X / size.X - 0.5) > 0.125 or math.abs(screen.Y / size.Y - 0.5) > 0.125)
+			seen and (math.abs(screen.X / size.X - 0.5) > 0.17 or math.abs(screen.Y / size.Y - 0.5) > 0.17)
 		then
 			return spot, out
 		end
@@ -178,19 +190,20 @@ local function ownBurst(
 	if not spot then
 		return
 	end
-	local carried = root.AssemblyLinearVelocity * config.OwnCarry
 	for i = 1, chips + sparks do
 		local spark = i > chips
-		spawnBit(
+		-- Riding with the camera holds them in view however the run climbs or the kick throws.
+		local made = spawnBit(
 			group,
 			spot + random:NextUnitVector() * 0.3,
-			carried + away * random:NextNumber(0, 3) + random:NextUnitVector() * (if spark then 4 else 2),
+			away * random:NextNumber(0, 3) + random:NextUnitVector() * (if spark then 4 else 2),
 			if spark then 0.14 else random:NextNumber(config.ChipSize.Min, config.ChipSize.Max),
 			if spark then config.SparkColor else color,
 			spark,
 			config.OwnLife * random:NextNumber(0.8, 1),
 			config.OwnGravity
 		)
+		made.carry = config.OwnCarry
 	end
 end
 
@@ -393,6 +406,9 @@ local function step(dt: number)
 	end
 
 	local now = os.clock()
+	local eye = camera.CFrame.Position
+	local moved = eye - (lastEye or eye)
+	lastEye = eye
 	for _, b in bits do
 		if not b.part.Parent then
 			continue
@@ -403,7 +419,7 @@ local function step(dt: number)
 			continue
 		end
 		b.velocity -= Vector3.yAxis * b.gravity * dt
-		b.part.Position += b.velocity * dt
+		b.part.Position += b.velocity * dt + moved * b.carry
 		b.part.Size = Vector3.one * b.size * (1 - age * age)
 		b.part.Transparency = age * age
 	end
