@@ -274,13 +274,14 @@ Our own hover vehicles, in 0.5 blocks: a dark body with a broken outline, a colo
 
 ## Portal spots
 
-A portal spot is a **place on a wall where a player may put a portal**. It is not a portal, so an unused spot doesn't glow violet.
+A portal spot is a **place on a wall where a player may put a portal**. Every spot shows a living violet sheet, used or not, so it can be found at a glance and from 150 studs.
 
-- Leave a clear flat wall, about 14 wide and 12 high, and 12 studs of free ground in front. No pipes, ledges, signs or cables. The `portals` lane decides the final size and makes the surface.
-- Mark it by its build: thin inward steps, trims, bolts, and a thin pale light line. It should look made for its wall.
-- An **open** portal is a liquid energy wave that rolls across the whole sheet, edge to edge, with layers, parallax and real relief. Violet light spills on the steps and floor.
-- **Don't** centre anything: no swirl, vortex, radial pulse or centre glow, including while opening and closing.
-- **Don't** use chunky frames.
+- Leave a clear flat wall, about 14 wide and 12 high, and 12 studs of free ground in front. No pipes, ledges, signs or cables.
+- **Flat on the wall**, like a large panel mounted flush: a few tenths of a stud proud at most, one thin pale line round it, small corner marks, its number on the wall above. No recess, no stepped frame, no pillars or lintel, no white tubes. A wall run carries straight over its edge.
+- **In the city's voxel language:** square cells of light in a few flat violet tones, stepped bands, a neon edge along the front of every wave. No soft smoke, veins or smooth swirls.
+- **It moves as a liquid wave** rolling across the whole sheet, with relief from the waves, never from depth of a frame. Calm when unused, faster and brighter when aimed at with a portal ready, dim where no portal fits.
+- **A placed portal** is clearly different: an oval with a ring of voxels round a thin neon line, which opens a view or, without a partner, shows a wave of cells rolling across. The sheet lies flat and dark round it.
+- **Don't** centre anything: no swirl, vortex, radial pulse or centre glow.
 
 ## Interiors
 
@@ -355,7 +356,7 @@ Ask for screenshots from fixed cameras, without UI. The reviewer isn't the perso
 - [ ] **Windows and signs:** crisp, in runs, no two neighbours alike. Nothing strobes.
 - [ ] **Smooth things are smooth:** haze, rain, clouds, trails, glow.
 - [ ] **Ground:** no mirrored copies below it.
-- [ ] **Portal spots:** flat, clear and recognisable, without violet.
+- [ ] **Portal spots:** flush on a clear wall, the voxel sheet, one pale line. The only violet in the city.
 - [ ] **Build:** no flickering faces, parts locked, decoration without collision, within budget.
 - [ ] **Honest:** seen in game, not only in the tool. The PR says what wasn't tested, and placeholders are labelled.
 

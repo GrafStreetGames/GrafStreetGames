@@ -45,7 +45,7 @@ A see-through voxel fish, 84 studs long, swims round the plaza on an 80 s lap: h
 
 `lune run map-check` tests these on the baked file.
 
-**Portals today.** Only parts tagged `PortalWall` take them (`RequireMarkedWalls` in `src/shared/Config/Portals.luau`), and in the city those are the 24 gate panels. `lune run map-check` checks that nothing else carries the tag, and none inside a base; `tests/portals/GateChecks.luau` tries the placement code on all panels, base walls, gate frames, ordinary walls and the map walls. An opening aimed low drops onto the floor in front, by up to `FloorSnap` studs. The server puts the wall behind each panel into the portals' collision group. Floor and ceiling surfaces take no portals, so **the shuttle undersides cannot take one yet**. The portal code's note on streaming maps (arrival areas must be loaded) is not handled: two players were only tried as simulated clients without lag, and never shooting each other through portals.
+**Portals today.** Only parts tagged `PortalWall` take them (`RequireMarkedWalls` in `src/shared/Config/Portals.luau`), and in the city those are the 24 gate panels. `lune run map-check` checks that nothing else carries the tag, and none inside a base; `tests/portals/GateChecks.luau` tries the placement code on all panels, base walls, ordinary walls and the map walls. An opening aimed low drops onto the floor in front, by up to `FloorSnap` studs. The server puts the wall behind each panel into the portals' collision group. Floor and ceiling surfaces take no portals, so **the shuttle undersides cannot take one yet**. The portal code's note on streaming maps (arrival areas must be loaded) is not handled: two players were only tried as simulated clients without lag, and never shooting each other through portals.
 
 **What a new bake needs on each gate panel:** tags `PortalSurface` and `PortalWall`, collision and queries on, anchored, and the attributes `Front`, `Width`, `Height` (12.5), `Pair`, `Moving = false` and `ClearDepth`. Without them that city has no working gates. Room walls tagged `PortalWall` will take portals too; the count of 24 in `map-check` then has to change on purpose.
 
@@ -65,7 +65,7 @@ A see-through voxel fish, 84 studs long, swims round the plaza on an 80 s lap: h
 
 | Part of the map | Stops players | Stops shots |
 |---|---|---|
-| Walls, floors, parapets, stair flanks, gate frames, planters, columns | yes | yes |
+| Walls, floors, parapets, stair flanks, planters, columns | yes | yes |
 | Glass roof panes and floor grates (`Breakable` marks the panes for later) | yes | yes |
 | Visible stair steps (players and shots meet the smooth slope just above) | the slope | the slope |
 | Lamps, neon, signs, shop glass, trees, the holographic fish, markers (wall-run markers too) | no | no |
