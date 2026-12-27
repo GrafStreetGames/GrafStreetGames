@@ -20,6 +20,7 @@ local ViewLighting = require(script.ViewLighting)
 
 type Shown = {
 	look: PortalLook.PortalLook,
+	count: any, -- PlacedCount when it appeared
 	cframe: CFrame,
 	size: Vector2,
 	openness: number, -- 0 closed, 1 open
@@ -86,7 +87,13 @@ local function updateLooks(portals: { PortalRegistry.PlacedPortal }, deltaTime: 
 	end
 	for part, visual in shown do
 		local portal = present[part]
-		if not portal or not portal.cframe:FuzzyEq(visual.cframe, SAME_PLACE) then
+		-- One that rides a shuttle moves all the time, so only a new placement closes it.
+		local moved = portal ~= nil
+			and (
+				portal.part:GetAttribute("PlacedCount") ~= visual.count
+				or (not portal.host and not portal.cframe:FuzzyEq(visual.cframe, SAME_PLACE))
+			)
+		if not portal or moved then
 			visual.look.setCover(1)
 			table.insert(closing, visual)
 			shown[part] = nil
@@ -99,6 +106,7 @@ local function updateLooks(portals: { PortalRegistry.PlacedPortal }, deltaTime: 
 			local look = PortalLook.new(slot, folder)
 			visual = {
 				look = look,
+				count = part:GetAttribute("PlacedCount"),
 				cframe = portal.cframe,
 				size = portal.size,
 				openness = 0,
@@ -106,6 +114,10 @@ local function updateLooks(portals: { PortalRegistry.PlacedPortal }, deltaTime: 
 				cover = 1,
 			}
 			shown[part] = visual
+		end
+		if portal.host then
+			visual.cframe = portal.cframe
+			visual.look.place(portal.cframe, portal.size, visual.scale, 0)
 		end
 		if visual.openness < 1 then
 			visual.openness = math.min(1, visual.openness + deltaTime / PortalView.OpenTime)
@@ -122,6 +134,10 @@ local function updateLooks(portals: { PortalRegistry.PlacedPortal }, deltaTime: 
 			table.remove(closing, index)
 		end
 	end
+end
+
+local function isFlat(cframe: CFrame): boolean
+	return math.abs(cframe.LookVector.Y) > 0.9
 end
 
 -- Whether a corner or the centre of the visible part of the opening is in plain sight.
@@ -153,7 +169,8 @@ local function findCandidates(portals: { PortalRegistry.PlacedPortal }, camera: 
 	for _, portal in portals do
 		local exit = portal.exit
 		local visual = shown[portal.part]
-		if not exit or not visual then
+		-- No live view yet for a pair with an end facing down: both show the disc.
+		if not exit or not visual or isFlat(portal.cframe) or isFlat(exit.cframe) then
 			continue
 		end
 		local size = portal.size * visual.scale

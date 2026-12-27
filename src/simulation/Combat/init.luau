@@ -162,7 +162,8 @@ local function throughAim(humanoid: Humanoid, root: BasePart, look: Vector3, pla
 	local seen = humanoid:GetAttribute("CombatLookSeen")
 	local seenYaw = humanoid:GetAttribute("CombatLookYaw")
 	if typeof(seen) == "Vector3" and typeof(seenYaw) == "number" and seenYaw ~= yaw and isLeaving then
-		local fresh, isOld = PortalShots.freshLook(look, seen, yaw - seenYaw)
+		local face = state:GetAttribute("PortalFace") :: Vector3?
+		local fresh, isOld = PortalShots.freshLook(look, seen, yaw - seenYaw, face)
 		if isOld then
 			return fresh
 		end
