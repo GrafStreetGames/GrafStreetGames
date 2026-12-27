@@ -35,6 +35,9 @@ export type Snapshot = {
 	SlideBufferUntil: number?,
 	-- A tapped landing slide lasts until this without the key.
 	SlideTapUntil: number?,
+	-- The last direction wished on the ground, and how long a hard change from it turns.
+	GroundWishDir: Vector3?,
+	GroundTurnUntil: number?,
 }
 export type Frame = {
 	now: number,
@@ -68,6 +71,8 @@ type Config = {
 	read GroundAccel: number,
 	read GroundDecel: number,
 	read GroundTurnDegPerSec: number,
+	read GroundTurnTriggerDeg: number,
+	read GroundTurnTime: number,
 	read GroundTurnMaxDeg: number,
 	read GroundTurnMinSpeed: number,
 	read JumpSpeed: number,
@@ -162,12 +167,19 @@ function Rules.shouldBrake(horizVel: Vector3, targetDir: Vector3, groundDecel: n
 end
 
 -- Acceleration that walks the body: it alone moves the velocity along the floor, so no old
--- direction lingers. A change of direction turns the heading and keeps the speed; starting,
--- stopping and reversing move the velocity straight to the wished one.
-function Rules.GroundDrive(velocity: Vector3, drive: Vector3, up: Vector3, dt: number, c: Config): Vector3
+-- direction lingers. Just after a hard change of direction the heading turns and keeps its speed.
+-- Otherwise the velocity moves straight to the wished one, so a wall takes its share of a push.
+function Rules.GroundDrive(
+	velocity: Vector3,
+	drive: Vector3,
+	up: Vector3,
+	turning: boolean,
+	dt: number,
+	c: Config
+): Vector3
 	local flat = velocity - up * velocity:Dot(up)
 	local speed, wanted = flat.Magnitude, drive.Magnitude
-	if wanted > 0 and speed >= c.GroundTurnMinSpeed then
+	if turning and wanted > 0 and speed >= c.GroundTurnMinSpeed then
 		local ahead, want = flat / speed, drive / wanted
 		local cosine = math.clamp(ahead:Dot(want), -1, 1)
 		local angle = math.acos(cosine)
@@ -539,6 +551,7 @@ function Rules.Step(s: Snapshot, f: Frame, c: Config): Result
 	end
 	if not f.grounded then
 		n.SlideTapUntil = -1
+		n.GroundWishDir, n.GroundTurnUntil = zero, -1
 		if slidePressed then
 			n.SlideBufferUntil = f.now + c.SlideBuffer
 		end
@@ -763,8 +776,20 @@ function Rules.Step(s: Snapshot, f: Frame, c: Config): Result
 		else
 			n.State = if wish.Magnitude == 0 then "Idle" elseif f.sprint then "Sprint" else "Walk"
 			drive = wish * (if f.sprint then c.SprintSpeed else c.WalkSpeed)
-			local floorVelocity = f.floorVelocity or zero
-			accel = Rules.GroundDrive(f.velocity - floorVelocity, drive, up, f.dt, c) - f.passiveTangentAccel
+			if wish.Magnitude > 0 then
+				local last, dir = s.GroundWishDir, wish.Unit
+				if
+					last
+					and last.Magnitude > 0.5
+					and dir:Dot(last) < math.cos(math.rad(c.GroundTurnTriggerDeg))
+				then
+					n.GroundTurnUntil = f.now + c.GroundTurnTime
+				end
+				n.GroundWishDir = dir
+			end
+			local turning = f.now < (n.GroundTurnUntil or -1)
+			local relative = f.velocity - (f.floorVelocity or zero)
+			accel = Rules.GroundDrive(relative, drive, up, turning, f.dt, c) - f.passiveTangentAccel
 		end
 	end
 	if n.State ~= s.State then

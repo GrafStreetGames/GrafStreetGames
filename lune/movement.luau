@@ -1380,17 +1380,24 @@ for _, hz in { 30, 60, 120 } do
 		MantleReadyAt = 0,
 	}
 	local forth, right, sprint = V(0, 0, 1), V(1, 0, 0), config.SprintSpeed
-	local function run(from, wish, time)
+	local function run(from, wish, time, s, wall)
 		local velocity, at = from, 0
+		s = s or base
 		while at < time - 1e-9 do
-			local result = ground(base, velocity, wish, 10 + at)
-			velocity, at = velocity + result.accel * dt, at + dt
+			local result = ground(s, velocity, wish, 10 + at)
+			s, velocity, at = result.next, velocity + result.accel * dt, at + dt
+			if wall then
+				velocity = V(velocity.X, 0, math.min(velocity.Z, 0))
+			end
 		end
 		return velocity
 	end
-	local turning, at = forth * sprint, 0
+	local ran = ground(base, forth * sprint, forth, 10 - dt).next
+	local turning, at, s = forth * sprint, 0, ran
 	while at < 0.15 - 1e-9 do
-		turning, at = turning + ground(base, turning, right, 10 + at).accel * dt, at + dt
+		local result = ground(s, turning, right, 10 + at)
+		assert(ground(s, turning, right, 10 + at).accel == result.accel, "turn replays the same")
+		s, turning, at = result.next, turning + result.accel * dt, at + dt
 		assert(math.abs(turning.Magnitude - sprint) < 1e-3, "turn keeps speed " .. turning.Magnitude)
 	end
 	assert(math.abs(turning.Z) < 1e-3, `90 degree turn left {turning.Z}`)
@@ -1403,6 +1410,12 @@ for _, hz in { 30, 60, 120 } do
 	assert(math.abs(run(forth * sprint, forth, 0.5).Z - sprint) < 1e-3, "holding stays at the sprint")
 	local slower = ground(base, forth * 71, forth, 10).accel
 	assert(math.abs(slower.Z + config.GroundDecel) < 1e-3, "earned speed brakes at the ground rate")
+	-- A wall ahead takes its share: a push at 45 degrees slides at that share, turning or not.
+	local angled = V(1, 0, 1).Unit
+	for _, before in { base, ran } do
+		local slid = run(forth * sprint, angled, 0.6, before, true)
+		assert(math.abs(slid.X - sprint * angled.X) < 0.5, "wall slide speed " .. slid.X)
+	end
 	-- A moving floor carries the body: standing on it asks for no force, walking is measured from it.
 	local floor = right * 12
 	assert(ground(base, floor, zero, 10, floor).accel.Magnitude < 1e-3, "standing on a moving floor")
