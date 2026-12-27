@@ -4,8 +4,9 @@
 --   stuck     props, signs, lamps and people inside walls, floors or each other
 --   floating  parts that touch nothing
 --   gaps      slots one can see through between two decks
+--   holes     open deck edges, more than 3 studs of air beside them, that the design does not list
 --   moving    moving groups, people and shuttles whose path goes through something
--- Writes build/clip.json (every finding, with a place to look from). Exits 1 on flicker or gaps.
+-- Writes build/clip.json (every finding, with a place to look from). Exits 1 on flicker, gaps or holes.
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
@@ -146,6 +147,15 @@ run("gaps", function()
 	end
 	return found
 end)
+run("holes", function()
+	local found = {}
+	for _, level in { -24, -8, 0, 28, 36, 40 } do
+		for _, item in Clip.holes(parts, level) do
+			table.insert(found, item)
+		end
+	end
+	return found
+end)
 local unknown: { string } = {}
 run("moving", function()
 	local found, missed = Clip.moving(parts, groups)
@@ -155,7 +165,7 @@ end)
 
 local out = {}
 local summary = {}
-for _, kind in { "flicker", "stuck", "floating", "gaps", "moving" } do
+for _, kind in { "flicker", "stuck", "floating", "gaps", "holes", "moving" } do
 	local list = results[kind]
 	table.sort(list, function(a, b)
 		return a.area > b.area
@@ -214,6 +224,6 @@ end
 fs.writeFile("build/clip.json", serde.encode("json", out))
 print(`\n{path}: {#parts} parts; {table.concat(summary, ", ")}`)
 print(string.format("%.1f s (%s)", os.clock() - started, table.concat(times, ", ")))
-if #results.flicker + #results.gaps > 0 then
+if #results.flicker + #results.gaps + #results.holes > 0 then
 	process.exit(1)
 end

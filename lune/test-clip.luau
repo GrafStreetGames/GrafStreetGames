@@ -1,4 +1,4 @@
--- Tests the five rules of `lune run clip-check` and their exceptions on made-up cases. It does not look at the city.
+-- Tests the six rules of `lune run clip-check` and their exceptions on made-up cases. It does not look at the city.
 -- Usage: lune run test-clip
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
