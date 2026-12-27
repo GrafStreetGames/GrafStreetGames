@@ -14,6 +14,17 @@ Use one named solid per line ending in a normalized RGB color. A name such as `B
 - Grip and Neon geometry stays native. Use unrotated boxes for these. Cell1 through Cell5 display the remaining charge. Pump selects the shotgun action.
 - Use a unique numeric suffix.
 
+## Style budget
+
+The guns are few, clean shapes: chamfered boxes and octagons, four base colours (body, dark, bare metal for the bolt, one accent) plus the five orange charge cells. No screws, vents, rails, ribs, panel lines or text.
+
+- At most 24 shapes and 900 triangles (Vesper and Breaker 1,100), at most 13 parts in `_Field`.
+- Use one bevel segment. `forge` lights only the chamfers of `Metal` shapes that have a `bevel`.
+- Nothing may show inside the sight window when aimed, including parts that run forward from the sight.
+- Set `color(...)` as the source value: `Metal` is brightened by the build, `SmoothPlastic` is kept exactly.
+
+`lune run tests/WeaponArt.luau` checks the budget, the attach points and the required part names.
+
 ## Runtime checks
 
 The client reads the triangulated surfaces, preserves their normals and colors, then freezes each mesh before starting the next. Both local and remote instances share the same rendered geometry. The lower-detail parts remain available if mesh creation fails. Check that the published experience permits the mesh APIs before release.
