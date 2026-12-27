@@ -1,5 +1,5 @@
 --!strict
--- Placing portals and travelling through them. Q places A and F places B.
+-- Placing portals and travelling through them. F places A and G places B.
 -- The parts and attributes other code can read are documented in PortalRegistry.
 --
 -- Attributes on the HumanoidRootPart that the client shows:
@@ -28,14 +28,14 @@ local SLOTS = {
 	{
 		name = "A",
 		action = "PortalAAction",
-		key = Enum.KeyCode.Q,
+		key = Enum.KeyCode.F,
 		held = "PortalAHeld",
 		readyAt = "PortalAReadyAt",
 	},
 	{
 		name = "B",
 		action = "PortalBAction",
-		key = Enum.KeyCode.F,
+		key = Enum.KeyCode.G,
 		held = "PortalBHeld",
 		readyAt = "PortalBReadyAt",
 	},

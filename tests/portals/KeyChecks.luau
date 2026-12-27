@@ -96,7 +96,7 @@ return function(): string
 	task.wait(0.5)
 	check("walking, no portal", true, `at {root.Position}`)
 
-	-- Placing with Q and F.
+	-- Placing with F and G.
 	local function place(name: string, key: Enum.KeyCode, slot: string, aim: Vector3, expected: Vector3)
 		local part = container:FindFirstChild(`{player.UserId}{slot}`) :: BasePart
 		camera.CFrame = CFrame.lookAt(camera.CFrame.Position, aim)
@@ -114,14 +114,14 @@ return function(): string
 		check(name, ok, string.format("at %s, %.0f ms after the key", tostring(part.Position), delay))
 	end
 	arrange(facing(30, FLOOR, -70, NORTH))
-	place("Q places A", Enum.KeyCode.Q, "A", Vector3.new(30, 3, -100), north.Position)
-	place("F places B", Enum.KeyCode.F, "B", Vector3.new(60, 3, -100), Vector3.new(60, CENTRE, -100))
+	place("F places A", Enum.KeyCode.F, "A", Vector3.new(30, 3, -100), north.Position)
+	place("G places B", Enum.KeyCode.G, "B", Vector3.new(60, 3, -100), Vector3.new(60, CENTRE, -100))
 	local wall = workspace:FindFirstChild("North_red", true) :: BasePart
 	check("the wall can let bodies in", wall.CollisionGroup == Config.WallGroup, wall.CollisionGroup)
 	camera.CFrame = CFrame.lookAt(camera.CFrame.Position, Vector3.new(30, 0, -90))
 	task.wait(0.3)
 	local refusedBefore = root:GetAttribute("PortalRefusedAt") :: number
-	press(Enum.KeyCode.Q, 0.1)
+	press(Enum.KeyCode.F, 0.1)
 	task.wait(0.5)
 	local refusedAt = root:GetAttribute("PortalRefusedAt") :: number
 	check("Q at the floor is refused", refusedAt > refusedBefore, `PortalRefusedAt {refusedAt}`)
@@ -136,7 +136,7 @@ return function(): string
 		end)
 		keyboard:SendKey(true, Enum.KeyCode.D)
 		task.wait(0.3)
-		press(Enum.KeyCode.Q, 0.1)
+		press(Enum.KeyCode.F, 0.1)
 		task.wait(0.4)
 		keyboard:SendKey(false, Enum.KeyCode.D)
 		RunService:UnbindFromRenderStep("KeyChecksTurn")
