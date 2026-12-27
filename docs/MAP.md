@@ -63,7 +63,7 @@ The bounds and the kill height are in `src/shared/Config/Maps/City.luau`, outsid
 
 ## Shop rooms
 
-Most shop fronts on the upper level open into a small room (9 to 14 studs deep, doorway 6 wide, no door) with a second way out: a doorway into the neighbour's room, or a back or side door to open ground. A front with no space for that has a closed shutter. The windows are solid `BreakablePane` glass. The under layer's shop fronts are still flat.
+Most shop fronts on both levels open into a small room (9 to 14 studs deep, doorway 6 wide, no door) with a second way out: a doorway into the neighbour's room, or a back or side door to open ground. A front with no space for that has a closed shutter. The windows are solid `BreakablePane` glass. The tower bases of the under layer keep their shallow display fronts.
 
 Each room has an invisible part `doorway`, tagged `ShopRoom`, with the attributes `Street`, `Middle`, `Exit` (positions), `Out` (unit vector) and `Level`. `test-city` walks every room in by the door and, with that door shut, out another way. Room code: `tools/city/units/Shops/Rooms.luau`.
 
