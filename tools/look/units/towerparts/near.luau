@@ -5,6 +5,7 @@ local Fittings = require("./fittings")
 local Kit = require("../../kit")
 local Palette = require("../../palette")
 local Plan = require("../../plan")
+local Rails = require("../../rails")
 local Tone = require("./tone")
 local Types = require("../../types")
 local Wall = require("./wall")
@@ -48,7 +49,7 @@ end
 -- Cloth or tin awning in three steps.
 local function awning(wall: Wall.Wall, u: number, v: number, w: number, colour: Types.Rgb)
 	for step = 0, 2 do
-		wall:box(u, v - step * 0.5, w, 0.5, -0.9, 1.4 + step * 0.9, Tone.shade(colour, 1.1 - step * 0.15))
+		wall:box(u, v - step * 0.5, w, 0.65, -1.2, 1.4 + step * 0.9, Tone.shade(colour, 1.1 - step * 0.15))
 	end
 	for at = 0, w - 1, 2 do
 		wall:box(u + at, v - 1.5, 1, 0.5, 2.7, 3.2, Tone.shade(colour, 1.35))
@@ -198,7 +199,7 @@ function Near.Arcade(kit: Kit, block: Plan.Block, seed: number)
 			end
 			-- Slim columns stand in the slot.
 			for post = 0, long - 1, if index % 2 == 0 then 9 else 6.5 do
-				front:box(u + post, low, 0.9, high - low, back + 1.4, back + 2.3, tone.deep)
+				front:box(u + post, low - 0.4, 0.9, high - low + 0.8, back + 1.4, back + 2.3, tone.deep)
 			end
 		end
 		front:box(u - 0.4, 34.6, long + 0.8, 1.4, back, out + 0.8, tone.alt)
@@ -578,13 +579,27 @@ function Near.Shops(kit: Kit, block: Plan.Block, seed: number)
 		wall:finish()
 	end
 	-- Gallery in front of the shops, left open where the deck link lands.
-	for _, part in { { 1, link - 1.5 }, { link + 13.5, rect.d - 1 } } do
+	for _, part in { { 1, link - 0.2 }, { link + 12, rect.d - 1 } } do
 		local z, long = rect.z + part[1], part[2] - part[1]
-		kit:box(rect.x - 5, street - 0.8, z, 5, 0.6, long, "trimLight")
-		kit:railing("z", rect.x - 5, street - 0.2, z, long, 5)
+		kit:box(rect.x - 5, street - 0.6, z, 5, 0.6, long, "trimLight")
 		for at = 1, long - 1, 9 do
-			kit:box(rect.x - 4.4, street - 3.8, z + at, 3.4, 3, 0.8, "steel", { detail = true })
+			kit:box(rect.x - 4.4, street - 3.6, z + at, 3.4, 3, 0.8, "steel", { detail = true })
 		end
+	end
+
+	-- Its rail meets the rails of the deck link in one post.
+	local edge = rect.x - 5 + Rails.edge
+	for _, part in
+		{
+			{ rect.z + 1 + Rails.edge, rect.z + link + 0.2 },
+			{ rect.z + rect.d - 1 - Rails.edge, rect.z + link + 11.5 },
+		}
+	do
+		Rails.run(kit, {
+			{ rect.x + 1.6, street, part[1] },
+			{ edge, street, part[1] },
+			{ edge, street, part[2] },
+		}, { gap = 5, from = "wall", to = "joined" })
 	end
 
 	local eaveY = street + high
@@ -600,8 +615,14 @@ function Near.Shops(kit: Kit, block: Plan.Block, seed: number)
 	upper.kinds = { win = 5, balcony = 2, cool = 1.5, calm = 1 }
 	upper.pane = { 1.7, 0.6, 3.2 }
 	Dress.walls(kit, top, eaveY + 1, 64, upper)
-	kit:railing("z", rect.x - 2.4, eaveY + 1, rect.z, rect.d, 7)
-	kit:railing("x", rect.x, eaveY + 1, rect.z + rect.d + 1.6, rect.w, 7)
+	local ledge, back = eaveY + 1, rect.z + rect.d
+	Rails.run(kit, {
+		{ rect.x + 5.5, ledge, rect.z + 0.4 },
+		{ rect.x - 2, ledge, rect.z + 0.4 },
+		{ rect.x - 2, ledge, back + 2 },
+		{ rect.x + rect.w - 0.4, ledge, back + 2 },
+		{ rect.x + rect.w - 0.4, ledge, back - 6.5 },
+	}, { from = "wall", to = "wall" })
 	-- The landing pad of the Signs unit covers the southern half of this roof.
 	local roof = Dress.roofEdge(kit, rust, top, 64, 1.6, 1)
 	Dress.roof(

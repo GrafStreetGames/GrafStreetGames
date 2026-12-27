@@ -64,7 +64,16 @@ end
 
 local function bakeBox(box: Types.Box, flip: boolean): any
 	local y = if flip then -(box.y + box.sy) else box.y
-	local part = newPart(if box.glow then "Glow" else "Solid", box.x, y, box.z, box.sx, box.sy, box.sz)
+	local name = box.options.name or (if box.glow then "Glow" else "Solid")
+	local part = newPart(name, box.x, y, box.z, box.sx, box.sy, box.sz)
+	local turn = box.options.turn
+	if turn then
+		part.CFrame *= CFrame.Angles(0, turn.yaw, 0) * CFrame.Angles(
+			if flip then -turn.pitch else turn.pitch,
+			0,
+			0
+		)
+	end
 	part.Color = rgb(box.colour)
 	if box.glow then
 		part.Material = Enum.Material.Neon
@@ -76,6 +85,9 @@ local function bakeBox(box: Types.Box, flip: boolean): any
 	part.Reflectance = box.options.reflectance or 0
 	if box.options.shadow == false then
 		part.CastShadow = false
+	end
+	if box.options.query == false then
+		part.CanQuery = false
 	end
 	if box.options.detail or flip then
 		part.CanCollide = false

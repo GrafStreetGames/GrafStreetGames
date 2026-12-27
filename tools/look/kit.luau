@@ -11,7 +11,6 @@ export type PanelOptions = { back: Rgb?, bright: number?, mirror: boolean?, pixe
 export type LightOptions = { shadows: boolean?, angle: number?, face: string? }
 
 local NEIGHBOUR_COLOUR = 0.13 -- share of lit panes that take a second colour
-local CABLE_STEP = 3
 
 local Kit = {}
 Kit.__index = Kit
@@ -301,56 +300,6 @@ function Kit.beam(
 		alpha = alpha,
 		group = self.current,
 	})
-end
-
--- A sagging cable of short straight blocks, stepped like everything else.
-function Kit.cable(
-	self: Kit,
-	from: { number },
-	to: { number },
-	sag: number,
-	thick: number,
-	colour: string | Rgb
-)
-	local dx, dz = to[1] - from[1], to[3] - from[3]
-	local alongX = math.abs(dx) >= math.abs(dz)
-	local steps = math.max(1, math.ceil(math.max(math.abs(dx), math.abs(dz)) / CABLE_STEP))
-	for step = 0, steps - 1 do
-		local a = (step + 0.5) / steps
-		local x, z = from[1] + dx * a, from[3] + dz * a
-		local y = from[2] + (to[2] - from[2]) * a - sag * 4 * a * (1 - a)
-		local long = math.max(math.abs(dx), math.abs(dz)) / steps
-		local sx = if alongX then long else thick
-		local sz = if alongX then thick else long
-		self:box(
-			x - sx / 2,
-			math.round(y * 4) / 4,
-			z - sz / 2,
-			sx,
-			thick,
-			sz,
-			colour,
-			{ detail = true, shadow = false }
-		)
-	end
-end
-
--- A railing along x or z: posts, top rail, middle rail. (x, y, z) is its lowest corner.
-function Kit.railing(self: Kit, axis: "x" | "z", x: number, y: number, z: number, long: number, gap: number)
-	local function piece(along: number, up: number, length: number, high: number, thick: number)
-		local off = (0.6 - thick) / 2
-		if axis == "x" then
-			self:box(x + along, y + up, z + off, length, high, thick, "steel", { detail = true })
-		else
-			self:box(x + off, y + up, z + along, thick, high, length, "steel", { detail = true })
-		end
-	end
-	local posts = math.max(1, math.round(long / gap))
-	for index = 0, posts do
-		piece(math.min(index * long / posts, long - 0.6), 0, 0.6, 3.4, 0.6)
-	end
-	piece(0, 3.4, long, 0.4, 0.8)
-	piece(0, 1.6, long, 0.35, 0.35)
 end
 
 return Kit
