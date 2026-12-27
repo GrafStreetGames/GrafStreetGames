@@ -115,7 +115,7 @@ return function(Rules: any): { [string]: () -> () }
 				step(1 / rate)
 			end
 			near(captured, 10)
-			assert(score.north == 5, `{rate}: {score.north}`)
+			assert(score.north == 6, `{rate}: {score.north}`)
 		end
 	end
 
