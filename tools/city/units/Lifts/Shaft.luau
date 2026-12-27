@@ -45,6 +45,11 @@ return function(k: Kit.Kit)
 			if not over then
 				continue
 			end
+			-- A small thing that only decorates goes whole: slices of it would lie in one plane.
+			if not item.CanCollide and math.max(size.X, size.Y, size.Z) <= 8 then
+				item:Destroy()
+				continue
+			end
 			local straight = true
 			for _, v in { x, y, z } do
 				if math.max(math.abs(v.X), math.abs(v.Y), math.abs(v.Z)) < 0.999 then
@@ -94,6 +99,7 @@ return function(k: Kit.Kit)
 		end
 	end
 
+	local moving = k.unit.Parent
 	for _, t in Layout.towers do
 		local set = (Config.towers :: any)[t.name]
 		local stops = Config.stops(t.name)
@@ -114,7 +120,7 @@ return function(k: Kit.Kit)
 		elseif t.name == "KALLUM" then
 			rx1, rz0, rz1 = rx1 - 8, rz0 + 11, rz1
 		elseif t.name == "BRISK" then
-			rx0, rz0, rz1 = rx0 + 5, rz0 + 8, rz1 - 8
+			rx0, rz0, rz1 = rx0 + 5, rz0 + 8.3, rz1 - 8.3
 		else
 			rx1 = cx - 10
 		end
@@ -138,8 +144,12 @@ return function(k: Kit.Kit)
 		hx0, hx1 = math.min(hx0, hx1), math.max(hx0, hx1)
 		local back = cz - way * H
 		local hz0, hz1 = math.min(back, edge), math.max(back, edge)
-		carve(V.new(hx0, 1, hz0), V.new(hx1, 12, hz1))
-		carve(V.new(mx - H, 0, cz - H), V.new(mx + H, top, cz + H))
+		local past = edge + way * 3
+		carve(V.new(hx0, 0.9, math.min(back, past)), V.new(hx1, 12, math.max(back, past)))
+		carve(V.new(mx - H, 0.9, cz - H), V.new(mx + H, top, cz + H))
+
+		-- A hair inside the tower's own corners, so that no two faces share a plane.
+		rx0, rz0, rx1, rz1 = rx0 + 0.04, rz0 + 0.04, rx1 - 0.04, rz1 - 0.04
 
 		local function box(name, x0, y0, z0, x1, y1, z1, rgb, material: string?, solid: boolean?)
 			return k.box(
@@ -164,9 +174,11 @@ return function(k: Kit.Kit)
 			made.CastShadow = false
 			return made
 		end
-		local function lamp(x, y, z, rgb)
-			k.light(glow("lift lamp", x - 1.5, y, z - 1.5, x + 1.5, y + 0.3, z + 1.5, rgb), rgb, 32, 1)
+		local function lamp(x, y, z, rgb, range: number)
+			k.light(glow("lift lamp", x - 1.5, y, z - 1.5, x + 1.5, y + 0.3, z + 1.5, rgb), rgb, range, 1)
 		end
+
+		box("lift pit", mx - H, 0, cz - H, mx + H, 0.96, cz + H, DARK, "Concrete")
 
 		-- The hall: floor, a ramp at the mouth, two fins that break the view through it, two light lines.
 		box("lift hall floor", hx0, 0, hz0, hx1, 1, hz1, EDGE, "Concrete")
@@ -185,14 +197,14 @@ return function(k: Kit.Kit)
 		local long = math.abs(edge - cz)
 		for index, share in { 0.4, 0.7 } do
 			local z = cz + way * (long * share + 2)
-			local from = if index == 1 then hx0 else hx1
+			local from = if index == 1 then hx0 + 0.04 else hx1 - 0.04
 			local to = from + (if index == 1 then 6 else -6)
 			box("lift hall fin", from, 1, z - 0.6, to, 12, z + 0.6, DARK)
 		end
 		for _, x in { hx0 + 0.15, hx1 - 0.15 } do
 			glow("lift hall line", x - 0.15, 9, hz0 + 0.5, x + 0.15, 9.4, hz1 - 0.5)
 		end
-		lamp((hx0 + hx1) / 2, 11.6, cz, accent)
+		lamp((hx0 + hx1) / 2, 11.6, cz, accent, 15)
 
 		-- The shaft: glass between frames, open for a door at each stop, and two light lines up its height.
 		local outer, innerX = mx + side * H, mx - side * H
@@ -207,7 +219,7 @@ return function(k: Kit.Kit)
 			local z = cz + e * H
 			wall(mx - H, z - e * 0.3, mx + H, z, 0, top)
 			for _, x in { mx - H + 0.3, mx + H - 0.3 } do
-				box("lift frame", x - 0.35, 0, z - e * 0.7, x + 0.35, top, z, DARK, "Metal", false)
+				box("lift frame", x - 0.35, 0, z - e * 0.7, x + 0.35, top, z - e * 0.06, DARK, "Metal", false)
 			end
 			glow("lift line", mx - 0.2, 1, z - e * 0.45, mx + 0.2, top, z - e * 0.3)
 		end
@@ -437,7 +449,7 @@ return function(k: Kit.Kit)
 		end
 		slab("gallery floor", gallery - 2, gallery, { { mx - H, cz - H, mx + H, cz + H } }, FLOOR)
 		slab("roof deck", roof - 2.4, roof, holes, DARK)
-		for _, sx in { rx0 + 1.5, rx1 - 1.5 } do
+		for _, sx in { rx0 + 1.53, rx1 - 1.53 } do
 			for _, sz in { rz0 + 1.5, rz1 - 1.5, rcz } do
 				-- None where the shaft stands.
 				if math.abs(sx - mx) > H + 1.5 or math.abs(sz - cz) > H + 1.5 then
@@ -475,6 +487,16 @@ return function(k: Kit.Kit)
 		for _, e in { -1, 1 } do
 			box("lift wing", innerX, roof, cz + e * H, innerX - side * 5, roof + 6, cz + e * (H + 1), DARK)
 		end
-		lamp(rcx, roof - 2.7, cz, { 255, 222, 182 })
+		lamp(rcx, roof - 2.7, cz, { 255, 222, 182 }, 40)
+	end
+	-- A moving group that was cut away whole leaves nothing to move.
+	for _, item in moving:GetDescendants() do
+		if
+			item:IsA("Model")
+			and item.Parent.Name == "Moving"
+			and not item:FindFirstChildWhichIsA("BasePart", true)
+		then
+			item:Destroy()
+		end
 	end
 end

@@ -3,7 +3,6 @@
 -- src/simulation/Lifts moves the car from those on both sides.
 local CollectionService = game:GetService("CollectionService")
 local PhysicsService = game:GetService("PhysicsService")
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -38,7 +37,7 @@ local function state(lift: Lift)
 	}
 end
 
-local function alive(player: Player, at: Vector3): boolean
+local function alive(player: any, at: Vector3): boolean
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -117,7 +116,7 @@ local function add(model: Instance)
 				if not alive(player, item.Position) then
 					return
 				end
-				local at = state(lift).to
+				local at: number = state(lift).to
 				if up then
 					local gallery, roof = #lift.stops - 1, #lift.stops
 					if at < gallery then
@@ -173,9 +172,10 @@ RunService.PostSimulation:Connect(function()
 				continue
 			end
 		end
-		lift.way = if nextStop > at then 1 else -1
+		local chosen = nextStop :: number
+		lift.way = if chosen > (at :: number) then 1 else -1
 		lift.floor:SetAttribute("From", at)
-		lift.floor:SetAttribute("To", nextStop)
+		lift.floor:SetAttribute("To", chosen)
 		lift.floor:SetAttribute("LeaveAt", now + Config.lead)
 	end
 end)

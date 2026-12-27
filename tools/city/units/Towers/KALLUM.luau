@@ -265,7 +265,7 @@ return function(k: Kit.Kit, t: Layout.Tower)
 			{ { "pulse", Seconds = 2.2, Dim = 0.1 } },
 			{ range = 1600, far = true, phase = index * 1.1 }
 		)
-		k.box(lamp, "beacon", x - 1.6, TOP + 2, z - 1.6, x + 1.6, TOP + 5.4, z + 1.6, c.glow, Common.LINE)
+		k.box(lamp, "beacon", x - 1.6, TOP + 2.45, z - 1.6, x + 1.6, TOP + 5.85, z + 1.6, c.glow, Common.LINE)
 	end
 	-- A lit edge under the roof, and the one picture sign, towards the north for the south tower.
 	local top = faceAt(TOP - 1)
