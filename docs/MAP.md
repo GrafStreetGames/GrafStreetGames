@@ -87,6 +87,6 @@ These are nominal values from the configured speeds on straight, level paths, no
 
 - **Shuttle undersides take no portal.** The portal code accepts only faces within 15 degrees of upright (`MaxWallTilt`). The upright panels on the shuttle sides are untagged until a portal can follow a moving wall (portals lane).
 - **Portals can go on any upright wall**, not only on gates, until `RequireMarkedWalls` is true (portals lane). That includes the invisible map walls, where a portal hangs in mid-air.
-- Shuttles fly and carry riders (`src/simulation/Shuttles.luau`). Riding was tried solo only, and before the merge with the new movement code: it needs a new test.
+- Shuttles fly and carry riders (`src/simulation/Shuttles.luau`). With the merged movement code, a solo player stood on the `loop east` deck for 30 s and drifted at most 0.74 studs. Jumping on a deck, the two crossing shuttles and two players are untested.
 - Spawns are neutral with no protection time, so either side can appear in either base.
 - No destruction tags or interiors yet, no objective or team logic. Frame rate and streaming in a published place are untested.
