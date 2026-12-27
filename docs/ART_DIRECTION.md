@@ -22,6 +22,8 @@ One fixed sun for both levels, due west and 21 degrees high (`ClockTime` 16.6, `
 - At most four trees; roofs carry machines, tanks, dishes, pipes and masts.
 - In play the client blends to the under layer's night by the camera's height (y 16 to 31): low `Brightness`, a blue `Atmosphere` and blue `Clouds` turn the same sky into night. Rain, ripples, drips and haze puffs are below; dust in the sun is above.
 - Lamps throw shadows only near the camera, as many as the graphics setting carries.
+- The under streets are smooth and wet (`SmoothPlastic`, `Reflectance` 0.1): the engine reflects lamps and signs in them. Rough dry patches break them up.
+- Shop rooms, and lit windows and signs below, throw real light: a small pool of soft lights near the camera (`src/client/CityLight/Spill.luau`).
 
 ## The look in short
 
