@@ -4,7 +4,7 @@
 -- pale, and so do signs, windows and the insides of shops. Colours only: nothing moves.
 local Kit = require("../../kit")
 
-local WALL, PAVING, GLAZED = 92, 157, 84 -- brightness (0 to 255) below which a part is left as drawn
+local WALL, PAVING, GLAZED = 100, 157, 84 -- brightness (0 to 255) below which a part is left as drawn
 
 local function set(names: { string }): { [string]: boolean }
 	local t = {}

@@ -676,7 +676,7 @@ function Family.shaft(k: Kit.Kit, rect: Rect, from: number, y1: number, glow: Rg
 		"Shaft",
 		"core",
 		x0 + DEEP,
-		y0 + 0.04,
+		y0 + 0.12,
 		z0 + DEEP,
 		x1 - DEEP,
 		y1 - 0.22,
