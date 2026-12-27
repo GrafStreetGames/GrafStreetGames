@@ -7,35 +7,22 @@ local Workspace = game:GetService("Workspace")
 
 local Config =
 	require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("Ambient"))
+local RainParts = require("./RainParts")
 
 type Cell = { part: Part, drops: ParticleEmitter, key: string, surface: number?, checked: number }
-type Ring = { part: Part, frame: Frame, stroke: UIStroke, born: number, life: number, size: number }
-
-local RING_CANVAS = 96
-local RING_LIFT = 0.12
+type Ring = RainParts.Ring
 
 local Rain = {}
+local ghost = RainParts.ghost
 
 local rainRule, ringRule = Config.rain, Config.ripples
+local ringColor = Color3.fromRGB(ringRule.color[1], ringRule.color[2], ringRule.color[3])
 local SLANT = CFrame.Angles(0, 0, math.rad(rainRule.slant))
 local cells: { Cell } = {}
 local rings: { Ring } = {}
 local folder: Folder
 local params = RaycastParams.new()
 local random = Random.new()
-
-local function ghost(name: string, size: Vector3): Part
-	local part = Instance.new("Part")
-	part.Name = name
-	part.Size = size
-	part.Anchored = true
-	part.CanCollide = false
-	part.CanTouch = false
-	part.CanQuery = false
-	part.CastShadow = false
-	part.Transparency = 1
-	return part
-end
 
 local function makeCells(baked: ParticleEmitter)
 	for _ = 1, (rainRule.radius * 2 + 1) ^ 2 do
@@ -47,32 +34,6 @@ local function makeCells(baked: ParticleEmitter)
 		part.Parent = folder
 		table.insert(cells, { part = part, drops = drops, key = "", checked = 0 })
 	end
-end
-
-local function makeRing(): Ring
-	local wide = ringRule.size[2] * 1.2
-	local part = ghost("Ripple", Vector3.new(wide, 0.05, wide))
-	local gui = Instance.new("SurfaceGui")
-	gui.Face = Enum.NormalId.Top
-	gui.CanvasSize = Vector2.new(RING_CANVAS, RING_CANVAS)
-	gui.LightInfluence = 0
-	local frame = Instance.new("Frame")
-	frame.AnchorPoint = Vector2.new(0.5, 0.5)
-	frame.Position = UDim2.fromScale(0.5, 0.5)
-	frame.Size = UDim2.fromScale(0, 0)
-	frame.BackgroundTransparency = 1
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0.5, 0)
-	corner.Parent = frame
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = Color3.fromRGB(ringRule.color[1], ringRule.color[2], ringRule.color[3])
-	stroke.Thickness = 2
-	stroke.Transparency = 1
-	stroke.Parent = frame
-	frame.Parent = gui
-	gui.Parent = part
-	part.Parent = folder
-	return { part = part, frame = frame, stroke = stroke, born = 0, life = 0, size = 1 }
 end
 
 function Rain.start(parent: Instance, air: Instance)
@@ -97,7 +58,7 @@ function Rain.start(parent: Instance, air: Instance)
 		hide(item)
 	end
 	for _ = 1, ringRule.count do
-		table.insert(rings, makeRing())
+		table.insert(rings, RainParts.ring(folder, ringRule.size[2] * 1.2, ringColor))
 	end
 end
 
@@ -149,11 +110,8 @@ end
 local function stepRings(now: number, eye: Vector3)
 	local rays = 0
 	for _, ring in rings do
-		local age = (now - ring.born) / math.max(ring.life, 0.01)
-		if age < 1 then
-			local size = ring.size * math.sqrt(age) / ring.part.Size.X
-			ring.frame.Size = UDim2.fromScale(size, size)
-			ring.stroke.Transparency = ringRule.alpha + (1 - ringRule.alpha) * age * age
+		if RainParts.spread(ring, now, ringRule.alpha) then
+			continue
 		elseif rays < ringRule.raysPerFrame then
 			rays += 1
 			-- More of them near the camera, where they can be seen.
@@ -166,10 +124,13 @@ local function stepRings(now: number, eye: Vector3)
 				and hit.Position.Y < eye.Y
 				and hit.Position.Y > eye.Y - ringRule.depth
 			then
-				ring.part.CFrame = CFrame.new(hit.Position + Vector3.new(0, RING_LIFT, 0))
-				ring.born = now
-				ring.life = random:NextNumber(ringRule.seconds[1], ringRule.seconds[2])
-				ring.size = random:NextNumber(ringRule.size[1], ringRule.size[2])
+				RainParts.drop(
+					ring,
+					hit.Position,
+					now,
+					random:NextNumber(ringRule.seconds[1], ringRule.seconds[2]),
+					random:NextNumber(ringRule.size[1], ringRule.size[2])
+				)
 			end
 			ring.stroke.Transparency = 1
 		else
