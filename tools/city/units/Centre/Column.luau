@@ -3,6 +3,7 @@
 -- projector of the hologram. It also dresses the sunken plaza and the two flights (Plaza.luau).
 local Kit = require("../../kit")
 local Layout = require("../../layout")
+local Machine = require("./Machine")
 local Palette = require("../../palette")
 local Plaza = require("./Plaza")
 
@@ -27,7 +28,7 @@ return function(k: Kit.Kit)
 	local free = { { PLAZA, 58 } }
 	local gated = { { PLAZA + 17, RING - 1 }, { RING + 17, 58 } }
 	for _, side in { -1, 1 } do
-		for _, z in { -10.6, -6, 0, 6, 10.6 } do
+		for _, z in { -10.6, 10.6 } do
 			for _, span in free do
 				box("Column", "rib", side * 12, span[1], z - 0.7, side * 12.6, span[2], z + 0.7, RIB, thin)
 			end
@@ -42,7 +43,7 @@ return function(k: Kit.Kit)
 	local bands = { -20, -13, -6, 1, 8, 15, 22, 55 }
 	for n, y in bands do
 		for _, side in { -1, 1 } do
-			for _, z in { -8.3, -3, 3, 8.3 } do
+			for _, z in { -8.6, 8.6 } do
 				lit(
 					box(
 						"Glow",
@@ -104,7 +105,7 @@ return function(k: Kit.Kit)
 			RIB,
 			thin
 		)
-		local head = CF.lookAt(tip, V.new(0, 82, 0))
+		local head = CF.lookAt(tip, V.new(0, 108, 0))
 		part("Column", "lens head", { 2.8, 2.8, 2.6 }, head, Palette.DARK2, thin)
 		lit(
 			part("Glow", "lens", { 1.7, 1.7, 0.4 }, head * CF.new(0, 0, -1.5), { 90, 214, 230 }, Palette.GLOW),
@@ -168,8 +169,8 @@ return function(k: Kit.Kit)
 		a.Parent = holder
 		return a
 	end
-	local low, high = attach(0), attach(17)
-	for _, layer in { { 9, 28, 0.86 }, { 6, 18, 0.82 }, { 3, 8, 0.74 } } do
+	local low, high = attach(0), attach(40)
+	for _, layer in { { 9, 34, 0.86 }, { 6, 22, 0.8 }, { 3, 9, 0.68 } } do
 		k.effect(holder, "Beam", {
 			Attachment0 = low,
 			Attachment1 = high,
@@ -196,5 +197,6 @@ return function(k: Kit.Kit)
 	)
 	k.light(lamp, { 120, 226, 240 }, 30, 1.2)
 
+	Machine(k)
 	Plaza(k)
 end

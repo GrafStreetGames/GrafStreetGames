@@ -6,7 +6,7 @@ return {
 	-- shallower fill is drawn under the bed and cannot be seen.
 	puddles = {
 		tag = "CityPuddle",
-		rise = 0.45,
+		rise = 0.55,
 		depth = 4,
 	},
 }
