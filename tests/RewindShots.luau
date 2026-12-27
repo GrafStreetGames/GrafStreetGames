@@ -334,8 +334,8 @@ assert(flying.impactPart == part, "on that body")
 -- A hat in the way is left out of the rest of the shot, also by the list the rewound cast keeps for a step.
 local hat = {}
 walls[2] = {
-	min = Vector3.new(-1, -1, -5),
-	max = Vector3.new(1, 1, -4),
+	min = Vector3.new(-1, -1, 4),
+	max = Vector3.new(1, 1, 5),
 	instance = {
 		Parent = hat,
 		FindFirstAncestorWhichIsA = function()
@@ -343,7 +343,7 @@ walls[2] = {
 		end,
 	},
 }
-near(fireFrom(-Vector3.zAxis, 0).traveled, 100, "the shot goes on past a hat")
+near(fireFrom(Vector3.zAxis, 0).traveled, 100, "the shot goes on past a hat")
 walls[2] = nil
 
 print("Rewind shot checks passed")
