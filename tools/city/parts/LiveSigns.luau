@@ -342,7 +342,7 @@ function LiveSigns.place(k: any, kind: Kind, at: Mount, options: Options?): any
 	end
 
 	-- Coloured light on the wall, without a light source: one soft shadow in the sign's colour on an unseen sheet.
-	local reach = if kind == "blade" then 3 else SPILL
+	local reach = SPILL
 	local sheet = box(
 		"spill",
 		-wide / 2 - reach,
