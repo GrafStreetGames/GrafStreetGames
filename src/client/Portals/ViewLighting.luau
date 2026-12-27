@@ -75,12 +75,12 @@ function ViewLighting.lampsNear(lights: { [Light]: true }, exit: CFrame): { Lamp
 			else nil
 		local distance = if at then (at.Position - exit.Position).Magnitude else math.huge
 		if at and distance < PortalView.LampDistance then
-			local face: any = if light:IsA("SurfaceLight") or light:IsA("SpotLight") then light.Face else nil
+			local face = if light:IsA("SurfaceLight") or light:IsA("SpotLight") then light.Face else nil
 			table.insert(found, {
 				distance = distance,
 				lamp = {
 					position = at.Position,
-					facing = if face then at:VectorToWorldSpace(Vector3.fromNormalId(face)) else nil,
+					facing = if face then at:VectorToWorldSpace(Vector3.FromNormalId(face)) else nil,
 					range = (light :: any).Range,
 					light = linear(light.Color) * light.Brightness * PortalView.LampLight,
 				},

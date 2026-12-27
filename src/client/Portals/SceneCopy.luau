@@ -9,6 +9,7 @@
 
 local RunService = game:GetService("RunService")
 
+local PortalLook = require(script.Parent.PortalLook)
 local PortalView = require(game:GetService("ReplicatedStorage").Shared.Config.PortalView)
 local Projection = require(script.Parent.Projection)
 local ViewLighting = require(script.Parent.ViewLighting)
@@ -33,7 +34,9 @@ type View = {
 	queue: { Scenery }, -- to copy, the most noticeable last
 	count: number,
 	moving: { [Scenery]: true },
-	ready: boolean, -- has everything it needs
+	ready: boolean, -- has enough to be shown
+	enough: number, -- it is ready once the queue is this short
+	mustChoose: boolean,
 	isFull: boolean, -- something new found no room
 	chosenAt: number,
 }
@@ -191,6 +194,8 @@ function SceneCopy.new(targets: { ViewportFrame }): SceneCopy
 			count = 0,
 			moving = {},
 			ready = false,
+			enough = 0,
+			mustChoose = false,
 			isFull = false,
 			chosenAt = 0,
 		}
@@ -303,7 +308,11 @@ function SceneCopy._put(self: SceneCopy, item: Scenery, index: number)
 	if item.copies[index] or view.count >= PortalView.MaxCopies or not self:_belongs(item, view) then
 		return
 	end
-	local copy = source:Clone()
+	local still = PortalLook.still(source)
+	local copy = (still or source):Clone()
+	if still then
+		copy.Size, copy.CFrame = source.Size, source.CFrame
+	end
 	strip(copy, KEPT_IN_PART)
 	copy.Anchored = true
 	copy.Reflectance = 0 -- a view has no scene to reflect, only a grey sky
@@ -343,18 +352,19 @@ function SceneCopy.look(self: SceneCopy, index: number, exit: CFrame, hidden: In
 		return
 	end
 	view.exit, view.hidden, view.ready = exit, hidden, false
+	view.queue = {}
 	for _, descendant in if hidden then hidden:GetDescendants() else {} do
 		self:_added(descendant) -- a portal placed on this frame hasn't been reported yet
 	end
 	view.lamps = ViewLighting.lampsNear(self.lights, exit)
-	self:_choose(index)
+	view.mustChoose = true
 end
 
 -- Queues up the most noticeable parts for a view, and what has to go.
 function SceneCopy._choose(self: SceneCopy, index: number)
 	local view = self.views[index]
 	local exit = view.exit :: CFrame
-	view.isFull, view.chosenAt = false, os.clock()
+	view.mustChoose, view.isFull, view.chosenAt = false, false, os.clock()
 
 	-- Sorted by whole widths of distance, which is close enough and takes one pass.
 	local buckets: { { Scenery } } = {}
@@ -397,12 +407,13 @@ function SceneCopy._choose(self: SceneCopy, index: number)
 	for place = #queue, 1, -1 do
 		table.insert(view.queue, queue[place])
 	end
+	view.enough = math.max(0, #view.queue - PortalView.ReadyCopies)
 	if isFull then
 		table.move(spare, 1, #spare, #view.queue + 1, view.queue)
 	end
 end
 
--- Whether a view has everything it needs. Until then it would show holes.
+-- Whether a view has enough to be shown: what is close and what is large. Small things keep arriving for a moment.
 function SceneCopy.isReady(self: SceneCopy, index: number): boolean
 	return self.views[index].ready
 end
@@ -410,8 +421,9 @@ end
 -- Does a few milliseconds of work per frame, so neither a new portal nor a loading map stalls the game.
 function SceneCopy._build(self: SceneCopy)
 	local start = os.clock()
+	local budget = PortalView.CopyTime
 	local function hasTime(): boolean
-		return os.clock() - start < PortalView.CopyTime
+		return os.clock() - start < budget
 	end
 	for actor in self.staleActors do
 		self.staleActors[actor] = nil
@@ -450,8 +462,16 @@ function SceneCopy._build(self: SceneCopy)
 		end
 	end
 
+	-- Choosing goes through every part of the map, so only one view does it per frame.
 	for index, view in self.views do
-		while #view.queue > 0 and hasTime() do
+		if view.mustChoose or (view.isFull and os.clock() - view.chosenAt > 1) then
+			self:_choose(index)
+			break
+		end
+	end
+	local function work(index: number, untilLeft: number)
+		local view = self.views[index]
+		while #view.queue > untilLeft and hasTime() do
 			local item = table.remove(view.queue) :: Scenery
 			if self.find[item.source] == item then
 				if self:_belongs(item, view) then
@@ -461,13 +481,17 @@ function SceneCopy._build(self: SceneCopy)
 				end
 			end
 		end
-		if view.isFull and os.clock() - view.chosenAt > 1 then
-			self:_choose(index)
+	end
+	-- First whatever keeps a view from being shown, with more time for it. A map that is still arriving isn't ready.
+	for index, view in self.views do
+		if view.exit and not view.ready and not view.mustChoose then
+			budget = PortalView.CopyTimeWaiting
+			work(index, view.enough)
+			view.ready = #view.queue <= view.enough and next(self.pending) == nil
 		end
-		-- A map that is still arriving isn't ready either.
-		if #view.queue == 0 and view.exit and next(self.pending) == nil then
-			view.ready = true
-		end
+	end
+	for index in self.views do
+		work(index, 0)
 	end
 
 	-- A slow round over everything catches what no event reports: rubble that has rolled away, parts that were moved

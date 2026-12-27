@@ -20,7 +20,15 @@ export type PortalLook = {
 
 local PortalLook = {}
 
-local animations: { (time: number) -> () } = {}
+-- What to draw instead of a moving mesh inside views: the same thing, standing still. Every ViewportFrame prepares a
+-- mesh again each time it changes, which cost 12 ms per frame with four views.
+local stills: { [BasePart]: BasePart } = setmetatable({}, { __mode = "k" }) :: any
+function PortalLook.still(part: BasePart): BasePart?
+	return stills[part]
+end
+
+type Animate = (time: number) -> ()
+local animations: { [PortalEnergy.Slot]: { ring: Animate, disc: Animate } } = {}
 
 local function setUp(part: BasePart)
 	part.Anchored = true
@@ -41,7 +49,6 @@ local function energyPart(energy: PortalEnergy.Energy): BasePart
 	part.Transparency = 0.03 -- lets the points' own transparency show, which 0.01 does not at low graphics quality
 	part.PivotOffset = CFrame.new(0, 0, energy.lift)
 	setUp(part)
-	table.insert(animations, energy.animate)
 	return part
 end
 
@@ -81,13 +88,21 @@ local function plainPart(slot: PortalEnergy.Slot, isRing: boolean): BasePart
 end
 
 -- Made once, before the first portal: making a mesh part waits, and a portal has to show at once.
-local function makeTemplates(slot: PortalEnergy.Slot): { ring: BasePart, disc: BasePart }
+type Template = { ring: BasePart, disc: BasePart, stillRing: BasePart?, stillDisc: BasePart? }
+local function makeTemplates(slot: PortalEnergy.Slot): Template
 	if PortalView.MovingEnergy then
-		local allowed, ring, disc = pcall(function()
-			return energyPart(PortalEnergy.ring(slot)), energyPart(PortalEnergy.disc(slot))
+		local allowed, template = pcall(function(): Template
+			local ringEnergy, discEnergy = PortalEnergy.ring(slot), PortalEnergy.disc(slot)
+			animations[slot] = { ring = ringEnergy.animate, disc = discEnergy.animate }
+			return {
+				ring = energyPart(ringEnergy),
+				disc = energyPart(discEnergy),
+				stillRing = energyPart(PortalEnergy.ring(slot)),
+				stillDisc = energyPart(PortalEnergy.disc(slot)),
+			}
 		end)
 		if allowed then
-			return { ring = ring, disc = disc }
+			return template
 		end
 		warn(
 			"Portals use their plain look. Allow Mesh / Image APIs in the experience's settings for the full one."
@@ -97,10 +112,17 @@ local function makeTemplates(slot: PortalEnergy.Slot): { ring: BasePart, disc: B
 end
 local templates = { A = makeTemplates("A"), B = makeTemplates("B") }
 
--- One call per frame moves the energy of every portal.
-function PortalLook.animate(time: number)
-	for _, animate in animations do
-		animate(time)
+-- Moves the energy of every portal: end A and end B take turns, a frame each.
+-- `hasDiscs` is whether any disc is in sight. Rings always are.
+local turn: PortalEnergy.Slot = "A"
+function PortalLook.animate(time: number, hasDiscs: boolean)
+	turn = if turn == "A" then "B" else "A"
+	local animate = animations[turn]
+	if animate then
+		animate.ring(time)
+		if hasDiscs then
+			animate.disc(time)
+		end
 	end
 end
 
@@ -109,17 +131,25 @@ function PortalLook.new(slot: PortalEnergy.Slot, parent: Instance): PortalLook
 	local model = Instance.new("Model")
 	model.Name = `Portal{slot}`
 
-	local ring = templates[slot].ring:Clone()
+	local template = templates[slot]
+	local ring = template.ring:Clone()
 	ring.Name = "ring"
-	ring.Parent = model
-	local disc = templates[slot].disc:Clone()
+	local disc = template.disc:Clone()
 	disc.Name = "disc"
+	if template.stillRing and template.stillDisc then
+		stills[ring], stills[disc] = template.stillRing, template.stillDisc
+	end
+	ring.Parent = model
 	disc.Parent = model
 	local discGui = disc:FindFirstChildOfClass("SurfaceGui") -- only the plain look has one
-	local echo = if discGui then Instance.new("Part") else ring:Clone() -- a second ring that bursts outwards on opening
-	setUp(echo)
-	echo.Name = "echo"
-	echo.Parent = model
+	local echo: BasePart? = nil -- a second ring that bursts outwards on opening
+	if not discGui then
+		local burst = ring:Clone()
+		burst.Name = "echo"
+		burst.Archivable = false -- keeps it out of views
+		burst.Parent = model
+		echo = burst
+	end
 
 	local rim = Instance.new("Part") -- where the sparks and light come from
 	rim.Name = "rim"
@@ -163,9 +193,15 @@ function PortalLook.new(slot: PortalEnergy.Slot, parent: Instance): PortalLook
 			part.Size = PortalEnergy.Extent * Vector3.new(stretch.X, stretch.Y, 1)
 			part:PivotTo(cframe)
 		end
-		echo.Size = ring.Size * Vector3.new(1 + 0.35 * (1 - flare), 1 + 0.35 * (1 - flare), 1)
-		echo:PivotTo(cframe)
-		echo.Transparency = if flare > 0 then 1 - flare * 0.7 else 1
+		if echo and flare > 0 then
+			local growth = 1 + 0.35 * (1 - flare)
+			echo.Size = ring.Size * Vector3.new(growth, growth, 1)
+			echo:PivotTo(cframe)
+			echo.Transparency = 1 - flare * 0.7
+		elseif echo then
+			echo:Destroy()
+			echo = nil
+		end
 		rim.Size = Vector3.new(size.X * scale, 0.1, size.Y * scale)
 		rim.CFrame = cframe * CFrame.new(0, 0, -0.6) * CFrame.Angles(math.pi / 2, 0, 0)
 		flash.Brightness = PortalView.LightBrightness * 2.5 * flare

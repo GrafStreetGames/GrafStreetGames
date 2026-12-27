@@ -241,7 +241,13 @@ RunService:BindToRenderStep("PortalCameraTurn", Enum.RenderPriority.Camera.Value
 RunService:BindToRenderStep("PortalView", Enum.RenderPriority.Last.Value, function(deltaTime: number)
 	local portals = PortalRegistry.getPlaced()
 	updateLooks(portals, deltaTime)
-	PortalLook.animate(os.clock())
 	updateWindows(portals, deltaTime)
+	if #portals > 0 or #closing > 0 then
+		local hasDiscs = #closing > 0
+		for _, visual in shown do
+			hasDiscs = hasDiscs or visual.cover > 0
+		end
+		PortalLook.animate(os.clock(), hasDiscs)
+	end
 	RefusedCue.update()
 end)

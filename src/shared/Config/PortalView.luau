@@ -14,7 +14,9 @@ return table.freeze({
 	LitWidth = 2.5, -- neon parts count as this much wider
 	MaxCopies = 3000, -- parts per view, the most noticeable first
 	SpareCopies = 300, -- of those, kept free for things that appear later, such as rubble
-	CopyTime = 0.003, -- seconds of copying per frame
+	ReadyCopies = 700, -- a view is shown once it has this many, and the rest follow
+	CopyTime = 0.002, -- seconds of copying per frame
+	CopyTimeWaiting = 0.005, -- the same while a view can't be shown yet
 	CheckedPerFrame = 150, -- parts looked at again per frame, to catch what has moved
 
 	-- ViewportFrames can't draw the sky, shadows or post effects. These bring the picture close to the scene:

@@ -29,7 +29,7 @@ PortalEnergy.Extent = Vector3.new(Portals.Size.X + 6, Portals.Size.Y + 6, 1.6)
 local HALF = Portals.Size / 2
 local RING_LIFT, DISC_LIFT = 0.75, 0.4
 local TAU = math.pi * 2
-local RING_STEPS = 144
+local RING_STEPS = 120
 local DISC_STEPS, DISC_ROWS = 72, 18
 
 local WHITE = Color3.new(1, 1, 1)
