@@ -124,6 +124,26 @@ return function(k: Kit.Kit)
 					else "steady",
 			})
 		end
+		-- A broken centre line from here to the next one.
+		if wide >= 24 then
+			for i = 0, 3 do
+				local x, za = (x0 + x1) / 2, z + 11 + i * 7
+				if Layout.floorKind(turn * x, turn * za) ~= nil and not Layout.dug(x, za) then
+					k.box(
+						"UnderStreets",
+						"dash",
+						turn * (x - 0.3),
+						0.02,
+						turn * za,
+						turn * (x + 0.3),
+						0.05,
+						turn * (za + 3.4),
+						PALE,
+						Shared.DECOR
+					)
+				end
+			end
+		end
 		-- Road paint under it: a crossing, which the eye reads as a street and not as a floor.
 		for i = 0, math.floor((wide - 4) / 3.2) do
 			local x = x0 + 2 + i * 3.2
@@ -364,8 +384,14 @@ return function(k: Kit.Kit)
 		end
 		-- Joints in the wall below, and one bundle of cable sagging along it.
 		if close then
-			for at = a0 + 4.5, a1 - 3, 9 do
+			for at = a0 + 3, a1 - 2, 4.5 do
 				on("seam", at - 0.08, at + 0.08, 1.5, 12.8, 0, 0.11, Shared.TRIM)
+			end
+		end
+		-- Courses across the wall below, at two heights.
+		if close and run.wide >= 6 then
+			for _, y in { 5.3, 10.4 } do
+				on("course", a0 + 0.4, a1 - 0.4, y, y + 0.14, 0, 0.13, Shared.TRIM)
 			end
 		end
 		if run.wide >= 10 then
@@ -479,6 +505,43 @@ return function(k: Kit.Kit)
 					Shared.STEEL,
 					metal
 				)
+			end
+		end
+	end
+
+	-- And their long faces: a flat sign high up and vent slots below.
+	for _, g in Layout.grid do
+		local x, z, hx, hz = g[1], g[2], g[3], g[4]
+		if z >= 0 or math.abs(x) < 188 or Layout.radius(x, z) > 330 or hz < 3 then
+			continue
+		end
+		for _, side in { -1, 1 } do
+			local xx = x + side * (hx + 0.95)
+			if not clear(xx, z, 5) or Layout.gateZone(xx, z, 3) or Layout.hit(Layout.solidLow, xx, z, 0) then
+				continue
+			end
+			seed += 1
+			for _, t in { 1, -1 } do
+				LiveSigns.place(k, "panel", { face = "+x", x = t * xx, y = 16.2, z = t * z }, {
+					colour = NEONS[seed % #NEONS + 1],
+					wide = math.clamp(hz * 2 - 1, 3, 7),
+					high = 3.5,
+					lit = seed % 2 == 0,
+				})
+				for i = -2, 2 do
+					k.box(
+						"UnderStreets",
+						"pier slot",
+						t * (x + side * hx),
+						3,
+						t * (z + i * 1.1 - 0.3),
+						t * (x + side * (hx + 0.16)),
+						6,
+						t * (z + i * 1.1 + 0.3),
+						Shared.TRIM,
+						Shared.DECOR
+					)
+				end
 			end
 		end
 	end
