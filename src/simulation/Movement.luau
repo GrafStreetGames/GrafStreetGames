@@ -76,6 +76,7 @@ end
 -- The root's predicted attribute budget is full, so newer movement state lives on the Humanoid.
 local function readSnapshot(root: BasePart, humanoid: Humanoid, now: number): Snapshot
 	local chain = humanoid:GetAttribute("MoveWallChain")
+	local runDir = humanoid:GetAttribute("MoveRunDir")
 	return {
 		State = readStringAttr(root, "MoveState", "Airborne"),
 		StateAt = readNumberAttr(root, "MoveStateAt", now),
@@ -98,6 +99,8 @@ local function readSnapshot(root: BasePart, humanoid: Humanoid, now: number): Sn
 		MantleReadyAt = readNumberAttr(root, "MoveMantleReadyAt", 0),
 		WallChain = if type(chain) == "number" then chain else 0,
 		Plain = humanoid:GetAttribute("MovePlain") == true,
+		RunDir = if typeof(runDir) == "Vector3" then runDir else nil,
+		BoostSpent = humanoid:GetAttribute("MoveBoostSpent") == true,
 	}
 end
 
@@ -107,6 +110,12 @@ local function writeSnapshot(root: BasePart, humanoid: Humanoid, snapshot: Snaps
 	end
 	if humanoid:GetAttribute("MovePlain") ~= (snapshot.Plain == true) then
 		humanoid:SetAttribute("MovePlain", snapshot.Plain == true)
+	end
+	if humanoid:GetAttribute("MoveRunDir") ~= (snapshot.RunDir or Vector3.zero) then
+		humanoid:SetAttribute("MoveRunDir", snapshot.RunDir or Vector3.zero)
+	end
+	if humanoid:GetAttribute("MoveBoostSpent") ~= (snapshot.BoostSpent == true) then
+		humanoid:SetAttribute("MoveBoostSpent", snapshot.BoostSpent == true)
 	end
 	writeAttrIfChanged(root, "MoveState", snapshot.State)
 	writeAttrIfChanged(root, "MoveStateAt", snapshot.StateAt)
@@ -340,8 +349,16 @@ local function stepPlayer(player: Player, now: number, dt: number)
 	local running = previous.State == "WallRun"
 	if not grounded and (jumpPressed or running or wish.Magnitude > config.MoveDeadzone) then
 		local runNormal = if running then previous.RunNormal else Vector3.zero
-		wallNormal, mantleTarget =
-			Traversal.Probe(root, rootToSole, wish, params, previous.LastWallNormal, runNormal, jumpPressed)
+		wallNormal, mantleTarget = Traversal.Probe(
+			root,
+			rootToSole,
+			wish,
+			params,
+			previous.LastWallNormal,
+			runNormal,
+			jumpPressed,
+			if running then previous.RunDir else nil
+		)
 	end
 
 	-- How high the feet are, only for deciding whether a new run may start.
@@ -351,6 +368,8 @@ local function stepPlayer(player: Player, now: number, dt: number)
 		local floor = workspace:Raycast(root.Position, -UP * (rootToSole + reach), params)
 		height = if floor then floor.Distance - rootToSole else reach
 	end
+	-- A new run wants wall ahead too, so hopping past a post does not grab it.
+	local brush = wallNormal ~= nil and not running and Traversal.Brush(root, wish, wallNormal, params)
 
 	local gravity = Vector3.new(0, -workspace.Gravity, 0)
 	-- Measured in Studio: GroundController with Friction=0, FrictionWeight=100 passes free tangent gravity.
@@ -364,6 +383,7 @@ local function stepPlayer(player: Player, now: number, dt: number)
 		mantleTarget = mantleTarget,
 		look = readLook(player) or (if wish.Magnitude > config.MoveDeadzone then wish else nil),
 		height = height,
+		brush = brush,
 		velocity = velocity,
 		wish = wish,
 		normal = normal,

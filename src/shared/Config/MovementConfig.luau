@@ -7,6 +7,8 @@ return table.freeze({
 	GroundDecel = 450,
 	AirAccel = 56,
 	AirDecel = 0,
+	-- Sideways studs/s2 for steering earned speed. It turns the heading and never adds speed.
+	AirTurnAccel = 125,
 	-- Ordinary airtime (a plain jump or a ledge) turns and stops firmly. Earned speed keeps the two above.
 	AirControlAccel = 220,
 	AirControlBrake = 220,
@@ -31,6 +33,8 @@ return table.freeze({
 	JetBoostTime = 0.12,
 	JetBoostRise = 28,
 	JetBoostAccel = 270,
+	-- Seconds of fuel burned on each relight in one airtime.
+	JetRestartTime = 0.05,
 	JetRiseSpeed = 19,
 	JetAccel = 180,
 	WallReach = 1.25,
@@ -47,14 +51,17 @@ return table.freeze({
 	WallRunCatchTime = 0.25,
 	WallRunCatchAccel = 260,
 	WallRunMinHeight = 2,
+	-- Studs of wall that must lie ahead before a new run starts.
+	WallRunMinLength = 4,
 	-- Running this long earns one more kick at the limit.
 	WallRunEarn = 0.25,
 	WallRunCornerKeep = 0.85,
-	-- Each kick since landing raises the next run's speed, and past two it lifts less.
+	-- Each kick since landing raises the next run's speed. Past two it lifts less, down to nothing,
+	-- so kicking between two close walls cannot climb forever.
 	WallRunChainSpeed = 3,
 	WallRunChainMax = 52,
-	WallChainFade = 0.12,
-	WallChainFloor = 0.4,
+	WallChainFade = 0.15,
+	WallChainFloor = 0,
 	WallRunPull = 1.5,
 	WallRunIntent = 0.4,
 	-- Mid run, turning the view this far off the wall keeps the run, so a kick can be aimed.

@@ -49,6 +49,7 @@ for _, hz in { 30, 60, 120 } do
 			position = o.position or zero,
 			look = o.look,
 			height = o.height,
+			brush = o.brush,
 		}, config)
 	end
 	local takeoff = run({ buttons = 1 })
@@ -1054,5 +1055,91 @@ for _, hz in { 30, 60, 120 } do
 	assert(inAir(out * 51, zero, hop).Magnitude == 0, "earned speed coasts")
 	local kicked = run({ air = true, wallNormal = out, buttons = 1 }).next
 	assert(inAir(out * 26, zero, kicked).Magnitude == 0, "a wall jump keeps its momentum")
+	-- An end wall: forward held turns onto it, and a bounce never drives the run back.
+	local cornered = run(
+		{ air = true, now = 10.05, wallNormal = -forth, wish = forth, look = forth, velocity = forth * 44 },
+		ran
+	)
+	local carried = forth * 44 + cornered.kick
+	assert(
+		cornered.next.State == "WallRun" and carried:Dot(out) >= 0.8 * 44,
+		"forward carries round a corner"
+	)
+	assert(carried:Dot(forth) <= config.WallRunPull + 0.001, "nothing is left heading into the end wall")
+	local bounced = run(
+		{ air = true, now = 10.1, wallNormal = -forth, wish = forth, look = forth, velocity = out * 15 },
+		cornered.next
+	)
+	assert(bounced.next.State == "WallRun" and bounced.accel.X > 0, "forward into the face keeps the heading")
+	local aim = V(math.sin(math.rad(45)), 0, math.cos(math.rad(45)))
+	local reversed =
+		run({ air = true, now = 10.1, wallNormal = out, wish = aim, look = aim, velocity = -forth * 15 }, ran)
+	assert(reversed.accel.Z > 0, "a bounce never reverses an aimed run")
+	local about = run(
+		{ air = true, now = 10.1, wallNormal = out, wish = -forth, look = -forth, velocity = forth * 44 },
+		ran
+	)
+	assert(about.accel.Z < 0, "turning right round does not carry on the old way")
+
+	-- A hair above the lift still sags.
+	local hair = run({
+		air = true,
+		now = 10.3,
+		wallNormal = out,
+		wish = forth,
+		velocity = V(0, config.WallRunLift + 0.00001, 44),
+	}, ran)
+	assert(hair.next.State == "WallRun" and hair.accel.Y + gravity.Y < -1, "the sag starts")
+
+	-- Earned speed steers without gaining or losing any.
+	local flight = run({ air = true, velocity = forth * 51 }).next
+	local velocity = forth * 51
+	for i = 1, math.ceil(0.4 * hz) do
+		local step = run({ air = true, now = 10 + i / hz, velocity = velocity, wish = aim }, flight)
+		flight = step.next
+		velocity += step.accel / hz
+		assert(velocity.Magnitude <= 51.001, "steering adds no speed")
+	end
+	assert(velocity.Unit:Dot(aim) > 0.999 and velocity.Magnitude > 50.9, "a 45 degree turn takes under 0.4 s")
+
+	-- A kick landing keeps its speed along the wall.
+	local landing = run({ air = true, velocity = forth * 100 }).next
+	landing.State, landing.WallChain = "Airborne", 2
+	local arriving = -out * 26 + forth * 30
+	local caught = run({ air = true, wallNormal = out, wish = forth, velocity = arriving }, landing)
+	local after = arriving + caught.kick
+	assert(
+		caught.next.State == "WallRun" and after.Z >= 0.85 * arriving.Magnitude - 0.001,
+		"speed is redirected"
+	)
+	assert(after.Magnitude <= arriving.Magnitude + 0.001 and after.X >= -config.WallRunPull - 0.001)
+
+	-- A post or the last studs of a wall cannot start a run, though a kick still works.
+	local brushed = { air = true, wallNormal = out, wish = forth, velocity = forth * 44, brush = true }
+	assert(run(brushed).next.State ~= "WallRun", "no run on a brush")
+	brushed.buttons = 1
+	assert(run(brushed).next.State == "WallJump", "a brush can be kicked off")
+
+	-- One opening boost per airtime: tapping the jetpack cannot out-climb holding it.
+	local function rise(tapped)
+		local snapshot = run({ air = true }).next
+		local speed, feet, peak = config.JumpSpeed, 0, 0
+		for i = 1, 8 * hz do
+			local t = i / hz
+			local held = t > config.JetDelay and (not tapped or (t * 7) % 1 < 0.7)
+			local result = run({
+				air = true,
+				now = 10 + t,
+				velocity = V(0, speed, 0),
+				buttons = if held then 1 else 0,
+			}, snapshot)
+			snapshot = result.next
+			speed += (result.accel.Y + gravity.Y) / hz
+			feet += speed / hz
+			peak = math.max(peak, feet)
+		end
+		return peak
+	end
+	assert(rise(true) <= rise(false) + 2, "tapping " .. rise(true) .. " against " .. rise(false))
 end
 print("Movement rules passed at 30/60/120 Hz")

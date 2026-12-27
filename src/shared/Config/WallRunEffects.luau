@@ -2,7 +2,7 @@
 -- What a wall run looks and sounds like. Client only: nothing here changes gameplay.
 return table.freeze({
 	-- Camera. Degrees of field of view, studs, seconds.
-	Fov = 7,
+	Fov = 9,
 	FovPerChain = 1,
 	FovMax = 10,
 	KickFov = 2,

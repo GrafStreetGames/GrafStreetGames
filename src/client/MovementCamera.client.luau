@@ -208,7 +208,9 @@ local function updateCamera(dt: number)
 	local aiming = weaponAttribute(root, "CombatADS") == true
 	local chainValue = weaponAttribute(root, "MoveWallChain")
 	local chain = if type(chainValue) == "number" then chainValue else 0
-	if state == "WallRun" or state == "WallJump" then
+	-- The chain's view stays wide between walls; the count is zero again on landing.
+	local between = chain > 0 and (state == "Airborne" or state == "Jetpack")
+	if state == "WallRun" or state == "WallJump" or between then
 		local extra = math.min(feel.Fov + feel.FovPerChain * chain, feel.FovMax)
 		if state == "WallJump" and stateAt and time() - stateAt < feel.KickFovTime then
 			extra = math.min(extra + feel.KickFov, feel.FovMax)
