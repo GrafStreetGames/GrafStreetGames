@@ -44,6 +44,9 @@ local function canHoldPortal(hit: RaycastResult, requireMarked: boolean): boolea
 	return part.Anchored
 		and not part:IsA("Terrain") -- never flat enough
 		and math.abs(hit.Normal.Y) <= MAX_LEAN
+		-- Breakable walls and glass take none: the portal would stay in the air after they are gone.
+		and part:GetAttribute("Mat") == nil
+		and not part:HasTag("BreakablePane")
 		and (not requireMarked or part:HasTag(Config.WallTag))
 end
 

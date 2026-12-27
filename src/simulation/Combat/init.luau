@@ -11,6 +11,7 @@ local Lean = require(script.Lean)
 local PortalRegistry = require(ReplicatedStorage.Shared.PortalRegistry)
 local PortalShots = require(ReplicatedStorage.Shared.PortalShots)
 local Range = require(script.Range_greybox)
+local StructureHits = require(script.StructureHits)
 local WeaponState = require(script.WeaponState)
 local portalState = require(ReplicatedStorage.Shared.PortalState)
 
@@ -171,6 +172,18 @@ local function stepShots(now: number, dt: number)
 				else
 					hits[victim] = hit
 				end
+			end
+			local struck = if finished then projectile.impactPart else nil
+			if struck then
+				-- This step runs on the server only, so one bullet is queued once.
+				StructureHits.queue(
+					shot.attacker,
+					shot.weapon.name,
+					struck,
+					projectile.position,
+					projectile.impactNormal or Vector3.zero,
+					projectile.velocity.Unit
+				)
 			end
 			if not finished then
 				shot.projectiles[remaining] = projectile
