@@ -1,5 +1,7 @@
 # Art direction
 
+> **The city now has two levels (2026-12-27).** The night rules in this guide (always night, rain, the 70 / 20 / 10 light balance) apply to the **under layer**. The upper level is in daylight; its rules follow in a separate change. See [GAME_DESIGN](GAME_DESIGN.md) and [MAP](MAP.md).
+
 The one style guide for everything you can see: maps, models, props, weapons, characters, effects and UI. Read it before making any of them. If another document disagrees about the look, this one wins. Change it through a PR.
 
 **How sure are the numbers?** Unless a line says *rule* or *measured*, a number is a **starting value**: nobody has approved it in game yet. Units are studs. A player is about 5 studs tall. Colours are RGB, 0 to 255.
