@@ -181,6 +181,10 @@ local function build(playerGui: PlayerGui, root: BasePart)
 		hits[i] = mark(pivot, "Hit", 10, 3, i * 90 + 45)
 	end
 	local result = label(pivot, "Result", 0, 41, 210, 15)
+	-- Why the gadget key did nothing, where the eyes already are.
+	local refused = label(pivot, "Refused", 0, 66, 300, 18)
+	refused.TextColor3 = amber
+	refused.TextStrokeTransparency = 0.25
 	local warning = mark(pivot, "Incoming", 42, 5, 0)
 	warning.BackgroundColor3 = red
 	gui.Parent = playerGui
@@ -210,6 +214,7 @@ local function build(playerGui: PlayerGui, root: BasePart)
 		opticalScale = opticalScale,
 		hits = hits,
 		result = result,
+		refused = refused,
 		warning = warning,
 		shot = (weaponAttribute(root, "CombatShot") :: number?) or 0,
 		kick = 0,
@@ -263,14 +268,14 @@ local function updateStatus(ui: View, weapon: Weapon, now: number)
 		ui.hint.Text = key .. name
 		local gadget = character and character:GetAttribute("LoadoutGadget")
 		ui.gadget.Text = ""
-		ui.gadget.TextColor3 = white
 		local refusedAt = character and character:GetAttribute("GadgetRefusedAt")
+		local refused = type(refusedAt) == "number" and now - refusedAt >= 0 and now - refusedAt < 1.5
+		ui.refused.Text = if refused and character
+			then tostring(character:GetAttribute("GadgetRefused"))
+			else ""
 		-- Touch has no gadget button yet, so it shows no gadget.
 		if input == Enum.PreferredInput.Touch then
 			ui.gadget.Text = ""
-		elseif type(refusedAt) == "number" and now - refusedAt >= 0 and now - refusedAt < 1.5 then
-			ui.gadget.Text = tostring(character and character:GetAttribute("GadgetRefused"))
-			ui.gadget.TextColor3 = amber
 		elseif type(gadget) == "string" and gadget ~= "" then
 			local readyAt = character and character:GetAttribute("GadgetReadyAt")
 			local wait = if type(readyAt) == "number" then math.ceil(readyAt - now) else 0

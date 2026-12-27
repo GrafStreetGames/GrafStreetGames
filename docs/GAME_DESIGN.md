@@ -94,6 +94,7 @@ Nobody has confirmed these. They are what the code does until the team decides; 
 - No unlocks, shop, attachments or streaks: everything is open.
 - Reserve ammo never runs out, because two weapons and no pickups would run dry.
 - The choice lasts until the player leaves. Nothing is saved.
+- A menu left open while dead closes when the new life starts.
 - One gadget of two, on C (D-pad up): Burst, a bouncing grenade (does not travel through portals, never hurts its thrower), or Barrier, low cover that stands for 12 s, one per player. The sidearm has one choice, so it is shown and cannot be opened.
 
 ## Undecided

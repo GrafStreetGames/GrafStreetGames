@@ -15,6 +15,7 @@ for _, weapon in Combat.Weapons do
 	end
 end
 local Arms = require(script.Parent.Arms)
+local GadgetGesture = require(script.Parent.GadgetGesture)
 local Lean = require(ReplicatedStorage.Simulation.Combat.Lean)
 local Motion = require(script.Parent.Motion)
 local tracks = script.Parent.Flair
@@ -481,6 +482,7 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 		part.CFrame = action * rest
 	end
 	Arms.update(rig.arms, view, pivot, if rig.pump then action else pivot, mag, reach, gait)
+	GadgetGesture.step(root, rig.arms, view, rig.model)
 	return rig.muzzle.WorldPosition
 end
 

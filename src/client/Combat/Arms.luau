@@ -109,6 +109,18 @@ local function pose(l: Limb, hand: CFrame, view: CFrame, elbow: Vector3)
 	l.band.CFrame = frame * C(0, 0, -0.15)
 end
 
+-- Takes the support hand off the gun, for a throw or a placement. Call after update.
+function Arms.reach(pair: Pair, view: CFrame, goal: CFrame, weight: number, open: number): CFrame
+	local left = pair.left
+	local hand = left.hand:GetPivot():Lerp(goal, weight)
+	pose(left, hand, view, V(-0.95, -1.5, -0.2))
+	left.thumb.CFrame = hand * thumbPose(-1, open)
+	for index, finger in left.fingers do
+		finger.CFrame = hand * fingerPose(-1, index - 1, open)
+	end
+	return hand
+end
+
 function Arms.update(
 	pair: Pair,
 	view: CFrame,

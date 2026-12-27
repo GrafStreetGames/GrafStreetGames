@@ -556,6 +556,8 @@ function Menu.isOpen(): boolean
 end
 
 local selectedBefore: GuiObject? = nil
+-- The life the panel was opened in, or nil if it was opened while dead.
+local openedIn: Model? = nil
 local laidOut = false
 
 local function fit()
@@ -586,6 +588,7 @@ function Menu.open()
 	end
 	selectedBefore = GuiService.SelectedObject
 	said, closeOn = "", nil
+	openedIn = living()
 	gui.Enabled = true
 	for _, slot in ALL_SLOTS do
 		table.insert(connections, player:GetAttributeChangedSignal("LoadoutNext" .. slot):Connect(refresh))
@@ -630,6 +633,13 @@ end
 
 local untilRefresh = 0
 function Menu.step(dt: number)
+	-- A new life starts with a clear view, whatever was left open.
+	local life = living()
+	if life and life ~= openedIn then
+		closeOn = nil
+		Menu.close()
+		return
+	end
 	fit()
 	clock += dt
 	if spinning then

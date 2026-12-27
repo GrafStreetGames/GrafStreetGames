@@ -1,10 +1,13 @@
 --!strict
--- Placeholder gadget shapes, built from blocks in code. They have no sounds and
--- no throwing motion yet, so they stay marked as greybox.
+-- Placeholder gadget shapes, built from blocks in code. Sounds and motion are on
+-- the client, with built-in engine sounds, so these stay marked as greybox.
 local Models = {}
 
 local frame = Color3.fromRGB(96, 110, 128)
-local panel = Color3.fromRGB(52, 62, 78)
+-- Light enough that the shaded side still reads as a wall, not a hole.
+local plate = Color3.fromRGB(150, 164, 180)
+local rib = Color3.fromRGB(196, 207, 218)
+local panel = Color3.fromRGB(118, 134, 154)
 local shell = Color3.fromRGB(66, 74, 90)
 local mint = Color3.fromRGB(84, 196, 170)
 local orange = Color3.fromRGB(255, 163, 53)
@@ -41,13 +44,28 @@ end
 function Models.barrier(at: CFrame): Model
 	local model = named("Barrier", at)
 	for _, side in { -1, 1 } do
-		block(model, at, side * 3.75, 0, 0, Vector3.new(0.5, 4, 1), frame)
+		block(model, at, side * 3.75, 0, 0, Vector3.new(0.5, 4, 1), plate)
 		block(model, at, side * 3, -1.75, 0, Vector3.new(0.75, 0.5, 2.5), frame)
 	end
 	block(model, at, 0, -0.25, 0, Vector3.new(7, 3.5, 0.6), panel)
-	block(model, at, 0, 1.75, 0, Vector3.new(7, 0.5, 0.9), frame)
-	block(model, at, 0, -0.5, 0, Vector3.new(0.5, 3, 0.8), frame)
-	block(model, at, 0, 1.25, 0, Vector3.new(7, 0.25, 0.7), mint)
+	block(model, at, 0, 1.75, 0, Vector3.new(7, 0.5, 0.9), plate)
+	block(model, at, 0, -0.5, 0, Vector3.new(0.5, 3, 0.8), plate)
+	local accent = block(model, at, 0, 1.25, 0, Vector3.new(7, 0.25, 0.75), mint)
+	accent.Material = Enum.Material.Neon
+	-- Voxel trim on both faces. It never stops a shot or a body: the plate does.
+	local trim = {}
+	for _, side in { -1, 1 } do
+		-- Two louvres, a kick plate and a corner block on each half.
+		table.insert(trim, block(model, at, side * 1.9, 0.35, 0, Vector3.new(2.25, 0.25, 0.8), rib))
+		table.insert(trim, block(model, at, side * 1.9, -0.25, 0, Vector3.new(2.25, 0.25, 0.8), rib))
+		table.insert(trim, block(model, at, side * 1.9, -1.6, 0, Vector3.new(3, 0.5, 0.75), frame))
+		table.insert(trim, block(model, at, side * 3.1, 0.75, 0, Vector3.new(0.5, 0.5, 0.8), frame))
+	end
+	for _, part in trim do
+		part.CanCollide = false
+		part.CanQuery = false
+		part.CanTouch = false
+	end
 	return model
 end
 
