@@ -25,7 +25,21 @@ return function(k: Kit.Kit, site: Site.Site)
 	local counts: { [string]: number } = {}
 	local lamps, made = 0, 0
 
+	-- The doorways of the shop rooms and the passages between them stay bare.
+	local openings: { any } = {}
+	for _, item in k.unit.Parent:GetDescendants() do
+		if item:IsA("BasePart") and (item.Name == "shop passage" or item:HasTag("ShopRoom")) then
+			table.insert(openings, item)
+		end
+	end
+
 	local function marked(p: any, out: any): boolean
+		for _, o in openings do
+			local d = p - o.CFrame.Position
+			if abs(d.Y) < 9 and abs(d.X) < o.Size.X / 2 + 4 and abs(d.Z) < o.Size.Z / 2 + 4 then
+				return true
+			end
+		end
 		for _, run in Layout.runs do
 			local axis = if string.sub(run.face, 2) == "x" then p.X else p.Z
 			local along = if string.sub(run.face, 2) == "x" then p.Z else p.X
@@ -294,7 +308,7 @@ return function(k: Kit.Kit, site: Site.Site)
 			end
 		else
 			-- A lamp on a long arm, swinging in the draught: the pool of light moves with it.
-			still("lamp arm", 0, 5, 1.3, 0.3, 0.3, 2.6, STEEL)
+			still("lamp arm", 0, 5, 1.05, 0.3, 0.3, 3.1, STEEL)
 			local top = at * CF.new(0, 4.9, -2.5)
 			local group = k.mover("swing lamp", top, { { "sway", Degrees = 11, Seconds = 3.2 } }, range)
 			part(group, "lamp cord", 0, 3.3, 2.5, 0.14, 3.2, 0.14, DARK)

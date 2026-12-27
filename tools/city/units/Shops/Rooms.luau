@@ -273,10 +273,18 @@ export type Look = {
 	trim: Rgb,
 	goods: { Rgb },
 	counter: Rgb,
+	sparse: boolean?, -- half the goods, where parts are short
 }
 
 local GLOW = { material = "Neon", solid = false, shadow = false }
 local DECOR = { solid = false, shadow = false }
+
+-- Where the doorway of a room lies along its wall: the same seed as for Rooms.build.
+function Rooms.doorway(room: Room, seed: number): (number, number)
+	local j = (seed % 7) * 0.006
+	local d0 = if seed % 2 == 0 then room.a0 + 0.5 + j else room.a1 - 0.5 - DOOR - j
+	return d0, d0 + DOOR
+end
 
 -- Floor, front with its doorway and glass, lamp, lit back wall, a counter, shelves and a table.
 function Rooms.build(k: Kit.Kit, room: Room, look: Look, seed: number)
@@ -307,8 +315,7 @@ function Rooms.build(k: Kit.Kit, room: Room, look: Look, seed: number)
 
 	-- The front.
 	local left = seed % 2 == 0
-	local d0 = if left then a0 + 0.5 + j else a1 - 0.5 - DOOR - j
-	local d1 = d0 + DOOR
+	local d0, d1 = Rooms.doorway(room, seed)
 	local w0, w1 = if left then d1 + 0.5 else a0 + 0.02, if left then a1 - 0.02 else d0 - 0.5
 	local function pane(p0, p1, y0, y1)
 		local glass = { material = "Glass", clear = 0.8, shadow = false }
@@ -329,8 +336,8 @@ function Rooms.build(k: Kit.Kit, room: Room, look: Look, seed: number)
 		for _, p in room.passages do
 			local r = if side == "back"
 				then rect(front, a0, a1, -deep - 0.3, -deep + 2.5)
-				elseif side == "low" then rect(front, a0 - 0.3, a0 + 2.5, -deep, 0)
-				else rect(front, a1 - 2.5, a1 + 0.3, -deep, 0)
+				elseif side == "low" then rect(front, a0 - 0.3, a0 + 2.5, -deep - 0.3, 0)
+				else rect(front, a1 - 2.5, a1 + 0.3, -deep - 0.3, 0)
 			if meets(r, p, 0) then
 				return true
 			end
@@ -403,7 +410,7 @@ function Rooms.build(k: Kit.Kit, room: Room, look: Look, seed: number)
 			local p0, p1 = out(shelves, 0, 0.9)
 			box("shelf", p0, p1, at, at + 0.25, -deep + 0.8, -2.5, look.trim, DECOR)
 			p0, p1 = out(shelves, 0.05, 0.75)
-			for n = 0, 1 do
+			for n = 0, if look.sparse then 0 else 1 do
 				local from = -deep + 1.3 + n * (deep - 5) / 2 + (row + seed) % 3 * 0.4
 				local c = look.goods[(seed + row * 2 + n) % #look.goods + 1]
 				box("goods", p0, p1, at + 0.25, at + 1.2 + n * 0.3, from, from + 2.2, c, DECOR)
@@ -468,11 +475,11 @@ function Rooms.shutter(
 		)
 	end
 	local dark = { 62, 66, 76 }
-	box("shutter", a0, a1, y - 0.02, y + high, 0, 0.3, rgb)
+	box("shutter", a0, a1, y - 0.02, y + high, -0.06, 0.3, rgb)
 	for row = 1, 3 do
 		box("rib", a0 + 0.1, a1 - 0.1, y + row * high / 4, y + row * high / 4 + 0.2, 0.3, 0.42, dark)
 	end
-	box("shutter box", a0 - 0.25, a1 + 0.25, y + high, y + high + 0.8, 0, 0.75, dark)
+	box("shutter box", a0 - 0.25, a1 + 0.25, y + high, y + high + 0.8, -0.07, 0.75, dark)
 end
 
 return Rooms

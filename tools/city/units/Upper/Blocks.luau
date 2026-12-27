@@ -98,7 +98,7 @@ return function(k: Kit.Kit)
 			a + wide + 0.8,
 			y - 0.8,
 			y + high + 0.8,
-			0.2,
+			0,
 			1,
 			Lib.STEEL,
 			Lib.METAL
@@ -423,7 +423,28 @@ return function(k: Kit.Kit)
 				end
 			end
 		end
-		Rooms.connect(site, taken, avoid)
+		-- No back door comes out through what stands on a wall: a window on a flat face, a shutter, a pier's foot.
+		local dressed = table.clone(avoid)
+		for _, f in faces do
+			local front = { face = f.name, at = f.at }
+			if open[f.name] and recess[f.name] == 0 then
+				table.insert(dressed, Rooms.rect(front, f.from, f.to, -1, 0))
+			elseif open[f.name] then
+				local length = f.to - f.from
+				local shops = math.max(1, math.floor(length / 26 + 0.5))
+				for p = 0, shops do
+					local a = f.from + p * length / shops
+					table.insert(dressed, Rooms.rect(front, a - 1.3, a + 1.3, -1, 0))
+				end
+			end
+		end
+		for _, segment in segments do
+			if not segment.room then
+				local front = { face = segment.face.name, at = segment.face.at }
+				table.insert(dressed, Rooms.rect(front, segment.a0 - 0.3, segment.a1 + 0.3, -1, 0))
+			end
+		end
+		Rooms.connect(site, taken, dressed)
 		-- A room with only its own front would be a trap: it stays shut.
 		for _, segment in segments do
 			local room = segment.room
@@ -1395,6 +1416,8 @@ return function(k: Kit.Kit)
 		if b.name == "Office north" or b.name == "Hotel" then
 			local f = faces[if (x0 + x1) > 0 then 2 else 1]
 			local a = f.from + 8 + i % 3
+			-- At the north-west one a lower wing stands against the foot of the lift: it starts above that roof.
+			local low = if x0 + x1 < 0 and z0 + z1 < 0 then 33 else 19
 			if open[f.name] then
 				for _, side in { -3, 2.6 } do
 					f.box(
@@ -1402,7 +1425,7 @@ return function(k: Kit.Kit)
 						"lift guide",
 						a + side,
 						a + side + 0.4,
-						UP + 18,
+						UP + low - 1,
 						roof,
 						0,
 						2.6,
@@ -1413,13 +1436,13 @@ return function(k: Kit.Kit)
 				local px, pz = f.point(a, 1.6)
 				local group = k.mover(
 					"glass lift",
-					k.CF.new(px, UP + 19, pz),
-					{ { "lift", Studs = roof - UP - 26, Seconds = 9 + index % 3, Wait = 3 } },
+					k.CF.new(px, UP + low, pz),
+					{ { "lift", Studs = roof - UP - 7 - low, Seconds = 9 + index % 3, Wait = 3 } },
 					{ range = 450, phase = index * 3 }
 				)
 				local alongZ = f.way[1] ~= 0
 				local function cab(name, up, h, deep, wide, rgb, o)
-					local cf = k.CF.new(px, UP + 19 + up + h / 2, pz)
+					local cf = k.CF.new(px, UP + low + up + h / 2, pz)
 					k.part(group, name, if alongZ then { deep, h, wide } else { wide, h, deep }, cf, rgb, o)
 				end
 				cab("lift floor", 0, 0.6, 2.6, 5.2, Lib.EDGE, { solid = false })
