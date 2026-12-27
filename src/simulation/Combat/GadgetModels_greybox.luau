@@ -7,9 +7,9 @@ local frame = Color3.fromRGB(96, 110, 128)
 -- Light enough that the shaded side still reads as a wall, not a hole.
 local plate = Color3.fromRGB(150, 164, 180)
 local rib = Color3.fromRGB(196, 207, 218)
-local panel = Color3.fromRGB(118, 134, 154)
+local panel = Color3.fromRGB(146, 162, 182)
 local shell = Color3.fromRGB(66, 74, 90)
-local mint = Color3.fromRGB(84, 196, 170)
+local mint = Color3.fromRGB(40, 150, 128)
 local orange = Color3.fromRGB(255, 163, 53)
 
 -- Blocks are placed around the model's pivot, which is the middle of the shape.

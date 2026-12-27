@@ -188,14 +188,14 @@ local function blast(marker: BasePart)
 	local light = Instance.new("PointLight")
 	light.Color = orange
 	light.Range = radius * 2
-	light.Brightness = 6
+	light.Brightness = 4
 	light.Parent = anchor
 	voiceOn(anchor, BOOM, 1.6, 0.55):Play()
 	task.delay(3, anchor.Destroy, anchor)
 	task.spawn(function()
 		for step = 1, 12 do
 			task.wait(0.03)
-			light.Brightness = 6 * (1 - step / 12)
+			light.Brightness = 4 * (1 - step / 12)
 		end
 		light:Destroy()
 	end)
@@ -315,6 +315,17 @@ local function step(dt: number)
 		end
 		-- Faster as the fuse runs down.
 		local age = now - fuse.since
+		-- Just out of the hand it would fill the screen.
+		local camera = workspace.CurrentCamera
+		local tooClose = age < 0.15
+			and camera ~= nil
+			and (camera.CFrame.Position - fuse.lamp.Position).Magnitude < 5
+		local model = fuse.lamp.Parent
+		for _, part in if model then model:GetChildren() else {} do
+			if part:IsA("BasePart") then
+				part.LocalTransparencyModifier = if tooClose then 1 else 0
+			end
+		end
 		local lit = math.floor(age * (3 + age * 4) * 2) % 2 == 0
 		fuse.lamp.Color = if lit then orange else dim
 		if lit and not fuse.lit then

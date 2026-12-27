@@ -10,7 +10,7 @@ local Gesture = {}
 
 local TIME = 0.45
 -- Fraction of the motion at which the grenade leaves the hand.
-local RELEASE = 0.45
+local RELEASE = 0.3
 
 local watched: Instance? = nil
 local uses = 0
@@ -51,8 +51,8 @@ function Gesture.step(root: BasePart, pair: Arms.Pair, view: CFrame, parent: Ins
 	local swing = math.clamp((t - 0.2) / 0.35, 0, 1)
 	-- A throw comes up past the shoulder and flicks forward. A barrier is pushed
 	-- down and away.
-	local from = if throwing then CFrame.new(-0.8, -0.3, -1.25) else CFrame.new(-0.55, -0.45, -1.3)
-	local to = if throwing then CFrame.new(-0.25, -0.2, -2.1) else CFrame.new(-0.35, -0.95, -1.9)
+	local from = if throwing then CFrame.new(-0.75, -0.55, -1.35) else CFrame.new(-0.55, -0.45, -1.3)
+	local to = if throwing then CFrame.new(-0.4, -0.4, -1.8) else CFrame.new(-0.35, -0.95, -1.8)
 	local turn = if throwing
 		then CFrame.Angles(0.55 - 1.1 * swing, 0, -0.3)
 		else CFrame.Angles(-0.5 * swing, 0, -1.2)
@@ -69,7 +69,7 @@ function Gesture.step(root: BasePart, pair: Arms.Pair, view: CFrame, parent: Ins
 		held = Models.burst()
 		canister = held
 		assert(held, "made above")
-		held:ScaleTo(0.6)
+		held:ScaleTo(0.35)
 		for _, part in held:GetDescendants() do
 			if part:IsA("BasePart") then
 				part.CastShadow = false
@@ -78,7 +78,7 @@ function Gesture.step(root: BasePart, pair: Arms.Pair, view: CFrame, parent: Ins
 		held.Parent = parent
 	end
 	assert(held, "made above")
-	held:PivotTo(hand * CFrame.new(0.05, 0.36, -0.04))
+	held:PivotTo(hand * CFrame.new(0.05, 0.27, -0.04))
 end
 
 return Gesture
