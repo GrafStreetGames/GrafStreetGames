@@ -2,7 +2,7 @@
 -- The round glass roof, closed: one clean pane for every field of the dark steel web, cut to its frame with a narrow
 -- gap under the bars, and a smooth steel collar round the rim. A triangular field is two right-angled panes with a
 -- mullion between them, so that every pane is one part and breaks by itself. Panes are not Glass material, which would
--- hide the hologram seen from below.
+-- hide the holographic fish seen from below.
 local Kit = require("../../kit")
 local Layout = require("../../layout")
 local Palette = require("../../palette")
