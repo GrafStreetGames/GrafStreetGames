@@ -683,12 +683,127 @@ function Clip.gaps(parts: { P }, level: number, wide: number?): { Finding }
 		local area = #queue * STEP * STEP
 		local x, z = (first[1] + 0.5) * STEP, (first[2] + 0.5) * STEP
 		local one, two = first[3] :: P, first[4] :: P
-		if area >= 0.5 and not Allow.gap(x, level, z) then
+		-- One raster cell counts: the notches of a saw-tooth edge lie too far apart to join into one finding.
+		if area >= STEP * STEP and not Allow.gap(x, level, z) then
 			table.insert(found, {
 				unit = one.unit,
 				name = one.name,
 				other = two.unit .. "/" .. two.name,
 				area = area,
+				at = { x, level, z },
+				out = { 0.25, 0.9, 0.25 },
+			})
+		end
+	end
+	return found
+end
+
+-- Edges of a deck at `level` that nothing guards: a walkable top with more than 3 studs of open air beside it. A wall,
+-- parapet or slope within 3 studs above or 4 below the deck closes the edge. `other` says how far one falls.
+local EDGE = 1
+function Clip.holes(parts: { P }, level: number): { Finding }
+	local walk: { [number]: P } = {}
+	local full: { [number]: boolean } = {}
+	local covered: { [number]: boolean } = {} -- something stands on the deck here, so nobody walks on the cell
+	local function id(i: number, j: number): number
+		return (i + 5000) * 20000 + j + 5000
+	end
+	for _, p in parts do
+		if not p.solid or p.owner or p.y - p.ey > level + 3 or p.y + p.ey < level - 4 then
+			continue
+		end
+		for i = math.ceil((p.x - p.ex) / EDGE - 0.5), floor((p.x + p.ex) / EDGE - 0.5) do
+			for j = math.ceil((p.z - p.ez) / EDGE - 0.5), floor((p.z + p.ez) / EDGE - 0.5) do
+				local high = top(p, (i + 0.5) * EDGE, (j + 0.5) * EDGE)
+				if high and high >= level - 4 then
+					local k = id(i, j)
+					full[k] = true
+					if high >= level - 0.6 and high <= level + 1 then -- a curb is floor, no guard
+						walk[k] = p
+					elseif high > level + 1 then
+						covered[k] = true
+					end
+				end
+			end
+		end
+	end
+	local edge: { [number]: { any } } = {}
+	for k, p in walk do
+		if covered[k] then
+			continue
+		end
+		local i, j = floor(k / 20000) - 5000, k % 20000 - 5000
+		for _, way in { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } } do
+			local open = true
+			for n = 1, floor(3 / EDGE) + 1 do
+				if full[id(i + way[1] * n, j + way[2] * n)] then
+					open = false
+					break
+				end
+			end
+			-- A strip behind a parapet that nobody can stand on is no floor.
+			for n = 1, floor(1.5 / EDGE + 0.5) do
+				local back = id(i - way[1] * n, j - way[2] * n)
+				if not walk[back] or covered[back] then
+					open = false
+					break
+				end
+			end
+			if open then
+				edge[k] = { i, j, p, way }
+				break
+			end
+		end
+	end
+	local found: { Finding } = {}
+	local used: { [number]: boolean } = {}
+	for k, first in edge do
+		if used[k] then
+			continue
+		end
+		used[k] = true
+		local queue, at = { first }, 1
+		while at <= #queue do
+			local c = queue[at]
+			at += 1
+			for di = -2, 2 do
+				for dj = -2, 2 do
+					local n = id(c[1] + di, c[2] + dj)
+					if edge[n] and not used[n] then
+						used[n] = true
+						table.insert(queue, edge[n])
+					end
+				end
+			end
+		end
+		local x0, x1, z0, z1 = math.huge, -math.huge, math.huge, -math.huge
+		for _, c in queue do
+			x0, x1 = min(x0, c[1]), max(x1, c[1])
+			z0, z1 = min(z0, c[2]), max(z1, c[2])
+		end
+		local length = (max(x1 - x0, z1 - z0) + 1) * EDGE
+		if length < 3 then
+			continue
+		end
+		local c = queue[floor(#queue / 2) + 1]
+		local p, way = c[3] :: P, c[4]
+		local x, z = (c[1] + 0.5) * EDGE, (c[2] + 0.5) * EDGE
+		local fx, fz = x + way[1] * 2, z + way[2] * 2
+		local below = -math.huge
+		for _, q in parts do
+			if q.solid and not q.owner and abs(q.x - fx) <= q.ex and abs(q.z - fz) <= q.ez then
+				local high = top(q, fx, fz)
+				if high and high < level - 4 then
+					below = max(below, high)
+				end
+			end
+		end
+		if not Allow.hole(p.name, level, below == -math.huge) then
+			table.insert(found, {
+				unit = p.unit,
+				name = p.name,
+				other = if below == -math.huge then "death" else `drop {floor(level - below + 0.5)}`,
+				area = length,
 				at = { x, level, z },
 				out = { 0.25, 0.9, 0.25 },
 			})
@@ -957,7 +1072,7 @@ function Clip.moving(static: { P }, groups: { Group }): ({ Finding }, { string }
 							and not done[q]
 							and q.look ~= p.look
 							and touches(p, q, DEEP)
-							and not Allow.sweep(p, q)
+							and not Allow.sweep(q, group.root)
 						then
 							done[q] = true
 							report(p, q, group.root, { p.x, p.y, p.z })

@@ -527,11 +527,13 @@ function Rooms.shutter(
 		Inside.rect(k, gui, 0, at, 1, 0.14 / high, Inside.mix(rgb, { 0, 0, 0 }, 0.45))
 		Inside.rect(k, gui, 0, at + 0.14 / high, 1, 0.09 / high, Inside.mix(rgb, { 255, 255, 255 }, 0.22))
 	end
+	-- The bottom bar and its handle.
+	Inside.rect(k, gui, 0, 1 - 0.65 / high, 1, 0.4 / high, dark)
+	Inside.rect(k, gui, 0.46, 1 - 0.55 / high, 0.08, 0.18 / high, { 190, 194, 204 })
 	for _, u in { a0 - 0.05, a1 - 0.3 } do
 		box("track", u, u + 0.35, y - 0.03, y + high, -0.08, 0.63 + j, dark)
 	end
 	box("shutter box", a0 - 0.25, a1 + 0.25, y + high, y + high + 0.8, -0.07, 0.75 + j, dark)
-	box("bottom bar", a0 + 0.373 + j, a1 - 0.373 - j, y + 0.25, y + 0.65, 0.3, 0.47 + j, dark)
 	local mid = (a0 + a1) / 2
 	local look = seed % 3
 	if look == 0 and wide > 5 then

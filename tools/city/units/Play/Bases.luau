@@ -6,10 +6,11 @@ local Palette = require("../../palette")
 
 return function(k: Kit.Kit)
 	local UP, UNDER = Layout.UP, Layout.UNDER
-	local STONE, STONE2, EDGE, WARM, GLOW =
-		Palette.STONE, Palette.STONE2, Palette.EDGE, Palette.WARM, Palette.GLOW
+	local EDGE, WARM, GLOW = Palette.EDGE, Palette.WARM, Palette.GLOW
 	local box, light = k.box, k.light
-	local STEEL, PLINTH, PALE = { 58, 63, 72 }, { 96, 94, 100 }, { 222, 218, 206 }
+	local STEEL, PLINTH, PALE = { 58, 63, 72 }, { 96, 94, 100 }, { 111, 109, 103 }
+	-- Walls and roofs of the bases, as dark as the other walls of the upper city (Upper/Tone).
+	local WALL, BACK, ROOF = { 108, 106, 101 }, { 96, 95, 90 }, { 118, 116, 111 }
 	local DECOR = { solid = false, shadow = false }
 	-- Panes in a steel frame. Solid, so shots from outside stop at them.
 	local function window(b: any, y0: number, y1: number, half: number, z: number)
@@ -50,7 +51,7 @@ return function(k: Kit.Kit)
 				o
 			)
 		end
-		for _, l in { { 0, UNDER, { 74, 72, 78 } }, { UP, 50, STONE } } do
+		for _, l in { { 0, UNDER, { 74, 72, 78 } }, { UP, 50, WALL } } do
 			if l[1] == UP then
 				-- The hall looks out: the plaza, the hologram and the towers show through a high window.
 				b("front", -44, UP, 372, 44, UP + 11, 375, l[3])
@@ -94,9 +95,9 @@ return function(k: Kit.Kit)
 		end
 		-- The roof, open in a skylight over the front of the hall, for sky from the spawns. The hologram stays hidden
 		-- from them: the glass hall (top 58) stands in that line.
-		b("roof", -70, 50, 372, -30, 53, 480, EDGE)
-		b("roof", 30, 50, 372, 70, 53, 480, EDGE)
-		b("roof", -30, 50, 404, 30, 53, 480, EDGE)
+		b("roof", -70, 50, 372, -30, 53, 480, ROOF)
+		b("roof", 30, 50, 372, 70, 53, 480, ROOF)
+		b("roof", -30, 50, 404, 30, 53, 480, ROOF)
 		window(function(name, x0, y0, z0, x1, y1, z1, rgb, o)
 			-- The same panes and bars, laid flat: heights and depths change places.
 			local flat = if name == "window pane" then { 51.4, 51.8 } else { 50.6, 52.6 }
@@ -111,7 +112,7 @@ return function(k: Kit.Kit)
 		for _, q in { -1, 1 } do
 			b("team band", q * 30, 53, 371.6, q * 70.4, 57, 390, team, { material = "SmoothPlastic" })
 		end
-		b("back", -70, -9, 474, 70, 50, 480, STONE2)
+		b("back", -70, -9, 474, 70, 50, 480, BACK)
 		-- 15 places for 15 players, all facing out to the plaza.
 		for _, z in { 431, 445, 459 } do
 			for _, x in { -32, -16, 0, 16, 32 } do
