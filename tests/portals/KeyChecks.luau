@@ -219,7 +219,16 @@ return function(): string
 	task.wait(0.5)
 	keyboard:SendKey(false, Enum.KeyCode.A)
 	task.wait(0.3)
-	check("the same, sideways", trips() - before == 1, string.format("stood %.2f from the wall", pressedAt))
+	check(
+		"the same, sideways",
+		trips() - before == 1,
+		string.format(
+			"stood %.2f from the wall, %d trips, now at %s",
+			pressedAt,
+			trips() - before,
+			tostring(root.Position)
+		)
+	)
 
 	-- Backing straight into the portal just left.
 	arrange(start, north, exits[1].cframe)

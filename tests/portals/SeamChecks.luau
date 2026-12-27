@@ -88,7 +88,11 @@ return function(speeds: { number }?): string
 
 	for _, way: any in ways do
 		for _, exitCase in exits do
-			for _, speed in if way.key then { humanoid.WalkSpeed } else speeds or SPEEDS do
+			for _, speed in
+				if way.key
+					then { require(ReplicatedStorage.Shared.Config.MovementConfig).WalkSpeed }
+					else speeds or SPEEDS
+			do
 				local entry, exit = wall(30, way.height, -100, SOUTH), exitCase.at(way.height)
 				local velocity = way.direction * speed
 				local lead = if way.key then 0.8 else math.min(0.5, 20 / speed)
@@ -119,7 +123,7 @@ return function(speeds: { number }?): string
 					Enum.RenderPriority.Last.Value + 1,
 					function(delta: number)
 						local elapsed = Drive.now() - plan.step
-						local tripStep = root:GetAttribute("TestTripStep") :: number?
+						local tripStep = portalState(root):GetAttribute("TestTripStep") :: number?
 						local isOver = tripStep and tripStep > plan.step and Drive.now() - tripStep > 8
 						if way.key and elapsed >= 0 and not pressed then
 							pressed = true
@@ -138,7 +142,8 @@ return function(speeds: { number }?): string
 				)
 				while
 					Drive.now() <= plan.step
-					or root:GetAttribute("TestTripStep") == 0 and Drive.now() < plan.step + plan.length
+					or portalState(root):GetAttribute("TestTripStep") == 0
+						and Drive.now() < plan.step + plan.length
 				do
 					task.wait()
 				end

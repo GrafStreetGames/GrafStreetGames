@@ -44,15 +44,15 @@ function Drive.bind(root: BasePart, plan: Plan): RBXScriptConnection
 		end
 		if elapsed == 0 then
 			root.CFrame = plan.start
-			root:SetAttribute("TestTrips", portalState(root):GetAttribute("PortalTrips"))
-			root:SetAttribute("TestTripStep", 0)
+			portalState(root):SetAttribute("TestTrips", portalState(root):GetAttribute("PortalTrips"))
+			portalState(root):SetAttribute("TestTripStep", 0)
 		end
 		local velocity = plan.velocity
-		if portalState(root):GetAttribute("PortalTrips") ~= root:GetAttribute("TestTrips") then
-			if root:GetAttribute("TestTripStep") == 0 then
-				root:SetAttribute("TestTripStep", Drive.now())
+		if portalState(root):GetAttribute("PortalTrips") ~= portalState(root):GetAttribute("TestTrips") then
+			if portalState(root):GetAttribute("TestTripStep") == 0 then
+				portalState(root):SetAttribute("TestTripStep", Drive.now())
 			end
-			if Drive.now() - root:GetAttribute("TestTripStep") :: number > AFTER then
+			if Drive.now() - portalState(root):GetAttribute("TestTripStep") :: number > AFTER then
 				return
 			end
 			velocity = PortalMath.transform(plan.entry, plan.exit):VectorToWorldSpace(velocity)

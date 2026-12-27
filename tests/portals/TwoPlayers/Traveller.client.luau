@@ -16,7 +16,7 @@ local report = ReplicatedStorage:WaitForChild("PortalTwoPlayersReport") :: Remot
 -- Right after joining, a test client skips steps and runs seconds ahead of the server. Let that settle.
 task.wait(10)
 
-local velocity = Vector3.new(0, 0, -100) -- a Humanoid brakes hard, so this only just gets there
+local velocity = Vector3.new(0, 0, -60) -- braking stops them close to the exit
 local kickStep = kick:InvokeServer(velocity)
 local predicted: { [number]: Vector3 } = {}
 local worst, firstTrip = 0, "never"
