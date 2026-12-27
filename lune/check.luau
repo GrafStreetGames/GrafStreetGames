@@ -22,6 +22,7 @@ local STEPS = {
 	{ "rubble damage tests", "lune", { "run", "test-rubble-damage" } },
 	{ "city", "lune", { "run", "test-city" } },
 	{ "clip rules", "lune", { "run", "test-clip" } },
+	{ "sky traffic", "lune", { "run", "test-sky" } },
 	{ "map", "lune", { "run", "map-check" } },
 	{ "wall relief rules", "lune", { "run", "test-relief" } },
 	{ "destruction map contract", "lune", { "run", "destruction-check" } },

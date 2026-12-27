@@ -9,7 +9,7 @@ local Marks = require("./marks")
 local Palette = require("../../palette")
 
 local LINER = { 168, 170, 176 }
-local TONES = { { 150, 156, 170 }, { 134, 142, 160 }, { 120, 130, 150 } }
+local TONES = { { 84, 88, 98 }, { 74, 78, 88 }, { 64, 68, 78 } }
 local JOINT, STONE, BOARD = { 58, 64, 80 }, { 104, 104, 112 }, { 30, 34, 46 }
 local RIB = { 92, 100, 118 }
 
