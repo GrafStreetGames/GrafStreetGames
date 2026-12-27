@@ -55,8 +55,9 @@ CityLight.day = {
 	},
 	SunRaysEffect = { Intensity = 0.05, Spread = 0.5 },
 	Clouds = { Cover = 0.5, Density = 0.4, Color = rgb(0.95, 0.82, 0.7) },
-	-- What a portal view's one sun may use: the real Brightness would clip it.
-	portal = { brightness = 2, sun = rgb(1, 0.86, 0.68) },
+	-- What a portal view's one sun may use: the real Brightness would clip it. And the Atmosphere as a view can show it:
+	-- `air` studs away, 63% of what you see is `haze`. Matched to the scene from the same spot.
+	portal = { brightness = 2, sun = rgb(1, 0.86, 0.68), haze = rgb(0.5, 0.56, 0.6), air = 700 },
 } :: Look
 
 CityLight.under = {
@@ -90,7 +91,7 @@ CityLight.under = {
 	},
 	SunRaysEffect = { Intensity = 0, Spread = 0.5 },
 	Clouds = { Cover = 0.6, Density = 0.9, Color = rgb(0.16, 0.35, 1) },
-	portal = { brightness = 0.8, sun = rgb(0.6, 0.7, 1) },
+	portal = { brightness = 0.8, sun = rgb(0.6, 0.7, 1), haze = rgb(0.2, 0.32, 0.46), air = 140 },
 } :: Look
 
 -- Real lamps that throw shadows: the nearest ones, as many as the graphics setting carries (tier 1, 2, 3).

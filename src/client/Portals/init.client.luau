@@ -228,11 +228,16 @@ local function updateWindows(portals: { PortalRegistry.PlacedPortal }, deltaTime
 		local candidate = if part then chosen[part] else nil
 		if part and candidate then
 			local exitLook = shown[candidate.exitPart]
-			scene:look(index, candidate.exit.cframe, if exitLook then exitLook.look.model else nil)
+			scene:look(
+				index,
+				candidate.exit.cframe,
+				candidate.portal.cframe.Position,
+				if exitLook then exitLook.look.model else nil
+			)
 			local isReady = scene:isReady(index)
 			clear[part] = isReady and candidate.distance < PortalView.MaxLiveDistance
 			if isReady and candidate.sight then
-				ViewLighting.apply(window.viewport, candidate.exit.cframe.Position)
+				ViewLighting.apply(window.viewport, candidate.exit.cframe, candidate.portal.cframe.Position)
 				window.show(candidate.portal.cframe, candidate.exit.cframe, candidate.sight)
 				scene:follow(index)
 				continue

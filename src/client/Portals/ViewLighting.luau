@@ -8,7 +8,7 @@ local PortalView = require(game:GetService("ReplicatedStorage").Shared.Config.Po
 local Profile = require(script.Parent.Parent.CityLight.Profile)
 
 -- A light, as it is remembered while a view is built.
-export type Lamp = { position: Vector3, facing: Vector3?, range: number, light: Vector3 }
+export type Lamp = { position: Vector3, facing: Vector3?, edge: number, range: number, light: Vector3 }
 
 local ViewLighting = {}
 
@@ -20,14 +20,20 @@ local function toColor(light: Vector3): Color3
 	return Color3.new(math.min(1, light.X ^ 0.5), math.min(1, light.Y ^ 0.5), math.min(1, light.Z ^ 0.5))
 end
 
+-- What the screen does to a picture in the end. A view is drawn with the grading of the place it is seen from, so its
+-- colours are baked to come out as they will with the exit's own.
+type Grade = { exposure: number, brightness: number, contrast: number, saturation: number, tint: Color3 }
+local PLAIN: Grade =
+	{ exposure = 0, brightness = 0, contrast = 0, saturation = 0, tint = Color3.new(1, 1, 1) }
+
 -- The light of a place: the city's look at that height, or where there is no city, what Lighting holds.
 type Look = {
 	outdoor: Color3,
 	brightness: number,
 	sun: Color3,
 	fogColor: Color3,
-	fogStart: number,
-	fogEnd: number,
+	hazeAt: ((distance: number) -> number)?, -- how much of it lies over something this far away
+	grade: Grade,
 }
 
 local function lookAt(position: Vector3): Look
@@ -38,14 +44,47 @@ local function lookAt(position: Vector3): Look
 		-- The city's real Brightness would clip a view's one sun, so its looks name their own.
 		brightness = if city then city.portal.brightness else Lighting.Brightness,
 		sun = if city then city.portal.sun else Color3.new(1, 1, 1),
-		fogColor = lighting.FogColor,
-		fogStart = lighting.FogStart,
-		fogEnd = lighting.FogEnd,
+		fogColor = if city then city.portal.haze else Lighting.FogColor,
+		hazeAt = if city
+			then function(distance: number): number
+				return 1 - math.exp(-distance / city.portal.air)
+			end
+			elseif Lighting.FogEnd < 10000 then function(distance: number): number
+				return math.clamp(
+					(distance - Lighting.FogStart) / (Lighting.FogEnd - Lighting.FogStart),
+					0,
+					1
+				)
+			end
+			else nil,
+		grade = if city
+			then {
+				exposure = city.lighting.ExposureCompensation,
+				brightness = city.ColorCorrectionEffect.Brightness,
+				contrast = city.ColorCorrectionEffect.Contrast,
+				saturation = city.ColorCorrectionEffect.Saturation,
+				tint = city.ColorCorrectionEffect.TintColor,
+			}
+			else PLAIN,
 	}
 end
 
-local function hasFog(look: Look): boolean
-	return look.fogEnd < 10000
+local GREY = Vector3.new(0.299, 0.587, 0.114)
+local function regrade(light: Vector3, from: Grade, to: Grade): Vector3
+	if from == to then
+		return light
+	end
+	-- On to what the screen would show with `to`
+	local shown = toColor(light * 2 ^ to.exposure)
+	local v = Vector3.new(shown.R * to.tint.R, shown.G * to.tint.G, shown.B * to.tint.B)
+	v = (Vector3.one * v:Dot(GREY)):Lerp(v, 1 + to.saturation)
+	v = (v - Vector3.one * 0.5) * (1 + to.contrast) + Vector3.one * (0.5 + to.brightness)
+	-- and back to what gives that with `from`.
+	v = (v:Max(Vector3.zero) - Vector3.one * (0.5 + from.brightness)) / (1 + from.contrast)
+		+ Vector3.one * 0.5
+	v = (Vector3.one * v:Dot(GREY)):Lerp(v, 1 / (1 + from.saturation)):Max(Vector3.zero)
+	v = Vector3.new(v.X / from.tint.R, v.Y / from.tint.G, v.Z / from.tint.B)
+	return v * v * 2 ^ -from.exposure
 end
 
 local function ambient(look: Look): Vector3
@@ -57,7 +96,7 @@ end
 local function level(look: Look): number
 	local light = ambient(look)
 	local most = math.max(light.X, light.Y, light.Z)
-	if hasFog(look) then
+	if look.hazeAt then
 		local fog = linear(look.fogColor)
 		most = math.max(most, fog.X, fog.Y, fog.Z)
 	end
@@ -66,28 +105,48 @@ end
 
 -- How much of the haze lies over something this far away.
 local function haze(look: Look, distance: number): number
-	if not hasFog(look) then
-		return 0
-	end
-	return math.clamp((distance - look.fogStart) / (look.fogEnd - look.fogStart), 0, 1)
+	return if look.hazeAt then look.hazeAt(distance) else 0
 end
 
-function ViewLighting.apply(viewport: ViewportFrame, exit: Vector3)
-	local look = lookAt(exit)
+-- How much of the ground in front of an exit the sun reaches. Views have no shadows, and most streets lie in one.
+local SUN_SPOTS = { -15, -5, 5, 15 }
+local sunny: { [ViewportFrame]: { exit: CFrame, share: number } } = {}
+local function sunShare(viewport: ViewportFrame, exit: CFrame, toSun: Vector3): number
+	local known = sunny[viewport]
+	if known and known.exit == exit then
+		return known.share
+	end
+	local lit = 0
+	for _, x in SUN_SPOTS do
+		for z = 1, 4 do
+			if not workspace:Raycast(exit * Vector3.new(x, 0, z * -8), toSun * 500) then
+				lit += 1 / 16
+			end
+		end
+	end
+	sunny[viewport] = { exit = exit, share = lit }
+	return lit
+end
+
+function ViewLighting.apply(viewport: ViewportFrame, exit: CFrame, entry: Vector3)
+	local look = lookAt(exit.Position)
 	local sun = Lighting:GetSunDirection()
-	viewport.LightDirection = if sun.Y > 0 then -sun else -Lighting:GetMoonDirection()
-	local strength = toColor(Vector3.one * PortalView.SunLight * look.brightness)
+	local toSun = if sun.Y > 0 then sun else Lighting:GetMoonDirection()
+	local share = sunShare(viewport, exit, toSun)
+	viewport.LightDirection = -toSun
+	local strength = toColor(Vector3.one * PortalView.SunLight * look.brightness * share)
 	viewport.LightColor =
 		Color3.new(strength.R * look.sun.R, strength.G * look.sun.G, strength.B * look.sun.B)
 	viewport.Ambient = toColor(Vector3.one * level(look))
-	viewport.BackgroundColor3 = if hasFog(look) then look.fogColor else PortalView.SkyColor
+	local back = if look.hazeAt then look.fogColor else PortalView.SkyColor
+	viewport.BackgroundColor3 = toColor(regrade(linear(back), lookAt(entry).grade, look.grade))
 end
 
 -- The haze between the eye and the opening, which lies over the whole view. It is the viewer's own.
 function ViewLighting.veil(distance: number): (Color3, number)
 	local camera = workspace.CurrentCamera
 	local look = lookAt(if camera then camera.CFrame.Position else Vector3.zero)
-	return Lighting.FogColor, haze(look, distance)
+	return look.fogColor, haze(look, distance)
 end
 
 -- The lamps that can matter to a view out of this exit, nearest first.
@@ -111,6 +170,7 @@ function ViewLighting.lampsNear(lights: { [Light]: true }, exit: CFrame): { Lamp
 				lamp = {
 					position = at.Position,
 					facing = if face then at:VectorToWorldSpace(Vector3.FromNormalId(face)) else nil,
+					edge = if face then math.cos(math.rad((light :: any).Angle / 2)) else -1,
 					range = (light :: any).Range,
 					light = linear(light.Color) * light.Brightness * PortalView.LampLight,
 				},
@@ -127,10 +187,15 @@ function ViewLighting.lampsNear(lights: { [Light]: true }, exit: CFrame): { Lamp
 	return lamps
 end
 
+-- Whether a part this large, this far from a lamp, reaches into its cone.
+local function isInCone(lamp: Lamp, offset: Vector3, reach: number): boolean
+	return lamp.facing == nil or offset:Dot(lamp.facing) + reach * 0.3 > offset.Magnitude * lamp.edge
+end
+
 -- The colour a copy needs to look like its source does in the scene, seen from `eye`.
 -- ponytail: one colour per part, so a lamp lights a whole wall evenly and shines through walls. Set when copied:
 -- lamps that move or flicker need a new bake.
-function ViewLighting.bake(part: BasePart, lamps: { Lamp }, eye: Vector3): Color3
+function ViewLighting.bake(part: BasePart, lamps: { Lamp }, eye: Vector3, entry: Vector3): Color3
 	local color = linear(part.Color)
 	local position, size = part.Position, part.Size
 	local look = lookAt(eye)
@@ -144,7 +209,7 @@ function ViewLighting.bake(part: BasePart, lamps: { Lamp }, eye: Vector3): Color
 		for _, lamp in lamps do
 			local offset = position - lamp.position
 			local distance = math.max(0, offset.Magnitude - reach * 0.3)
-			if distance < lamp.range and (not lamp.facing or offset:Dot(lamp.facing) > 0) then
+			if distance < lamp.range and isInCone(lamp, offset, reach) then
 				-- A lamp only lights a patch of something large.
 				local share = lamp.range / (lamp.range + reach * 2)
 				local strength = (1 - distance / lamp.range) ^ 2 * share
@@ -156,7 +221,7 @@ function ViewLighting.bake(part: BasePart, lamps: { Lamp }, eye: Vector3): Color
 	if hazy > 0 then
 		color = color:Lerp(linear(look.fogColor), hazy)
 	end
-	return toColor(color / base)
+	return toColor(regrade(color, lookAt(entry).grade, look.grade) / base)
 end
 
 return ViewLighting
