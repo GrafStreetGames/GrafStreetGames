@@ -18,6 +18,7 @@ North is -z. The south half is the north half turned by 180 degrees. Distances a
 | -90 | Kill height. Anyone who falls into the rifts dies here |
 
 - **Objectives:** B is on the plaza floor in the middle, A (west) and C (east) are on the upper courts at x = ±384, open to the street below. They are markers only: no capture logic exists.
+- **Working assumptions, not decided:** A and C above with B below, 12 gate pairs, and a glass roof that starts closed (the greybox still has 12 of 60 panes open).
 - **Bases:** north and south ends (z = ±450), two storeys, four spawns each. The spawns are neutral: the game has no teams yet, so anyone can appear in either base.
 - **Ways between levels:** stairs in wells, stairs to the gallery and plaza, two long flights through the open gap, the tunnel ramps, the court openings, open panes in the glass roof and the rifts.
 - **Towers:** four, standing on the plaza's edge, named in the model.
