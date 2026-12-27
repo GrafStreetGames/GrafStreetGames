@@ -8,6 +8,8 @@ local Ballistics = require(script.Ballistics)
 local Config = require(ReplicatedStorage.Shared.Config.Combat)
 local Health = require(script.Health)
 local Lean = require(script.Lean)
+local PortalRegistry = require(ReplicatedStorage.Shared.PortalRegistry)
+local PortalShots = require(ReplicatedStorage.Shared.PortalShots)
 local Range = require(script.Range_greybox)
 local WeaponState = require(script.WeaponState)
 
@@ -126,14 +128,16 @@ end
 
 local function stepShots(now: number, dt: number)
 	local keepShot = 1
+	local placed = if #activeShots > 0 then PortalRegistry.getPlaced() else {}
 	for _, shot in activeShots do
 		if not isShotOwnerActive(shot) then
 			continue
 		end
 		local hits: { [BasePart]: Ballistics.Hit } = {}
 		local remaining = 1
+		local portals = PortalShots.open(shot.attacker, placed)
 		for _, projectile in shot.projectiles do
-			local finished, victim, hit = Ballistics.advance(projectile, shot.weapon, dt)
+			local finished, victim, hit = Ballistics.advance(projectile, shot.weapon, dt, portals)
 			if victim and hit then
 				local aggregate = hits[victim]
 				if aggregate then
@@ -237,7 +241,6 @@ local function simulatePlayer(
 	local weapon = Config.Weapons[index]
 	local shotADS = rawShotADS == true
 	local shotBloom = bloom + Accuracy.movement(root.AssemblyLinearVelocity, shotADS)
-	humanoid:SetAttribute("CombatShotDirection", ray)
 	humanoid:SetAttribute("CombatShotADS", shotADS)
 	humanoid:SetAttribute("CombatShotBloom", shotBloom)
 	if weapon.automatic or weapon.burst > 1 then
@@ -252,6 +255,10 @@ local function simulatePlayer(
 	local origin = head.Position
 		+ Lean.offset(ray, amount)
 		- Vector3.yAxis * (if typeof(drop) == "number" then drop else 0)
+	-- With the eye already through a portal, the shot starts on the far side.
+	origin, ray =
+		PortalShots.fromEye(PortalShots.open(player, PortalRegistry.getPlaced()), root.Position, origin, ray)
+	humanoid:SetAttribute("CombatShotDirection", ray)
 	humanoid:SetAttribute("CombatShotOrigin", origin)
 	if not RunService:IsServer() then
 		return

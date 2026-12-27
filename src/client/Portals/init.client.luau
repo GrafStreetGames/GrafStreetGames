@@ -254,7 +254,7 @@ end
 
 RunService:BindToRenderStep("PortalCameraTurn", Enum.RenderPriority.Camera.Value - 1, CameraTurn.update)
 -- After the weapons (Camera + 1), which add recoil, sample the aim and pose the first-person model.
-RunService:BindToRenderStep("PortalEye", Enum.RenderPriority.Camera.Value + 2, CameraTurn.carryEye)
+RunService:BindToRenderStep("PortalEye", Enum.RenderPriority.Camera.Value + 3, CameraTurn.carryEye)
 -- Last, so the view uses the camera's final position for this frame.
 RunService:BindToRenderStep("PortalView", Enum.RenderPriority.Last.Value, function(deltaTime: number)
 	local portals = PortalRegistry.getPlaced()

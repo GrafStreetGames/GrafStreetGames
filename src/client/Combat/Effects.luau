@@ -8,6 +8,8 @@ local SoundService = game:GetService("SoundService")
 
 local Ballistics = require(ReplicatedStorage.Simulation.Combat.Ballistics)
 local Combat = require(ReplicatedStorage.Shared.Config.Combat)
+local PortalRegistry = require(ReplicatedStorage.Shared.PortalRegistry)
+local PortalShots = require(ReplicatedStorage.Shared.PortalShots)
 type Weapon = Combat.Weapon
 type Projectile = Ballistics.Projectile
 local Sculta = require(script.Parent.Sculta)
@@ -38,6 +40,7 @@ type Tracer = {
 	shot: number,
 	offset: Vector3,
 	age: number,
+	born: number, -- the projectile's age where this leg began: 0, or its last portal
 	tail: Attachment,
 	beam: Beam,
 	glow: Beam,
@@ -237,7 +240,7 @@ local function spawnTracer(
 	visualStart: Vector3,
 	shot: number,
 	aimed: boolean
-)
+): Tracer
 	local profile = style.profiles[weapon.name]
 	local part = makePart(getTracerFolder(), CFrame.new(visualStart), Vector3.one * 0.05, 1)
 	part.Name = "Tracer"
@@ -286,7 +289,7 @@ local function spawnTracer(
 		vapor.LightEmission = 0
 		wake = vapor
 	end
-	table.insert(tracers, {
+	local tracer: Tracer = {
 		player = player,
 		root = root,
 		weapon = weapon,
@@ -300,7 +303,10 @@ local function spawnTracer(
 		shot = shot,
 		offset = visualStart - projectile.position,
 		age = 0,
-	})
+		born = 0,
+	}
+	table.insert(tracers, tracer)
+	return tracer
 end
 
 local function clearPlayerTracersAfter(player: Player, root: BasePart, shot: number)
@@ -388,12 +394,80 @@ local function updateFragments(dt: number)
 	end
 end
 
+-- Places the streak for this moment. False once it has faded out.
+local function draw(tracer: Tracer, camera: Camera): boolean
+	local projectile = tracer.projectile
+	local profile = style.profiles[tracer.weapon.name]
+	local head, tail, fade = TracerPath.segment(
+		projectile.position,
+		projectile.velocity,
+		projectile.acceleration,
+		tracer.offset,
+		tracer.age,
+		tracer.finishedAt,
+		profile.trail,
+		style.muzzleBlend
+	)
+	if fade <= 0 then
+		return false
+	end
+
+	-- Keep dimensions in world space. Perspective shortens end-on shots
+	-- naturally and the dimmer outer glow disappears before the core.
+	local distance = (head - camera.CFrame.Position).Magnitude
+	local light = TracerPath.intensity(distance, style.halfDistance)
+	local width = profile.width * (if tracer.aimed or tracer.weapon.pellets > 1 then 0.8 else 1)
+	tracer.part.Position = head
+	tracer.tail.Position = tail - head
+	tracer.beam.Width0 = width * fade
+	tracer.beam.Width1 = width * 0.06 * fade
+	tracer.beam.Brightness = style.coreBrightness * light * fade
+	tracer.glow.Width0 = width * style.glowScale * fade * light
+	tracer.glow.Width1 = width * 0.25 * fade * light
+	tracer.glow.Brightness = style.glowBrightness * light * light * fade
+	if tracer.wake then
+		tracer.wake.Width0 = width * light * fade
+		tracer.wake.Width1 = profile.wake * fade * light
+	end
+	return true
+end
+
+-- The round went through portals this frame. Each leg behind it stays at its opening and fades there, and the live
+-- tracer starts again at the exit, so no streak joins the two.
+local function hop(tracer: Tracer, first: number, now: number, camera: Camera)
+	local projectile = tracer.projectile
+	for index = first, #projectile.crossings do
+		local crossing = projectile.crossings[index]
+		local frozen = table.clone(projectile)
+		frozen.position, frozen.velocity = crossing.from, crossing.velocityIn
+		local leg = spawnTracer(
+			tracer.player,
+			tracer.root,
+			tracer.weapon,
+			frozen,
+			crossing.from,
+			tracer.shot,
+			tracer.aimed
+		)
+		leg.offset = tracer.offset
+		leg.age = now - tracer.born
+		leg.finishedAt = crossing.age - tracer.born
+		if not draw(leg, camera) then
+			leg.part:Destroy()
+		end
+		tracer.offset = Vector3.zero
+		tracer.born = crossing.age
+	end
+	tracer.age = math.max(now - tracer.born, 1e-4)
+end
+
 local function updateTracers(dt: number, camera: Camera)
 	local clamped = if dt == dt and dt > 0 then math.min(dt, MAX_DT) else 0
 	if clamped == 0 then
 		return
 	end
 	updateFragments(clamped)
+	local placed = if #tracers > 0 then PortalRegistry.getPlaced() else {}
 	for index = #tracers, 1, -1 do
 		local tracer = tracers[index]
 		if not tracer.part.Parent then
@@ -401,52 +475,40 @@ local function updateTracers(dt: number, camera: Camera)
 			continue
 		end
 		local projectile = tracer.projectile
+		local hopped = false
 		if not tracer.finishedAt then
 			local start = projectile.position
 			local velocity = projectile.velocity
-			if Ballistics.advance(projectile, tracer.weapon, clamped) then
-				tracer.finishedAt = tracer.age
-					+ TracerPath.lastStep(start, projectile.position, velocity, projectile.velocity, clamped)
+			local age, trips = projectile.age, #projectile.crossings
+			local portals = PortalShots.open(tracer.player, placed)
+			local finished = Ballistics.advance(projectile, tracer.weapon, clamped, portals)
+			hopped = #projectile.crossings > trips
+			if hopped then
+				hop(tracer, trips + 1, age + clamped, camera)
+			end
+			if finished then
+				-- After a trip the flight time comes from the projectile: the jump is not distance flown.
+				tracer.finishedAt = if hopped
+					then projectile.age - tracer.born
+					else tracer.age + TracerPath.lastStep(
+						start,
+						projectile.position,
+						velocity,
+						projectile.velocity,
+						clamped
+					)
 				local normal = projectile.impactNormal
 				if normal then
 					impact(tracer, normal, camera)
 				end
 			end
 		end
-		tracer.age += clamped
-		local profile = style.profiles[tracer.weapon.name]
-		local head, tail, fade = TracerPath.segment(
-			projectile.position,
-			projectile.velocity,
-			projectile.acceleration,
-			tracer.offset,
-			tracer.age,
-			tracer.finishedAt,
-			profile.trail,
-			style.muzzleBlend
-		)
-		if fade <= 0 then
+		if not hopped then
+			tracer.age += clamped
+		end
+		if not draw(tracer, camera) then
 			tracer.part:Destroy()
 			table.remove(tracers, index)
-			continue
-		end
-
-		-- Keep dimensions in world space. Perspective shortens end-on shots
-		-- naturally and the dimmer outer glow disappears before the core.
-		local distance = (head - camera.CFrame.Position).Magnitude
-		local light = TracerPath.intensity(distance, style.halfDistance)
-		local width = profile.width * (if tracer.aimed or tracer.weapon.pellets > 1 then 0.8 else 1)
-		tracer.part.Position = head
-		tracer.tail.Position = tail - head
-		tracer.beam.Width0 = width * fade
-		tracer.beam.Width1 = width * 0.06 * fade
-		tracer.beam.Brightness = style.coreBrightness * light * fade
-		tracer.glow.Width0 = width * style.glowScale * fade * light
-		tracer.glow.Width1 = width * 0.25 * fade * light
-		tracer.glow.Brightness = style.glowBrightness * light * light * fade
-		if tracer.wake then
-			tracer.wake.Width0 = width * light * fade
-			tracer.wake.Width1 = profile.wake * fade * light
 		end
 	end
 end
@@ -511,6 +573,9 @@ local function observe(
 		elseif head and head:IsA("BasePart") then head.Position
 		elseif hand then root.Position
 		else camera.CFrame.Position
+	if (visualStart - origin).Magnitude > style.maxMuzzleOffset then
+		visualStart = origin
+	end
 	local ads = weaponAttribute(root, "CombatShotADS") == true
 	local rawBloom = weaponAttribute(root, "CombatShotBloom")
 	local bloom: number? = if typeof(rawBloom) == "number" and rawBloom == rawBloom then rawBloom else nil

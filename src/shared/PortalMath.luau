@@ -14,12 +14,15 @@ export type Portal = {
 
 export type Segment = { from: Vector3, to: Vector3 }
 
+export type Crossing = { entry: Portal, exit: Portal, distance: number } -- distance is path length so far
+
 export type CastResult = {
 	hit: RaycastResult?, -- what the cast finally hit, if anything
 	position: Vector3, -- where it ended
 	direction: Vector3, -- unit direction at the end, after every portal
 	distance: number, -- total distance travelled, not counting the jumps
 	segments: { Segment }, -- one straight piece per portal crossed, plus the last; for tracers
+	crossings: { Crossing }, -- every portal passed, in order
 }
 
 local PortalMath = {}
@@ -73,6 +76,7 @@ function PortalMath.cast(
 	local remaining = displacement.Magnitude
 	local direction = if remaining > 0 then displacement.Unit else Vector3.zero
 	local segments: { Segment } = {}
+	local crossings: { Crossing } = {}
 	local travelled = 0
 	local hops = 0
 
@@ -83,6 +87,13 @@ function PortalMath.cast(
 		local nearest: Portal? = nil
 		local nearestDistance = math.huge
 		for _, portal in portals do
+			-- Most portals are nowhere near, and this is much cheaper than the oval test.
+			if
+				(portal.cframe.Position - origin).Magnitude
+				> reach + portal.size.Magnitude / 2 + SURFACE_TOLERANCE
+			then
+				continue
+			end
 			local fraction = if portal.exit
 				then PortalMath.crossing(portal, origin, direction * remaining)
 				else nil
@@ -108,6 +119,7 @@ function PortalMath.cast(
 				direction = direction,
 				distance = travelled + reach,
 				segments = segments,
+				crossings = crossings,
 			}
 		end
 
@@ -117,11 +129,19 @@ function PortalMath.cast(
 		origin = through * entryPoint
 		direction = through:VectorToWorldSpace(direction).Unit
 		travelled += nearestDistance
+		table.insert(crossings, { entry = nearest, exit = exit, distance = travelled })
 		remaining -= nearestDistance
 		hops += 1
 	end
 
-	return { hit = nil, position = origin, direction = direction, distance = travelled, segments = segments }
+	return {
+		hit = nil,
+		position = origin,
+		direction = direction,
+		distance = travelled,
+		segments = segments,
+		crossings = crossings,
+	}
 end
 
 return PortalMath

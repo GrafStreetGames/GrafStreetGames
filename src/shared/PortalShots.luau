@@ -1,0 +1,72 @@
+--!strict
+-- What a shot may do with portals. Reads only and keeps no state, so it runs on the server, in the simulation and
+-- in client effects.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config.Portals)
+local PortalMath = require(ReplicatedStorage.Shared.PortalMath)
+
+local PAST_PLANE = 0.2 -- a body can rest slightly past the plane, see Travel
+local NEAR_BODY = 3 -- only a body this close to the plane can have its eye through it
+
+local PortalShots = {}
+
+local function mayUse(attacker: Player, part: BasePart): boolean
+	local rule: string = Config.ShotsThrough
+	if rule == "Everyone" then
+		return true
+	elseif rule == "Nobody" then
+		return false
+	end
+	local ownerId = part:GetAttribute("OwnerId")
+	if ownerId == attacker.UserId then
+		return true
+	end
+	if rule ~= "Team" or attacker.Neutral or attacker.Team == nil then
+		return false
+	end
+	local owner = game:GetService("Players"):GetPlayerByUserId(ownerId :: number)
+	return owner ~= nil and not owner.Neutral and owner.Team == attacker.Team
+end
+
+-- The portals this player's shots may pass through, out of PortalRegistry.getPlaced(). The rest are plain wall.
+function PortalShots.open(attacker: Player, placed: { any }): { PortalMath.Portal }
+	local open: { PortalMath.Portal } = {}
+	for _, portal in placed do
+		if portal.exit and mayUse(attacker, portal.part) then
+			table.insert(open, portal)
+		end
+	end
+	return open
+end
+
+-- Where a shot really starts. The eye is ahead of the body's middle, so it can be through a portal's plane while the
+-- body is still in front of it (or the other way round, walking out backwards). The shot then leaves from the far side.
+function PortalShots.fromEye(
+	portals: { PortalMath.Portal },
+	body: Vector3,
+	eye: Vector3,
+	ray: Vector3
+): (Vector3, Vector3)
+	for _, portal in portals do
+		local exit = portal.exit
+		if
+			not exit
+			or PortalMath.signedDistance(portal, body) <= -PAST_PLANE
+			or PortalMath.signedDistance(portal, eye) >= 0
+			or PortalMath.signedDistance(portal, body) >= NEAR_BODY
+		then
+			continue
+		end
+		local at = portal.cframe:PointToObjectSpace(eye)
+		if (at.X / portal.size.X) ^ 2 + (at.Y / portal.size.Y) ^ 2 > 0.25 then
+			continue
+		end
+		local through = PortalMath.transform(portal.cframe, exit.cframe)
+		return through * eye, (through:VectorToWorldSpace(ray))
+	end
+	return eye, ray
+end
+
+return PortalShots

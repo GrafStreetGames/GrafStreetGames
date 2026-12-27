@@ -3,6 +3,8 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Combat = require(ReplicatedStorage.Shared.Config.Combat)
+local PortalConfig = require(ReplicatedStorage.Shared.Config.Portals)
+local PortalMath = require(ReplicatedStorage.Shared.PortalMath)
 local Profiles = require(ReplicatedStorage.Shared.Config.Projectile)
 
 type Weapon = Combat.Weapon
@@ -10,6 +12,14 @@ export type Hit = {
 	damage: number,
 	headshot: boolean,
 	direction: Vector3,
+}
+-- One trip through a portal, for whoever draws the path.
+export type Crossing = {
+	age: number, -- seconds of flight at the trip
+	from: Vector3,
+	velocityIn: Vector3,
+	to: Vector3,
+	velocityOut: Vector3,
 }
 export type Projectile = {
 	position: Vector3,
@@ -21,6 +31,8 @@ export type Projectile = {
 	traveled: number,
 	params: RaycastParams,
 	excluded: { Instance },
+	age: number, -- seconds flown
+	crossings: { Crossing },
 }
 
 -- Match the server's 60 Hz sweep even when a renderer drops frames.
@@ -36,36 +48,31 @@ local function sampleCone(aim: CFrame, spread: number, area: number, angle: numb
 	return (aim:VectorToWorldSpace(Vector3.new(sine * math.cos(angle), sine * math.sin(angle), -cosine)))
 end
 
--- Future portal traversal belongs here. Report total path length and the
--- final incident direction so falloff and incoming fire indicators agree.
+-- One straight piece of flight, carried on through linked portals. The result has the total path length and the final
+-- incident direction, so falloff and incoming fire indicators agree.
 local function resolvePath(
+	portals: { PortalMath.Portal },
 	origin: Vector3,
-	direction: Vector3,
-	range: number,
+	displacement: Vector3,
 	params: RaycastParams,
-	excluded: { Instance }
-): (BasePart?, Vector3, number, Vector3, Vector3?, Enum.Material?)
-	local displacement = direction * range
-	while true do
-		local result = workspace:Raycast(origin, displacement, params)
-		if not result then
-			return nil, origin + displacement, range, direction, nil, nil
-		end
-		local accessory = result.Instance:FindFirstAncestorWhichIsA("Accessory")
-		if not accessory then
-			return result.Instance,
-				result.Position,
-				result.Distance,
-				direction,
-				result.Normal,
-				result.Material
-		end
+	excluded: { Instance },
+	maxHops: number
+): PortalMath.CastResult
+	local function raycast(from: Vector3, along: Vector3): RaycastResult?
+		while true do
+			local result = workspace:Raycast(from, along, params)
+			local accessory = result and result.Instance:FindFirstAncestorWhichIsA("Accessory")
+			if not accessory then
+				return result
+			end
 
-		-- Recast from the same point so a hat can't obscure an overlapping
-		-- head or wall. Keep these exclusions for the rest of this shot.
-		table.insert(excluded, accessory)
-		params.ExcludeInstances = excluded
+			-- Recast from the same point so a hat can't obscure an overlapping
+			-- head or wall. Keep these exclusions for the rest of this shot.
+			table.insert(excluded, accessory)
+			params.ExcludeInstances = excluded
+		end
 	end
+	return PortalMath.cast(portals, origin, displacement, raycast, maxHops)
 end
 
 local function damageAt(weapon: Weapon, distance: number, headshot: boolean): number
@@ -119,6 +126,8 @@ function Ballistics.launch(
 			traveled = 0,
 			params = params,
 			excluded = excluded,
+			age = 0,
+			crossings = {},
 		})
 	end
 
@@ -127,30 +136,58 @@ end
 
 -- Sweep just the arc traveled during this tick. Anything entering the path
 -- after launch can still intercept the projectile.
-local function sweep(projectile: Projectile, weapon: Weapon, dt: number): (boolean, BasePart?, Hit?)
+local function sweep(
+	projectile: Projectile,
+	weapon: Weapon,
+	dt: number,
+	portals: { PortalMath.Portal }
+): (boolean, BasePart?, Hit?)
 	local gravity = projectile.acceleration
 	local velocity = projectile.velocity
 	local displacement = velocity * dt + gravity * (0.5 * dt * dt)
 	local stepDistance = displacement.Magnitude
 	if stepDistance <= 0 then
 		projectile.velocity = velocity + gravity * dt
+		projectile.age += dt
 		return false, nil, nil
 	end
 
 	local castDistance = math.min(stepDistance, projectile.remaining)
 	local capped = stepDistance >= projectile.remaining
-	local segmentDirection = displacement / stepDistance
-	local part, endpoint, distance, incident, normal, material = resolvePath(
+	local path = resolvePath(
+		portals,
 		projectile.position,
-		segmentDirection,
-		castDistance,
+		displacement / stepDistance * castDistance,
 		projectile.params,
-		projectile.excluded
+		projectile.excluded,
+		PortalConfig.MaxShotHops - #projectile.crossings
 	)
+	local result, distance, incident = path.hit, path.distance, path.direction
+	local part = if result then result.Instance else nil
+
+	-- A portal turns the velocity it meets. Gravity keeps pulling down, before and after.
+	local elapsed = 0
+	for index, crossing in path.crossings do
+		local at = dt * (crossing.distance / stepDistance)
+		local velocityIn = velocity + gravity * (at - elapsed)
+		velocity = PortalMath.transform(crossing.entry.cframe, crossing.exit.cframe)
+			:VectorToWorldSpace(velocityIn)
+		elapsed = at
+		table.insert(projectile.crossings, {
+			age = projectile.age + at,
+			from = path.segments[index].to,
+			velocityIn = velocityIn,
+			to = (
+				PortalMath.transform(crossing.entry.cframe, crossing.exit.cframe) * path.segments[index].to
+			),
+			velocityOut = velocity,
+		})
+	end
 
 	local travelFraction = distance / stepDistance
-	projectile.position = endpoint
-	projectile.velocity = velocity + gravity * (dt * travelFraction)
+	projectile.position = if result then result.Position else path.position
+	projectile.velocity = velocity + gravity * (dt * travelFraction - elapsed)
+	projectile.age += dt * travelFraction
 	projectile.traveled += distance
 	projectile.remaining = math.max(0, projectile.remaining - distance)
 
@@ -162,8 +199,8 @@ local function sweep(projectile: Projectile, weapon: Weapon, dt: number): (boole
 		return false, nil, nil
 	end
 
-	projectile.impactNormal = normal
-	projectile.impactMaterial = material
+	projectile.impactNormal = (result :: RaycastResult).Normal
+	projectile.impactMaterial = (result :: RaycastResult).Material
 	projectile.remaining = 0
 	local model = part.Parent
 	if not model or not model:IsA("Model") or not model:FindFirstChildOfClass("Humanoid") then
@@ -181,13 +218,19 @@ end
 
 -- A projectile can end on impact or expire at range. Once consumed, it can
 -- never produce damage twice, even if a renderer keeps displaying the trail.
-function Ballistics.advance(projectile: Projectile, weapon: Weapon, dt: number): (boolean, BasePart?, Hit?)
+-- `portals` are those this shot may pass through (PortalShots.open); without them every portal is plain wall.
+function Ballistics.advance(
+	projectile: Projectile,
+	weapon: Weapon,
+	dt: number,
+	portals: { PortalMath.Portal }?
+): (boolean, BasePart?, Hit?)
 	if projectile.remaining <= 0 then
 		return true, nil, nil
 	end
 	while dt > 0 do
 		local step = math.min(dt, MAX_STEP)
-		local finished, victim, hit = sweep(projectile, weapon, step)
+		local finished, victim, hit = sweep(projectile, weapon, step, portals or {})
 		if finished then
 			return true, victim, hit
 		end

@@ -35,4 +35,7 @@ return table.freeze({
 
 	-- How many portals one shot can pass through.
 	MaxShotHops = 4,
+	-- Whose portals let a player's shots through: "Everyone" (as with walking), "Team", "Owner" or "Nobody".
+	-- "Team" is the owner alone until there are teams. Open for the team to decide.
+	ShotsThrough = "Everyone",
 })
