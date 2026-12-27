@@ -3,6 +3,7 @@ local weaponAttribute = require(script.Parent.WeaponAttributes)
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local StarterGui = game:GetService("StarterGui")
 local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage.Shared.Config.Combat)
@@ -14,6 +15,18 @@ local player = Players.LocalPlayer
 local previousRoot: BasePart? = nil
 local previousCameraMode = player.CameraMode
 local previousIcon = UserInputService.MouseIconEnabled
+
+-- Roblox's reset button kills only this screen's copy of the body: the server never hears of it, and the gun
+-- and HUD go away. Off. The call fails until the core scripts are up.
+task.spawn(function()
+	for _ = 1, 30 do
+		if pcall(StarterGui.SetCore, StarterGui, "ResetButtonCallback", false) then
+			return
+		end
+		task.wait(1)
+	end
+	warn("Could not turn off the reset button")
+end)
 
 local function clear()
 	if previousRoot then

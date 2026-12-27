@@ -24,6 +24,10 @@ type Shooter = {
 	model: Model?,
 	muzzle: Attachment?,
 	arms: { IKControl },
+	-- Where the hands reach. On the torso, not the gun: the gun moves after the arms are solved, so hands that
+	-- aim at it trail a fast body.
+	rightTarget: Attachment?,
+	leftTarget: Attachment?,
 	voice: AudioPlayer,
 	shot: number,
 	burst: Folder?,
@@ -109,14 +113,22 @@ end
 
 -- Brings one arm of another player onto the gun. Cosmetic and on this screen only: hit boxes on the server
 -- keep the animated pose.
-local function reachFor(humanoid: Humanoid, side: string, target: Attachment, pole: Vector3): IKControl?
+local function reachFor(
+	humanoid: Humanoid,
+	side: string,
+	torso: BasePart,
+	grip: BasePart,
+	pole: Vector3
+): (IKControl?, Attachment?)
 	local character = humanoid.Parent :: Instance
 	local upper = character:FindFirstChild(side .. "UpperArm")
 	local hand = character:FindFirstChild(side .. "Hand")
-	local grip = target.Parent
-	if not upper or not hand or not grip then
-		return nil
+	if not upper or not hand then
+		return nil, nil
 	end
+	local target = Instance.new("Attachment")
+	target.Name = side .. "HoldTarget"
+	target.Parent = torso
 	local elbow = Instance.new("Attachment")
 	elbow.Name = side .. "Elbow"
 	elbow.Position = pole
@@ -130,7 +142,7 @@ local function reachFor(humanoid: Humanoid, side: string, target: Attachment, po
 	control.Pole = elbow
 	control.SmoothTime = 0
 	control.Parent = humanoid
-	return control
+	return control, target
 end
 
 -- Another player's gun goes inside their character, so that whatever copies or hides the body (the portal
@@ -139,6 +151,8 @@ local function equip(root: BasePart, weapon: Weapon, device: AudioDeviceOutput, 
 	local model: Model? = nil
 	local muzzle: Attachment? = nil
 	local arms: { IKControl } = {}
+	local rightTarget: Attachment? = nil
+	local leftTarget: Attachment? = nil
 	if remote then
 		local template = ReplicatedStorage.Assets.weapons:FindFirstChild(weapon.name .. "_Field")
 		if not template or not template:IsA("Model") then
@@ -176,19 +190,18 @@ local function equip(root: BasePart, weapon: Weapon, device: AudioDeviceOutput, 
 		model.Parent = character
 		local humanoid = character:FindFirstChildOfClass("Humanoid")
 		local grip = model.PrimaryPart
-		if humanoid and grip then
-			local hold = Instance.new("Attachment")
-			hold.Name = "Hold"
-			hold.Parent = grip
-			local right = reachFor(humanoid, "Right", hold, tuning.hold.rightElbow)
+		local torso = character:FindFirstChild("UpperTorso")
+		if humanoid and grip and torso and torso:IsA("BasePart") then
+			local right, rightHold = reachFor(humanoid, "Right", torso, grip, tuning.hold.rightElbow)
 			if right then
 				table.insert(arms, right)
+				rightTarget = rightHold
 			end
-			local support = grip:FindFirstChild("Support")
-			if support and support:IsA("Attachment") then
-				local left = reachFor(humanoid, "Left", support, tuning.hold.leftElbow)
+			if grip:FindFirstChild("Support") then
+				local left, leftHold = reachFor(humanoid, "Left", torso, grip, tuning.hold.leftElbow)
 				if left then
 					table.insert(arms, left)
+					leftTarget = leftHold
 				end
 			end
 		end
@@ -214,6 +227,8 @@ local function equip(root: BasePart, weapon: Weapon, device: AudioDeviceOutput, 
 		model = model,
 		muzzle = muzzle,
 		arms = arms,
+		rightTarget = rightTarget,
+		leftTarget = leftTarget,
 		voice = voice,
 		shot = (weaponAttribute(root, "CombatShot") :: number?) or 0,
 		seen = true,
@@ -223,6 +238,12 @@ end
 local function drop(state: Shooter)
 	for _, control in state.arms do
 		control:Destroy()
+	end
+	if state.rightTarget then
+		state.rightTarget:Destroy()
+	end
+	if state.leftTarget then
+		state.leftTarget:Destroy()
 	end
 	if state.model then
 		state.model:Destroy()
@@ -529,6 +550,7 @@ local function observe(
 		or state.root ~= root
 		or state.weapon ~= weapon
 		or (state.model ~= nil and state.model.Parent ~= root.Parent)
+		or (state.rightTarget ~= nil and state.rightTarget.Parent ~= torso)
 	then
 		if state then
 			drop(state)
@@ -551,6 +573,16 @@ local function observe(
 			else root.CFrame.LookVector
 		state.model:PivotTo(lookAlong(torso.Position, facing) * CFrame.new(tuning.hold.grip))
 		muzzle = state.muzzle.WorldPosition
+		local grip = state.model.PrimaryPart
+		if grip then
+			if state.rightTarget then
+				state.rightTarget.WorldPosition = grip.Position
+			end
+			local support = grip:FindFirstChild("Support") :: Attachment?
+			if state.leftTarget and support then
+				state.leftTarget.WorldPosition = support.WorldPosition
+			end
+		end
 	end
 	if shot < state.shot then
 		-- Forget rejected shots so the same ID can play after reconciliation.

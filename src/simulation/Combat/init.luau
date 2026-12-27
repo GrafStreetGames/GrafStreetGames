@@ -200,6 +200,7 @@ local function simulatePlayer(
 	then
 		return
 	end
+	-- The Humanoid's attributes are near the 1,024-byte limit of a predicted instance: put new state elsewhere.
 	local previousSlot = humanoid:GetAttribute("CombatWeapon")
 	if previousSlot == nil then
 		humanoid:SetAttribute("CombatWeapon", Config.StarterIndex)
