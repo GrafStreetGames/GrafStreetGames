@@ -102,6 +102,8 @@ local function readSnapshot(root: BasePart, humanoid: Humanoid, now: number): Sn
 		RunDir = if typeof(runDir) == "Vector3" then runDir else nil,
 		BoostSpent = humanoid:GetAttribute("MoveBoostSpent") == true,
 		SlideQueued = humanoid:GetAttribute("MoveSlideQueued") == true,
+		SlideBufferUntil = humanoid:GetAttribute("MoveSlideBufferUntil") :: number?,
+		SlideTapUntil = humanoid:GetAttribute("MoveSlideTapUntil") :: number?,
 	}
 end
 
@@ -120,6 +122,12 @@ local function writeSnapshot(root: BasePart, humanoid: Humanoid, snapshot: Snaps
 	end
 	if humanoid:GetAttribute("MoveSlideQueued") ~= (snapshot.SlideQueued == true) then
 		humanoid:SetAttribute("MoveSlideQueued", snapshot.SlideQueued == true)
+	end
+	if humanoid:GetAttribute("MoveSlideBufferUntil") ~= (snapshot.SlideBufferUntil or -1) then
+		humanoid:SetAttribute("MoveSlideBufferUntil", snapshot.SlideBufferUntil or -1)
+	end
+	if humanoid:GetAttribute("MoveSlideTapUntil") ~= (snapshot.SlideTapUntil or -1) then
+		humanoid:SetAttribute("MoveSlideTapUntil", snapshot.SlideTapUntil or -1)
 	end
 	writeAttrIfChanged(root, "MoveState", snapshot.State)
 	writeAttrIfChanged(root, "MoveStateAt", snapshot.StateAt)

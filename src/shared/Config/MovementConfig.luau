@@ -26,6 +26,9 @@ return table.freeze({
 	SlideMaxSpeed = 64,
 	SlideDuration = 1.05,
 	SlideCooldown = 0.35,
+	-- A slide pressed this long before touchdown still counts, and a tap that was let go slides this long.
+	SlideBuffer = 0.15,
+	SlideTapTime = 0.35,
 	FuelCapacity = 100,
 	FuelDrain = 50,
 	FuelRegen = 40,

@@ -31,6 +31,10 @@ export type Snapshot = {
 	BoostSpent: boolean?,
 	-- Slide was held at touchdown, so it starts on the next step.
 	SlideQueued: boolean?,
+	-- A slide pressed in the air counts at a touchdown before this.
+	SlideBufferUntil: number?,
+	-- A tapped landing slide lasts until this without the key.
+	SlideTapUntil: number?,
 }
 export type Frame = {
 	now: number,
@@ -75,6 +79,8 @@ type Config = {
 	read SlideMaxSpeed: number,
 	read SlideDuration: number,
 	read SlideCooldown: number,
+	read SlideBuffer: number,
+	read SlideTapTime: number,
 	read FuelCapacity: number,
 	read FuelDrain: number,
 	read FuelRegen: number,
@@ -491,6 +497,13 @@ function Rules.Step(s: Snapshot, f: Frame, c: Config): Result
 	elseif f.now > s.BufferUntil then
 		n.BufferUntil = -1
 	end
+	if not f.grounded then
+		n.SlideTapUntil = -1
+		if slidePressed then
+			n.SlideBufferUntil = f.now + c.SlideBuffer
+		end
+	end
+	local buffered = f.now <= (s.SlideBufferUntil or -1)
 	n.State = "Airborne"
 	if n.JumpAvailable and n.BufferUntil >= f.now then
 		n.JumpAvailable, n.WasGrounded = false, false
@@ -673,28 +686,32 @@ function Rules.Step(s: Snapshot, f: Frame, c: Config): Result
 		local enterSlide = false
 		local staySlide = false
 		local fast = horiz.Magnitude >= c.SlideMinSpeed and pSpeed > c.SlideExitSpeed
-		local landed = not s.WasGrounded and slideHeld and fast and f.now >= s.SlideReadyAt
+		local landed = not s.WasGrounded and (slideHeld or buffered) and fast and f.now >= s.SlideReadyAt
+		-- Held, or tapped just before this touchdown.
+		local asked = slidePressed or (s.SlideQueued == true and (slideHeld or buffered))
 		if wasSlide then
-			if slideHeld and pSpeed > c.SlideExitSpeed and f.now < s.StateAt + c.SlideDuration then
+			if
+				(slideHeld or f.now < (s.SlideTapUntil or -1))
+				and pSpeed > c.SlideExitSpeed
+				and f.now < s.StateAt + c.SlideDuration
+			then
 				staySlide = true
 			else
 				n.SlideReadyAt = f.now + c.SlideCooldown
 			end
-		elseif
-			s.WasGrounded
-			and (slidePressed or (s.SlideQueued and slideHeld))
-			and f.now >= s.SlideReadyAt
-			and fast
-		then
+		elseif s.WasGrounded and asked and f.now >= s.SlideReadyAt and fast then
 			enterSlide = true
 		end
 
 		if landed then
 			-- Slide held at touchdown: coast this one step without braking, then slide.
 			n.SlideQueued = true
+			n.SlideBufferUntil = f.now + c.SlideBuffer
 			n.State = "Airborne"
 		elseif enterSlide then
 			n.State = "Slide"
+			n.SlideTapUntil = if s.SlideQueued and not slideHeld then f.now + c.SlideTapTime else -1
+			n.SlideBufferUntil = -1
 			-- A slide off a landing only tops up to what a sprint slide gives, so hops cannot pump it.
 			local most = if s.SlideQueued then c.SprintSpeed + c.SlideImpulse else c.SlideMaxSpeed
 			local room = math.max(0, most - pSpeed)

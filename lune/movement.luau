@@ -1280,12 +1280,26 @@ for _, hz in { 30, 60, 120 } do
 	assert(slid.next.State == "Slide" and near(slid.kick.Z, 2), "slide after landing tops up to 53 only")
 	local fastSlide = run({ now = 10.1 + 1 / hz, velocity = forth * 58, buttons = 2 }, touch.next)
 	assert(fastSlide.next.State == "Slide" and fastSlide.kick == zero, "faster speed is kept, not raised")
-	local letGo = run({ now = 10.1 + 1 / hz, velocity = forth * 51, sprint = true, wish = forth }, touch.next)
+	local letGo = run({ now = 10.3, velocity = forth * 51, sprint = true, wish = forth }, falling)
 	assert(
-		letGo.next.State == "Sprint" and letGo.drive == forth * config.SprintSpeed,
-		"released is a landing"
+		letGo.next.State == "Sprint" and not letGo.next.SlideQueued,
+		"a press let go long before is a landing"
 	)
-	local plain = run({ now = 10.1, velocity = forth * 51, sprint = true, wish = forth }, falling)
+
+	-- A tap just before touchdown slides for a moment. An early one does not.
+	local tapped = run({ air = true, velocity = forth * 51 }, falling).next
+	local tapLand = run({ now = 10.1, velocity = forth * 51, sprint = true, wish = forth }, tapped)
+	assert(tapLand.next.SlideQueued and tapLand.drive == zero, "buffered tap counts")
+	local tapSlide =
+		run({ now = 10.1 + 1 / hz, velocity = forth * 51, sprint = true, wish = forth }, tapLand.next)
+	assert(tapSlide.next.State == "Slide", "tap slides")
+	local still = run({ now = 10.3, velocity = forth * 47 }, tapSlide.next)
+	assert(still.next.State == "Slide", "tap slide holds")
+	local over = run({ now = 10.5 + 1 / hz, velocity = forth * 45 }, still.next)
+	assert(over.next.State ~= "Slide", "tap slide ends")
+	local early = run({ now = 10.2, velocity = forth * 51, sprint = true, wish = forth }, tapped)
+	assert(early.next.State == "Sprint" and not early.next.SlideQueued, "too early a tap does nothing")
+	local plain = run({ now = 10.3, velocity = forth * 51, sprint = true, wish = forth }, falling)
 	assert(
 		plain.next.State == "Sprint" and plain.drive == forth * config.SprintSpeed,
 		"plain landing is crisp"
