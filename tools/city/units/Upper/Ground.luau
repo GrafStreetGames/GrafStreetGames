@@ -401,7 +401,7 @@ return function(k: Kit.Kit)
 			)
 		end
 	end
-	-- The courts of A and C: a painted compass inside the rings, and long planted strips on the way in.
+	-- The courts of A and C: a painted compass inside the rings, and long floor grates on the way in.
 	for _, s in { -1, 1 } do
 		local x = s * 384
 		local function disc(name: string, r: number, wide: number, top: number, rgb: Lib.Rgb)
@@ -440,19 +440,19 @@ return function(k: Kit.Kit)
 		for _, z in { -46, -24, 24, 46 } do
 			local from, to = math.min(s * 338, s * 362), math.max(s * 338, s * 362)
 			line(
-				"planted strip",
+				"floor grate",
 				true,
 				z,
 				from,
 				to,
 				3.6,
 				0.07,
-				Lib.LEAF3,
+				Lib.STEEL,
 				0.14,
-				{ material = "Grass", solid = false, shadow = false }
+				{ material = "DiamondPlate", solid = false, shadow = false }
 			)
-			line("planted kerb", true, z - 2.05, from, to, 0.5, 0.12, Lib.INLAY, 0.11)
-			line("planted kerb", true, z + 2.05, from, to, 0.5, 0.12, Lib.INLAY, 0.11)
+			line("grate kerb", true, z - 2.05, from, to, 0.5, 0.12, Lib.INLAY, 0.11)
+			line("grate kerb", true, z + 2.05, from, to, 0.5, 0.12, Lib.INLAY, 0.11)
 		end
 	end
 	-- The ways to A and C: two warm bands and arrows that point to the court.
@@ -486,7 +486,7 @@ return function(k: Kit.Kit)
 		end
 	end
 
-	-- A planted edge marks where the pavement ends: grass set flush into the floor, with a drain beside it.
+	-- A grate set flush into the floor marks where the pavement ends, with a drain beside it.
 	for _, b in Layout.blocks do
 		if b.top <= UP then
 			continue
@@ -513,15 +513,15 @@ return function(k: Kit.Kit)
 				)
 				f.box(
 					"Inlays",
-					"planted edge",
+					"grate edge",
 					f.from + 3.4,
 					f.to - 3.4,
 					UP - 0.12,
 					UP + 0.13,
 					8.4,
 					9.6,
-					Lib.LEAF3,
-					{ material = "Grass", solid = false, shadow = false }
+					Lib.STEEL,
+					{ material = "DiamondPlate", solid = false, shadow = false }
 				)
 			end
 		end

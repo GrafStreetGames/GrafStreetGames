@@ -1,12 +1,13 @@
 --!strict
 -- BRISK, south-west: the family tower in leaf green. Five slatted sails that lean one after another, falling water and
--- trees on the roof terrace.
+-- tanks and coolers on the roof terrace.
 local Common = require("./common")
 local Family = require("./family")
 local Kit = require("../../kit")
 local Layout = require("../../layout")
 local Marks = require("./marks")
 local Palette = require("../../palette")
+local Tech = require("../../tech")
 local STONE2 = { 180, 158, 124 }
 local CAP = { 238, 228, 206 }
 local TIMBER = { 142, 98, 60 }
@@ -26,10 +27,8 @@ return function(k: Kit.Kit, t: Layout.Tower)
 		{ top = 198, inset = { 0, 6, 0, 6 }, slot = true },
 		{ top = 226, inset = { 5, 8, 5, 8 } },
 	}, c.glow, 5, "+z")
-	for _, x in { -49, 49 } do
-		for _, z in { -29, 0, 27 } do
-			k.tree(cx + x, Family.ROOF, cz + z, true)
-		end
+	for n, x in { -49, 49 } do
+		Tech.roof(k, cx + x - 6, Family.ROOF, cz - 30, cx + x + 6, cz + 28, n)
 	end
 
 	-- Water falling from one roof to the next, with a basin that catches it.

@@ -20,6 +20,10 @@ A rainy vertical voxel megacity, always at night. Simple blocks, sophisticated l
 4. Detail comes in clusters, with calm wall between them.
 5. You can always see who you're fighting. This beats every other point.
 
+## The upper level
+
+*Rule:* greenery is rare: a few single plants in technical planters, no hedges, lawns or green roofs.
+
 ## Light balance: 70 / 20 / 10
 
 *Rule:* about 70% of a picture is dark, 20% softly lit and at most 10% intensely bright.
