@@ -1,4 +1,5 @@
 --!strict
+--!native
 -- Server only. Where every living player's body was during the last steps, and shots judged against that.
 -- The history is a plain Luau table, unlike other simulation state: the server never resimulates.
 local Players = game:GetService("Players")
@@ -19,6 +20,7 @@ type Track = {
 
 local tracks: { [Player]: Track } = {}
 local tracked: { Instance } = {}
+local recorded = 0 -- counts records, so nothing looked up before the latest one is used again
 
 local Rewind = {}
 
@@ -46,6 +48,7 @@ end
 
 -- Once a step, before shots advance. Dead bodies are dropped and are hit where they lie.
 function Rewind.record(now: number)
+	recorded += 1
 	table.clear(tracked)
 	for _, player in Players:GetPlayers() do
 		local character = player.Character
@@ -82,13 +85,44 @@ function Rewind.record(now: number)
 	end
 end
 
-local function meet(origin: Vector3, move: Vector3, at: number, shooter: Model): (BasePart?, number)
+-- Where each body was `delay` ago, kept for one step: all of a shot's bullets ask about the same moment.
+type Past = { recorded: number, at: number, bodies: { [Track]: RewindMath.Body } }
+
+local function lookBack(past: Past, delay: number): { [Track]: RewindMath.Body }
+	local at = time() - delay
+	if past.recorded ~= recorded or past.at ~= at then
+		past.recorded, past.at = recorded, at
+		table.clear(past.bodies)
+		for _, track in tracks do
+			past.bodies[track] = RewindMath.body(track.history, at)
+		end
+	end
+	return past.bodies
+end
+
+-- `launching` is a bullet's first stretch. A body that was around the muzzle then is passed over whole, as a live
+-- ray passes out of a part it starts in: it is someone who has since moved on. Later stretches start inside a body
+-- only when its old pose has moved over the bullet, which is a hit.
+local function meet(
+	bodies: { [Track]: RewindMath.Body },
+	origin: Vector3,
+	move: Vector3,
+	shooter: Model,
+	launching: boolean
+): (BasePart?, number)
 	local best: BasePart?, bestShare = nil, math.huge
-	for _, track in tracks do
+	for track, body in bodies do
 		if track.character == shooter then
 			continue
 		end
-		local share, index = RewindMath.cast(track.history, track.halves, Config.BodyRadius, origin, move, at)
+		local share, index = RewindMath.cast(body, track.halves, Config.BodyRadius, origin, move)
+		if
+			launching
+			and share
+			and RewindMath.cast(body, track.halves, Config.BodyRadius, origin, Vector3.zero)
+		then
+			continue
+		end
 		if share and index and share < bestShare and track.parts[index].Parent then
 			best, bestShare = track.parts[index], share
 		end
@@ -110,13 +144,20 @@ end
 -- ago. Whichever is nearer wins.
 function Rewind.view(shooter: Model, delay: number): Ballistics.Rewound
 	local world = RaycastParams.new()
+	local past: Past = { recorded = -1, at = 0, bodies = {} }
+	-- What `world` was last built from: the shot's own list only ever grows (hats met on the way).
+	local builtFor: RaycastParams?, builtCount, builtAt = nil, 0, -1
 	return {
-		cast = function(origin, displacement, params)
-			local skipped = table.clone(params.ExcludeInstances)
-			table.move(tracked, 1, #tracked, #skipped + 1, skipped)
-			world.ExcludeInstances = skipped
+		cast = function(origin, displacement, params, launching)
+			local own = params.ExcludeInstances
+			if builtFor ~= params or builtCount ~= #own or builtAt ~= recorded then
+				builtFor, builtCount, builtAt = params, #own, recorded
+				local skipped = table.clone(own)
+				table.move(tracked, 1, #tracked, #skipped + 1, skipped)
+				world.ExcludeInstances = skipped
+			end
 			local wall = workspace:Raycast(origin, displacement, world)
-			local part, share = meet(origin, displacement, time() - delay, shooter)
+			local part, share = meet(lookBack(past, delay), origin, displacement, shooter, launching)
 			local length = displacement.Magnitude
 			if part and share * length < (if wall then wall.Distance else length) then
 				return found(part, origin + displacement * share, share * length, displacement.Unit)
@@ -124,7 +165,7 @@ function Rewind.view(shooter: Model, delay: number): Ballistics.Rewound
 			return wall
 		end,
 		holding = function(point, direction, excluded)
-			local part = meet(point, Vector3.zero, time() - delay, excluded)
+			local part = meet(lookBack(past, delay), point, Vector3.zero, excluded, false)
 			return if part then found(part, point, 0, direction) else nil
 		end,
 		bodies = function()

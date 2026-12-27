@@ -23,7 +23,12 @@ export type Crossing = {
 }
 -- How one shot sees players as they were a moment ago (Rewind.view). Shared code, so no require of it here.
 export type Rewound = {
-	cast: (origin: Vector3, displacement: Vector3, params: RaycastParams) -> RaycastResult?,
+	cast: (
+		origin: Vector3,
+		displacement: Vector3,
+		params: RaycastParams,
+		launching: boolean
+	) -> RaycastResult?,
 	holding: (point: Vector3, direction: Vector3, shooter: Model) -> RaycastResult?,
 	bodies: () -> { Instance },
 }
@@ -116,12 +121,13 @@ local function resolvePath(
 	params: RaycastParams,
 	excluded: { Instance },
 	maxHops: number,
-	rewound: Rewound?
+	rewound: Rewound?,
+	muzzle: Vector3? -- the launch point, on a bullet's first sweep only
 ): PortalMath.CastResult
 	local function raycast(from: Vector3, along: Vector3): RaycastResult?
 		while true do
 			local result = if rewound
-				then (rewound :: Rewound).cast(from, along, params)
+				then (rewound :: Rewound).cast(from, along, params, from == muzzle)
 				else workspace:Raycast(from, along, params)
 			local accessory = result and result.Instance:FindFirstAncestorWhichIsA("Accessory")
 			if not accessory then
@@ -226,7 +232,8 @@ local function sweep(
 		projectile.params,
 		projectile.excluded,
 		PortalConfig.MaxShotHops - #projectile.crossings,
-		projectile.rewound
+		projectile.rewound,
+		if projectile.traveled == 0 and #projectile.crossings == 0 then projectile.position else nil
 	)
 	local result, distance, incident = path.hit, path.distance, path.direction
 	local part = if result then result.Instance else nil

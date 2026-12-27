@@ -282,4 +282,53 @@ stand(300, 320, function(step)
 end)
 assert(not view.holding(Vector3.zero, -Vector3.zAxis, {}), "someone only now across it is not")
 
+-- A shooter close behind someone: the eye is inside where they were, and they have since run on.
+local function walk(from, to, x, z)
+	trips += 1
+	for step = from, to do
+		now = step / 60
+		part.Position = Vector3.new(x(step), 0, z(step))
+		part.CFrame = CFrame.new(part.Position)
+		walls[1] =
+			{ min = part.Position - part.Size / 2, max = part.Position + part.Size / 2, instance = part }
+		Rewind.record(now)
+	end
+end
+walk(400, 420, function(step)
+	return if step < 415 then 0 else 6
+end, function()
+	return 0
+end)
+-- A teammate or an enemy: the sweep treats both alike, and damage is decided afterwards.
+local function fireFrom(direction, delay)
+	local projectile = Ballistics.launch({}, Vector3.zero, direction, weapon, true, 1)[1]
+	projectile.rewound = Rewind.view({}, delay)
+	for _ = 1, 100 do
+		if Ballistics.advance(projectile, weapon, 1 / 60) then
+			break
+		end
+	end
+	return projectile
+end
+for _, direction in { -Vector3.zAxis, Vector3.zAxis, -Vector3.xAxis, Vector3.yAxis } do
+	local shot = fireFrom(direction, 10 / 60)
+	near(shot.traveled, 100, `from inside an old body the shot flies on, toward {direction}`)
+	assert(not shot.impactPart, "and hits nobody, also when fired away from them")
+end
+
+-- But an old pose that moves over a bullet already in flight still stops it. The first step ends at z = -14.17.
+walk(500, 540, function(step)
+	return if step <= 520 then 6 else 0
+end, function()
+	return -850 / 60
+end)
+now = 520 / 60
+local flying = Ballistics.launch({}, Vector3.zero, -Vector3.zAxis, weapon, true, 1)[1]
+flying.rewound = Rewind.view({}, now - 520 / 60)
+assert(not Ballistics.advance(flying, weapon, 1 / 60), "nothing there on the first step")
+now = 521 / 60
+assert(Ballistics.advance(flying, weapon, 1 / 60), "moved over on the second")
+near(flying.traveled, 850 / 60, "and stops it where it is")
+assert(flying.impactPart == part, "on that body")
+
 print("Rewind shot checks passed")

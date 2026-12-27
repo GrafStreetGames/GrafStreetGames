@@ -1,4 +1,5 @@
 --!strict
+--!native
 -- Lag compensation without the engine: how far back to look, where a body was, and whether a ray met it there.
 
 export type Clamp = { MaxSeconds: number, PingFloor: number, PingCeiling: number, Fallback: number }
@@ -96,26 +97,45 @@ function RewindMath.box(half: Vector3, origin: Vector3, move: Vector3): number?
 	return nil
 end
 
--- The first of a body's boxes the segment meets with the body where it was at `at`: the share of `move` and which
--- box. A segment with no length asks which box holds the point.
+-- One body as it was at one moment. Looked up once, then tested by every bullet that asks during a step.
+export type Body = { older: Pose, newer: Pose, mix: number, center: Vector3, frames: { CFrame } }
+
+function RewindMath.body(history: History, at: number): Body?
+	local older, newer, mix = RewindMath.sample(history, at)
+	if not older or not newer then
+		return nil
+	end
+	return {
+		older = older,
+		newer = newer,
+		mix = mix,
+		center = older.center:Lerp(newer.center, mix),
+		frames = {},
+	}
+end
+
+-- The first of the body's boxes the segment meets: the share of `move` and which box. A segment with no length asks
+-- which box holds the point.
 function RewindMath.cast(
-	history: History,
+	body: Body,
 	halves: { Vector3 },
 	radius: number,
 	origin: Vector3,
-	move: Vector3,
-	at: number
+	move: Vector3
 ): (number?, number?)
-	local older, newer, mix = RewindMath.sample(history, at)
-	if not older or not newer then
+	if not RewindMath.near(body.center, radius, origin, move) then
 		return nil, nil
 	end
-	if not RewindMath.near(older.center:Lerp(newer.center, mix), radius, origin, move) then
-		return nil, nil
-	end
+	local older, newer = body.older, body.newer
 	local best: number?, index: number? = nil, nil
 	for i, half in halves do
-		local frame = if older == newer then older.frames[i] else older.frames[i]:Lerp(newer.frames[i], mix)
+		local frame = body.frames[i]
+		if not frame then
+			frame = if older == newer
+				then older.frames[i]
+				else older.frames[i]:Lerp(newer.frames[i], body.mix)
+			body.frames[i] = frame
+		end
 		local hit = RewindMath.box(half, frame:PointToObjectSpace(origin), frame:VectorToObjectSpace(move))
 		if hit and (not best or hit < best) then
 			best, index = hit, i

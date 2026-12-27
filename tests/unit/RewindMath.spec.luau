@@ -20,7 +20,7 @@ return function(RewindMath)
 	local half = { Vector3.new(1, 1, 1) }
 	local down = Vector3.new(0, 0, 10)
 	local function shot(history, x, at)
-		return RewindMath.cast(history, half, 5, Vector3.new(x, 0, -5), down, at)
+		return RewindMath.cast(RewindMath.body(history, at), half, 5, Vector3.new(x, 0, -5), down)
 	end
 
 	return {
@@ -94,12 +94,12 @@ return function(RewindMath)
 			local pose = RewindMath.push(history, 1, Vector3.zero, 0, 8)
 			pose.frames[1] = CFrame.Angles(0, math.rad(90), 0)
 			local wide = { Vector3.new(0.2, 1, 3) }
-			assert(RewindMath.cast(history, wide, 5, Vector3.new(2, 0, -5), down, 1) ~= nil)
+			assert(RewindMath.cast(RewindMath.body(history, 1), wide, 5, Vector3.new(2, 0, -5), down) ~= nil)
 		end,
 		["a point inside is found with no length"] = function()
-			local history = walker(24)
-			assert(RewindMath.cast(history, half, 5, Vector3.new(2, 0, 0), Vector3.zero, 6 / 60) == 0)
-			assert(RewindMath.cast(history, half, 5, Vector3.new(8, 0, 0), Vector3.zero, 6 / 60) == nil)
+			local past = RewindMath.body(walker(24), 6 / 60)
+			assert(RewindMath.cast(past, half, 5, Vector3.new(2, 0, 0), Vector3.zero) == 0)
+			assert(RewindMath.cast(past, half, 5, Vector3.new(8, 0, 0), Vector3.zero) == nil)
 		end,
 	}
 end
