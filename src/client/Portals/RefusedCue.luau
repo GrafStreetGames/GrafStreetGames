@@ -1,5 +1,5 @@
 --!strict
--- A short cross at the centre of the screen when the simulation refuses a portal. Greybox UI.
+-- A short cross at the centre of the screen when the simulation refuses a portal, and one line saying why. Greybox UI.
 
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
@@ -35,6 +35,19 @@ for _, angle in { 45, -45 } do
 	outline.Parent = bar
 	bar.Parent = group
 end
+
+local reason = Instance.new("TextLabel")
+reason.Name = "Reason"
+reason.AnchorPoint = Vector2.new(0.5, 0)
+reason.Position = UDim2.new(0.5, 0, 0.5, 36)
+reason.Size = UDim2.fromOffset(420, 24)
+reason.BackgroundTransparency = 1
+reason.Font = Enum.Font.GothamMedium
+reason.TextSize = 18
+reason.TextColor3 = PortalView.RefusedTextColor
+reason.TextStrokeColor3 = PortalView.RefusedOutline
+reason.TextStrokeTransparency = 0.2
+reason.Parent = gui
 gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 
 local fade = TweenService:Create(
@@ -42,14 +55,9 @@ local fade = TweenService:Create(
 	TweenInfo.new(PortalView.RefusedTime, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
 	{ GroupTransparency = 1 }
 )
-fade.Completed:Connect(function(state)
-	if state == Enum.PlaybackState.Completed then
-		gui.Enabled = false
-	end
-end)
-
 local seenRoot: BasePart? = nil
 local seenAt = 0
+local shownCount = 0 -- so only the latest refusal's timer hides the cue
 
 function RefusedCue.update()
 	local character = Players.LocalPlayer.Character
@@ -62,8 +70,17 @@ function RefusedCue.update()
 		fade:Cancel()
 		group.GroupTransparency = 0
 		gui.Enabled = at > seenAt -- a smaller value means the refusal was rolled back
+		shownCount += 1
 		if gui.Enabled then
+			local why = (portalState(root):GetAttribute("PortalRefusedWhy") :: number?) or 0
+			reason.Text = PortalView.RefusedText[why] or ""
 			fade:Play()
+			local count = shownCount
+			task.delay(PortalView.RefusedTextTime, function()
+				if count == shownCount then
+					gui.Enabled = false
+				end
+			end)
 		end
 	end
 	seenRoot, seenAt = root, at

@@ -46,10 +46,20 @@ The [greybox map](MAP.md) uses these. **Nobody has decided them.**
 
 ### Proposed interfaces from the map work
 
-Neither is final. The map carries both tags. The map's own server rules (`src/server/MapRules.server.luau`) read `PortalSurface` to open the wall behind each gate panel; neither lane reads either tag to decide anything. The portal code reads a tag of its own, `PortalWall`, and only when its marked-walls rule is switched on; gate panels carry it too.
+Neither is final. The map carries both tags. The map's own server rules (`src/server/MapRules.server.luau`) read `PortalSurface` to open the wall behind each gate panel. The portal code reads a tag of its own, `PortalWall`, and only parts with it take portals; gate panels carry it.
 
-- **For the portals lane:** a portal spot is a flat part tagged `PortalSurface`, with attributes for size, front and clear depth. Spots with `Moving = true` move on a server timetable, so a placed portal has to follow them.
+- **For the portals lane:** a portal spot is a flat part tagged `PortalSurface`, with attributes for size, front and clear depth. Spots with `Moving = true` move on a server timetable, so a placed portal has to follow them (not built).
 - **For the movement lane:** `WallRun` is the proposed tag for wall-run faces. The movement now on `main` runs on any upright surface and does not read it.
+
+### Portal assumptions
+
+The code uses these. **Nobody has decided them.** Each is open.
+
+- Shots pass through everybody's portals (`ShotsThrough` in `src/shared/Config/Portals.luau`).
+- A taken gate stays taken: the first portal keeps its place.
+- Portals stay after their owner dies.
+- Building interiors other than bases may have portal spots, where the map tags one.
+- Gates 7 and 8 stay where they are, though shots through them reach the base doorways.
 
 ## Undecided
 

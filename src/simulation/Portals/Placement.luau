@@ -26,6 +26,10 @@ local X, Y = Vector3.new(1, 0, 0), Vector3.new(0, 1, 0)
 
 local Placement = {}
 
+-- Why a placement was refused. The numbers index PortalView.RefusedText.
+Placement.Reason = table.freeze({ TooFar = 1, NotAGate = 2, Taken = 3, NoRoom = 4 })
+local Reason = Placement.Reason
+
 -- A spot on a wall being tried. `centre` is relative to `wall`, whose LookVector points into the room (-Z).
 type Attempt = { wall: CFrame, centre: Vector3, params: RaycastParams, requireMarked: boolean }
 
@@ -161,8 +165,8 @@ local function validate(attempt: Attempt, others: { PortalMath.Portal }): Walls?
 	return walls
 end
 
--- Where the portal would go when aiming from `origin` along `direction`, or nil if there is no room, and the wall parts it
--- would be on.
+-- Where the portal would go when aiming from `origin` along `direction`, and the wall parts it would be on. When there is
+-- no such place both are nil and the third result says why (Placement.Reason).
 -- `others` are the portals to keep clear of. Characters never block a portal: other players are shown slightly
 -- in the past, so the client and the server would disagree about them.
 function Placement.find(
@@ -171,14 +175,17 @@ function Placement.find(
 	others: { PortalMath.Portal },
 	characters: { Instance },
 	requireMarked: boolean
-): (CFrame?, Walls?)
+): (CFrame?, Walls?, number?)
 	local params = RaycastParams.new()
 	params.FilterDescendantsInstances = characters
 	params.RespectCanCollide = true
 	params.IgnoreWater = true
 	local hit = workspace:Raycast(origin, direction * Config.PlaceRange, params)
-	if not hit or not canHoldPortal(hit, requireMarked) then
-		return nil, nil
+	if not hit then
+		return nil, nil, Reason.TooFar
+	end
+	if not canHoldPortal(hit, requireMarked) then
+		return nil, nil, if requireMarked then Reason.NotAGate else Reason.NoRoom
 	end
 
 	local attempt: Attempt = {
@@ -187,27 +194,36 @@ function Placement.find(
 		params = params,
 		requireMarked = requireMarked,
 	}
+	-- Once another portal has pushed this one aside, running out of room is that portal's doing.
+	local refusal = Reason.NoRoom
 	for _ = 1, MAX_PASSES do
 		local before = attempt.centre
 		local vertical = fitAxis(attempt, Y, HALF.Y, X, HALF.X)
 		if not vertical then
-			return nil, nil
+			break
 		end
 		attempt.centre += vertical
 		local horizontal = fitAxis(attempt, X, HALF.X, Y, HALF.Y)
 		if not horizontal then
-			return nil, nil
+			break
 		end
 		attempt.centre += horizontal
 		for _, other in others do
-			attempt.centre += moveOff(attempt, other)
+			local away = moveOff(attempt, other)
+			if away ~= Vector3.zero then
+				refusal = Reason.Taken
+				attempt.centre += away
+			end
 		end
 		if (attempt.centre - before).Magnitude < SETTLED then
 			local walls = validate(attempt, others)
-			return if walls then attempt.wall * CFrame.new(attempt.centre) else nil, walls
+			if not walls then
+				break
+			end
+			return attempt.wall * CFrame.new(attempt.centre), walls, nil
 		end
 	end
-	return nil, nil
+	return nil, nil, refusal
 end
 
 -- Where a player is aiming from and in which direction, or no direction if their camera makes no sense.

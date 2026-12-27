@@ -6,8 +6,8 @@ return table.freeze({
 
 	-- Maps choose where portals go by tagging wall parts with this CollectionService tag.
 	WallTag = "PortalWall",
-	-- Set to true once maps are tagged. Until then every wall counts.
-	RequireMarkedWalls = false,
+	-- Portals go only on designed spots. Off, every upright anchored wall counts.
+	RequireMarkedWalls = true,
 	-- How far a wall may lean before it counts as floor or ceiling, in degrees from vertical.
 	MaxWallTilt = 15,
 

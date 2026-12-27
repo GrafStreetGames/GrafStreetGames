@@ -59,4 +59,13 @@ return table.freeze({
 	RefusedTime = 0.35,
 	RefusedColor = Color3.fromRGB(255, 90, 80),
 	RefusedOutline = Color3.fromRGB(20, 22, 28),
+	-- The line under the cross, by Placement.Reason: too far, not a gate, taken, no room.
+	RefusedText = table.freeze({
+		"Too far away",
+		"Portals only open on gates",
+		"Another portal is in the way",
+		"Not enough room",
+	}),
+	RefusedTextColor = Color3.fromRGB(255, 255, 255),
+	RefusedTextTime = 1.2,
 })
