@@ -61,6 +61,17 @@ The movement setup turns the Humanoid state machine off, so the engine's own res
 
 The bounds and the kill height are in `src/shared/Config/Maps/City.luau`, outside the model, so a new bake keeps them.
 
+## Sky traffic
+
+`src/client/CityMotion/Sky.luau` builds these on each client from `src/shared/Config/SkyTraffic.luau`; nothing is in the baked map. Places come from the server's clock, so everybody sees the same. Nothing collides or can be hit.
+
+- Ten voxel craft on two closed lanes: 4 east and west at y 118, 6 north and south at y 141. Both lanes are the same for the two halves. Anything that swims or hangs over the plaza should stay below y 110, or within 76 studs east and west of the middle.
+- An airship circling 660 studs out at y 300, once in about 9 minutes.
+- Steam from 8 roof vents, four on each half.
+- 12 small lights gliding in the rifts between y -46 and -76.
+
+Reduced motion and low quality show half of the craft, without tail streaks or blinking, and less steam. `lune run test-sky` checks the lanes, vents and lights against the baked map (part of `lune run check`): run it after a new bake, a roof or rift that moved makes it fail.
+
 ## Rebuild and test
 
 ```
