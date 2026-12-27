@@ -118,7 +118,7 @@ function Body.pose(config: any, frames: { Frame }, t: number, beat: number, emit
 		local tuck = frame.late
 		local high = height * (0.12 + 0.88 * (1 - tuck))
 		local root = frame.cf
-			* CFrame.Angles(0, 0, frame.roll)
+			* CFrame.Angles(0, 0, -frame.roll)
 			* CFrame.new(0, config.body[j + 1][2], 0)
 			* CFrame.Angles(0.55 + 0.75 * tuck, 0, 0)
 		slat(
@@ -139,7 +139,7 @@ function Body.pose(config: any, frames: { Frame }, t: number, beat: number, emit
 			local sweep = 0.35 + i * 0.2 + tuck * (1.1 - 0.1 * i)
 			local droop = -0.18 + stroke * (1 + 0.15 * i) / 1.75
 			local root = wing.cf
-				* CFrame.Angles(0, 0, wing.roll)
+				* CFrame.Angles(0, 0, -wing.roll)
 				* CFrame.new(s * 3.6, -1.6, i * 1.0 - 1.5)
 				* CFrame.Angles(0, 0, s * droop)
 				* CFrame.Angles(0, -s * sweep, 0)
