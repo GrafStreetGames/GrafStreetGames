@@ -49,6 +49,23 @@ local function firstSurface(
 	return nil
 end
 
+-- The nearest solid or relief along a ray, for what only looks or poses: hands, sparks, the gun,
+-- the camera and a lean. Without the relief layer it is the nearest solid.
+function Traversal.Surface(origin: Vector3, direction: Vector3, exclude: { Instance }): RaycastResult?
+	local params = Traversal.ProbeParams(exclude)
+	if not params then
+		local solid = RaycastParams.new()
+		solid.FilterType = Enum.RaycastFilterType.Exclude
+		solid.FilterDescendantsInstances = exclude
+		solid.RespectCanCollide = true
+		solid.IgnoreWater = true
+		return workspace:Raycast(origin, direction, solid)
+	end
+	return firstSurface(function()
+		return workspace:Raycast(origin, direction, params)
+	end, params)
+end
+
 -- Root centre to the first surface in front of the run wall, per stretch. `dir` runs along the wall
 -- and `wallDistance` is root centre to the solid face.
 function Traversal.Gaps(

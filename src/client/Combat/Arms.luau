@@ -230,7 +230,9 @@ function Arms.update(
 	poseMotion: PoseMotion,
 	inspection: number,
 	touch: CFrame?,
-	touching: number
+	touching: number,
+	-- Studs the right elbow comes in, away from a wall on that side.
+	inward: number?
 )
 	local m = poseMotion
 	-- A rig equipped before the meshes were ready takes them now.
@@ -290,7 +292,7 @@ function Arms.update(
 		* C(0.01, -0.035, 0.045)
 		* CFrame.Angles(-0.23 - 0.22 * swing + 0.04 * m.air, 0, 0.04 * m.slide - 0.3 * lean)
 	local wrist = arm.wrist + (arm.inspectWrist - arm.wrist) * inspection
-	pose(pair.right, trigger, view, rightElbow, wrist, arm.behind)
+	pose(pair.right, trigger, view, rightElbow - V(inward or 0, 0, 0), wrist, arm.behind)
 end
 
 return Arms

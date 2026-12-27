@@ -18,6 +18,7 @@ local Arms = require(script.Parent.Arms)
 local GadgetGesture = require(script.Parent.GadgetGesture)
 local Lean = require(ReplicatedStorage.Simulation.Combat.Lean)
 local Motion = require(script.Parent.Motion)
+local Traversal = require(ReplicatedStorage.Simulation.Traversal)
 local tracks = script.Parent.Flair
 local sample = require(tracks.Sample)
 type Track = { { number } }
@@ -83,6 +84,9 @@ type Rig = {
 	outgoing: Model?,
 	outgoingPose: CFrame,
 	heave: number,
+	tuck: number,
+	tuckUntil: number,
+	tuckSide: number,
 	aim: number,
 	follow: CFrame,
 }
@@ -290,6 +294,9 @@ local function equip(camera: Camera, root: BasePart, weapon: Weapon): Rig?
 		outgoingPose = CFrame.identity,
 		heave = 0,
 		aim = 0,
+		tuck = 0,
+		tuckUntil = 0,
+		tuckSide = 1,
 		follow = camera:GetRenderCFrame().Rotation,
 	}
 end
@@ -342,11 +349,8 @@ local function wallTouch(rig: Rig, view: CFrame, normal: Vector3): CFrame?
 	end
 	along = along.Unit
 	local from = view.Position + along * feel.HandAhead - Vector3.yAxis * feel.HandBelowEye
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = { rig.root.Parent :: Instance, rig.camera }
-	params.RespectCanCollide = true
-	local hit = workspace:Raycast(from, -normal * feel.ContactRay, params)
+	local hit =
+		Traversal.Surface(from, -normal * feel.ContactRay, { rig.root.Parent :: Instance, rig.camera })
 	if not hit then
 		return nil
 	end
@@ -381,6 +385,25 @@ local function motion(rig: Rig, view: CFrame, dt: number): CFrame
 	local offset = CFrame.new(yaw * 0.46, handling.airTravel * rig.heave + pitch * 0.31, rig.speed * 0.032)
 		* CFrame.Angles(pitch - 0.018 * rig.speed, -yaw, -math.rad(handling.strafeRoll * rig.strafe))
 	return offset:Lerp(CFrame.identity, rig.aim)
+end
+
+-- How far the gun has to come in for the muzzle and the right elbow to stay clear of the wall
+-- and what sticks out of it: 0 none, 1 all the way.
+local function crowded(rig: Rig, view: CFrame, pivot: CFrame): number
+	local muzzle = rig.model:GetPivot():ToObjectSpace(rig.muzzle.WorldCFrame).Position
+	local exclude: { Instance } = { rig.root.Parent :: Instance, rig.camera :: Instance }
+	local least = 1
+	for _, target in { pivot:PointToWorldSpace(muzzle), view:PointToWorldSpace(rig.arms.arm.elbow) } do
+		local line = target - view.Position
+		if line.Magnitude > 0.01 then
+			local long = line.Magnitude + 0.2
+			local hit = Traversal.Surface(view.Position, line.Unit * long, exclude)
+			if hit then
+				least = math.min(least, hit.Distance / long)
+			end
+		end
+	end
+	return math.clamp((1 - least) / 0.6, 0, 1)
 end
 
 function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: Weapon, now: number): Vector3?
@@ -547,6 +570,23 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 		* draw
 		* CFrame.new(0, 0, travelBack)
 		* CFrame.Angles(lift, twist, -twist)
+	-- Near a run wall the gun comes back and turns off it. Shots start at the head, so they do not move.
+	if mode == "WallRun" then
+		rig.tuckUntil = now + 0.3
+		if math.abs(side) > 0.2 then
+			rig.tuckSide = math.sign(side)
+		end
+	end
+	local want = if now < rig.tuckUntil then crowded(rig, view, pivot) else 0
+	rig.tuck += (want - rig.tuck) * (1 - math.exp(-18 * dt))
+	-- tuckSide is the way out from the wall on screen: -1 when the wall is on the right.
+	local pulled, out = rig.tuck, rig.tuck * (1 - rig.aim)
+	if rig.tuck > 0.001 then
+		pivot = view
+			* CFrame.new(0.25 * out * rig.tuckSide, 0, 0.55 * pulled)
+			* view:ToObjectSpace(pivot)
+			* CFrame.Angles(math.rad(8) * out, -math.rad(35) * out * rig.tuckSide, 0)
+	end
 	rig.model:PivotTo(pivot)
 	-- From the hip the scope is a dark lens; it clears as the eye comes up to it.
 	local glass = rig.model:FindFirstChild("ProjectionGlass")
@@ -618,7 +658,8 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 		gait,
 		math.clamp(rig.inspection, 0, 1),
 		if rig.touchPose then view * rig.touchPose else nil,
-		ease(0, 1, rig.touch)
+		ease(0, 1, rig.touch),
+		if rig.tuckSide < 0 then 0.45 * out else 0
 	)
 	GadgetGesture.step(root, rig.arms, view, rig.model)
 	return rig.muzzle.WorldPosition
