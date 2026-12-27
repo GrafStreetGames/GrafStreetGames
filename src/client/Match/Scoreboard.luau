@@ -72,7 +72,7 @@ function Scoreboard.new(state: Folder)
 					table.insert(members, other)
 				end
 			end
-			table.sort(members, function(a, b)
+			table.sort(members, function(a: Player, b: Player)
 				local first = number(a, "MatchKills") + number(a, "MatchCaptures")
 				local second = number(b, "MatchKills") + number(b, "MatchCaptures")
 				return if first == second then a.UserId < b.UserId else first > second
