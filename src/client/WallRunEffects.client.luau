@@ -130,6 +130,70 @@ local function contact(root: BasePart, normal: Vector3): Vector3?
 	return if hit then hit.Position + normal.Unit * 0.15 else nil
 end
 
+-- The runner's own bits sit low at the side of the view and keep pace, clear of the crosshair.
+local function ownSpot(root: BasePart, normal: Vector3, along: Vector3): (Vector3?, Vector3)
+	local camera = workspace.CurrentCamera
+	if not camera then
+		return nil, Vector3.zero
+	end
+	local view = camera.CFrame
+	local out = normal.Unit
+	local eye = view.Position
+	local exclude: { Instance } = { folder }
+	for _, player in Players:GetPlayers() do
+		if player.Character then
+			table.insert(exclude, player.Character)
+		end
+	end
+	params.FilterDescendantsInstances = exclude
+	local from = Vector3.new(root.Position.X, eye.Y - config.OwnBelowEye, root.Position.Z)
+	local hit = workspace:Raycast(from + along * config.OwnAhead, -out * config.ContactRay, params)
+	if hit then
+		local spot = hit.Position + out * 0.15
+		local screen, seen = camera:WorldToViewportPoint(spot)
+		local size = camera.ViewportSize
+		if
+			seen and (math.abs(screen.X / size.X - 0.5) > 0.125 or math.abs(screen.Y / size.Y - 0.5) > 0.125)
+		then
+			return spot, out
+		end
+	end
+	local side = if view.RightVector:Dot(out) > 0 then -1 else 1
+	return view:PointToWorldSpace(
+		Vector3.new(side * config.OwnViewSide, -config.OwnViewDown, -config.OwnViewAhead)
+	),
+		view.RightVector * -side
+end
+
+local function ownBurst(
+	group: number,
+	root: BasePart,
+	normal: Vector3,
+	along: Vector3,
+	chips: number,
+	sparks: number,
+	color: Color3
+)
+	local spot, away = ownSpot(root, normal, along)
+	if not spot then
+		return
+	end
+	local carried = root.AssemblyLinearVelocity * config.OwnCarry
+	for i = 1, chips + sparks do
+		local spark = i > chips
+		spawnBit(
+			group,
+			spot + random:NextUnitVector() * 0.3,
+			carried + away * random:NextNumber(0, 3) + random:NextUnitVector() * (if spark then 4 else 2),
+			if spark then 0.14 else random:NextNumber(config.ChipSize.Min, config.ChipSize.Max),
+			if spark then config.SparkColor else color,
+			spark,
+			config.OwnLife * random:NextNumber(0.8, 1),
+			config.OwnGravity
+		)
+	end
+end
+
 local function wire(source: Instance, target: Instance)
 	local link = Instance.new("Wire")
 	link.SourceInstance = source
@@ -207,27 +271,39 @@ local function follow(player: Player, root: BasePart, mine: boolean, dt: number)
 			groups += 1
 			runner.group, runner.startedAt, runner.travelled = groups, os.clock(), 0
 			if mine then
-				burst(groups, position, along, config.ContactChips, config.ContactSparks, 9)
+				ownBurst(
+					groups,
+					root,
+					normal,
+					along,
+					config.ContactChips,
+					config.ContactSparks,
+					config.ChipColor
+				)
 			end
 		end
 	elseif state == "WallJump" and entered then
 		local last = root:GetAttribute("MoveLastWallNormal")
 		if typeof(last) == "Vector3" then
-			local position = contact(root, last)
+			local position = contact(root, last) or (if mine then root.Position else nil)
 			if position then
 				groups += 1
 				runner.group, runner.startedAt = groups, os.clock()
-				burst(groups, position, -along, config.KickChips, 0, 14)
-				spawnBit(
-					groups,
-					position,
-					Vector3.zero,
-					config.FlashSize,
-					config.SparkColor,
-					true,
-					config.FlashTime,
-					0
-				)
+				if mine then
+					ownBurst(groups, root, last, along, config.KickChips, 3, config.ChipColor)
+				else
+					burst(groups, position, -along, config.KickChips, 0, 14)
+					spawnBit(
+						groups,
+						position,
+						Vector3.zero,
+						config.FlashSize,
+						config.SparkColor,
+						true,
+						config.FlashTime,
+						0
+					)
+				end
 				if config.KickAsset ~= "" then
 					local kick = voice(runner, config.KickAsset, mine)
 					kick.Volume = config.KickVolume
@@ -245,7 +321,9 @@ local function follow(player: Player, root: BasePart, mine: boolean, dt: number)
 		if runner.travelled >= config.PuffSpacing then
 			runner.travelled -= config.PuffSpacing
 			local position = contact(root, normal)
-			if position then
+			if mine then
+				ownBurst(runner.group, root, normal, along, config.PuffChips, 1, config.DustColor)
+			elseif position then
 				local foot = position - Vector3.yAxis * 2
 				for _ = 1, config.PuffChips do
 					spawnBit(
@@ -258,9 +336,6 @@ local function follow(player: Player, root: BasePart, mine: boolean, dt: number)
 						config.Life,
 						config.Gravity * 0.3
 					)
-				end
-				if mine and chain >= 2 then
-					burst(runner.group, foot, -along, 0, 1, 8)
 				end
 			end
 		end

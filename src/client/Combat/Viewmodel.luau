@@ -74,6 +74,7 @@ type Rig = {
 	carryFov: number?,
 	carrySensitivity: number,
 	touch: number,
+	slid: number,
 	touchPose: CFrame?,
 	outgoing: Model?,
 	outgoingPose: CFrame,
@@ -226,6 +227,7 @@ local function equip(camera: Camera, root: BasePart, weapon: Weapon): Rig?
 		carryFov = nil,
 		carrySensitivity = 0,
 		touch = 0,
+		slid = 0,
 		touchPose = nil,
 		outgoing = nil,
 		outgoingPose = CFrame.identity,
@@ -515,7 +517,12 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 	if free and mode == "WallRun" and side > 0.5 and typeof(normal) == "Vector3" then
 		local hand = wallTouch(rig, view, normal)
 		if hand then
-			rig.touchPose, wants = view:ToObjectSpace(hand), true
+			-- Slides back with the wall, then reaches forward again, once per puff.
+			local flat = root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)
+			rig.slid = (rig.slid + flat.Magnitude * dt / feel.PuffSpacing) % 1
+			local back = if rig.slid < 0.8 then rig.slid / 0.8 else (1 - rig.slid) / 0.2
+			rig.touchPose = CFrame.new(0, 0, feel.HandSlide * back) * view:ToObjectSpace(hand)
+			wants = true
 		end
 	end
 	local speedOfHand = if wants then feel.HandIn elseif free then feel.HandOut else feel.HandYield

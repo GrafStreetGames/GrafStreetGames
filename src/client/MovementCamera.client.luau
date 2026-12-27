@@ -245,7 +245,9 @@ local function updateCamera(dt: number)
 		local normal = root:GetAttribute("MoveRunNormal")
 		if typeof(normal) == "Vector3" then
 			-- The surface normal points away from the wall.
-			targetBank = -math.rad(config.WallRunBank)
+			local untilAt = root:GetAttribute("MoveRunUntil")
+			local ending = type(untilAt) == "number" and untilAt - time() <= feel.EndWarnTime
+			targetBank = -math.rad(if ending then feel.EndWarnBank else config.WallRunBank)
 				* normal:Dot(camera.CFrame.RightVector)
 				* motion
 				* (if aiming then feel.AimBankScale else 1)

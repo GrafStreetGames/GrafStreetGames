@@ -22,6 +22,22 @@ return table.freeze({
 
 	-- World effects.
 	ContactRay = 3.5,
+	-- The runner's own bits: cast this far ahead, this far under the eye, and travel with them.
+	OwnAhead = 4,
+	OwnBelowEye = 1.8,
+	OwnCarry = 0.85,
+	OwnGravity = 10,
+	OwnLife = 0.25,
+	-- Where they go when the wall is out of view: studs to the wall side, below and ahead of the eye.
+	OwnViewSide = 2.6,
+	OwnViewDown = 1.9,
+	OwnViewAhead = 4,
+
+	-- The hand slides back and is planted again as the wall goes by.
+	HandSlide = 0.4,
+	-- The last moments of a run tip the camera back up as a warning.
+	EndWarnTime = 0.3,
+	EndWarnBank = 4,
 	ContactChips = 8,
 	ContactSparks = 5,
 	PuffChips = 3,
