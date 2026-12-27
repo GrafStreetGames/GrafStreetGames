@@ -55,7 +55,7 @@ The bounds and the kill height are in `src/shared/Config/Maps/City.luau`, outsid
 ```
 lune run city-scaffold    # rebakes assets/maps/City.rbxm from tools/city/scaffold_plan.json
 lune run map-check        # portal surfaces, wall runs, spawns, falls
-lune run map-movement     # calculation: how the proposed movement numbers fit
+lune run map-movement     # calculation: how the movement numbers fit
 lune run place            # builds build/<worktree>.rbxl, open it in Studio and press Play
 ```
 
