@@ -23,7 +23,7 @@ local trapped: { [Player]: number } = {}
 local nextLook: { [Player]: number } = {}
 local BODY = Vector3.new(settings.body[1], settings.body[2], settings.body[3])
 
--- The team that rubble spares. There are no teams yet, so `Player.Team` is unset and everybody is an enemy.
+-- The team that rubble spares. Where there is no match, `Player.Team` is unset and everybody is an enemy.
 local function teamOf(player: Player): any?
 	return if player.Neutral then nil else player.Team
 end

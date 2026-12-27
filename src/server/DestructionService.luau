@@ -336,22 +336,66 @@ local function run(job: Job)
 	end
 end
 
+local FLOORS: { [string]: boolean } = { slab = true, roof = true, girder = true }
+
+-- Where a falling floor lies between a standing pier and the pier on top of it, that stretch stays in the
+-- column: cut out of the floor and handed to the upper pier. Otherwise the floor would hang from there.
+local function keepJoints(state: State, floors: { Item }, items: { Item }, storeys: { [Item]: number })
+	local columns: { Item }, owners: { PieceState } = {}, {}
+	for _, piece in state.order do
+		if piece.data.role == "pier" and not piece.data.dead then
+			for _, item in piece.solids do
+				table.insert(columns, item)
+				table.insert(owners, piece)
+			end
+		end
+	end
+	local queue = table.clone(floors)
+	while #queue > 0 do
+		local item = table.remove(queue) :: Item
+		local held, above = ChunkPlan.clamped(item, columns :: any)
+		if not held or not above then
+			continue
+		end
+		local boxes = ChunkPlan.subtract(item, held)
+		table.insert(boxes, held)
+		local made = DestructionBody.replace(state, items, item, state.origin, boxes, {}, nil)
+		local stub = table.remove(made) :: Item
+		table.remove(items, table.find(items, stub) :: number)
+		for _, new in made do
+			storeys[new] = storeys[item]
+			table.insert(queue, new)
+		end
+		local pier = owners[above]
+		stub.part.Parent = columns[above].part.Parent
+		table.insert(pier.solids, stub)
+		local volume = stub.sx * stub.sy * stub.sz
+		pier.data.intact += volume
+		pier.data.remaining += volume
+	end
+end
+
 -- The failing pieces hand their own parts over to chunks.
 local function collapse(state: State, ids: { string })
 	DestructionBody.causer = if state.cause then state.cause.who else nil
 	local items: { Item }, storeys: { [Item]: number } = {}, {}
+	local floors: { Item } = {}
 	for _, id in ids do
 		local piece = state.pieces[id]
 		for _, list in { piece.solids, piece.loose } do
 			for _, item in list do
 				table.insert(items, item)
 				storeys[item] = piece.data.storey
+				if FLOORS[piece.data.role] and item.solid and item.part.CanCollide then
+					table.insert(floors, item)
+				end
 			end
 			table.clear(list)
 		end
 		piece.data.remaining = 0
 		piece.data.dead = true
 	end
+	keepJoints(state, floors, items, storeys)
 	local standing: { Item } = {}
 	for _, piece in state.order do
 		if not piece.data.dead then

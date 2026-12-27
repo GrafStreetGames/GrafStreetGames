@@ -704,6 +704,24 @@ do
 	check(add(20, 42), "three fresh ones bite")
 end
 
+do
+	-- A floor between two piers one above the other keeps that stretch; anything else falls.
+	local floor = { x = 0, y = 9, z = 0, sx = 13, sy = 2, sz = 21 }
+	local below = { x = 11.5, y = 1, z = 0, sx = 3, sy = 8, sz = 3 }
+	local above = { x = 11.5, y = 11, z = 0, sx = 3, sy = 10, sz = 3 }
+	local held, index = ChunkPlan.clamped(floor, { below, above })
+	check(held ~= nil and index == 2, "clamped between two piers")
+	if held then
+		check(held.x == 11.5 and held.sx == 1.5 and held.z == 0 and held.sz == 3, "only the shared footprint")
+		check(held.y == 9 and held.sy == 2, "the floor's own height")
+		for _, rest in ChunkPlan.subtract(floor, held) do
+			check(ChunkPlan.clamped(rest, { below, above }) == nil, "the rest is free")
+		end
+	end
+	check(ChunkPlan.clamped(floor, { below }) == nil, "resting on a pier is not clamped")
+	check(ChunkPlan.clamped(floor, { above }) == nil, "nor is carrying one")
+end
+
 print(`largest cut: {worst} parts`)
 print(`{checks - failures} of {checks} checks passed`)
 if failures > 0 then

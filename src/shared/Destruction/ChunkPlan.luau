@@ -85,6 +85,29 @@ function ChunkPlan.subtract(a: Box, b: Box): { Box }
 	return out
 end
 
+-- The stretch of a floor `box` that a column holds from both sides: one of `columns` stands on it and one ends
+-- under it. A floor that fell with such a stretch would hang there, pinned.
+function ChunkPlan.clamped(box: Box, columns: { Box }): (Box?, number?)
+	for i, above in columns do
+		if above.y ~= box.y + box.sy then
+			continue
+		end
+		for _, below in columns do
+			if below.y + below.sy ~= box.y then
+				continue
+			end
+			local x0 = math.max(box.x, above.x, below.x)
+			local x1 = math.min(box.x + box.sx, above.x + above.sx, below.x + below.sx)
+			local z0 = math.max(box.z, above.z, below.z)
+			local z1 = math.min(box.z + box.sz, above.z + above.sz, below.z + below.sz)
+			if x1 > x0 and z1 > z0 then
+				return { x = x0, y = box.y, z = z0, sx = x1 - x0, sy = box.sy, sz = z1 - z0 }, i
+			end
+		end
+	end
+	return nil, nil
+end
+
 -- Cuts a box across `axis` near `at`, on whole studs, with a ragged seeded edge. `rim` studs next to the break
 -- are returned apart, to be painted as broken faces. Nothing is added or lost.
 function ChunkPlan.split(box: Box, axis: number, at: number, seed: number, rim: number): (Side, Side)

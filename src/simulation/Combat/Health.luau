@@ -110,6 +110,8 @@ function Health.harm(victim: Player, damage: number, attacker: Player?, directio
 	humanoid:SetAttribute("CombatHurtAt", time())
 	humanoid:SetAttribute("CombatHurtDirection", direction)
 	humanoid:SetAttribute("CombatHurtCount", numberAttribute(humanoid, "CombatHurtCount", 0) + 1)
+	-- A fall that follows is credited to whoever hurt them last, and to nobody after an ownerless hit.
+	humanoid:SetAttribute("CombatHurtBy", if attacker then attacker.UserId else nil)
 	if dealt >= hp and attacker then
 		humanoid:SetAttribute("CombatEliminatedBy", attacker.UserId)
 		local shooter = attacker.Character and attacker.Character:FindFirstChildOfClass("Humanoid")
