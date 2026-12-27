@@ -38,6 +38,7 @@ The rifts have a parapet 3 studs high, lit on top, on every edge of the under la
 | Tag | On | Attributes |
 |---|---|---|
 | `PortalSurface` | One flat part per gate panel (12 gates on two levels) and under each of 4 shuttles. Gate panels also carry `PortalWall`, the tag the portal code reads | `Front` (unit vector out of the face), `Width`, `Height`, `ClearDepth` (free studs in front, measured at bake, at most 60), `Pair`, `Moving` |
+| `WallRelief` | Non-solid parts a wall run has to ride clear of, see below | none |
 | `WallRun` | One flat, invisible marker flush on each run face, 12 high, from 1 above its floor. It does not collide and cannot be queried | `Front` (unit vector out of the wall), `Level` (`under` or `upper`) |
 
 - `Pair`: 1 to 12 are the gate numbers; a gate's upper and under panel share one, and the sign over it shows the way to the other. 13 and 14 are the two shuttle routes. What a pair *means* is for the portals lane: nothing here assumes it limits where portals go.
@@ -89,7 +90,14 @@ These are nominal values from the configured speeds on straight, level paths, no
 - A wall jump carries about 11.7 studs before falling back to its start height, not counting speed kept from the run or air steering. The wall-run faces have no facing wall within 20 studs, and some none within 40, so **chaining wall runs between two walls probably needs the jetpack or a layout change**. Not tried in play.
 - One wall run covers about 66 studs at the configured run speed. A run entered faster than 44 keeps its speed and goes further. The runs of 82 to 148 are longer than 66.
 
-**Wall running and the tags.** The merged movement code does not read `WallRun`: it runs on any solid upright surface, so on these routes it runs on the building behind the marker. The tag marks the routes the map intends. The invisible map walls are solid too, so they can be run on from the roofs at the edge of the map.
+**Wall running and the tags.** The movement code does not read `WallRun`: it runs on any solid upright surface, so on these routes it runs on the building behind the marker. The tag marks the routes the map intends. The invisible map walls are solid too, so they can be run on from the roofs at the edge of the map.
+
+**Relief on walls.** Frames, ribs, ledges and awnings stay non-solid, and a wall run rides clear of them. `tools/city/relief.luau` (run at the end of the bake) tags `WallRelief` on every still, visible, non-solid part sticking 0.2 to 3.2 out of a wall face at least 8 wide, at a height a runner reaches, and puts an invisible tagged box over what each moving piece sweeps. `src/server/WallRelief.server.luau` makes those parts readable to rays of the `WallProbe` collision group only: shots, portals and floor probes still pass through.
+
+- The runner's middle stays `WallClear` (1.4) off the outermost relief, reading 20 studs ahead, and crosses openings up to `WallGapBridge` (5) long.
+- Anything built deeper than 3.2 that does not collide is not avoided: the run goes through it. `map-check` prints how many such parts there are. They have to become solid or move.
+- On a marked run face, relief deeper than 1 fails `map-check`.
+- Relief that is not tagged fails `map-check`. After changing walls, bake again.
 
 ## Known issues
 

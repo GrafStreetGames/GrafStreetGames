@@ -23,6 +23,7 @@ local STEPS = {
 	{ "city", "lune", { "run", "test-city" } },
 	{ "clip rules", "lune", { "run", "test-clip" } },
 	{ "map", "lune", { "run", "map-check" } },
+	{ "wall relief rules", "lune", { "run", "test-relief" } },
 	{ "destruction map contract", "lune", { "run", "destruction-check" } },
 	{ "destruction contract tests", "lune", { "run", "test-destruction-check" } },
 	{ "signs and rails", "lune", { "run", "test-signs" } },
