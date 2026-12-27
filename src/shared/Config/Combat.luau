@@ -71,7 +71,6 @@ return {
 		eyeRelief = 1.55,
 		aimSpeed = 19,
 		swaySpeed = 10,
-		bob = 0.056,
 		recovery = 20,
 		kickTravel = 0.055,
 		boltTravel = 0.14,

@@ -1,6 +1,6 @@
 --!strict
 
--- Width in studs near the barrel, trail in seconds. The strongest rounds
+-- Width in world studs, trail in seconds. The strongest rounds
 -- leave a faint expanding wake behind the incandescent streak.
 export type Profile = {
 	width: number,
@@ -33,13 +33,11 @@ local profiles: { [string]: Profile } = {
 
 return {
 	profiles = profiles,
-	muzzleBlend = 0.063,
-	maxWidth = 1.1,
-	corePixels = 2.25,
-	hipPixels = 32,
-	aimPixels = 13,
-	glowScale = 3.2,
-	glowTime = 0.074,
+	muzzleBlend = 0.055,
+	halfDistance = 185,
+	coreBrightness = 3.1,
+	glowBrightness = 1.95,
+	glowScale = 2.75,
 	gold = Color3.fromRGB(255, 183, 32),
 	flashTime = 0.027,
 	flashColor = Color3.fromRGB(255, 176, 74),

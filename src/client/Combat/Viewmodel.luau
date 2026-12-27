@@ -40,8 +40,6 @@ type Rig = {
 	strafe: number,
 	heave: number,
 	aim: number,
-	stride: number,
-	speed: number,
 	follow: CFrame,
 }
 
@@ -132,8 +130,6 @@ local function equip(camera: Camera, root: BasePart, weapon: Weapon): Rig?
 		strafe = 0,
 		heave = 0,
 		aim = 0,
-		stride = 0,
-		speed = 0,
 		follow = camera:GetRenderCFrame().Rotation,
 	}
 end
@@ -165,21 +161,16 @@ local function motion(rig: Rig, view: CFrame, dt: number): CFrame
 	rig.follow = rig.follow:Lerp(view.Rotation, blend)
 	local lag = view:VectorToObjectSpace(rig.follow.LookVector)
 	local velocity = rig.root.AssemblyLinearVelocity
-	local speed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
-	local pace = handling.walkSpeed
-	local grounded = 1 - math.min(math.abs(velocity.Y) / pace, 1)
-	rig.speed += (math.min(speed / pace, 1) * grounded - rig.speed) * blend
-	rig.strafe += (math.clamp(view.RightVector:Dot(velocity) / pace, -1, 1) - rig.strafe) * blend
-	rig.heave += (math.clamp(-velocity.Y / pace, -1, 1) - rig.heave) * blend
-	rig.stride += math.min(speed, pace * 1.5) * dt * handling.strideRate
-	local bob = tuning.bob * rig.speed
-	local x = math.sin(rig.stride) * bob
-		- rig.strafe * handling.strafeTravel
-		+ math.clamp(lag.X, -0.25, 0.25) * 0.22
-	local y = math.cos(rig.stride * 2) * bob * 0.6 + math.clamp(lag.Y, -0.25, 0.25) * 0.15
-	local roll = math.rad(handling.strafeRoll * rig.strafe)
-	local offset = CFrame.new(x, y + handling.airTravel * rig.heave, 0)
-		* CFrame.Angles(y * 0.2, -x * 0.25, -x * 0.5 - roll)
+	-- Roll around the grip. A steady strafe has one attitude, independent of
+	-- stride phase, and vertical movement cannot introduce a lateral tilt.
+	local lateral = Vector3.new(velocity.X, 0, velocity.Z):Dot(view.RightVector)
+	local target = math.clamp(lateral / handling.walkSpeed, -1, 1)
+	rig.strafe += (target - rig.strafe) * blend
+	rig.heave += (math.clamp(-velocity.Y / handling.walkSpeed, -1, 1) - rig.heave) * blend
+	local pitch = math.clamp(lag.Y, -0.25, 0.25) * 0.15
+	local yaw = math.clamp(lag.X, -0.25, 0.25) * 0.22
+	local offset = CFrame.new(0, handling.airTravel * rig.heave, 0)
+		* CFrame.Angles(pitch, -yaw, -math.rad(handling.strafeRoll * rig.strafe))
 	return offset:Lerp(CFrame.identity, rig.aim * (1 - handling.adsSway))
 end
 
@@ -232,7 +223,7 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 	local draw = ease(0, 1, (equipEnd - now) / weapon.equipTime)
 	local view = camera:GetRenderCFrame()
 	local restPose = if weapon.name == "Beacon" then tuning.sidearmPose else hip
-	local pose = motion(rig, view, dt) * restPose:Lerp(rig.aimPose, rig.aim)
+	local pose = restPose:Lerp(rig.aimPose, rig.aim) * motion(rig, view, dt)
 	local lift = math.rad(stock.X * rig.profile.lift * (1 - rig.aim * (1 - handling.adsLift)))
 	local twist = math.rad(stock.Y * rig.profile.lift)
 	local travelBack = stock.X * tuning.kickTravel

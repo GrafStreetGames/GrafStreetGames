@@ -10,6 +10,7 @@ local Ballistics = require(ReplicatedStorage.Simulation.Combat.Ballistics)
 local Combat = require(ReplicatedStorage.Shared.Config.Combat)
 type Weapon = Combat.Weapon
 type Projectile = Ballistics.Projectile
+local TracerPath = require(script.Parent.TracerPath)
 local style = require(ReplicatedStorage.Shared.Config.Tracers)
 local tuning = Combat.Effects
 local Effects = {}
@@ -244,7 +245,7 @@ local function spawnTracer(
 	local beam = streak(part, tip, tail, profile.color, profile.width)
 	beam.Name = "Core"
 	beam.LightEmission = 0.47
-	beam.Brightness = 2.8
+	beam.Brightness = style.coreBrightness
 	beam.Color = ColorSequence.new({
 		ColorSequenceKeypoint.new(0, style.coreColor),
 		ColorSequenceKeypoint.new(0.35, style.coreColor),
@@ -258,7 +259,7 @@ local function spawnTracer(
 	})
 	local glow = streak(part, tip, tail, profile.color, profile.width * style.glowScale)
 	glow.Name = "Afterglow"
-	glow.Brightness = 1.8
+	glow.Brightness = style.glowBrightness
 	glow.LightEmission = 0.82
 	glow.Color = ColorSequence.new(style.gold, profile.color)
 	glow.Transparency = NumberSequence.new({
@@ -382,101 +383,65 @@ local function updateFragments(dt: number)
 	end
 end
 
--- A streak viewed straight down its axis projects to a point. For the shooter,
--- give just the rear attachment a little parallax towards the gun. The tip and
--- every simulated collision stay on the shared trajectory.
-local function localTail(
-	tracer: Tracer,
-	delta: Vector3,
-	eye: Vector3,
-	pixel: number,
-	fade: number,
-	camera: Camera
-): Vector3
-	if eye.Magnitude < 0.1 then
-		return delta
-	end
-	local axis = eye.Unit
-	local depth = delta:Dot(axis)
-	local side = delta - axis * depth
-	local pixels = if tracer.aimed then style.aimPixels else style.hipPixels
-	local minimum =
-		math.min(delta.Magnitude * 0.4, math.max(0, eye.Magnitude + depth) * pixel * pixels * fade)
-	if side.Magnitude >= minimum then
-		return delta
-	end
-	local towardMuzzle = tracer.offset - axis * tracer.offset:Dot(axis)
-	local bias = if towardMuzzle.Magnitude > 0.05 then towardMuzzle.Unit else -camera.CFrame.UpVector
-	local direction = if side.Magnitude > 0.001 then side.Unit else bias
-	return axis * depth + direction * minimum
-end
-
 local function updateTracers(dt: number, camera: Camera)
 	local clamped = if dt == dt and dt > 0 then math.min(dt, MAX_DT) else 0
 	if clamped == 0 then
 		return
 	end
 	updateFragments(clamped)
-	local pixel = 2 * math.tan(math.rad(camera.FieldOfView) * 0.5) / math.max(360, camera.ViewportSize.Y)
 	for index = #tracers, 1, -1 do
 		local tracer = tracers[index]
 		if not tracer.part.Parent then
 			table.remove(tracers, index)
 			continue
 		end
-
 		local projectile = tracer.projectile
-		local finished = tracer.finishedAt
-		if finished then
-			-- Keep the final streak visible for at least two frames under load.
-			tracer.age += math.min(clamped, style.glowTime * 0.5)
-			if tracer.age - finished >= style.glowTime then
-				tracer.part:Destroy()
-				table.remove(tracers, index)
-				continue
-			end
-		else
-			local reachedEnd = Ballistics.advance(projectile, tracer.weapon, clamped)
-			tracer.age += clamped
-			if reachedEnd then
+		if not tracer.finishedAt then
+			local start = projectile.position
+			local velocity = projectile.velocity
+			if Ballistics.advance(projectile, tracer.weapon, clamped) then
 				tracer.finishedAt = tracer.age
+					+ TracerPath.lastStep(start, projectile.position, velocity, projectile.velocity, clamped)
+				local normal = projectile.impactNormal
+				if normal then
+					impact(tracer, normal, camera)
+				end
 			end
-			local normal = projectile.impactNormal
-			if normal then
-				impact(tracer, normal, camera)
-			end
+		end
+		tracer.age += clamped
+		local profile = style.profiles[tracer.weapon.name]
+		local head, tail, fade = TracerPath.segment(
+			projectile.position,
+			projectile.velocity,
+			projectile.acceleration,
+			tracer.offset,
+			tracer.age,
+			tracer.finishedAt,
+			profile.trail,
+			style.muzzleBlend
+		)
+		if fade <= 0 then
+			tracer.part:Destroy()
+			table.remove(tracers, index)
+			continue
 		end
 
-		-- Include the previous frame's travel when the shutter would leave a gap.
-		local profile = style.profiles[tracer.weapon.name]
-		local elapsed = tracer.finishedAt or tracer.age
-		local fade = 1 - (tracer.age - elapsed) / style.glowTime
-		local shutter = math.clamp(clamped, profile.trail, style.glowTime)
-		local duration = math.min(
-			elapsed,
-			shutter * fade,
-			projectile.traveled / math.max(1, projectile.velocity.Magnitude)
-		)
-		local blend = if tracer.finishedAt then 0 else math.max(0, 1 - elapsed / style.muzzleBlend)
-		local head = projectile.position + tracer.offset * blend
-		local tailBlend = math.max(0, 1 - (elapsed - duration) / style.muzzleBlend) * fade
-		local delta = projectile.velocity * duration - projectile.acceleration * (0.5 * duration * duration)
-		local tail = projectile.position - delta + tracer.offset * tailBlend
-		local eye = head - camera.CFrame.Position
-		local width = math.clamp(eye.Magnitude * pixel * style.corePixels, profile.width, style.maxWidth)
-		if tracer.aimed or tracer.weapon.pellets > 1 then
-			width *= 0.72
-		end
+		-- Keep dimensions in world space. Perspective shortens end-on shots
+		-- naturally and the dimmer outer glow disappears before the core.
+		local distance = (head - camera.CFrame.Position).Magnitude
+		local light = TracerPath.intensity(distance, style.halfDistance)
+		local width = profile.width * (if tracer.aimed or tracer.weapon.pellets > 1 then 0.8 else 1)
 		tracer.part.Position = head
-		tracer.tail.Position = if tracer.player == Players.LocalPlayer
-			then localTail(tracer, tail - head, eye, pixel, fade, camera)
-			else tail - head
-		tracer.beam.Width0 = width * fade * fade
+		tracer.tail.Position = tail - head
+		tracer.beam.Width0 = width * fade
 		tracer.beam.Width1 = width * 0.06 * fade
-		tracer.glow.Width0 = width * style.glowScale * fade
-		tracer.glow.Width1 = width * 0.35 * fade
+		tracer.beam.Brightness = style.coreBrightness * light * fade
+		tracer.glow.Width0 = width * style.glowScale * fade * light
+		tracer.glow.Width1 = width * 0.25 * fade * light
+		tracer.glow.Brightness = style.glowBrightness * light * light * fade
 		if tracer.wake then
-			tracer.wake.Width1 = profile.wake * fade
+			tracer.wake.Width0 = width * light * fade
+			tracer.wake.Width1 = profile.wake * fade * light
 		end
 	end
 end
