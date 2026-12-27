@@ -41,6 +41,16 @@ function PortalShots.open(attacker: Player, placed: { any }): { PortalMath.Porta
 	return open
 end
 
+-- Whether a body is close enough to a linked opening that a trip could be a step or two away.
+function PortalShots.isNear(placed: { any }, position: Vector3): boolean
+	for _, portal in placed do
+		if portal.exit and (position - portal.cframe.Position).Magnitude < Config.AimMemoryRange then
+			return true
+		end
+	end
+	return false
+end
+
 -- The camera turns only on the next drawn frame, so just after a trip the aim can still be the one from before.
 -- `seen` is the last aim taken as current and `turned` how far portals have turned the player since, in radians.
 -- Returns the aim to use, and whether it was still the old one.

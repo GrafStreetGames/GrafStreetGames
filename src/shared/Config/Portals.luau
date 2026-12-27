@@ -36,6 +36,10 @@ return table.freeze({
 	WallGroup = "PortalWall",
 	BodyGroup = "InPortal",
 
+	-- Combat remembers where a player aimed only this close to a linked portal, to turn that aim after a trip.
+	-- More than the fastest body can cover in the step before one.
+	AimMemoryRange = 20,
+
 	-- How many portals one shot can pass through.
 	MaxShotHops = 4,
 	-- Coming out of a portal, how far each way along a shot to look for a body standing across the opening, and how

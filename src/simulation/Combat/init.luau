@@ -122,24 +122,31 @@ local function aim(context: Instance): Vector3?
 end
 
 -- The aim, turned along with the body while the camera has yet to follow it through a portal.
-local function throughAim(humanoid: Humanoid, root: BasePart, look: Vector3): Vector3
+-- The last aim is only remembered where a trip can use it, so it isn't written on every step for everyone.
+local function throughAim(humanoid: Humanoid, root: BasePart, look: Vector3, placed: { any }): Vector3
 	local state = portalState(root)
 	local yaw = (state:GetAttribute("PortalYaw") :: number?) or 0
+	local isLeaving = time() < ((state:GetAttribute("PortalExitUntil") :: number?) or 0)
 	local seen = humanoid:GetAttribute("CombatLookSeen")
 	local seenYaw = humanoid:GetAttribute("CombatLookYaw")
 	if
 		typeof(seen) == "Vector3"
 		and typeof(seenYaw) == "number"
 		and seenYaw ~= yaw
-		and time() < ((state:GetAttribute("PortalExitUntil") :: number?) or 0)
+		and isLeaving
 	then
 		local fresh, isOld = PortalShots.freshLook(look, seen, yaw - seenYaw)
 		if isOld then
 			return fresh
 		end
 	end
-	humanoid:SetAttribute("CombatLookSeen", look)
-	humanoid:SetAttribute("CombatLookYaw", yaw)
+	if isLeaving or PortalShots.isNear(placed, root.Position) then
+		humanoid:SetAttribute("CombatLookSeen", look)
+		humanoid:SetAttribute("CombatLookYaw", yaw)
+	elseif typeof(seen) == "Vector3" and seen ~= Vector3.zero then
+		-- Forgotten, so an old aim is never turned. Zero is never taken for an old one.
+		humanoid:SetAttribute("CombatLookSeen", Vector3.zero)
+	end
 	return look
 end
 
@@ -194,6 +201,7 @@ local function simulatePlayer(
 	humanoid: Humanoid,
 	root: BasePart,
 	context: Instance,
+	placed: { any },
 	dt: number
 )
 	local now = time()
@@ -217,7 +225,7 @@ local function simulatePlayer(
 		humanoid:SetAttribute("CombatBloom", bloom)
 	end
 	local look = aim(context)
-	local direction = if look then throughAim(humanoid, root, look) else nil
+	local direction = if look then throughAim(humanoid, root, look, placed) else nil
 	-- Separate weapon prediction from the character root's animation and health attributes.
 	local fired, rawShotADS = WeaponState.step(humanoid, Config.Weapons, {
 		fire = direction ~= nil and read(context, "CombatShoot") == true,
@@ -280,8 +288,7 @@ local function simulatePlayer(
 		+ Lean.offset(ray, amount)
 		- Vector3.yAxis * (if typeof(drop) == "number" then drop else 0)
 	-- With the eye already through a portal, the shot starts on the far side.
-	origin, ray =
-		PortalShots.fromEye(PortalShots.open(player, PortalRegistry.getPlaced()), root.Position, origin, ray)
+	origin, ray = PortalShots.fromEye(PortalShots.open(player, placed), root.Position, origin, ray)
 	humanoid:SetAttribute("CombatShotDirection", ray)
 	humanoid:SetAttribute("CombatShotOrigin", origin)
 	if not RunService:IsServer() then
@@ -305,6 +312,8 @@ local function simulatePlayer(
 end
 
 function Combat.Step(dt: number)
+	-- Portals has already stepped, so these are this step's.
+	local placed = PortalRegistry.getPlaced()
 	for _, player in Players:GetPlayers() do
 		local character = player.Character
 		local context = player:FindFirstChild("GameplayContext")
@@ -319,7 +328,7 @@ function Combat.Step(dt: number)
 		if RunService:GetPredictionStatus(root) == Enum.PredictionStatus.None then
 			continue
 		end
-		simulatePlayer(player, humanoid, root, context, dt)
+		simulatePlayer(player, humanoid, root, context, placed, dt)
 	end
 	if not RunService:IsServer() then
 		return

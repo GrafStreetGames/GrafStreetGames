@@ -334,4 +334,11 @@ assert(stillOld and nudged:Dot(-X) > 0.99, "old aim with the mouse moving")
 local turned, again = PortalShots.freshLook(Z, old, math.pi)
 assert(not again and turned == Z, "a camera that has turned is left alone")
 
+-- The last aim is only remembered near a linked opening.
+local mouth = { cframe = CFrame.new(0, 0, 0), exit = {} }
+assert(PortalShots.isNear({ mouth }, Vector3.new(0, 0, 8)), "close to a linked portal")
+assert(not PortalShots.isNear({ mouth }, Vector3.new(0, 0, 200)), "far from it")
+assert(not PortalShots.isNear({ { cframe = mouth.cframe } }, Vector3.new(0, 0, 8)), "an unlinked portal")
+assert(not select(2, PortalShots.freshLook(Z, Vector3.zero, math.pi)), "a forgotten aim turns nothing")
+
 print("Portal shot checks passed")
