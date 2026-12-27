@@ -151,8 +151,8 @@ return function(k: Kit.Kit)
 			-- Round, on eight columns: a timber soffit, a stone deck stepped back on it, and glass skylights on top.
 			for i = 0, 7 do
 				local angle = i * 45 + 22.5
-				around("Courts", "court column", 29, angle, UP, 2.2, 18, 2.2, Lib.STONE, {})
-				around("Courts", "column base", 29, angle, UP - 0.03, 3.4, 1.6, 3.4, Lib.PLINTH, {})
+				around("Courts", "court column", 29, angle, UP, 2.2, 17.9, 2.2, Lib.STONE, {})
+				around("Courts", "column base", 29, angle, UP - 0.09, 3.4, 1.66, 3.4, Lib.PLINTH, {})
 				around("Courts", "column head", 29, angle, UP + 16.4, 4.4, 1.6, 4.4, theme.frame, metal)
 				-- A hanging lamp between two columns.
 				local between = angle + 22.5
@@ -414,7 +414,7 @@ return function(k: Kit.Kit)
 				UP + 16.5,
 				-0.1,
 				MIDDLE + a * 25 + 0.1,
-				UP + 20,
+				UP + 18.1,
 				0.1,
 				theme.frame,
 				decor

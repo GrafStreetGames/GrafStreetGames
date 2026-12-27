@@ -550,12 +550,14 @@ return function(k: Kit.Kit)
 				end
 			end
 			-- One bay that stands out over two storeys, where the face is wide enough.
+			local oriel = -1
 			if (i + n) % 2 == 0 and bays >= 3 and #storeys >= 3 and b.look ~= "glass" then
 				local a0 = f.from + bay * (1 + (i + n) % (bays - 2)) + family.thick / 2 + 0.3
 				local a1 = a0 + bay - family.thick - 0.6
 				local y0, y1 = storeys[2] - 0.6, math.min(storeys[2] + family.storey * 2, roof - 1)
 				local mx, mz = f.point((a0 + a1) / 2, 1)
 				if not covered(mx, mz, b) and y1 > y0 + 6 then
+					oriel = 1 + (i + n) % (bays - 2)
 					f.box("UpperBlocks", "oriel floor", a0, a1, y0, y0 + 0.9, 0, 1.9, family.trim, Lib.SOFT)
 					f.box("UpperBlocks", "oriel cap", a0, a1, y1 - 0.8, y1, 0, 1.9, family.trim, Lib.SOFT)
 					f.box(
@@ -701,6 +703,20 @@ return function(k: Kit.Kit)
 									Lib.STEEL,
 									Lib.DECOR
 								)
+								for _, e in { a0 + 0.6, a1 - 0.75 } do
+									f.box(
+										"UpperGreen",
+										"line arm",
+										e,
+										e + 0.15,
+										sy + 4,
+										sy + 4.15,
+										-0.36,
+										1.2,
+										Lib.STEEL,
+										Lib.DECOR
+									)
+								end
 								for c = 0, 1 do
 									f.box(
 										"UpperGreen",
@@ -715,7 +731,7 @@ return function(k: Kit.Kit)
 										Lib.DECOR
 									)
 								end
-							else
+							elseif not (oriel == p and s >= 2) then
 								f.box(
 									"UpperGreen",
 									"small screen",
@@ -723,7 +739,7 @@ return function(k: Kit.Kit)
 									u + 2.2,
 									sy + 1.2,
 									sy + 2.6,
-									-0.05,
+									-0.36,
 									0.3,
 									Tech.DARK,
 									Lib.DECOR

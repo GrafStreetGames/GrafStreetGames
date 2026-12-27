@@ -68,7 +68,7 @@ return function(k: Kit.Kit)
 		local d = Layout.radius(x, z)
 		return d > 22.6 and d < 47.6 and not cut(x, z) and "dark"
 	end, function(_, x0, z0, x1, z1)
-		k.box("PlazaFloor", "dark stone", x0, PLAZA, z0, x1, PLAZA + 0.05, z1, DARK, flat)
+		k.box("PlazaFloor", "dark stone", x0, PLAZA - 0.02, z0, x1, PLAZA + 0.05, z1, DARK, flat)
 	end)
 	-- A stepped stone edge round every basin, one stone along each open step.
 	for x = -59, 59, 2 do

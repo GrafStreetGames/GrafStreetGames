@@ -87,8 +87,8 @@ return function(k: Kit.Kit)
 			local top = if look == 1 then 8 else 9.2
 			local back = ROOMS[seed % #ROOMS + 1]
 			local d = depth
-			glow("room", at - half, at + half, 2.6, top, 0, 0.12, back)
-			glow("lamp strip", at - half + 0.7, at + half - 0.7, top - 0.5, top - 0.2, 0.12, 0.3, Shared.PALE)
+			glow("room", at - half, at + half, 2.6, top, 0, 0.16, back)
+			glow("lamp strip", at - half + 0.7, at + half - 0.7, top - 0.5, top - 0.2, 0.16, 0.3, Shared.PALE)
 			for _, s in { -1, 1 } do
 				on("jamb", at + s * half - 0.4, at + s * half + 0.4, -0.14, top, 0, d, Shared.TRIM)
 			end
@@ -105,7 +105,7 @@ return function(k: Kit.Kit)
 				metal("Metal")
 			)
 			-- One shelf of goods, above the counter.
-			on("shelf", at - half + 0.4, at + half - 0.4, 5.2, 5.4, 0.12, d * 0.4, Shared.TRIM)
+			on("shelf", at - half + 0.4, at + half - 0.4, 5.2, 5.4, 0.16, d * 0.4, Shared.TRIM)
 			for g = 0, 1 do
 				local x = at - half + 0.9 + g * (half - 0.4) + hash(seed + g, 1) * 1.4
 				local high, wide = 0.7 + hash(g, seed) * 1.1, 1.2 + hash(1, g + seed) * 1.8
@@ -116,7 +116,7 @@ return function(k: Kit.Kit)
 						x + wide,
 						5.4,
 						5.4 + high,
-						0.12,
+						0.16,
 						d * 0.36,
 						Shared.CLOTH[(g + seed) % 4 + 1]
 					)

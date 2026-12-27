@@ -188,7 +188,7 @@ function Tech.roof(k: Kit.Kit, x0: number, y: number, z0: number, x1: number, z1
 		y - 0.12,
 		z1 - 3,
 		x1 - 2.5,
-		y + 0.33,
+		y + 0.45,
 		z1 - 2.2,
 		Tech.DARK,
 		METAL

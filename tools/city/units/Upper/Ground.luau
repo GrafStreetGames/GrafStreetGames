@@ -231,7 +231,7 @@ return function(k: Kit.Kit)
 	-- Radial bands that run to the middle, from the rim to the outer ring.
 	for i = 0, 7 do
 		local a = i * 45 + 22.5
-		ray("radial band", a, 89, 190, 3.2, 0.13, Lib.PLINTH)
+		ray("radial band", a, 89, 190, 3.2, 0.147, Lib.PLINTH)
 		ray("radial drain", a, 89, 190, 0.6, 0.17, DRAIN)
 	end
 	-- Slab joints round the plaza: they end on the rings.
@@ -332,7 +332,7 @@ return function(k: Kit.Kit)
 		for _, side in { -14, 14 } do
 			local function run(alongX: boolean, far: number)
 				local from, to = math.min(s * 191, s * far), math.max(s * 191, s * far)
-				line("avenue edge", alongX, side, from, to, 1.3, 0.16, Lib.INLAY)
+				line("avenue edge", alongX, side, from, to, 1.3, 0.18, Lib.INLAY)
 				line(
 					"light line",
 					alongX,
@@ -340,7 +340,7 @@ return function(k: Kit.Kit)
 					from,
 					to,
 					0.25,
-					0.19,
+					0.21,
 					LINE,
 					nil,
 					Lib.GLOW
