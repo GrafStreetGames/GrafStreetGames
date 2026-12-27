@@ -98,13 +98,18 @@ function DestructionGuards.start()
 		end
 	end
 	local margin, tall = Config.guard.spawnMargin, Config.guard.spawnHeight
-	for _, spawn in workspace:GetDescendants() do
+	local function guard(spawn: Instance)
 		if spawn:IsA("SpawnLocation") then
 			add(
 				spawn.CFrame * CFrame.new(0, tall / 2, 0),
 				Vector3.new(spawn.Size.X + margin, tall, spawn.Size.Z + margin)
 			)
 		end
+	end
+	-- The match makes its own spawns when it starts, which may be after this.
+	workspace.DescendantAdded:Connect(guard)
+	for _, spawn in workspace:GetDescendants() do
+		guard(spawn)
 	end
 end
 

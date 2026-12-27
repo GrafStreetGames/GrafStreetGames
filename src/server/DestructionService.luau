@@ -62,6 +62,9 @@ local nextSeed = 0
 local event: RemoteEvent? = nil
 local started = false
 local enabled = true
+local resetting = false
+local again = false -- another reset was asked for while one ran
+local afterReset = true -- what `enabled` goes back to
 local round = 0
 
 local function send(kind: string, payload: { [string]: any })
@@ -470,7 +473,7 @@ end
 -- A blast, or the bite a few bullets take out of a wall, at a world position. `radius` in studs; `power` is weighed against each material's strength.
 -- `attacker` answers for everything that falls because of it; without one, falling rubble has no killer.
 function DestructionService.Damage(position: Vector3, radius: number, power: number, attacker: Player?)
-	if not enabled then
+	if not enabled or resetting then
 		return
 	end
 	-- The first test rejects NaN.
@@ -558,6 +561,10 @@ end
 
 -- Off: hits queued and new ones are dropped. What is already falling goes on.
 function DestructionService.SetEnabled(on: boolean)
+	if resetting then
+		afterReset = on
+		return
+	end
 	enabled = on
 	if not on then
 		for _, job in jobs do
@@ -573,11 +580,8 @@ function DestructionService.Enabled(): boolean
 	return enabled
 end
 
--- Makes every building and pane whole. Yields: one building per frame, so that they do not all replicate at once.
-function DestructionService.ResetRound()
-	local wasEnabled = enabled
+local function resetOnce()
 	round += 1
-	DestructionService.SetEnabled(false)
 	local all = {}
 	for _, state in states do
 		table.insert(all, state)
@@ -590,7 +594,27 @@ function DestructionService.ResetRound()
 	DestructionChunks.ResetStructure(nil)
 	DestructionPanes.reset()
 	send("reset", {})
-	enabled = wasEnabled
+end
+
+-- Makes every building and pane whole. Yields: one building per frame, so that they do not all replicate at once.
+-- Asked again while it runs, it goes round once more.
+function DestructionService.ResetRound()
+	if resetting then
+		again = true
+		while resetting do
+			task.wait()
+		end
+		return
+	end
+	local wasEnabled = enabled
+	DestructionService.SetEnabled(false)
+	resetting, afterReset = true, wasEnabled
+	repeat
+		again = false
+		resetOnce()
+	until not again
+	resetting = false
+	enabled = afterReset
 	warmUp()
 end
 

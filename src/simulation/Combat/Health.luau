@@ -120,6 +120,10 @@ function Health.harm(victim: Player, damage: number, attacker: Player?, directio
 	humanoid:SetAttribute("CombatHurtBy", if attacker then attacker.UserId else nil)
 	if dealt >= hp and attacker then
 		humanoid:SetAttribute("CombatEliminatedBy", attacker.UserId)
+		-- No gun did this: the kill feed must not show the one that hit them last.
+		humanoid:SetAttribute("CombatEliminatedWith", nil)
+		humanoid:SetAttribute("CombatEliminatedHead", nil)
+		humanoid:SetAttribute("CombatEliminatedDistance", nil)
 		local shooter = attacker.Character and attacker.Character:FindFirstChildOfClass("Humanoid")
 		if shooter and attacker ~= victim then
 			shooter:SetAttribute("CombatKills", numberAttribute(shooter, "CombatKills", 0) + 1)
