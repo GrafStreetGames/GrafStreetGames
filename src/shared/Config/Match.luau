@@ -64,5 +64,16 @@ return {
 	Feed = { rows = 5, seconds = 5 },
 	-- Where the top bar starts. The menu's touch button takes the top right corner (`corner` wide); on a screen so
 	-- narrow that the bar would reach it, the bar sits at `touchY`, under the button and its line of text.
-	TopBar = { y = 6, touchY = 80, corner = 128 },
+	TopBar = { y = 6, height = 58, touchY = 80, corner = 128 },
+	-- A dead body breaks into voxel pieces on every screen. Looks only.
+	Collapse = {
+		pieces = 14,
+		size = 0.9, -- edge of a piece, studs
+		speed = 7, -- sideways
+		lift = 9, -- upwards
+		gravity = 70,
+		spin = 6, -- radians a second while in the air
+		hold = 1.2, -- seconds before the pieces start to fade
+		fade = 0.8,
+	},
 }

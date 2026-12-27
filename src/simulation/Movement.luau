@@ -73,7 +73,10 @@ local function writeAttrIfChanged(root: BasePart, name: string, value: any)
 	end
 end
 
-local function readSnapshot(root: BasePart, now: number): Snapshot
+-- The root's predicted attribute budget is full, so newer movement state lives on the Humanoid.
+local function readSnapshot(root: BasePart, humanoid: Humanoid, now: number): Snapshot
+	local chain = humanoid:GetAttribute("MoveWallChain")
+	local runDir = humanoid:GetAttribute("MoveRunDir")
 	return {
 		State = readStringAttr(root, "MoveState", "Airborne"),
 		StateAt = readNumberAttr(root, "MoveStateAt", now),
@@ -94,10 +97,38 @@ local function readSnapshot(root: BasePart, now: number): Snapshot
 		WallSeenUntil = readNumberAttr(root, "MoveWallSeenUntil", -1),
 		MantleTarget = readVectorAttr(root, "MoveMantleTarget"),
 		MantleReadyAt = readNumberAttr(root, "MoveMantleReadyAt", 0),
+		WallChain = if type(chain) == "number" then chain else 0,
+		Plain = humanoid:GetAttribute("MovePlain") == true,
+		RunDir = if typeof(runDir) == "Vector3" then runDir else nil,
+		BoostSpent = humanoid:GetAttribute("MoveBoostSpent") == true,
+		SlideQueued = humanoid:GetAttribute("MoveSlideQueued") == true,
+		SlideBufferUntil = humanoid:GetAttribute("MoveSlideBufferUntil") :: number?,
+		SlideTapUntil = humanoid:GetAttribute("MoveSlideTapUntil") :: number?,
 	}
 end
 
-local function writeSnapshot(root: BasePart, snapshot: Snapshot)
+local function writeSnapshot(root: BasePart, humanoid: Humanoid, snapshot: Snapshot)
+	if humanoid:GetAttribute("MoveWallChain") ~= (snapshot.WallChain or 0) then
+		humanoid:SetAttribute("MoveWallChain", snapshot.WallChain or 0)
+	end
+	if humanoid:GetAttribute("MovePlain") ~= (snapshot.Plain == true) then
+		humanoid:SetAttribute("MovePlain", snapshot.Plain == true)
+	end
+	if humanoid:GetAttribute("MoveRunDir") ~= (snapshot.RunDir or Vector3.zero) then
+		humanoid:SetAttribute("MoveRunDir", snapshot.RunDir or Vector3.zero)
+	end
+	if humanoid:GetAttribute("MoveBoostSpent") ~= (snapshot.BoostSpent == true) then
+		humanoid:SetAttribute("MoveBoostSpent", snapshot.BoostSpent == true)
+	end
+	if humanoid:GetAttribute("MoveSlideQueued") ~= (snapshot.SlideQueued == true) then
+		humanoid:SetAttribute("MoveSlideQueued", snapshot.SlideQueued == true)
+	end
+	if humanoid:GetAttribute("MoveSlideBufferUntil") ~= (snapshot.SlideBufferUntil or -1) then
+		humanoid:SetAttribute("MoveSlideBufferUntil", snapshot.SlideBufferUntil or -1)
+	end
+	if humanoid:GetAttribute("MoveSlideTapUntil") ~= (snapshot.SlideTapUntil or -1) then
+		humanoid:SetAttribute("MoveSlideTapUntil", snapshot.SlideTapUntil or -1)
+	end
 	writeAttrIfChanged(root, "MoveState", snapshot.State)
 	writeAttrIfChanged(root, "MoveStateAt", snapshot.StateAt)
 	writeAttrIfChanged(root, "MovePrevButtons", snapshot.PrevButtons)
@@ -168,6 +199,21 @@ local function readInput(player: Player): (Vector3, number, boolean, boolean)
 	end
 
 	return wish, buttons, sprint, true
+end
+
+-- The aim the combat context already sends. Movement only needs its heading.
+local function readLook(player: Player): Vector3?
+	local context = player:FindFirstChild("GameplayContext")
+	local action = context and context:FindFirstChild("CombatLook")
+	if not action or not action:IsA("InputAction") then
+		return nil
+	end
+	local value = action:GetState()
+	if typeof(value) ~= "Vector3" or not isFiniteVector3(value) then
+		return nil
+	end
+	local flat = Vector3.new(value.X, 0, value.Z)
+	return if flat.Magnitude > 0.05 then flat.Unit else nil
 end
 
 local function getHipHeight(humanoid: Humanoid): number
@@ -296,7 +342,7 @@ local function stepPlayer(player: Player, now: number, dt: number)
 		return
 	end
 
-	local previous = readSnapshot(root, now)
+	local previous = readSnapshot(root, humanoid, now)
 	local params = makeProbeParams(character)
 	local rootToSole = getHipHeight(humanoid) + root.Size.Y * 0.5
 	local grounded, normal = probeFloor(root, rootToSole, velocity, previous.WasGrounded, params)
@@ -315,9 +361,27 @@ local function stepPlayer(player: Player, now: number, dt: number)
 	local running = previous.State == "WallRun"
 	if not grounded and (jumpPressed or running or wish.Magnitude > config.MoveDeadzone) then
 		local runNormal = if running then previous.RunNormal else Vector3.zero
-		wallNormal, mantleTarget =
-			Traversal.Probe(root, rootToSole, wish, params, previous.LastWallNormal, runNormal, jumpPressed)
+		wallNormal, mantleTarget = Traversal.Probe(
+			root,
+			rootToSole,
+			wish,
+			params,
+			previous.LastWallNormal,
+			runNormal,
+			jumpPressed,
+			if running then previous.RunDir else nil
+		)
 	end
+
+	-- How high the feet are, only for deciding whether a new run may start.
+	local height: number? = nil
+	if wallNormal and not running then
+		local reach = config.WallRunMinHeight + 1
+		local floor = workspace:Raycast(root.Position, -UP * (rootToSole + reach), params)
+		height = if floor then floor.Distance - rootToSole else reach
+	end
+	-- A new run wants wall ahead too, so hopping past a post does not grab it.
+	local brush = wallNormal ~= nil and not running and Traversal.Brush(root, wish, wallNormal, params)
 
 	local gravity = Vector3.new(0, -workspace.Gravity, 0)
 	-- Measured in Studio: GroundController with Friction=0, FrictionWeight=100 passes free tangent gravity.
@@ -329,6 +393,9 @@ local function stepPlayer(player: Player, now: number, dt: number)
 		position = root.Position,
 		wallNormal = wallNormal,
 		mantleTarget = mantleTarget,
+		look = readLook(player) or (if wish.Magnitude > config.MoveDeadzone then wish else nil),
+		height = height,
+		brush = brush,
 		velocity = velocity,
 		wish = wish,
 		normal = normal,
@@ -340,7 +407,7 @@ local function stepPlayer(player: Player, now: number, dt: number)
 		passiveTangentAccel = passiveTangentAccel,
 	}, config)
 
-	writeSnapshot(root, result.next)
+	writeSnapshot(root, humanoid, result.next)
 	-- Camera and projectile origin use the same predicted eye height through slide transitions.
 	local drop = readNumberAttr(root, "MoveEyeDrop", 0)
 	local target = if result.next.State == "Slide" then config.SlideCameraDrop else 0
@@ -361,7 +428,13 @@ local function stepPlayer(player: Player, now: number, dt: number)
 	airController.MoveMaxForce = 0
 	airController.MoveSpeedFactor = 0
 
-	if result.kick.Magnitude > 0 then
+	if result.kick.Magnitude > 0 and result.next.State == "WallRun" then
+		-- An inner corner: turn once and keep running.
+		manager.ActiveController = airController
+		manager.MovingDirection = Vector3.zero
+		vectorForce.Force = result.accel * mass
+		root:ApplyImpulse(result.kick * mass)
+	elseif result.kick.Magnitude > 0 then
 		-- One-shot launch: clear continuous drives immediately.
 		manager.MovingDirection = Vector3.zero
 		vectorForce.Force = Vector3.zero

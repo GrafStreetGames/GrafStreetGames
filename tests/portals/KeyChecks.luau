@@ -127,6 +127,20 @@ return function(): string
 	local refusedAt = portalState(root):GetAttribute("PortalRefusedAt") :: number
 	check("Q at the floor is refused", refusedAt > refusedBefore, `PortalRefusedAt {refusedAt}`)
 
+	-- A plain wall, one that is not a designed spot.
+	arrange(facing(40, FLOOR, -25, NORTH))
+	camera.CFrame = CFrame.lookAt(camera.CFrame.Position, Vector3.new(40, 6, -39))
+	task.wait(0.3)
+	refusedBefore = portalState(root):GetAttribute("PortalRefusedAt") :: number
+	press(Enum.KeyCode.F, 0.1)
+	task.wait(0.5)
+	local why = portalState(root):GetAttribute("PortalRefusedWhy")
+	check(
+		"F on a plain wall is refused as not a gate",
+		(portalState(root):GetAttribute("PortalRefusedAt") :: number) > refusedBefore and why == 2,
+		`reason {why}`
+	)
+
 	-- Placing on the move: strafing and turning, a new spot each time.
 	for round = 1, 3 do
 		arrange(facing(5 + 5 * round, FLOOR, -50, NORTH))
