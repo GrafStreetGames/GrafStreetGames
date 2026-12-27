@@ -95,7 +95,8 @@ return function(k: Kit.Kit, site: Site.Site)
 			return part("Alive", name, x, y, z, sx, sy, sz, colour, options)
 		end
 		local function frame(w: number, h: number, depth: number)
-			still("alive back", 0, 0, -0.37, w + 1, h + 1, 0.9, DARK)
+			-- Odd sizes, so that no face shares a plane with the cladding, joints and rails it stands on.
+			still("alive back", 0, 0, -0.29, w + 1.09, h + 1.07, 0.9, DARK)
 			still("alive frame", 0, h / 2 + 0.3, depth / 2, w + 1.2, 0.6, depth, STEEL)
 			still("alive frame", 0, -h / 2 - 0.3, depth / 2, w + 1.2, 0.6, depth, STEEL)
 			still("alive frame", -w / 2 - 0.3, 0, depth / 2 + 0.01, 0.6, h, depth, STEEL)

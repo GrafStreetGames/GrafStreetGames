@@ -64,7 +64,8 @@ return function(k: Kit.Kit)
 		gui.Parent = head
 		if not upper then
 			head.Color = C.fromRGB(150, 148, 144)
-			light(p, WORK, 30, 1.1)
+			-- Short enough not to stain the floor above (check/Bleed).
+			light(p, WORK, 20, 1.3)
 		end
 	end
 	for _, g in gates do

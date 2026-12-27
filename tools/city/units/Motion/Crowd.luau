@@ -172,6 +172,8 @@ return function(k: Kit.Kit, site: Site.Site)
 	-- Lanes: along the shop fronts, 3.6 studs out.
 	type Lane = { long: number, make: (number, number) -> () }
 	local lanes: { Lane } = {}
+	-- The middle lines of the straight lanes: nobody stays where the strollers pass.
+	local walked: { { a: any, b: any } } = {}
 	local OUT, WIDTH = 3.6, 2
 	for _, face in faces do
 		local along = V.new(abs(face.out.Z), 0, abs(face.out.X))
@@ -187,6 +189,7 @@ return function(k: Kit.Kit, site: Site.Site)
 			end)
 		do
 			local a, b = base + along * run[1], base + along * run[2]
+			table.insert(walked, { a = a, b = b })
 			table.insert(lanes, {
 				long = run[2] - run[1],
 				make = function(share: number, speed: number)
@@ -262,9 +265,17 @@ return function(k: Kit.Kit, site: Site.Site)
 		order[i], order[j] = order[j], order[i]
 	end
 	local taken: { any } = {}
-	local function spare(p: any, gap: number): boolean
+	local function spare(p: any, gap: number, off: number?): boolean
 		for _, q in taken do
 			if (p - q).Magnitude < gap then
+				return false
+			end
+		end
+		for _, lane in walked do
+			local way = lane.b - lane.a
+			local t = math.clamp((p - lane.a):Dot(way) / way:Dot(way), 0, 1)
+			local d = p - lane.a - way * t
+			if abs(d.Y) < 3 and V.new(d.X, 0, d.Z).Magnitude < WIDTH / 2 + (off or 1.4) then
 				return false
 			end
 		end
@@ -334,7 +345,7 @@ return function(k: Kit.Kit, site: Site.Site)
 	local talks, lookers = 0, 0
 	for i, door in order do
 		local along = V.new(abs(door.out.Z), 0, abs(door.out.X)) * (if i % 2 == 0 then 5 else -5)
-		if talks < TALKS then
+		if talks < TALKS and (i % 3 ~= 0 or lookers >= LOOKERS) then
 			local mid = door.at + door.out * 3 + along
 			local side = V.new(abs(door.out.Z), 0, abs(door.out.X)) * 1.05
 			local a, b = mid - side, mid + side
@@ -346,7 +357,7 @@ return function(k: Kit.Kit, site: Site.Site)
 			end
 		elseif lookers < LOOKERS then
 			local spot = door.at + door.out * 1.8 + along
-			if free(spot.X, UP, spot.Z) and spare(spot, 20) then
+			if free(spot.X, UP, spot.Z) and spare(spot, 20, 0) then
 				lookers += 1
 				table.insert(taken, spot)
 				add({ Task = "look", Phase = lookers * 2.9 }, CF.lookAlong(spot, -door.out), nil, near(spot))

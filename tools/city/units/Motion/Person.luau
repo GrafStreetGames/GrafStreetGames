@@ -68,7 +68,7 @@ function Person.build(k: Kit.Kit, where: string, at: any, number: number, pose: 
 		local s = if side < 0 then " L" else " R"
 		part("thigh" .. s, 0.56, 1.2, 0.62, side * 0.34, 1.75, 0, if skirt then skin else legs, hipTurn)
 		part("shin" .. s, 0.5, 1.02, 0.54, side * 0.34, 0.72, 0, if skirt then skin else legs, kneeTurn)
-		part("shin" .. s, 0.6, 0.34, 0.9, side * 0.34, 0.17, -0.11, SHOE, kneeTurn)
+		part("shin" .. s, 0.6, 0.34, 0.9, side * 0.34, 0.24, -0.11, SHOE, kneeTurn)
 		local elbow = if side > 0 and (p.hold or kind == 3) then turn(J.elbow, 0, Config.hold) else CF.new()
 		part("arm" .. s, 0.42, 0.95, 0.5, side * 1.01, 3.58, 0, coat)
 		part("fore" .. s, 0.36, 0.82, 0.44, side * 1.01, 2.72, 0, coat, elbow)
