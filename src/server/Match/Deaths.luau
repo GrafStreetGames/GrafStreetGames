@@ -29,7 +29,8 @@ function Deaths.underFire(character: Model): boolean
 end
 
 -- Returns the killer, when there is one still here. `live` is false outside the match itself: no counting.
-function Deaths.record(victim: Player, character: Model, live: boolean): Player?
+-- `left` is a victim who left under fire.
+function Deaths.record(victim: Player, character: Model, live: boolean, left: boolean?): Player?
 	if counted[character] then
 		return nil
 	end
@@ -48,6 +49,7 @@ function Deaths.record(victim: Player, character: Model, live: boolean): Player?
 			distance = if type(studs) == "number" then studs else nil
 		else
 			killer = recentAttacker(humanoid)
+			kind = if left then "left" else "fall"
 		end
 	end
 	if killer == victim.UserId then
@@ -68,9 +70,18 @@ function Deaths.record(victim: Player, character: Model, live: boolean): Player?
 			Roster.count(attacker, "kills")
 		end
 	end
+	-- Names go along: either of the two may be gone before the message is read.
+	local killerName, killerSide = nil, ""
+	if killer then
+		killerName, killerSide = Roster.info(killer)
+	end
 	State.feed:FireAllClients({
 		victim = victim.UserId,
+		victimName = victim.DisplayName,
+		victimSide = Roster.side(victim),
 		killer = killer,
+		killerName = killerName,
+		killerSide = killerSide,
 		weapon = weapon,
 		head = head,
 		distance = distance,

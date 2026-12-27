@@ -90,7 +90,8 @@ function MatchRules.stepScore(
 	end
 end
 
--- "North", "South", "Draw", or nil while the match goes on. A tie at the target plays on until time runs out.
+-- "North", "South", "Draw", or nil while the match goes on. Both reaching the target together is a draw: scores
+-- stop there, so nothing could decide it later.
 function MatchRules.winner(score: Score, target: number, timeUp: boolean): string?
 	local reached = score.north >= target or score.south >= target
 	if not reached and not timeUp then
@@ -101,7 +102,7 @@ function MatchRules.winner(score: Score, target: number, timeUp: boolean): strin
 	elseif score.south > score.north then
 		return "South"
 	end
-	return if timeUp then "Draw" else nil
+	return "Draw"
 end
 
 -- The phase that follows, or nil to stay. "Reset" is the moment between the end screen and the next warm-up.

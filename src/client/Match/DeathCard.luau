@@ -34,11 +34,9 @@ function DeathCard.new()
 
 	-- The feed message about your own death. It can arrive just before or after RespawnAt.
 	function api.died(message: any)
-		local killer = message.killer and Players:GetPlayerByUserId(message.killer)
-		title.TextColor3 = if killer then Style.color(Style.side(killer)) else Style.white
-		title.Text = if killer
-			then killer.DisplayName
-			elseif message.killer then "PLAYER"
+		title.TextColor3 = if message.killer then Style.color(message.killerSide) else Style.white
+		title.Text = if message.killer
+			then message.killerName or "PLAYER"
 			elseif message.kind == "self" then "YOU"
 			else "FELL"
 		local parts = {}

@@ -28,20 +28,20 @@ function KillFeed.new()
 
 	local api = {}
 
-	local function who(id: number?): (string, Color3)
-		local other = id and Players:GetPlayerByUserId(id)
-		if not other then
-			return if id then "PLAYER" else "", Style.white
+	local function who(id: number?, name: string?, side: unknown): (string, Color3)
+		if not id then
+			return "", Style.white
 		end
-		return other.DisplayName, Style.color(Style.side(other))
+		return name or "PLAYER", Style.color(side)
 	end
 
 	function api.add(message: any)
 		local mine = Players.LocalPlayer.UserId
-		local killer, killerColour = who(message.killer)
-		local victim, victimColour = who(message.victim)
+		local killer, killerColour = who(message.killer, message.killerName, message.killerSide)
+		local victim, victimColour = who(message.victim, message.victimName, message.victimSide)
 		local how = if message.kind == "shot"
 			then string.upper(message.weapon or "SHOT") .. (if message.head then " HEADSHOT" else "")
+			elseif message.kind == "left" then "LEFT"
 			elseif message.killer then "PUSHED"
 			else "FELL"
 		order += 1
@@ -84,6 +84,7 @@ function KillFeed.new()
 		-- On a narrow screen the feed sits under the top bar, smaller.
 		local size = math.min(Style.scale(viewport), viewport.X / 700)
 		scale.Scale = math.max(size, 0.6)
+		list.Position = UDim2.new(1, -12, 0, 72 + Style.barOffset())
 		while rows[1] and os.clock() >= rows[1].ends do
 			(table.remove(rows, 1) :: any).frame:Destroy()
 		end

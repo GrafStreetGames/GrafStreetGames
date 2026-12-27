@@ -15,6 +15,7 @@ type Life = {
 	-- "waiting" for the first load or a respawn, "alive", or "dead" until the next load.
 	status: string,
 	loading: boolean,
+	generation: number, -- raised by a reload, so a load that began before it does not count
 	tries: number,
 	nextTry: number, -- server time
 	character: Model?,
@@ -71,6 +72,7 @@ local function new(): Life
 	return {
 		status = "waiting",
 		loading = false,
+		generation = 0,
 		tries = 0,
 		nextTry = 0,
 		hadRoot = false,
@@ -143,12 +145,21 @@ local function load(player: Player, life: Life)
 		return
 	end
 	life.loading = true
+	local generation = life.generation
 	task.spawn(function()
 		local previous = player.Character
-		player.RespawnLocation = choosePad(player, side, Workspace:GetServerTimeNow())
+		local pad = choosePad(player, side, Workspace:GetServerTimeNow())
+		player.RespawnLocation = pad
+		-- The client turns its camera this way. It cannot read it from the body, which follows the old camera.
+		player:SetAttribute("SpawnFacing", pad.CFrame.LookVector)
 		local ok, problem = pcall(player.LoadCharacterAsync, player)
 		life.loading = false
 		if lives[player] ~= life then
+			return
+		end
+		if life.generation ~= generation or Roster.side(player) ~= side then
+			-- Reloaded or moved while loading: this body may stand in the wrong base. Load again.
+			life.status = "waiting"
 			return
 		end
 		local character = player.Character
@@ -213,7 +224,7 @@ end
 
 -- Server steps. `frozen` (the end screen) keeps everyone protected.
 -- `onDeath` runs once for each character that dies; `beforeLoad` just before a respawn.
-function Spawning.step(frozen: boolean, onDeath: (Player, Model) -> (), beforeLoad: (Player) -> ())
+function Spawning.step(frozen: boolean, onDeath: (Player, Model, boolean?) -> (), beforeLoad: (Player) -> ())
 	local now = Workspace:GetServerTimeNow()
 	for player, life in lives do
 		local character = player.Character
@@ -246,6 +257,7 @@ function Spawning.reloadAll(gap: number)
 	local index = 0
 	for player, life in lives do
 		life.status = "waiting"
+		life.generation += 1
 		life.tries = 0
 		life.nextTry = now + index * gap
 		player:SetAttribute("RespawnAt", 0)

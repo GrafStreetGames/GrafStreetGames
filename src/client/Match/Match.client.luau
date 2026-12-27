@@ -12,6 +12,7 @@ if not state then
 	return
 end
 local feed = ReplicatedStorage:WaitForChild("MatchFeed") :: RemoteEvent
+local Config = require(ReplicatedStorage:WaitForChild("Shared").Config.Match)
 
 local DeathCard = require(script.Parent.DeathCard)
 local KillFeed = require(script.Parent.KillFeed)
@@ -61,23 +62,38 @@ feed.OnClientEvent:Connect(function(message: any)
 end)
 state:GetAttributeChangedSignal("MatchId"):Connect(killFeed.clear)
 
--- A first-person camera keeps its old direction over a respawn: look where the pad does.
+-- A first-person camera keeps its old direction over a respawn and turns the new body with it: hold it towards
+-- the plaza until it follows that body.
+local FACE_STEP = "MatchSpawnFacing"
+
 local function face(character: Model)
-	local root = character:WaitForChild("HumanoidRootPart", 10)
-	if not root or not root:IsA("BasePart") then
-		return
-	end
-	task.wait(0.1)
-	local camera = Workspace.CurrentCamera
-	if camera and player.Character == character then
-		local look = root.CFrame.LookVector
-		camera.CFrame =
-			CFrame.lookAt(camera.CFrame.Position, camera.CFrame.Position + Vector3.new(look.X, 0, look.Z))
-	end
+	RunService:UnbindFromRenderStep(FACE_STEP)
+	local left, ends = Config.Face.frames, os.clock() + Config.Face.timeout
+	-- Just before the camera script, which works out its direction from Camera.CFrame.
+	RunService:BindToRenderStep(FACE_STEP, Enum.RenderPriority.Camera.Value - 1, function()
+		local camera = Workspace.CurrentCamera
+		local look = player:GetAttribute("SpawnFacing")
+		if player.Character ~= character or os.clock() > ends then
+			RunService:UnbindFromRenderStep(FACE_STEP)
+			return
+		end
+		if not camera or typeof(look) ~= "Vector3" then
+			return
+		end
+		local at = camera.CFrame.Position
+		camera.CFrame = CFrame.lookAt(at, at + Vector3.new(look.X, 0, look.Z))
+		local subject = camera.CameraSubject
+		if subject and subject:IsA("Humanoid") and subject.Parent == character then
+			left -= 1
+			if left <= 0 then
+				RunService:UnbindFromRenderStep(FACE_STEP)
+			end
+		end
+	end)
 end
 player.CharacterAdded:Connect(face)
 if player.Character then
-	task.spawn(face, player.Character)
+	face(player.Character)
 end
 
 RunService.RenderStepped:Connect(function()

@@ -3,6 +3,7 @@
 -- bright level and on the dark one.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage.Shared.Config.Match)
 
@@ -35,6 +36,16 @@ function Style.side(player: Player): string
 	local team = player.Team
 	local side = team and team:GetAttribute("Side")
 	return if type(side) == "string" then side else ""
+end
+
+-- The top of the match bar, and how far that is below its usual place.
+function Style.barY(): number
+	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+	return if touch then Config.TopBar.touchY else Config.TopBar.y
+end
+
+function Style.barOffset(): number
+	return Style.barY() - Config.TopBar.y
 end
 
 -- The same formula as the combat HUD.

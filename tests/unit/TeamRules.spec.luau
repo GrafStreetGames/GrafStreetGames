@@ -54,5 +54,11 @@ return function(Rules: any): { [string]: () -> () }
 		assert(Rules.pickPad(pads, { Vector3.new(101, 0, 0) }, enemy, {}, 6) == 2)
 	end
 
+	cases["a reset moves someone who was not moved recently"] = function()
+		assert(Rules.pickMover({ 90, -math.huge, -math.huge }, 100, 180) == 2)
+		assert(Rules.pickMover({ 90, 50, 70 }, 100, 180) == 2, "everyone recent: the oldest move")
+		assert(Rules.pickMover({ -100 }, 100, 180) == 1)
+	end
+
 	return cases
 end

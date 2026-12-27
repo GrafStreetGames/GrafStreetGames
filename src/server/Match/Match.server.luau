@@ -71,15 +71,17 @@ local function reset()
 	matchId += 1
 	State.set("MatchId", matchId)
 	clearBoard()
-	Roster.reset()
+	for _, player in Roster.reset(time()) do
+		State.feed:FireClient(player, { kind = "moved", side = Roster.side(player) })
+	end
 	closePortals()
 	unbalancedFor = 0
 	begin("Warmup", Config.Warmup)
 	Spawning.reloadAll(0.05)
 end
 
-local function onDeath(player: Player, character: Model)
-	local attacker = Deaths.record(player, character, phase == "Live")
+local function onDeath(player: Player, character: Model, left: boolean?)
+	local attacker = Deaths.record(player, character, phase == "Live", left)
 	if attacker and phase == "Live" and Config.PointsPerKill > 0 then
 		local side = Roster.side(attacker)
 		if side == "North" then
@@ -125,7 +127,7 @@ local function leave(player: Player)
 	local character = player.Character
 	-- Leaving does not dodge a kill.
 	if character and Spawning.isAlive(player) and Deaths.underFire(character) then
-		onDeath(player, character)
+		onDeath(player, character, true)
 	end
 	Spawning.remove(player)
 	joined[player] = nil
@@ -166,6 +168,11 @@ RunService.PostSimulation:Connect(function(dt: number)
 		if next == "Live" then
 			clearBoard()
 			begin("Live", Config.Live)
+			if Config.ReloadAtLive then
+				-- Warm-up positions and portals give nobody a head start.
+				closePortals()
+				Spawning.reloadAll(0.05)
+			end
 		elseif next == "End" then
 			State.set("Winner", winner)
 			begin("End", Config.End)

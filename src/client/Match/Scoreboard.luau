@@ -107,10 +107,11 @@ function Scoreboard.new(state: Folder)
 			return
 		end
 		local height = board.Size.Y.Offset
-		local size = math.min(1.2, (viewport.X - 16) / WIDTH, (viewport.Y - 110) / height)
+		local lower = Style.barOffset()
+		local size = math.min(1.2, (viewport.X - 16) / WIDTH, (viewport.Y - 110 - lower) / height)
 		scale.Scale = size
 		-- In the middle where there is room.
-		board.Position = UDim2.new(0.5, 0, 1, -math.max(8, (viewport.Y - height * size) / 2))
+		board.Position = UDim2.new(0.5, 0, 1, -math.max(8, (viewport.Y - height * size - lower) / 2))
 		local north, south = state:GetAttribute("ScoreNorth") or 0, state:GetAttribute("ScoreSouth") or 0
 		if ended then
 			local winner = state:GetAttribute("Winner")

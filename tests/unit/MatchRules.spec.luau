@@ -78,7 +78,7 @@ return function(Rules: any): { [string]: () -> () }
 	cases["winner, both at the target, and draws"] = function()
 		assert(Rules.winner({ north = 10, south = 3 }, 10, false) == "North")
 		assert(Rules.winner({ north = 9, south = 10 }, 10, false) == "South")
-		assert(Rules.winner({ north = 10, south = 10 }, 10, false) == nil)
+		assert(Rules.winner({ north = 10, south = 10 }, 10, false) == "Draw")
 		assert(Rules.winner({ north = 4, south = 4 }, 10, true) == "Draw")
 		assert(Rules.winner({ north = 4, south = 3 }, 10, true) == "North")
 		assert(Rules.winner({ north = 4, south = 3 }, 10, false) == nil)

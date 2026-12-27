@@ -129,7 +129,9 @@ function TopBar.new(state: Folder, tapped: () -> ())
 		local size = Style.scale(viewport)
 		scale.Scale = size
 		belowScale.Scale = size
-		below.Position = UDim2.new(0.5, 0, 0, 10 + 58 * size)
+		local top = Style.barY()
+		bar.Position = UDim2.new(0.5, 0, 0, top)
+		below.Position = UDim2.new(0.5, 0, 0, top + 4 + 58 * size)
 
 		local mySide = Style.side(player)
 		local ours = if mySide == "South" then "South" else "North"

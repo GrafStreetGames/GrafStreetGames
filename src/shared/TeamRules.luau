@@ -30,6 +30,20 @@ function TeamRules.needsMove(counts: Counts, gap: number): string?
 	return nil
 end
 
+-- Which of these players to move: the first not moved within `sameAgain`, else the one moved longest ago.
+function TeamRules.pickMover(movedAt: { number }, now: number, sameAgain: number): number
+	local oldest = 1
+	for index, at in movedAt do
+		if now - at >= sameAgain then
+			return index
+		end
+		if at < movedAt[oldest] then
+			oldest = index
+		end
+	end
+	return oldest
+end
+
 -- A returning player gets the old team back unless that would leave a difference of `gap` or more.
 function TeamRules.canRejoin(old: string, counts: Counts, gap: number): boolean
 	local mine = if old == "North" then counts.North else counts.South

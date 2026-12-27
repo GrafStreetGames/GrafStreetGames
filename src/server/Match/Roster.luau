@@ -15,6 +15,8 @@ local Roster = {}
 local teams: { [string]: Team } = {}
 local stats: { [number]: Stats } = {}
 local last = "South"
+-- Names and sides by UserId, kept after a player leaves and over a reset, for the feed.
+local known: { [number]: { name: string, side: string } } = {}
 
 for side, info in Config.Teams :: { [string]: { name: string, brick: BrickColor } } do
 	local team = Instance.new("Team")
@@ -30,6 +32,15 @@ function Roster.side(player: Player): string
 	local team = player.Team
 	local side = team and team:GetAttribute("Side")
 	return if type(side) == "string" then side else ""
+end
+
+-- The name and side of someone who is or was in this server.
+function Roster.info(userId: number): (string?, string)
+	local entry = known[userId]
+	if entry then
+		return entry.name, entry.side
+	end
+	return nil, ""
 end
 
 function Roster.counts(): { North: number, South: number }
@@ -53,6 +64,7 @@ end
 
 local function place(player: Player, record: Stats, side: string)
 	record.side = side
+	known[player.UserId] = { name = player.DisplayName, side = side }
 	player.Neutral = false
 	player.Team = teams[side]
 end
@@ -101,34 +113,51 @@ function Roster.move(player: Player, now: number): boolean
 	return true
 end
 
--- A new match: forget leavers, clear the numbers and even out the teams.
-function Roster.reset()
+-- A new match: forget leavers, clear the numbers and even out the teams. Returns the players it moved.
+function Roster.reset(now: number): { Player }
+	local movedAt: { [number]: number } = {}
+	for id, record in stats do
+		movedAt[id] = record.movedAt
+	end
 	table.clear(stats)
 	for _, player in Players:GetPlayers() do
 		local side = Roster.side(player)
 		if side ~= "" then
-			local record: Stats = { side = side, kills = 0, deaths = 0, captures = 0, movedAt = -math.huge }
+			local record: Stats = {
+				side = side,
+				kills = 0,
+				deaths = 0,
+				captures = 0,
+				movedAt = movedAt[player.UserId] or -math.huge,
+			}
 			stats[player.UserId] = record
 			show(player, record)
 		end
 	end
+	local moved: { Player } = {}
 	while true do
 		local larger = TeamRules.needsMove(Roster.counts(), Config.Balance.gap)
 		if not larger then
 			break
 		end
-		local moved = false
+		local candidates: { Player } = {}
+		local times: { number } = {}
 		for _, player in Players:GetPlayers() do
 			if Roster.side(player) == larger then
-				place(player, stats[player.UserId], TeamRules.other(larger))
-				moved = true
-				break
+				table.insert(candidates, player)
+				table.insert(times, stats[player.UserId].movedAt)
 			end
 		end
-		if not moved then
+		local player = candidates[TeamRules.pickMover(times, now, Config.Balance.sameAgain)]
+		if not player then
 			break
 		end
+		local record = stats[player.UserId]
+		record.movedAt = now
+		place(player, record, TeamRules.other(larger))
+		table.insert(moved, player)
 	end
+	return moved
 end
 
 return Roster
