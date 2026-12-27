@@ -233,4 +233,53 @@ Rewind.record(now)
 near(struck(15, 0.25), -19, "a dead body is hit where it lies")
 assert(#Rewind.view({}, 0.25).bodies() == 0, "and is no longer tracked")
 
+-- Through a linked pair: into a portal 5 studs down +Z, out at z = 0 facing -Z, so the shot carries on down -Z.
+local entry =
+	{ cframe = CFrame.lookAt(Vector3.new(0, 0, 5), Vector3.zero), size = Vector2.new(6.5, 9), part = {} }
+local exit = { cframe = CFrame.lookAt(Vector3.zero, -Vector3.zAxis), size = Vector2.new(6.5, 9), part = {} }
+entry.exit, exit.exit = exit, entry
+local function through(delay)
+	local projectile = Ballistics.launch({}, Vector3.new(0, 0, 0), Vector3.zAxis, weapon, true, 1)[1]
+	projectile.rewound = Rewind.view({}, delay)
+	for _ = 1, 100 do
+		if Ballistics.advance(projectile, weapon, 1 / 60, { entry, exit }) then
+			break
+		end
+	end
+	assert(#projectile.crossings == 1, "one hop")
+	return projectile
+end
+-- Walk past the line again, 20 studs beyond the exit. 23 steps ago the player was in the line of the shot.
+humanoid.Health = 100
+for step = 0, 30 do
+	now = 1 + step / 60
+	place((step - 7) / 2)
+	Rewind.record(now)
+end
+near(through(23 / 60).position.Z, -19, "beyond the exit the old place is hit")
+near(math.abs(through(0).position.Z), 90, "and missed with no delay")
+
+-- Standing in the exit's opening, then gone 10 studs aside.
+local function stand(from, to, x)
+	trips += 1
+	for step = from, to do
+		now = step / 60
+		part.Position = Vector3.new(x(step), 0, 0)
+		part.CFrame = CFrame.new(part.Position)
+		walls[1] =
+			{ min = part.Position - part.Size / 2, max = part.Position + part.Size / 2, instance = part }
+		Rewind.record(now)
+	end
+end
+local view = Rewind.view({}, 10 / 60)
+stand(200, 220, function(step)
+	return if step < 215 then 0 else 6
+end)
+assert(view.holding(Vector3.zero, -Vector3.zAxis, {}), "someone who was across the exit is caught")
+near(through(10 / 60).traveled, 5, "and stops the shot there")
+stand(300, 320, function(step)
+	return if step < 315 then 6 else 0
+end)
+assert(not view.holding(Vector3.zero, -Vector3.zAxis, {}), "someone only now across it is not")
+
 print("Rewind shot checks passed")
