@@ -213,7 +213,7 @@ local function updateCamera(dt: number)
 		if state == "WallJump" and stateAt and time() - stateAt < feel.KickFovTime then
 			extra = math.min(extra + feel.KickFov, feel.FovMax)
 		end
-		targetOffset = if aiming then 0 else extra * motion
+		targetOffset = if aiming then 0 else config.SprintFovDelta + (extra - config.SprintFovDelta) * motion
 	end
 	if rolledBack and targetOffset == 0 then
 		currentOffset = 0
