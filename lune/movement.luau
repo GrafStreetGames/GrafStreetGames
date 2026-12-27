@@ -1338,6 +1338,89 @@ for _, hz in { 30, 60, 120 } do
 		)
 	end
 end
+-- On the ground the velocity follows the wish by force alone: a change of direction turns it and keeps
+-- its speed, starting, stopping and reversing move it straight.
+for _, hz in { 30, 60, 120 } do
+	local dt = 1 / hz
+	local function ground(s, velocity, wish, now, floorVelocity)
+		return Rules.Step(s, {
+			now = now,
+			dt = dt,
+			velocity = velocity,
+			wish = wish,
+			normal = V(0, 1, 0),
+			up = V(0, 1, 0),
+			grounded = true,
+			buttons = 0,
+			sprint = true,
+			gravity = gravity,
+			passiveTangentAccel = zero,
+			floorVelocity = floorVelocity,
+		}, config)
+	end
+	local base = {
+		State = "Sprint",
+		StateAt = 0,
+		PrevButtons = 0,
+		WasGrounded = true,
+		JumpAvailable = true,
+		CoyoteUntil = -1,
+		BufferUntil = -1,
+		SlideReadyAt = 0,
+		Fuel = 100,
+		JetReadyAt = 0,
+		JetArmed = true,
+		WallCount = 0,
+		WallReadyAt = 0,
+		LastWallNormal = zero,
+		RunNormal = zero,
+		RunUntil = -1,
+		WallSeenUntil = -1,
+		MantleTarget = zero,
+		MantleReadyAt = 0,
+	}
+	local forth, right, sprint = V(0, 0, 1), V(1, 0, 0), config.SprintSpeed
+	local function run(from, wish, time, s, wall)
+		local velocity, at = from, 0
+		s = s or base
+		while at < time - 1e-9 do
+			local result = ground(s, velocity, wish, 10 + at)
+			s, velocity, at = result.next, velocity + result.accel * dt, at + dt
+			if wall then
+				velocity = V(velocity.X, 0, math.min(velocity.Z, 0))
+			end
+		end
+		return velocity
+	end
+	local ran = ground(base, forth * sprint, forth, 10 - dt).next
+	local turning, at, s = forth * sprint, 0, ran
+	while at < 0.15 - 1e-9 do
+		local result = ground(s, turning, right, 10 + at)
+		assert(ground(s, turning, right, 10 + at).accel == result.accel, "turn replays the same")
+		s, turning, at = result.next, turning + result.accel * dt, at + dt
+		assert(math.abs(turning.Magnitude - sprint) < 1e-3, "turn keeps speed " .. turning.Magnitude)
+	end
+	assert(math.abs(turning.Z) < 1e-3, `90 degree turn left {turning.Z}`)
+	assert(math.abs(run(zero, forth, 0.2).Z - sprint) < 1e-3, "starting reaches the sprint")
+	assert(run(forth * sprint, zero, 0.1).Magnitude < 1e-3, "letting go stops")
+	assert(
+		(run(forth * sprint, -forth, 0.2) + forth * sprint).Magnitude < 1e-3,
+		"a reversal brakes through zero"
+	)
+	assert(math.abs(run(forth * sprint, forth, 0.5).Z - sprint) < 1e-3, "holding stays at the sprint")
+	local slower = ground(base, forth * 71, forth, 10).accel
+	assert(math.abs(slower.Z + config.GroundDecel) < 1e-3, "earned speed brakes at the ground rate")
+	-- A wall ahead takes its share: a push at 45 degrees slides at that share, turning or not.
+	local angled = V(1, 0, 1).Unit
+	for _, before in { base, ran } do
+		local slid = run(forth * sprint, angled, 0.6, before, true)
+		assert(math.abs(slid.X - sprint * angled.X) < 0.5, "wall slide speed " .. slid.X)
+	end
+	-- A moving floor carries the body: standing on it asks for no force, walking is measured from it.
+	local floor = right * 12
+	assert(ground(base, floor, zero, 10, floor).accel.Magnitude < 1e-3, "standing on a moving floor")
+	assert(ground(base, floor + forth * sprint, forth, 10, floor).accel.Magnitude < 1e-3, "running on it")
+end
 -- The wall probe itself, against one flat wall at x = distance: a face caught with the body at one
 -- angle is still held at any other, and a face not being run on gets no extra reach.
 do
