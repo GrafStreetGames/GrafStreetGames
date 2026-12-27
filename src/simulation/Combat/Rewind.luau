@@ -4,15 +4,11 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Ballistics = require(script.Parent.Ballistics)
 local Config = require(ReplicatedStorage.Shared.Config.HitRewind)
 local RewindMath = require(ReplicatedStorage.Shared.RewindMath)
 local portalState = require(ReplicatedStorage.Shared.PortalState)
 
-export type View = {
-	cast: (origin: Vector3, displacement: Vector3, params: RaycastParams) -> RaycastResult?,
-	holding: (point: Vector3, direction: Vector3, shooter: Model) -> RaycastResult?,
-	bodies: () -> { Instance },
-}
 type Track = {
 	character: Model,
 	root: BasePart,
@@ -112,7 +108,7 @@ end
 
 -- How one shooter's shot sees the world: walls, barriers and rubble as they are now, players as they were `delay`
 -- ago. Whichever is nearer wins.
-function Rewind.view(shooter: Model, delay: number): View
+function Rewind.view(shooter: Model, delay: number): Ballistics.Rewound
 	local world = RaycastParams.new()
 	return {
 		cast = function(origin, displacement, params)

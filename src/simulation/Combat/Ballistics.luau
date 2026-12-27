@@ -6,7 +6,6 @@ local Combat = require(ReplicatedStorage.Shared.Config.Combat)
 local PortalConfig = require(ReplicatedStorage.Shared.Config.Portals)
 local PortalMath = require(ReplicatedStorage.Shared.PortalMath)
 local Profiles = require(ReplicatedStorage.Shared.Config.Projectile)
-local Rewind = require(script.Parent.Rewind)
 
 type Weapon = Combat.Weapon
 export type Hit = {
@@ -22,6 +21,12 @@ export type Crossing = {
 	to: Vector3,
 	velocityOut: Vector3,
 }
+-- How one shot sees players as they were a moment ago (Rewind.view). Shared code, so no require of it here.
+export type Rewound = {
+	cast: (origin: Vector3, displacement: Vector3, params: RaycastParams) -> RaycastResult?,
+	holding: (point: Vector3, direction: Vector3, shooter: Model) -> RaycastResult?,
+	bodies: () -> { Instance },
+}
 export type Projectile = {
 	position: Vector3,
 	velocity: Vector3,
@@ -34,7 +39,7 @@ export type Projectile = {
 	excluded: { Instance },
 	age: number, -- seconds flown
 	crossings: { Crossing },
-	rewound: Rewind.View?, -- server only: judge players where the shooter saw them
+	rewound: Rewound?, -- server only: judge players where the shooter saw them
 }
 
 -- Match the server's 60 Hz sweep even when a renderer drops frames.
@@ -56,7 +61,7 @@ local function bodyAt(
 	point: Vector3,
 	direction: Vector3,
 	excluded: { Instance },
-	rewound: Rewind.View?
+	rewound: Rewound?
 ): RaycastResult?
 	local reach = PortalConfig.ExitProbe
 	local behind = point - direction * reach
@@ -110,12 +115,12 @@ local function resolvePath(
 	params: RaycastParams,
 	excluded: { Instance },
 	maxHops: number,
-	rewound: Rewind.View?
+	rewound: Rewound?
 ): PortalMath.CastResult
 	local function raycast(from: Vector3, along: Vector3): RaycastResult?
 		while true do
 			local result = if rewound
-				then (rewound :: Rewind.View).cast(from, along, params)
+				then (rewound :: Rewound).cast(from, along, params)
 				else workspace:Raycast(from, along, params)
 			local accessory = result and result.Instance:FindFirstAncestorWhichIsA("Accessory")
 			if not accessory then
