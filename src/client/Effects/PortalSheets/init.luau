@@ -20,6 +20,7 @@ local Config = require(ReplicatedStorage.Shared.Config.PortalSurface)
 local Grid = require(script.Grid)
 local Placement = require(ReplicatedStorage.Simulation.Portals.Placement)
 local Plain = require(script.Plain)
+local PortalMath = require(ReplicatedStorage.Shared.PortalMath)
 local PortalRegistry = require(ReplicatedStorage.Shared.PortalRegistry)
 local Portals = require(ReplicatedStorage.Shared.Config.Portals)
 local portalState = require(ReplicatedStorage.Shared.PortalState)
@@ -489,7 +490,7 @@ local function findAim(camera: Camera)
 		return
 	end
 	-- Your own portals move out of the way of your next one.
-	local others = {}
+	local others: { PortalMath.Portal } = {}
 	for _, portal in PortalRegistry.getPlaced() do
 		if portal.part:GetAttribute("OwnerId") ~= player.UserId then
 			table.insert(others, portal)
@@ -603,7 +604,7 @@ local function placeSpills()
 			table.insert(near, panel)
 		end
 	end
-	table.sort(near, function(a, b)
+	table.sort(near, function(a: Panel, b: Panel)
 		return a.distance < b.distance
 	end)
 	for index, spill in spills do
