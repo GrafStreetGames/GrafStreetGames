@@ -61,16 +61,19 @@ local function plainPart(slot: PortalEnergy.Slot, isRing: boolean): BasePart
 	local gui = Instance.new("SurfaceGui")
 	gui.Face = Enum.NormalId.Front
 	gui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
-	gui.CanvasSize = Vector2.new(1024, 1024) -- square on an oblong face, which stretches circles into ovals
+	-- The canvas is stretched just enough that the opening is square on it, which turns a circle into the oval.
+	gui.CanvasSize = Vector2.new(
+		PortalEnergy.Extent.X / Portals.Size.X,
+		PortalEnergy.Extent.Y / Portals.Size.Y
+	) * 512
 	gui.LightInfluence = 0
-	gui.Brightness = 2
+	gui.Brightness = 1.5
 	gui.MaxDistance = 0
 	gui.Parent = part
 	local oval = Instance.new("Frame")
 	oval.AnchorPoint = Vector2.new(0.5, 0.5)
 	oval.Position = UDim2.fromScale(0.5, 0.5)
-	oval.Size =
-		UDim2.fromScale(Portals.Size.X / PortalEnergy.Extent.X, Portals.Size.Y / PortalEnergy.Extent.Y)
+	oval.Size = UDim2.fromOffset(512, 512)
 	oval.BackgroundColor3 = look.Deep
 	oval.BackgroundTransparency = if isRing then 1 else 0
 	oval.BorderSizePixel = 0
@@ -80,8 +83,8 @@ local function plainPart(slot: PortalEnergy.Slot, isRing: boolean): BasePart
 	corner.Parent = oval
 	if isRing then
 		local rim = Instance.new("UIStroke")
-		rim.Thickness = 22
-		rim.Color = look.Body
+		rim.Thickness = 16
+		rim.Color = look.Deep:Lerp(look.Body, 0.5)
 		rim.Parent = oval
 	end
 	return part
