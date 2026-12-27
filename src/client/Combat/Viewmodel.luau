@@ -47,6 +47,7 @@ type Rig = {
 	name: string,
 	aimPose: CFrame,
 	display: TextLabel?,
+	lens: { BasePart },
 	drawPhase: number,
 	inspection: number,
 	inspectRate: number,
@@ -125,6 +126,34 @@ function Viewmodel.clear()
 	release(false)
 end
 
+-- Vesper's scope from the hip: a blue octagon tucked into the rear ring with one
+-- lighter facet. It fades out as the eye comes up to the aimed glass.
+local function hipLens(model: Model, sight: CFrame): { BasePart }
+	local lens: { BasePart } = {}
+	local unit = 1 / 40
+	local blue, pale = Color3.fromRGB(46, 104, 150), Color3.fromRGB(130, 196, 224)
+	-- Width, height, offset across and up, depth, roll and colour, in art units.
+	local pieces: { { any } } = {
+		{ 17, 10, 0, 0, 6, 0, blue },
+		{ 14, 1.6, 0, 5.8, 6, 0, blue },
+		{ 14, 1.6, 0, -5.8, 6, 0, blue },
+		{ 2.4, 9, -3.5, 0.5, 5.6, -40, pale },
+	}
+	for _, piece in pieces do
+		local part = Instance.new("Part")
+		part.Name = "HipLens"
+		part.Size = Vector3.new(piece[1], piece[2], 0.2) * unit
+		part.CFrame = sight
+			* CFrame.new(piece[3] * unit, piece[4] * unit, -piece[5] * unit)
+			* CFrame.Angles(0, 0, math.rad(piece[6]))
+		part.Color = piece[7]
+		part.Material = Enum.Material.SmoothPlastic
+		part.Parent = model
+		table.insert(lens, part)
+	end
+	return lens
+end
+
 local function equip(camera: Camera, root: BasePart, weapon: Weapon): Rig?
 	local template = ReplicatedStorage.Assets.weapons:FindFirstChild(weapon.name)
 	if not template or not template:IsA("Model") then
@@ -159,6 +188,7 @@ local function equip(camera: Camera, root: BasePart, weapon: Weapon): Rig?
 		end
 		pane.Parent = model
 	end
+	local lens = if weapon.name == "Vesper" then hipLens(model, sight.WorldCFrame) else {}
 	local magazine: Parts = {}
 	local action: Parts = {}
 	local cells: { BasePart } = {}
@@ -207,9 +237,10 @@ local function equip(camera: Camera, root: BasePart, weapon: Weapon): Rig?
 	model.Parent = camera
 	return {
 		model = model,
-		arms = Arms.new(model),
+		arms = Arms.new(model, weapon.name),
 		gait = WeaponMotion.new(),
 		display = display,
+		lens = lens,
 		drawPhase = 0,
 		inspection = 0,
 		inspectRate = 0,
@@ -381,8 +412,13 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 
 	-- Pose directly from replicated deadlines so cancellation and rollback undo the animation.
 	local reload = 1 - math.clamp((reloadEnd - now) / weapon.reloadTime, 0, 1)
-	local present, magOffset, reach, rack =
-		Motion.reload(reload, weapon.name == "Beacon", weapon.name == "Cadence", ammo == 0)
+	local present, magOffset, reach, rack = Motion.reload(
+		reload,
+		weapon.name == "Beacon",
+		weapon.name == "Cadence",
+		ammo == 0,
+		rig.arms.mag.Position
+	)
 	-- The recovery beat can outlast the server equip lock. Let input blend
 	-- it away, and use the true firing pose immediately on a confirmed shot.
 	local keys = profiles[weapon.name]
@@ -481,6 +517,10 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 		end
 	end
 
+	for _, part in rig.lens do
+		part.Transparency = math.min(1, rig.aim * 2)
+	end
+
 	-- Apply offsets in grip space. Mesh axes can differ between moving pieces.
 	local mag = pivot * magOffset
 	for part, rest in rig.magazine do
@@ -506,7 +546,16 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 	for part, rest in rig.action do
 		part.CFrame = action * rest
 	end
-	Arms.update(rig.arms, view, pivot, if rig.pump then action else pivot, mag, reach, gait)
+	Arms.update(
+		rig.arms,
+		view,
+		pivot,
+		if rig.pump then action else pivot,
+		mag,
+		reach,
+		gait,
+		math.clamp(rig.inspection, 0, 1)
+	)
 	return rig.muzzle.WorldPosition
 end
 

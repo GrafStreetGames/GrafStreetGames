@@ -2,6 +2,7 @@
 -- Holds the guns to the art budget and keeps the attach points where the game expects them.
 -- The fit checks use each shape's bounding box, so they catch gaps and clashes, not fine detail.
 local fs = require("@lune/fs")
+local luau = require("@lune/luau")
 local r = require("@lune/roblox")
 
 -- Pin comments in authoring units: MagGrip, Muzzle, Sight, Support.
@@ -126,6 +127,55 @@ local function fit(weapon: string, source: string)
 	end
 end
 
+-- A magazine that stands behind the grip must stay out of the trigger sleeve, both
+-- in the hip carry and turned over for inspection. The poses repeat Combat.Viewmodel.
+local ArmPose =
+	luau.load(fs.readFile("src/client/Combat/ArmPose.luau"), { environment = { Vector3 = r.Vector3 } })()
+local V, CF = r.Vector3.new, r.CFrame
+local function arm(weapon: string, source: string)
+	local lo, hi, gripBack = { math.huge, math.huge, math.huge }, { -math.huge, -math.huge, -math.huge }, 0
+	for line in source:gmatch("[^\r\n]+") do
+		local motion, label, body = line:match("^[BD]_(%w+)_%w+_(%w+)_%d+ = (.+)$")
+		if label == "Grip" then
+			gripBack = bounds(body)[1]
+		elseif motion == "Magazine" then
+			local a, b = bounds(body)
+			for i = 1, 3 do
+				lo[i], hi[i] = math.min(lo[i], a[i]), math.max(hi[i], b[i])
+			end
+		end
+	end
+	if hi[1] >= gripBack then
+		return
+	end
+	local pose = ArmPose[weapon] or ArmPose.default
+	local rest = CF.lookAt(V(0.81, -1.17, -1.5), V(0, -17 / 40, -12), V(0, 1, 0))
+	local shown = CF.new(0.64, -0.76, -1.85) * CF.Angles(0.16, 1.04, -0.18)
+	for _, case in { { rest, pose.elbow }, { shown, pose.inspectElbow } } do
+		local carry, elbow = case[1], case[2]
+		local hand = carry * CF.new(0.01, -0.035, 0.045) * CF.Angles(-0.23, 0, 0)
+		local wrist = hand:PointToWorldSpace(V(pose.wrist, -0.05, 0.18))
+		local anchor = V(elbow.X, math.min(elbow.Y, wrist.Y - 0.32), math.max(elbow.Z, wrist.Z + pose.behind))
+		local span = (anchor - wrist).Magnitude
+		local sleeve = CF.lookAt(wrist, anchor, V(0, 1, 0)) * CF.Angles(0, 0, -0.42 * hand.RightVector.Y)
+		local inside = 0
+		for ix = -4, 4 do
+			for iy = -4, 4 do
+				for iz = 0, 40 do
+					local at = sleeve:PointToWorldSpace(V(0.18 * ix / 4, 0.17 * iy / 4, -span * iz / 40))
+					local p = carry:PointToObjectSpace(at) * 40
+					local x, y, z = -p.Z, -p.X, p.Y
+					if x > lo[1] and x < hi[1] and y > lo[2] and y < hi[2] and z > lo[3] and z < hi[3] then
+						inside += 1
+					end
+				end
+			end
+		end
+		-- A few samples on the cuff's edge are not visible.
+		assert(inside <= 8, weapon .. " magazine stands in the trigger sleeve: " .. inside)
+	end
+end
+
 for weapon, expected in pins do
 	local source = fs.readFile("art/weapons/" .. weapon .. ".sculta")
 	for i, pin in names do
@@ -138,6 +188,7 @@ for weapon, expected in pins do
 	end
 
 	fit(weapon, source)
+	arm(weapon, source)
 
 	local colors, count = {}, 0
 	for line in source:gmatch("[^\r\n]+") do

@@ -4,14 +4,15 @@
 -- Every piece is one chamfered block, to match the edges of the guns.
 local AssetService = game:GetService("AssetService")
 
+local ArmPose = require(script.Parent.ArmPose)
 local Arms = {}
 local V = Vector3.new
 local C = CFrame.new
--- Grey-blue gloves a little lighter than the gun body, so the lit chamfers
--- separate hand and gun without pulling the eye off the gun.
-local glove = Color3.fromRGB(108, 117, 134)
-local cloth = Color3.fromRGB(58, 67, 88)
-local trim = Color3.fromRGB(34, 38, 48)
+-- Brown leather and a green sleeve: warm against the blue-grey guns, so the
+-- hands stay apart from them under bright and dim light.
+local glove = Color3.fromRGB(150, 100, 74)
+local cloth = Color3.fromRGB(66, 80, 68)
+local trim = Color3.fromRGB(36, 42, 40)
 local chamfer = 0.05
 
 type Limb = { hand: Model, sleeve: BasePart, cuff: BasePart, fingers: { BasePart } }
@@ -22,6 +23,7 @@ export type Pair = {
 	mag: CFrame,
 	model: Model,
 	meshed: boolean,
+	arm: ArmPose.Arm,
 }
 export type PoseMotion = {
 	swing: number,
@@ -36,7 +38,8 @@ export type PoseMotion = {
 
 local sizes: { [string]: Vector3 } = {
 	Fist = V(0.36, 0.4, 0.4),
-	Index = V(0.09, 0.09, 0.22),
+	Index = V(0.12, 0.11, 0.22),
+	Thumb = V(0.11, 0.14, 0.3),
 	Palm = V(0.3, 0.32, 0.42),
 	Finger = V(0.26, 0.24, 0.36),
 	Sleeve = V(0.36, 0.34, 1),
@@ -140,6 +143,7 @@ end
 type Finger = { shape: string, size: Vector3, at: Vector3 }
 local triggerFingers: { Finger } = {
 	{ shape = "Index", size = sizes.Index, at = V(0.09, 0.14, -0.22) },
+	{ shape = "Thumb", size = sizes.Thumb, at = V(-0.2, 0.11, -0.04) },
 }
 local supportFingers: { Finger } = {
 	{ shape = "Finger", size = sizes.Finger, at = V(0.16, 0.02, 0) },
@@ -171,7 +175,7 @@ local function limb(model: Model, sign: number): Limb
 	}
 end
 
-function Arms.new(model: Model): Pair
+function Arms.new(model: Model, weapon: string): Pair
 	local grip = model.PrimaryPart :: BasePart
 	local support = grip:FindFirstChild("Support") :: Attachment
 	local magazine = grip:FindFirstChild("MagGrip") :: Attachment
@@ -182,17 +186,18 @@ function Arms.new(model: Model): Pair
 		mag = magazine.CFrame,
 		model = model,
 		meshed = meshed,
+		arm = ArmPose[weapon] or ArmPose.default,
 	}
 end
 
-local function pose(l: Limb, hand: CFrame, view: CFrame, elbow: Vector3)
+local function pose(l: Limb, hand: CFrame, view: CFrame, elbow: Vector3, shift: number, behind: number)
 	l.hand:PivotTo(hand)
-	local wrist = hand:PointToWorldSpace(V(0, -0.05, 0.18))
+	local wrist = hand:PointToWorldSpace(V(shift, -0.05, 0.18))
 	-- Follow a low draw below frame. Keep the elbow behind the wrist so
 	-- even a fully lowered magazine cannot collapse or invert the sleeve.
 	local localWrist = view:PointToObjectSpace(wrist)
 	local anchor = view:PointToWorldSpace(
-		V(elbow.X, math.min(elbow.Y, localWrist.Y - 0.32), math.max(elbow.Z, localWrist.Z + 0.4))
+		V(elbow.X, math.min(elbow.Y, localWrist.Y - 0.32), math.max(elbow.Z, localWrist.Z + behind))
 	)
 	local span = (anchor - wrist).Magnitude
 	-- Carry part of the palm's roll into the fabric. Both pieces share
@@ -211,7 +216,8 @@ function Arms.update(
 	fore: CFrame,
 	mag: CFrame,
 	reach: number,
-	poseMotion: PoseMotion
+	poseMotion: PoseMotion,
+	inspection: number
 )
 	local m = poseMotion
 	-- A rig equipped before the meshes were ready takes them now.
@@ -234,11 +240,13 @@ function Arms.update(
 		-1.65 + lift + 0.55 * swing + 0.16 * m.slide - 0.1 * m.air,
 		-0.18 - swing - 0.13 * m.mantle - 0.07 * m.brace
 	)
-	local rightElbow = V(
-		1.19 - tuck + lean + 0.05 * m.air,
-		-1.35 + lift - 0.45 * swing - 0.12 * m.slide + 0.08 * m.brace,
-		-0.16 + 0.8 * swing - 0.1 * m.sprint - 0.06 * m.mantle
-	)
+	local arm = pair.arm
+	local rightElbow = arm.elbow:Lerp(arm.inspectElbow, inspection)
+		+ V(
+			-tuck + lean + 0.05 * m.air,
+			lift - 0.45 * swing - 0.12 * m.slide + 0.08 * m.brace,
+			0.8 * swing - 0.1 * m.sprint - 0.06 * m.mantle
+		)
 
 	local t = math.clamp(reach, 0, 1)
 	-- A bell curve with exact zeroes at both grips. During extraction and
@@ -255,7 +263,7 @@ function Arms.update(
 		(0.06 * m.sprint + 0.45 * lean - 0.05 * m.brace) * (1 - t)
 	)
 	local left = pair.left
-	pose(left, support, view, leftElbow + V(-0.24 * arc - 0.16 * t, -0.12 * arc, 0))
+	pose(left, support, view, leftElbow + V(-0.24 * arc - 0.16 * t, -0.12 * arc, 0), 0, 0.4)
 	for index, finger in left.fingers do
 		finger.CFrame = support * fingerPose(-1, supportFingers[index], arc)
 	end
@@ -263,7 +271,7 @@ function Arms.update(
 	local trigger = pivot
 		* C(0.01, -0.035, 0.045)
 		* CFrame.Angles(-0.23 - 0.22 * swing + 0.04 * m.air, 0, 0.04 * m.slide - 0.3 * lean)
-	pose(pair.right, trigger, view, rightElbow)
+	pose(pair.right, trigger, view, rightElbow, arm.wrist, arm.behind)
 end
 
 return Arms
