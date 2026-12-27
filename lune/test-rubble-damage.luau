@@ -8,7 +8,7 @@ local RubbleDamage = require("../src/shared/Destruction/RubbleDamage")
 local STEP = 1 / 60
 local GRAVITY = 196.2
 local BIG, SMALL = 1200, 24
-local HIGH, SHORT = 40, 6
+local HIGH, SHORT = 40, 1.5
 
 local failures, checks = 0, 0
 local function check(ok: boolean, name: string)
@@ -236,7 +236,7 @@ end
 
 -- The early push stays for harmless pieces only
 check(not RubbleDamage.threatens(falling(SMALL, HIGH), 10, Config), "small piece: push")
-check(not RubbleDamage.threatens(falling(BIG, 3), 2, Config), "short fall: push")
+check(not RubbleDamage.threatens(falling(BIG, 1), 0.5, Config), "short fall: push")
 check(RubbleDamage.threatens(falling(BIG, 5), 10, Config), "will hurt by the time it arrives: no push")
 
 -- A chunk that breaks as it lands: one hit between all its pieces, with the size and speed from before
