@@ -17,6 +17,8 @@ local STEPS = {
 	{ "format", "stylua", { "--check", "src", "lune", "tests" } },
 	{ "lint", "selene", { "src" } },
 	{ "unit tests", "lune", { "run", "test" } },
+	{ "destruction tests", "lune", { "run", "test-destruction" } },
+	{ "rubble damage tests", "lune", { "run", "test-rubble-damage" } },
 	{ "map", "lune", { "run", "map-check" } },
 	{ "build", "rojo", { "build", "--output", "build/check.rbxl" } },
 	{ "sourcemap", "rojo", { "sourcemap", "--include-non-scripts", "--output", "sourcemap.json" } },

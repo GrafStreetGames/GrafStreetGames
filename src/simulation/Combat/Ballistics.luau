@@ -15,6 +15,7 @@ export type Projectile = {
 	position: Vector3,
 	velocity: Vector3,
 	impactNormal: Vector3?,
+	impactPart: BasePart?,
 	impactMaterial: Enum.Material?,
 	acceleration: Vector3,
 	remaining: number,
@@ -163,6 +164,7 @@ local function sweep(projectile: Projectile, weapon: Weapon, dt: number): (boole
 	end
 
 	projectile.impactNormal = normal
+	projectile.impactPart = part
 	projectile.impactMaterial = material
 	projectile.remaining = 0
 	local model = part.Parent
