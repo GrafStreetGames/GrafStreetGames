@@ -4,12 +4,22 @@ local Geometry = require("../tools/city/geometry")
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local r = require("@lune/roblox")
+local serde = require("@lune/serde")
 
 local V = r.Vector3
 local path = process.args[1] or "assets/maps/City.rbxm"
 local model = r.deserializeModel(fs.readFile(path))[1]
 local killHeight = tonumber(fs.readFile("src/shared/Config/Maps/City.luau"):match("KillHeight = (%-?%d+)"))
 assert(killHeight, "no KillHeight in the map config")
+
+-- What a whole map holds. The plan has the north half only, and gates and wall runs are on two levels.
+local plan = serde.decode("json", fs.readFile("tools/city/scaffold_plan.json"))
+local EXPECTED = {
+	{ name = "gate panels", count = #plan.gates * 2 * 2 },
+	{ name = "shuttle panels", count = 4 },
+	{ name = "wall runs", count = #plan.wallRuns * 2 * 2 },
+	{ name = "enabled spawns", count = 8 },
+}
 
 local solids = Geometry.collect(model, function(p)
 	return p.CanCollide
@@ -102,6 +112,9 @@ for _, w in runs do
 		fail(w, "Front is missing or not level")
 		continue
 	end
+	if w.CanCollide or w.CanQuery then
+		fail(w, "the marker is solid, so it would take portals and shots instead of the wall behind it")
+	end
 	local long = math.max(w.Size.X, w.Size.Z)
 	shortest, longest = math.min(shortest, long), math.max(longest, long)
 	local blockers, seen = {}, {}
@@ -129,6 +142,29 @@ for _, s in spawns do
 	end
 	if not Geometry.hits(solids, Geometry.box(s.CFrame.Position - V.new(0, 0.5, 0), V.new(1, 0.6, 1)), s) then
 		fail(s, "no floor below")
+	end
+end
+
+local found = { ["gate panels"] = 0, ["shuttle panels"] = 0, ["wall runs"] = #runs, ["enabled spawns"] = 0 }
+for _, p in portals do
+	if p:GetAttribute("Moving") == true then
+		found["shuttle panels"] += 1
+	else
+		found["gate panels"] += 1
+		-- The tag the portal code reads once only marked walls take portals.
+		if not p:HasTag("PortalWall") then
+			fail(p, "a gate panel without the PortalWall tag")
+		end
+	end
+end
+for _, s in spawns do
+	if s.Enabled then
+		found["enabled spawns"] += 1
+	end
+end
+for _, expected in EXPECTED do
+	if found[expected.name] ~= expected.count then
+		table.insert(failures, `the map has {found[expected.name]} {expected.name}, not {expected.count}`)
 	end
 end
 
