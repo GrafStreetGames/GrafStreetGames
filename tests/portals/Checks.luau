@@ -371,7 +371,7 @@ return function(): string
 	-- Standing still in front of a portal doesn't take you in.
 	entered = nil
 	launch = function()
-		root.CFrame = CFrame.lookAlong(north * Vector3.new(0, -4 + footDepth, -1.2), -north.LookVector)
+		root.CFrame = CFrame.lookAlong(north * Vector3.new(0, -4 + footDepth, -1.6), -north.LookVector)
 		root.AssemblyLinearVelocity = Vector3.zero
 	end
 	task.wait(0.6)

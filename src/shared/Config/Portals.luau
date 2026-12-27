@@ -17,13 +17,13 @@ return table.freeze({
 	-- How far a portal may slide from the aim point to find room. 5 reaches the corner of a 6 by 8 opening.
 	MaxSlide = 5,
 	-- Free space needed in front of an opening, so whoever comes out has somewhere to stand.
-	Clearance = 3.5,
+	Clearance = 4,
 	-- How far the camera may be from the head before the aim starts at the head instead.
 	MaxAimOffset = 8,
 
-	-- How close to a wall a character's middle can get, plus a little. Travel happens at this distance,
-	-- because the wall behind a portal is solid. Raise it if characters ever bump into the wall first.
-	BodyRadius = 1.3,
+	-- Travel happens this far from the wall, because the wall behind a portal is solid. It has to be more than
+	-- how close a character's middle can get: 1.51 when running at a wall, where the head leans forward.
+	BodyRadius = 1.75,
 	-- How far outside the opening a body may be and still get pulled in.
 	EntryForgiveness = 1,
 

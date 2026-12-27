@@ -3,6 +3,7 @@
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local map = Instance.new("Model")
 map.Name = "PortalTestMap_greybox"
@@ -71,9 +72,47 @@ for _, player in Players:GetPlayers() do
 	lockFirstPerson(player)
 end
 
--- Client scripts only run from somewhere clients can see.
+-- Clients can't see ServerScriptService, so copy what they need. A client script starts running once it is there.
 for _, child in script.Parent:GetChildren() do
-	if child:IsA("Script") and child.RunContext == Enum.RunContext.Client then
+	if child.Name == "KeyChecks" or (child:IsA("Script") and child.RunContext == Enum.RunContext.Client) then
 		child:Clone().Parent = ReplicatedStorage
 	end
 end
+
+-- Lets KeyChecks set up its cases from the client: put the player somewhere, or put down one of their portals.
+local setup = Instance.new("RemoteFunction")
+setup.Name = "PortalTestSetup"
+setup.OnServerInvoke = function(player: Player, root: CFrame?, a: CFrame?, b: CFrame?)
+	for slot, cframe in { A = a or false, B = b or false } :: { [string]: any } do
+		local part = (workspace:FindFirstChild("Portals") :: Instance):FindFirstChild(
+				`{player.UserId}{slot}`
+			) :: BasePart
+		if cframe then
+			part.CFrame = cframe
+		end
+		part:SetAttribute("Placed", cframe ~= false)
+	end
+	local body = (player.Character :: Model):FindFirstChild("HumanoidRootPart") :: BasePart
+	if root then
+		body.CFrame = root
+		body.AssemblyLinearVelocity = Vector3.zero
+	end
+end
+setup.Parent = ReplicatedStorage
+
+-- Gives the player a speed a second from now, and returns the step. KeyChecks does the same on the client in that
+-- step, so the push itself is predicted and only the portal can cause a correction.
+local kickStep, kickVelocity, kicked = 0, Vector3.zero, nil :: BasePart?
+RunService:BindToSimulation(function()
+	if kicked and math.round(time() * 60) == kickStep then
+		kicked.AssemblyLinearVelocity = kickVelocity
+	end
+end, Enum.StepFrequency.Hz60, 1999)
+local kick = Instance.new("RemoteFunction")
+kick.Name = "PortalTestKick"
+kick.OnServerInvoke = function(player: Player, velocity: Vector3): number
+	kicked = (player.Character :: Model):FindFirstChild("HumanoidRootPart") :: BasePart
+	kickStep, kickVelocity = math.round(time() * 60) + 60, velocity
+	return kickStep
+end
+kick.Parent = ReplicatedStorage
