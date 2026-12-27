@@ -7,8 +7,13 @@ local Workspace = game:GetService("Workspace")
 local Blink = require("./Blink")
 local Movers = require("./Movers")
 local Rain = require("./Rain")
+local Water = require("./Water")
 
-local city = Workspace:WaitForChild("CityLook")
+-- Places without the example scene (the real map) have nothing to animate here.
+local city = Workspace:WaitForChild("CityLook", 20)
+if not city then
+	return
+end
 
 local folder = Instance.new("Folder")
 folder.Name = "AmbientLocal"
@@ -19,6 +24,8 @@ local function begin(unit: Instance)
 		Movers.start(unit)
 		Rain.start(folder, unit)
 		Blink.startAir(unit)
+	elseif unit.Name == "Street" then
+		Water.fill()
 	elseif unit.Name == "Signs" then
 		Blink.startSigns(unit)
 	end

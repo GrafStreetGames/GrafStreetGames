@@ -17,6 +17,7 @@ local RING_LIFT = 0.12
 local Rain = {}
 
 local rainRule, ringRule = Config.rain, Config.ripples
+local SLANT = CFrame.Angles(0, 0, math.rad(rainRule.slant))
 local cells: { Cell } = {}
 local rings: { Ring } = {}
 local folder: Folder
@@ -138,7 +139,7 @@ local function stepCells(now: number, eye: Vector3)
 				cell.drops.Enabled = false
 				continue
 			end
-			cell.part.CFrame = CFrame.new(x, top, z)
+			cell.part.CFrame = CFrame.new(x, top, z) * SLANT
 			cell.drops.Lifetime = NumberRange.new(math.min(fall, rainRule.height * 2.5) / rainRule.speed)
 			cell.drops.Enabled = true
 		end

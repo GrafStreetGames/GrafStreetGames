@@ -28,6 +28,7 @@ local PANEL_VIEW_DISTANCE = 5000
 local HAZE_SECONDS = 12
 local RAIN_SPEED = 62
 local RAIN_HEIGHT = 50
+local RAIN_SLANT = 9 -- degrees; the client uses Config/Ambient
 
 local FACES: { [string]: any } = {
 	["+x"] = Enum.NormalId.Right,
@@ -62,17 +63,12 @@ local function ghost(part: any)
 	part.CastShadow = false
 end
 
-local function bakeBox(box: Types.Box, flip: boolean): any
-	local y = if flip then -(box.y + box.sy) else box.y
+local function bakeBox(box: Types.Box): any
 	local name = box.options.name or (if box.glow then "Glow" else "Solid")
-	local part = newPart(name, box.x, y, box.z, box.sx, box.sy, box.sz)
+	local part = newPart(name, box.x, box.y, box.z, box.sx, box.sy, box.sz)
 	local turn = box.options.turn
 	if turn then
-		part.CFrame *= CFrame.Angles(0, turn.yaw, 0) * CFrame.Angles(
-			if flip then -turn.pitch else turn.pitch,
-			0,
-			0
-		)
+		part.CFrame *= CFrame.Angles(0, turn.yaw, 0) * CFrame.Angles(turn.pitch, 0, 0)
 	end
 	part.Color = rgb(box.colour)
 	if box.glow then
@@ -89,7 +85,7 @@ local function bakeBox(box: Types.Box, flip: boolean): any
 	if box.options.query == false then
 		part.CanQuery = false
 	end
-	if box.options.detail or flip then
+	if box.options.detail then
 		part.CanCollide = false
 		part.CanTouch = false
 		part.CanQuery = false
@@ -97,8 +93,8 @@ local function bakeBox(box: Types.Box, flip: boolean): any
 	return part
 end
 
-local function bakePanel(panel: Types.Panel, flip: boolean): any
-	local y = if flip then -(panel.y + panel.h) else panel.y
+local function bakePanel(panel: Types.Panel): any
+	local y = panel.y
 	local part
 	if panel.face == "+z" then
 		part = newPart("Panel", panel.x, y, panel.z, panel.w, panel.h, PANEL_THICK)
@@ -129,7 +125,7 @@ local function bakePanel(panel: Types.Panel, flip: boolean): any
 	gui.ResetOnSpawn = false
 	gui.Parent = part
 	for _, pane in panel.panes do
-		local v = if flip then panel.h - pane.v - pane.h else pane.v
+		local v = pane.v
 		local frame = Instance.new("Frame") :: any
 		frame.Name = "Pane"
 		frame.BorderSizePixel = 0
@@ -216,6 +212,7 @@ end
 
 local function bakeRain(rain: Types.Rain): any
 	local part = newPart("Rain", rain.x, rain.y, rain.z, rain.sx, 1, rain.sz)
+	part.CFrame *= CFrame.Angles(0, 0, math.rad(RAIN_SLANT))
 	ghost(part)
 	part.Transparency = 1
 	local emitter = newEmitter()
@@ -225,13 +222,13 @@ local function bakeRain(rain: Types.Rain): any
 	emitter.EmissionDirection = Enum.NormalId.Bottom
 	emitter.Speed = roblox.NumberRange.new(RAIN_SPEED)
 	emitter.SpreadAngle = Vector2.new(0, 0)
-	emitter.Acceleration = Vector3.new(4, 0, 0)
+	emitter.Acceleration = Vector3.zero
 	emitter.Orientation = Enum.ParticleOrientation.VelocityParallel
-	emitter.Size = roblox.NumberSequence.new(0.35)
-	emitter.Squash = roblox.NumberSequence.new(-2.6)
+	emitter.Size = roblox.NumberSequence.new(0.26)
+	emitter.Squash = roblox.NumberSequence.new(-2.9)
 	emitter.Color = roblox.ColorSequence.new(rgb(RAIN))
 	emitter.LightEmission = 0.3
-	emitter.Transparency = roblox.NumberSequence.new(0.3)
+	emitter.Transparency = roblox.NumberSequence.new(0.42)
 	emitter.Parent = part
 	return part
 end
@@ -319,18 +316,11 @@ local function bake(kits: { Kit.Kit }, path: string): { [string]: Count }
 		end
 
 		for _, box in kit.boxes do
-			put(box.group, bakeBox(box, false))
-			if box.options.mirror then
-				put("Mirror", bakeBox(box, true))
-			end
+			put(box.group, bakeBox(box))
 		end
 		for _, panel in kit.panels do
-			put(panel.group, bakePanel(panel, false))
+			put(panel.group, bakePanel(panel))
 			count.panes += #panel.panes
-			if panel.mirror then
-				put("Mirror", bakePanel(panel, true))
-				count.panes += #panel.panes
-			end
 		end
 		for _, light in kit.lights do
 			put(light.group, bakeLight(light))

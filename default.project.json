@@ -49,6 +49,17 @@
       },
       "Terrain": {
         "$className": "Terrain",
+        "$properties": {
+          "WaterColor": [
+            0.0392,
+            0.0549,
+            0.0784
+          ],
+          "WaterReflectance": 1,
+          "WaterTransparency": 0.1,
+          "WaterWaveSize": 0.02,
+          "WaterWaveSpeed": 5
+        },
         "Clouds": {
           "$className": "Clouds",
           "$properties": {
