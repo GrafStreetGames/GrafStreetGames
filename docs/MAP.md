@@ -25,7 +25,7 @@ North is -z. The south half is the north half turned by 180 degrees. Distances a
 
 ## Contracts for other lanes
 
-`lune run map-check` tests these on the baked file.
+`lune run map-check` tests these on the baked file. The portal code does not exist yet.
 
 | Tag | On | Attributes |
 |---|---|---|
@@ -65,12 +65,14 @@ The test range of the combat lane only appears in a place with no parts, so it s
 
 ## Movement fit (calculation, not a playtest)
 
-`lune run map-movement` applies the numbers of the [movement spec](MOVEMENT_SPEC.md) with Roblox's default gravity to the baked parts. The movement code does not exist, and wall running has no numbers yet.
+`lune run map-movement` applies `src/shared/Config/MovementConfig.luau` and Roblox's default gravity to the baked parts.
 
-- A jump is 6.4 high and clears 18 studs at a sprint; with a burst about 10.9 high and roughly 29 far. The 22-stud gap around the inner ring and the 26-stud rifts need the burst.
-- All stairs and ramps are 19 to 33 degrees, well under the 48 limit. Sliding down any of them reaches the 64 speed limit within about a second, so **stairs will launch players**: try this early.
-- A wall kick carries about 18.6 studs. **No wall-run face has a facing wall that close**: the nearest are 20 to 35 studs off, and some have none. Chaining kicks or runs between two walls is not possible yet; it needs a layout change or a burst.
-- Runs are 46 to 148 long: 1.3 to 4.1 seconds at sprint speed.
+- A jump is 6.4 high and clears about 21 studs at a sprint. The 22-stud gap around the inner ring and the 26-stud rifts need the jetpack (2 s of thrust, about 38 up).
+- All stairs and ramps are 19 to 33 degrees, under the 48 limit. A slide down any of them reaches the 64 speed limit within about a second, so **stairs launch sliding players**.
+- A wall jump carries about 11.7 studs before falling back to its start height. The wall-run faces have no facing wall within 20 studs, and some none within 40: **chaining wall runs between two walls needs the jetpack or a layout change**.
+- One wall run covers at most 66 studs. The runs of 82 to 148 are longer than that.
+
+**Wall running and the tags.** The merged movement code does not read `WallRun`: it runs on any solid upright surface. The tag marks the routes the map intends. The invisible map walls are solid too, so they can be run on from the roofs at the edge of the map.
 
 ## Known issues
 

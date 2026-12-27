@@ -1,6 +1,7 @@
--- A calculation, not a playtest: how the proposed movement numbers of docs/MOVEMENT_SPEC.md fit the baked map.
--- Usage: lune run map-movement [model file]. The movement code does not exist yet.
+-- A calculation, not a playtest: how the movement numbers of src/shared/Config/MovementConfig fit the baked map.
+-- Usage: lune run map-movement [model file].
 local Geometry = require("../tools/city/geometry")
+local Movement = require("../src/shared/Config/MovementConfig")
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local r = require("@lune/roblox")
@@ -11,12 +12,10 @@ local solids = Geometry.collect(model, function(p)
 	return p.CanCollide
 end)
 
--- Spec values. Gravity is the Roblox default, which the spec does not set.
+-- Gravity is the Roblox default, which the config does not set.
 local G = 196.2
-local WALK, SPRINT, JUMP, KICK_OUT, KICK_UP, MAX_SLOPE = 24, 36, 50, 38, 48, 48
-local BURST_UP, BURST_MAX = 42, 65
-local SLIDE_IMPULSE, SLIDE_FRICTION, SLIDE_EXIT, SLIDE_TIME, SLIDE_BOOST = 8, 24, 16, 0.9, 1.15
-local SLIDE_CAP = 64
+local SPRINT, JUMP, MAX_SLOPE = Movement.SprintSpeed, Movement.JumpSpeed, Movement.MaxSlopeDeg
+local KICK_OUT, KICK_UP = Movement.WallJumpImpulse, Movement.WallJumpUp
 
 local function height(up: number): number
 	return up * up / (2 * G)
@@ -24,22 +23,22 @@ end
 local function airtime(up: number): number
 	return 2 * up / G
 end
-local slideTime = math.min(SLIDE_TIME, (SPRINT + SLIDE_IMPULSE - SLIDE_EXIT) / SLIDE_FRICTION)
-local slide = (SPRINT + SLIDE_IMPULSE) * slideTime - SLIDE_FRICTION / 2 * slideTime * slideTime
+local function tenth(value: number): number
+	return math.round(value * 10) / 10
+end
+local enter = SPRINT + Movement.SlideImpulse
+local slideTime = math.min(Movement.SlideDuration, (enter - Movement.SlideExitSpeed) / Movement.SlideFriction)
+local slide = enter * slideTime - Movement.SlideFriction / 2 * slideTime * slideTime
+local flight = Movement.FuelCapacity / Movement.FuelDrain
 print(
-	`jump: {math.round(height(JUMP) * 10) / 10} high, gap {math.round(WALK * airtime(JUMP))} walking, {math.round(
-		SPRINT * airtime(JUMP)
-	)} sprinting (level landing)`
+	`jump: {tenth(height(JUMP))} high, {math.round(SPRINT * airtime(JUMP))} far at a sprint (level landing)`
+)
+print(`jetpack: {tenth(flight)} s of thrust, about {math.round(Movement.JetRiseSpeed * flight)} up`)
+print(
+	`wall jump: {tenth(height(KICK_UP))} high, {tenth(KICK_OUT * airtime(KICK_UP))} out before falling back to the start height`
 )
 print(
-	`jump, then burst at the top: {math.round((height(JUMP) + height(BURST_UP)) * 10) / 10} high; burst at once: {math.round(
-		height(math.min(BURST_MAX, JUMP + BURST_UP)) * 10
-	) / 10}`
-)
-print(
-	`wall kick from rest: {math.round(height(KICK_UP) * 10) / 10} high, {math.round(
-		KICK_OUT * airtime(KICK_UP) * 10
-	) / 10} out before falling back to the start height`
+	`one wall run: at most {math.round(Movement.WallRunSpeed * Movement.WallRunDuration)} studs in {Movement.WallRunDuration} s`
 )
 print(`flat slide from a sprint: {math.round(slide)} studs in {math.round(slideTime * 100) / 100} s`)
 
@@ -57,19 +56,20 @@ for _, p in model:GetDescendants() do
 		steep[p.Name] = angle
 	end
 end
-print("\nslopes (walkable up to 48 degrees):")
+print(`\nslopes (walkable up to {MAX_SLOPE} degrees):`)
 for name, angle in steep do
-	local downhill = SLIDE_BOOST * G * math.sin(math.rad(angle)) - SLIDE_FRICTION
+	local downhill = Movement.SlideSlopeBoost * G * math.sin(math.rad(angle)) - Movement.SlideFriction
 	print(
 		`  {name}: {math.round(angle)} degrees{if angle > MAX_SLOPE then " TOO STEEP" else ""}, a slide down gains {math.round(
 			downhill
-		)} studs/s each second, up to {SLIDE_CAP}`
+		)} studs/s each second, up to {Movement.SlideMaxSpeed}`
 	)
 end
 
 -- Each wall run: time along it, and the nearest wall opposite that a kick could reach.
-print("\nwall runs (length, seconds at sprint, nearest solid opposite):")
+print("\nwall runs (length, nearest solid opposite):")
 local reach = KICK_OUT * airtime(KICK_UP)
+local most = Movement.WallRunSpeed * Movement.WallRunDuration
 for _, w in model:GetDescendants() do
 	if not (w:IsA("BasePart") and w:HasTag("WallRun")) then
 		continue
@@ -89,13 +89,15 @@ for _, w in model:GetDescendants() do
 	end
 	local at = w.CFrame.Position
 	print(
-		`  {w.Name} at {math.round(at.X)}, {math.round(at.Z)}: {long} long, {math.round(long / SPRINT * 10) / 10} s, `
+		`  {w.Name} at {math.round(at.X)}, {math.round(at.Z)}: {long} long{if long > most
+			then " (longer than one run)"
+			else ""}, `
 			.. (
 				if near == math.huge
 					then "nothing within 40"
 					else `{near} to the nearest solid{if near <= reach
 						then " (kick reaches)"
-						else " (needs a burst or air control)"}`
+						else " (needs the jetpack or air control)"}`
 			)
 	)
 end
