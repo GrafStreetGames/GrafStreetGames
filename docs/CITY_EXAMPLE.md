@@ -6,8 +6,13 @@ A small rainy night scene that shows the style from [ART_DIRECTION](ART_DIRECTIO
 
 ## Open it
 
+The game's place now holds the [game map](MAP.md) instead, so the scene has its own project file:
+
 ```
-lune run place       # builds build/<worktree>.rbxl, open that in Studio
+rojo build example.project.json -o build/example.rbxl    # open that in Studio
+rojo serve example.project.json                          # optional live sync while editing
+lune run place example.project.json                      # or: build/<worktree>-example.rbxl
+lune run serve example.project.json                      # and live sync it on this worktree's port
 ```
 
 The scene is `Workspace.CityLook`. In Edit mode everything stands still. Press Play for traffic, the train, falling rain, ripples and flicker.
@@ -26,7 +31,7 @@ Set `CameraType` back to `Fixed` to fly around again.
 lune run look
 ```
 
-This rewrites `assets/maps/CityLook.rbxm` and prints parts and lights. It takes a few seconds, and the same code always gives the same file. If `lune run serve` is running, Studio picks up the change.
+This rewrites `assets/maps/CityLook.rbxm` and prints parts and lights. It takes a few seconds, and the same code always gives the same file. If `rojo serve example.project.json` is running, Studio picks up the change.
 
 - Never edit `CityLook.rbxm` or the parts in Studio: the next bake overwrites them.
 - Commit the code and the baked file together. The file can't be merged, so after a conflict, merge the code and bake again.
