@@ -64,12 +64,16 @@ return {
 	MouseSensitivity = { hip = 0.75, aimed = 0.55, referenceZoom = 0.64 },
 
 	Viewmodel = {
-		hipX = 0.685,
-		hipY = -1.31,
-		hipZ = -1.94,
-		hipYaw = 4.75,
-		hipPitch = 3.5,
-		sidearmPose = CFrame.new(0.47, -0.925, -2.08) * CFrame.Angles(math.rad(3), math.rad(3), 0),
+		-- Frame each grip relative to the eye. Longer guns need less pitch
+		-- to keep the muzzle below the aiming point.
+		carry = {
+			Relay = CFrame.new(0.84, -1.17, -1.56) * CFrame.Angles(math.rad(12), math.rad(15), 0),
+			Zip = CFrame.new(0.75, -1.09, -1.51) * CFrame.Angles(math.rad(14), math.rad(17), 0),
+			Breaker = CFrame.new(0.85, -1.16, -1.55) * CFrame.Angles(math.rad(12), math.rad(15), 0),
+			Vesper = CFrame.new(0.93, -1.26, -1.60) * CFrame.Angles(math.rad(7.1), math.rad(9), 0),
+			Cadence = CFrame.new(0.81, -1.17, -1.50) * CFrame.Angles(math.rad(12), math.rad(15), 0),
+			Beacon = CFrame.new(0.48, -0.94, -1.51) * CFrame.Angles(math.rad(14), math.rad(17), 0),
+		} :: { [string]: CFrame },
 		eyeRelief = 1.55,
 		aimSpeed = 19,
 		swaySpeed = 10,

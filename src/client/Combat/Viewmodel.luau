@@ -22,8 +22,7 @@ local handling = require(ReplicatedStorage.Shared.Config.Recoil)
 local leanConfig = require(ReplicatedStorage.Shared.Config.Lean)
 local Viewmodel = {}
 local tuning = Combat.Viewmodel
-local hip = CFrame.new(tuning.hipX, tuning.hipY, tuning.hipZ)
-	* CFrame.Angles(math.rad(tuning.hipPitch), math.rad(tuning.hipYaw), 0)
+local OpticalDisplay = require(script.Parent.OpticalDisplay)
 
 type Parts = { [BasePart]: CFrame }
 type Rig = {
@@ -33,6 +32,9 @@ type Rig = {
 	root: BasePart,
 	name: string,
 	aimPose: CFrame,
+	display: TextLabel?,
+	inspection: number,
+	inspectRate: number,
 	muzzle: Attachment,
 	magazine: Parts,
 	action: Parts,
@@ -119,6 +121,9 @@ local function equip(camera: Camera, root: BasePart, weapon: Weapon): Rig?
 		model:Destroy()
 		return nil
 	end
+	local display = if weapon.name == "Vesper"
+		then OpticalDisplay.mount(model, sight, camera.FieldOfView, weapon.zoom)
+		else nil
 	local magazine: Parts = {}
 	local action: Parts = {}
 	local cells: { BasePart } = {}
@@ -168,6 +173,9 @@ local function equip(camera: Camera, root: BasePart, weapon: Weapon): Rig?
 	return {
 		model = model,
 		arms = Arms.new(model),
+		display = display,
+		inspection = 0,
+		inspectRate = 0,
 		camera = camera,
 		root = root,
 		name = weapon.name,
@@ -265,14 +273,17 @@ local function motion(rig: Rig, view: CFrame, dt: number): CFrame
 	rig.speed += (speed * ground - rig.speed) * blend
 	rig.stride = (rig.stride + dt * rig.speed * handling.stepRate) % (2 * math.pi)
 	local step = rig.speed * math.sin(rig.stride) * handling.stepHeight
-	local pitch = math.clamp(lag.Y, -0.25, 0.25) * 0.15
+	local pitch = math.clamp(lag.Y, -0.25, 0.25) * 0.20
 	local yaw = math.clamp(lag.X, -0.25, 0.25) * 0.22
-	local offset = CFrame.new(0, handling.airTravel * rig.heave + step, rig.speed * 0.032)
-		* CFrame.Angles(
-			pitch - 0.018 * rig.speed + step * 0.22,
-			-yaw,
-			-math.rad(handling.strafeRoll * rig.strafe)
-		)
+	local offset = CFrame.new(
+		yaw * 0.46,
+		handling.airTravel * rig.heave + step + pitch * 0.31,
+		rig.speed * 0.032
+	) * CFrame.Angles(
+		pitch - 0.018 * rig.speed + step * 0.22,
+		-yaw,
+		-math.rad(handling.strafeRoll * rig.strafe)
+	)
 	return offset:Lerp(CFrame.identity, rig.aim)
 end
 
@@ -309,6 +320,9 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 	local charge = math.ceil(#rig.cells * ammo / weapon.magazine)
 	if charge ~= rig.charge then
 		rig.charge = charge
+		if rig.display then
+			rig.display.Text = string.format("%02d / %02d", ammo, weapon.magazine)
+		end
 		for i, cell in rig.cells do
 			cell.Material = if i <= charge then Enum.Material.Neon else Enum.Material.SmoothPlastic
 			cell.Color = if i > charge
@@ -355,7 +369,27 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 			rig.outgoing = nil
 		end
 	end
-	local restPose = if weapon.name == "Beacon" then tuning.sidearmPose else hip
+	local restPose = tuning.carry[weapon.name]
+	-- Bring the left side up for inspection while held. Combat inputs always win.
+	local inspect = not aiming
+		and swap == 1
+		and reloadEnd <= now
+		and age > 0.25
+		and not UserInputService:GetFocusedTextBox()
+		and UserInputService:IsKeyDown(Enum.KeyCode.H)
+	rig.inspection, rig.inspectRate = Motion.follow(
+		rig.inspection,
+		rig.inspectRate,
+		if inspect then 1 else 0,
+		if inspect then 14 else 29,
+		dt
+	)
+	if age < 0.12 then
+		rig.inspection, rig.inspectRate = 0, 0
+	end
+	local showcase = CFrame.new(if weapon.name == "Beacon" then 0.29 else 0.64, -0.76, -1.85)
+		* CFrame.Angles(0.16, 1.04, -0.18)
+	restPose = restPose:Lerp(showcase, rig.inspection)
 	local pose = restPose:Lerp(rig.aimPose, rig.aim) * motion(rig, view, dt)
 	local lift = math.rad(stock.X * rig.profile.lift * (1 - rig.aim * (1 - handling.adsLift)))
 	local twist = math.rad(stock.Y * rig.profile.lift)

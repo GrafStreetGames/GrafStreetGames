@@ -132,9 +132,6 @@ local function build(playerGui: PlayerGui, root: BasePart)
 
 	local pivot = box(gui, "Aim", 0, 0, ink)
 	pivot.Position = UDim2.fromScale(0.5, 0.5)
-	local glass = box(pivot, "Glass", 0, 0, Color3.fromRGB(15, 181, 218))
-	glass.AnchorPoint = center
-	round(glass)
 	local halo = box(pivot, "Halo", 9, 9, ember)
 	halo.AnchorPoint = center
 	round(halo)
@@ -199,7 +196,7 @@ local function build(playerGui: PlayerGui, root: BasePart)
 		ammoBar = ammoBar,
 		status = status,
 		dot = dot,
-		glass = glass,
+
 		halo = halo,
 		arcs = arcs,
 		etched = etched,
@@ -313,13 +310,10 @@ local function updateAim(ui: View, camera: Camera, weapon: Weapon, dt: number)
 	local projection = if sniper then 0 else light
 	ui.dot.BackgroundColor3 = white:Lerp(filament, light)
 	ui.halo.BackgroundTransparency = 1 - 0.27 * light
-	-- The Vesper opening spans about 0.11 times the focal length in pixels.
-	ui.glass.Visible = scope > 0
+	-- Only the aiming marks are collimated. The display moves with the sight.
+
 	ui.optic.Visible = scope > 0
 	if scope > 0 then
-		local diameter = math.round(focal * 0.108)
-		ui.glass.Size = UDim2.fromOffset(diameter, diameter)
-		ui.glass.BackgroundTransparency = 1 - 0.13 * scope
 		ui.opticalScale.Scale = focal / 1750
 		for _, line in ui.etched do
 			fadeMark(line, 1 - 0.91 * scope)
@@ -328,7 +322,9 @@ local function updateAim(ui: View, camera: Camera, weapon: Weapon, dt: number)
 
 	-- Expand with bloom and kick, but keep the projections inside the window.
 	local scale = math.clamp(focal / 670, 0.65, 2.4)
-	local offset = math.round(scale * (14 + 20 * radius / (radius + 24 * scale)))
+	local offset = math.round(
+		(if weapon.name == "Beacon" then 0.72 else 1) * scale * (14 + 20 * radius / (radius + 24 * scale))
+	)
 	for _, arm in ui.arcs do
 		arm.arc.Visible = projection > 0
 		if projection > 0 then
