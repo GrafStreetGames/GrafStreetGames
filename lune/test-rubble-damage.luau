@@ -8,7 +8,7 @@ local RubbleDamage = require("../src/shared/Destruction/RubbleDamage")
 local STEP = 1 / 60
 local GRAVITY = 196.2
 local BIG, SMALL = 1200, 24
-local HIGH, SHORT = 40, 1.5
+local HIGH, SHORT = 40, 0.7
 
 local failures, checks = 0, 0
 local function check(ok: boolean, name: string)
@@ -85,7 +85,7 @@ do
 					and at(volume, fallen + 2, speed) >= share
 					and at(volume, fallen, speed + 10) >= share
 				smooth = smooth and at(volume + 1, fallen, speed) - share < 0.01
-				smooth = smooth and at(volume, fallen + 0.1, speed) - share < 0.01
+				smooth = smooth and at(volume, fallen + 0.1, speed) - share < 0.03
 			end
 		end
 	end
@@ -94,6 +94,36 @@ do
 	local middle =
 		at((Config.minVolume + Config.lethalVolume) / 2, (Config.minFall + Config.lethalFall) / 2, 70)
 	check(middle > 0.2 and middle < 0.3, "half size and half height: about a quarter")
+end
+
+-- Collapses, from contacts logged in Studio on the test buildings: one row per piece that reached the player,
+-- as { cubic studs, studs fallen, speed towards them }.
+do
+	local function health(pieces: { { number } }): number
+		local lost = 0
+		for _, piece in pieces do
+			local fall = RubbleDamage.newFall()
+			fall.state = "falling"
+			fall.volume, fall.fallen, fall.vy = piece[1], piece[2], -piece[3]
+			lost += onHead(fall, "a")
+		end
+		return math.max(100 - lost * 100, 0)
+	end
+	check(health({ { 839, 2.9, 40 }, { 512, 12.3, 68 } }) == 0, "two storeys on them: dead")
+	check(health({ { 575, 3, 40 }, { 468, 10, 26 }, { 1380, 12.2, 53 } }) == 0, "three storeys on them: dead")
+	local corners = {
+		{ { 164, 2.3, 34 }, { 272, 2.8, 42 } },
+		{ { 203, 2.4, 42 }, { 203, 2.4, 35 } },
+		{ { 261, 1.9, 36 }, { 301, 1.8, 35 } },
+		{ { 286, 2.2, 41 } },
+	}
+	for _, corner in corners do
+		local lost = 100 - health(corner)
+		check(lost >= 25 and lost <= 60, `a corner right above hurts but does not kill: {lost}`)
+	end
+	check(health({ { 96, 16, 70 } }) == 100, "a small piece from high up: harmless")
+	check(health({ { 900, 1, 20 } }) == 100, "a large piece dropping a stud: harmless")
+	check(health({ { 900, 2, 28 } }) > 80, "a large piece dropping two studs: a knock")
 end
 
 -- Lying still, pushed, walked into
@@ -120,11 +150,11 @@ end
 check(RubbleDamage.approach(0, -70, 0, 0, -2, 0) == 70, "from straight above")
 check(math.abs(RubbleDamage.approach(0, -70, 0, 2, -2, 0) - 49.5) < 0.1, "from above at 45 degrees")
 check(RubbleDamage.approach(0, -70, 0, 0, 0, 0) == 70, "already around the player")
-check(RubbleDamage.strike(falling(BIG, HIGH), "a", 2, -1, 0, Config) < 0.5, "a glancing hit hurts less")
+check(RubbleDamage.strike(falling(BIG, HIGH), "a", 3, -1, 0, Config) < 0.5, "a glancing hit hurts less")
 
 -- Two pieces, and one hit per fall
 do
-	local one, two = falling(400, 20), falling(400, 20)
+	local one, two = falling(200, 20), falling(200, 20)
 	local first, second = onHead(one, "a"), onHead(two, "a")
 	check(first > 0 and first < 1 and first == second, "two pieces at once both hurt")
 	check(onHead(one, "a") == 0 and onHead(two, "a") == 0, "the same piece touching twice hurts once")
@@ -134,14 +164,14 @@ do
 		check(brush > 0 and brush < 1, "a brush hurts a little")
 		check(onHead(tilted, "a") == 1, "landing on them right after still kills")
 		check(onHead(tilted, "a") == 0, "and no more")
-		local lighter = falling(400, 20)
-		local whole = onHead(falling(400, 20), "a")
+		local lighter = falling(200, 20)
+		local whole = onHead(falling(200, 20), "a")
 		local part = RubbleDamage.strike(lighter, "a", 2, -1.2, 0, Config)
 		local rest = onHead(lighter, "a")
 		check(part > 0 and math.abs(part + rest - whole) < 1e-6, "a brush and a landing add up to one hit")
 	end
 	check(onHead(one, "b") == first, "another player is hurt by the same piece")
-	move(one, 400, 0, -70, 0.3)
+	move(one, 200, 0, -70, 0.3)
 	check(one.fallen > 40 and onHead(one, "a") == 0, "still once when the same fall goes on")
 end
 
@@ -172,8 +202,8 @@ do
 	check(onHead(fall, "a") == 1, "a long second fall hurts again")
 	local tumble = falling(BIG, HIGH)
 	move(tumble, BIG, 0, 0, STEP)
-	drop(tumble, BIG, SHORT)
-	check(onHead(tumble, "a") == 0, "a tumble straight after landing is a new fall")
+	drop(tumble, BIG, 1.5)
+	check(onHead(tumble, "a") < 0.15, "a tumble straight after landing is a new fall")
 end
 
 -- Breaking in the air
@@ -236,7 +266,7 @@ end
 
 -- The early push stays for harmless pieces only
 check(not RubbleDamage.threatens(falling(SMALL, HIGH), 10, Config), "small piece: push")
-check(not RubbleDamage.threatens(falling(BIG, 1), 0.5, Config), "short fall: push")
+check(not RubbleDamage.threatens(falling(BIG, 0.7), 0, Config), "short fall: push")
 check(RubbleDamage.threatens(falling(BIG, 5), 10, Config), "will hurt by the time it arrives: no push")
 
 -- A chunk that breaks as it lands: one hit between all its pieces, with the size and speed from before

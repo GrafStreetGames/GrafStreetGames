@@ -1,22 +1,22 @@
 --!strict
--- How hard falling rubble hits a player. FIRST GUESSES, not playtested. Plain values only, for the Lune tests.
--- A storey is 12 studs with 10 of air, so a ceiling falls only about 5 studs before it reaches a head, and a roof
--- through two storeys about 16. In a whole-building collapse about half the chunks are under 350 cubic studs and about
--- 30% are over 900.
+-- How hard falling rubble hits a player. Plain values only, for the Lune tests.
+-- A storey is 12 studs with 10 of air, and a ceiling touches a head after only 2 to 5 studs of fall. The aim: a
+-- whole building coming down on somebody on its ground floor usually kills, a corner falling right above costs about
+-- 30 to 60 health, and a small piece or a short fall does nothing. Set from contacts logged in Studio.
 
 local RubbleDamage = {
 	-- Size, in cubic studs of colliding voxels
-	minVolume = 64, -- this and smaller never hurt
-	lethalVolume = 600, -- this and bigger can kill
+	minVolume = 100, -- this and smaller never hurt
+	lethalVolume = 300, -- this and bigger can kill
 
 	-- Studs fallen before touching the player
-	minFall = 2, -- less is a piece settling
-	lethalFall = 14, -- more than a storey
+	minFall = 1, -- less is a piece settling
+	lethalFall = 5, -- a storey coming down
 
 	-- Speed towards the player, studs/s. Chunks are capped at 70, reached after 12.5 studs, so this only tells a
 	-- square hit from a glancing or braked one: it says nothing about height.
-	minSpeed = 20,
-	fullSpeed = 50,
+	minSpeed = 10,
+	fullSpeed = 40,
 
 	-- When a fall starts and ends
 	fallingSpeed = 8, -- slower downward movement is settling or being pushed
