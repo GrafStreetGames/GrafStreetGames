@@ -6,6 +6,7 @@ local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config.TowerCollapse)
 local Dust = require(script.Dust)
+local Rubble = require(script.Rubble)
 local TowerFall = require(ReplicatedStorage.Shared.Destruction.TowerFall)
 local TowerModel = require(ReplicatedStorage.Shared.Destruction.TowerModel)
 local TowerPlayback = require(ReplicatedStorage.Shared.Destruction.TowerPlayback)
@@ -117,6 +118,13 @@ function TowerCollapse.start(tower: Model)
 	local crush, stump = copyFamily("Crush"), copyFamily("Stump")
 
 	local dust = Dust.new(bands)
+	local datas, strikes: { [string]: number } = {}, {}
+	for _, band in bands do
+		table.insert(datas, band.data)
+		strikes[band.data.name] = band.strike
+	end
+	local rubble = Rubble.new(datas, strikes, { tower, copies })
+	rubble.start()
 	local fallAt: number? = nil
 	local clock, crushed = 0, false
 
@@ -127,6 +135,7 @@ function TowerCollapse.start(tower: Model)
 		end
 		table.clear(undo)
 		dust.clear()
+		rubble.clear()
 		for _, band in bands do
 			band.struck = false
 			for _, shard in band.shards do
@@ -224,6 +233,7 @@ function TowerCollapse.start(tower: Model)
 		end
 		move()
 		dust.step(clock, rate)
+		rubble.step(clock)
 		tower:SetAttribute("Clock", clock)
 		tower:SetAttribute("PlaybackMs", (os.clock() - began) * 1000)
 	end)

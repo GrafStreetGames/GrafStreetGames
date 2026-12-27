@@ -56,7 +56,13 @@ return {
 	solidVolume = 9, -- cubic studs; smaller bits go into the dust
 	seed = 41,
 
-	-- Shatter recording
+	-- Shatter recording. A shard's simulated box is this share of its parts' box, so the heap packs down
+	colliderShare = 0.65,
+
+	-- Small rubble thrown where a band strikes (client only, not solid)
+	rubblePerBand = 70,
+	rubbleGravity = 90,
+
 	recordStep = 0.15,
 	recordEnd = 15,
 

@@ -42,12 +42,12 @@ function TowerModel.read(tower: Instance): { Band }
 				size = (shard:GetAttribute("Size") :: Vector3?) or Vector3.zero,
 			})
 		end
-		table.sort(band.shards, function(a, b)
+		table.sort(band.shards, function(a: Shard, b: Shard)
 			return a.name < b.name
 		end)
 		table.insert(bands, band)
 	end
-	table.sort(bands, function(a, b)
+	table.sort(bands, function(a: Band, b: Band)
 		return a.name < b.name
 	end)
 	return bands

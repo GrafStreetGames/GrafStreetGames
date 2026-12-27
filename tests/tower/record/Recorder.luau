@@ -59,7 +59,7 @@ return function(seed: number): (string, { [string]: any })
 				local vx, vy, spin = TowerFall.strikeSpeed(Config, w.band.fall)
 				local part = Instance.new("Part")
 				part.Name = w.shard.name
-				part.Size = (w.shard.size - Vector3.one * 0.8):Max(Vector3.one)
+				part.Size = (w.shard.size * Config.colliderShare):Max(Vector3.one)
 				part.CFrame = bandCFrame * w.shard.offset
 				part.CustomPhysicalProperties = physical
 				part.Parent = folder
