@@ -57,7 +57,7 @@ A see-through voxel fish, 84 studs long, swims round the plaza on an 80 s lap: h
 | `WallRun` | One flat, invisible marker flush on each run face, 12 high, from 1 above its floor. It does not collide and cannot be queried | `Front` (unit vector out of the wall), `Level` (`under` or `upper`) |
 
 - `Pair`: 1 to 12 are the gate numbers; a gate's upper and under panel share one, and the sign over it shows the way to the other. 13 and 14 are the two shuttle routes. What a pair *means* is for the portals lane: nothing here assumes it limits where portals go.
-- `Moving = true` is set under the shuttles. **The shuttles do not move yet**: there is no timetable or server code, and the lines in the air only show the planned routes.
+- `Moving = true` is set under the shuttles, which fly (see below). Nothing in the air marks their routes (owner's decision): the shuttles and their boarding places show where they go.
 - Gate panels collide. Shuttle panels do not collide but can be queried: bullets hit them, rays that respect collision (the portal code's) pass through.
 - `WallRun` markers and the two yellow strips on each run are only markers: the building behind is what stops bodies, shots and portals. Probe for that face.
 
