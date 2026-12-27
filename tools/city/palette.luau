@@ -54,14 +54,4 @@ Palette.towers = {
 	},
 } :: { [string]: Tower }
 
--- The hologram: the upper half of the little city, its under half, traffic, and the dark body that gives it contrast by day.
-Palette.hologram = {
-	upper = { 40, 176, 206 },
-	upperEdge = { 190, 240, 246 },
-	under = { 236, 120, 40 },
-	underEdge = { 250, 196, 96 },
-	traffic = { 236, 240, 232 },
-	body = { 10, 26, 34 },
-}
-
 return Palette

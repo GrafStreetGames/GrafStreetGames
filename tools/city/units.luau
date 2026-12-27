@@ -6,7 +6,7 @@ export type Unit = { name: string, pieces: { string } }
 return {
 	{ name = "Play", pieces = { "Stairs", "Gates", "WallRuns", "Bases", "Objectives" } },
 	{ name = "Towers", pieces = { "ORVANE", "TESSUM", "KALLUM", "BRISK" } },
-	{ name = "Centre", pieces = { "Ring", "Roof", "Column", "Hologram" } },
+	{ name = "Centre", pieces = { "Ring", "Roof", "Column" } },
 	{
 		name = "Upper",
 		pieces = { "Ground", "Terraces", "Loggia", "Blocks", "Green", "RoofGear", "Tone", "Far" },
