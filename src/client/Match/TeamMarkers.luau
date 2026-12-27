@@ -14,11 +14,14 @@ local TeamMarkers = {}
 type Marker = { gui: BillboardGui, arms: { Frame }, name: TextLabel, outline: Highlight? }
 
 function TeamMarkers.new()
-	local holder = Style.gui("MatchTeamMarkers", 0)
+	-- A BillboardGui inside a ScreenGui does not draw, so each one sits in PlayerGui itself.
+	local holder = player:WaitForChild("PlayerGui")
 	local markers: { [Player]: Marker } = {}
 
 	local function create(): Marker
 		local gui = Instance.new("BillboardGui")
+		gui.Name = "MatchMate"
+		gui.ResetOnSpawn = false
 		gui.Size = UDim2.fromOffset(120, 30)
 		gui.StudsOffsetWorldSpace = Vector3.new(0, 2.2, 0)
 		gui.AlwaysOnTop = true
@@ -98,7 +101,7 @@ function TeamMarkers.new()
 					local new = Instance.new("Highlight")
 					new.FillTransparency = 1
 					new.DepthMode = Enum.HighlightDepthMode.Occluded
-					new.Parent = holder
+					new.Parent = camera
 					outline = new
 					marker.outline = new
 				end
