@@ -10,7 +10,7 @@ local SkyTraffic = {}
 SkyTraffic.lanes = {
 	-- East and west past the middle, through the gap between the northern and southern towers.
 	{
-		y = 138,
+		y = 142,
 		corner = 40,
 		speed = 34,
 		craft = 4,
@@ -18,7 +18,7 @@ SkyTraffic.lanes = {
 	},
 	-- North and south, between the western and eastern towers, the other way round.
 	{
-		y = 160,
+		y = 164,
 		corner = 40,
 		speed = 44,
 		craft = 6,

@@ -31,15 +31,17 @@ The rifts have a parapet 3 studs high, lit on top, on every edge of the under la
 
 It raised the Under part limit from 12,300 to 21,000 (about 8,000 more parts, 16 % on the whole map). Frame rate with it is not measured on a weak device.
 
-## The holographic fish
+## The two holographic fish
 
-A see-through voxel fish, 77 studs of spine, cyan with a forked orange tail, swims round the plaza on an 80 s lap: round it at y 99 past the towers, then down through the gap round the ring, once round the central column below (about 20 s of the lap), and out again. It replaces the twin-city hologram. The column's projector stays; while the fish is away a small echo of it circles in the light cone.
+Two voxel fish with long soft fins swim over the plaza, at the height of the tower fronts. They replace the twin-city hologram; the column's projector stays.
 
-- The client makes it (`src/client/HoloFish`, numbers in `src/shared/Config/HoloFish.luau`), so nothing of it is in the bake. No collision, touch, query or shadow: players and shots pass through.
-- `Workspace:GetServerTimeNow()` places it, the same for everyone.
-- Below y 60, or within 45 studs of the camera, it turns into a faint line drawing, so that it hides nobody.
-- Reduced motion: a calmer wave, no fin beat, flicker, ripple or scan. Graphics quality 1 to 3 (only when set by hand): no trail or small fish, 30 Hz.
-- `lune run test-city` checks that the path is closed and smooth and that the body and fins stay a stud or more from the baked map and out of the shuttle lanes, and, with the small fish, 12 studs from where the sky craft fly. The trail and echo are not checked.
+- **Warm, almost solid** (`cinder` in the code, names are never shown): about 42 studs of body, 88 with the tail, on the outer ring (inside x and z of 112 studs), 64 s a lap, y 88 before the north and south fronts and 104 at east and west.
+- **Ice blue, see-through** (`rime`): about 37 studs, 81 with the tail, on the inner ring the other way round, y 105 to 109. They pass head to head every 32 s, in the north and then the south. About every 8.5 minutes it dives through the projector light and round the central column below, for about a minute; the iris flares as it passes.
+- The client makes them (`src/client/HoloFish`, numbers in `src/shared/Config/HoloFish.luau`), so nothing of them is in the bake: Neon slabs for the bodies, one `Beam` per fin strand. No collision, touch, query or shadow: players and shots pass through.
+- `Workspace:GetServerTimeNow()` places them, the same for everyone, except that reduced motion shows no dive.
+- Below y 60, or within 45 studs of the camera, a fish turns into a faint outline, so that it hides nobody.
+- Reduced motion: a calmer wave and fin sway, no ripple, no dive. Graphics quality 1 to 3 (only when set by hand): half the strands, fewer beam segments, 15 Hz.
+- `lune run test-city` checks that the ways are smooth, that the two keep 12 studs apart, and that bodies and strands stay a stud or more from the baked map, out of the shuttle lanes and 12 studs from where the sky craft fly. The ring of free air they need (x and z of 112 studs, above y 72) must stay free.
 
 ## Contracts for other lanes
 
@@ -89,7 +91,7 @@ Each room has an invisible part `doorway`, tagged `ShopRoom`, with the attribute
 
 `src/client/CityMotion/Sky.luau` builds these on each client from `src/shared/Config/SkyTraffic.luau`; nothing is in the baked map. Places come from the server's clock, so everybody sees the same. Nothing collides or can be hit.
 
-- Ten voxel craft on two closed lanes: 4 east and west at y 118, 6 north and south at y 141. Both lanes are the same for the two halves. Anything that swims or hangs over the plaza stays clear of them below y 110, or inside x -75 to 75 and z -65 to 65 at any height.
+- Ten voxel craft on two closed lanes: 4 east and west at y 142, 6 north and south at y 164. Both lanes are the same for the two halves. Anything that swims or hangs over the plaza stays clear of them below y 126, or inside x -75 to 75 and z -65 to 65 at any height.
 - An airship circling 660 studs out at y 300, once in about 9 minutes.
 - Steam from 8 roof vents, four on each half.
 - 12 small lights gliding in the rifts between y -46 and -76.
