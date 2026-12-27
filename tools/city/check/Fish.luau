@@ -96,7 +96,7 @@ return function(parts: { Space.Part }): { Result }
 	local grid: { [string]: { any } } = {}
 	for _, part in parts do
 		local item = part.item
-		if item.Transparency >= 1 or part.name:find("huttle") or part.name == "route dash" then
+		if item.Transparency >= 1 or part.name:find("huttle") then
 			continue
 		end
 		if item:FindFirstAncestor("Centre") and item:FindFirstAncestor("Moving") then
