@@ -98,6 +98,12 @@ function Spawning.isAlive(player: Player): boolean
 	return life ~= nil and life.status == "alive" and life.character == player.Character
 end
 
+-- The living body, also when the player has already let go of it, as on leaving.
+function Spawning.body(player: Player): Model?
+	local life = lives[player]
+	return if life and life.status == "alive" then life.character else nil
+end
+
 local function rootOf(character: Model): BasePart?
 	local root = character:FindFirstChild("HumanoidRootPart")
 	return if root and root:IsA("BasePart") then root else nil
