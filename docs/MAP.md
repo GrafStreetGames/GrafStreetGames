@@ -25,6 +25,12 @@ The rifts have a parapet 3 studs high, lit on top, on every edge of the under la
 - **Ways between levels:** stairs in wells, stairs to the gallery and plaza, two long flights through the open gap, the tunnel ramps, the court openings, open panes in the glass roof and the rifts.
 - **Towers:** four, standing on the plaza's edge, named in the model.
 
+## Under-layer streets
+
+`tools/city/units/Under/Streets.luau` makes the old streets dense. Sign gantries cross them (every 42 studs on the long streets at x = ±240, every 84 elsewhere), hung signs are 14 studs or higher, and balconies, cooling boxes, awnings, pipes, windows (about 3 in 10 lit) and cables are on the walls above about 13.5. Lower down there is only flat paint, frames and joints, at most 0.2 studs deep. The signs are living signs (`panel` kind of `tools/city/parts/LiveSigns.luau`): a bullet puts one out; players and portals pass. The west half is built and turned by 180 degrees. None of the facade or gantry parts collides or can be queried. `settle.luau` then moves any new part whose face would flicker against another.
+
+It raised the Under part limit from 11,700 to 20,000 (about 7,900 more parts, 15 % on the whole map). Frame rate with it is not measured on a weak device.
+
 ## Contracts for other lanes
 
 `lune run map-check` tests these on the baked file.
