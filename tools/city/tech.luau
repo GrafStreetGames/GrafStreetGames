@@ -178,10 +178,10 @@ function Tech.roof(k: Kit.Kit, x0: number, y: number, z0: number, x1: number, z1
 	box("UpperRoofs", "duct riser", x1 - 3.4, y, mid - 0.9, x1 - 1.8, y + 2.6, mid + 0.9, Tech.STEEL, METAL)
 	for i = 0, 1 do
 		local cx = x0 + w * (0.48 + i * 0.27)
-		box("UpperRoofs", "cooler", cx - 1.6, y, z0 + 2, cx + 1.6, y + 2.2, z0 + 5.4, Tech.CONCRETE, METAL)
+		box("UpperRoofs", "cooler", cx - 1.6, y, z0 + 2.12, cx + 1.6, y + 2.2, z0 + 5.4, Tech.CONCRETE, METAL)
 		box("UpperRoofs", "fan", cx - 1.1, y + 2.2, z0 + 2.6, cx + 1.1, y + 2.5, z0 + 4.8, Tech.DARK, GRATE)
 	end
-	box("UpperRoofs", "cable tray", x0 + 2.5, y, z1 - 3, x1 - 2.5, y + 0.4, z1 - 2.2, Tech.DARK, METAL)
+	box("UpperRoofs", "cable tray", x0 + 2.5, y - 0.12, z1 - 3, x1 - 2.5, y + 0.33, z1 - 2.2, Tech.DARK, METAL)
 end
 
 return Tech
