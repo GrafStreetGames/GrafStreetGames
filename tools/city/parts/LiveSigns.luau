@@ -28,9 +28,9 @@ local STEEL = { 46, 42, 46 }
 local OUT = 2.6 -- the back of a board stands this far from the wall, so that ledges fit behind it
 local DEEP = 0.5
 local TUBE = 0.3 -- how far strokes stand before the board
-local SPILL = 3.5 -- how far the glow on the wall runs past the sign
+local SPILL = 4 -- how far the glow on the wall runs past the sign
 local PIXELS = 8 -- per stud, on the sheet
-local GLOW_CLEAR = 0.86 -- how faint it is
+local GLOW_CLEAR = 0.65 -- how faint it is
 
 local LETTERS: { [string]: { string } } = {
 	A = { ".#.", "#.#", "###", "#.#", "#.#" },
@@ -342,7 +342,7 @@ function LiveSigns.place(k: any, kind: Kind, at: Mount, options: Options?): any
 	end
 
 	-- Coloured light on the wall, without a light source: one soft shadow in the sign's colour on an unseen sheet.
-	local reach = if kind == "blade" then 2.6 else SPILL
+	local reach = if kind == "blade" then 3 else SPILL
 	local sheet = box(
 		"spill",
 		-wide / 2 - reach,
@@ -373,7 +373,7 @@ function LiveSigns.place(k: any, kind: Kind, at: Mount, options: Options?): any
 	local soft = k.I.new("UIShadow")
 	soft.Color =
 		k.C.fromRGB(math.min(255, tint[1] * 1.6), math.min(255, tint[2] * 1.6), math.min(255, tint[3] * 1.6))
-	soft.BlurRadius = k.r.UDim.new(0, reach * PIXELS)
+	soft.BlurRadius, soft.Spread = k.r.UDim.new(0, 22), k.r.UDim2.fromOffset(10, 10)
 	soft.Transparency = GLOW_CLEAR
 	soft.Parent = core
 	gui.Parent = sheet
