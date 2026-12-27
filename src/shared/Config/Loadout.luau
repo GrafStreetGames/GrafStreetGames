@@ -10,10 +10,10 @@ return {
 	Slots = {
 		Primary = { "Relay", "Zip", "Breaker", "Vesper", "Cadence" },
 		Sidearm = { "Beacon" },
-		Gadget = {} :: { string },
-	},
+		Gadget = {},
+	} :: { [string]: { string } },
 	-- The beginner kit: a new player spawns with it at once, with no forced menu.
-	Default = { Primary = "Relay", Sidearm = "Beacon", Gadget = "" },
+	Default = { Primary = "Relay", Sidearm = "Beacon", Gadget = "" } :: { [string]: string },
 
 	-- True carries all six guns and ignores the two weapon slots. For testing.
 	AllWeapons = false,
