@@ -44,4 +44,30 @@ function PortalRegistry.getPlaced(): { PlacedPortal }
 	return placed
 end
 
+local GATE_DEPTH = 3 -- a gate's panel is thin, and past it a ray meets the wall that carries it
+local LEAD = 0.25 -- seconds ahead that count as being on the way in
+
+-- Whether what this ray hit is a linked opening, or the wall around one that a body at `from` is about to enter.
+-- To movement that is no wall: nothing to run on, turn onto, kick off or climb.
+function PortalRegistry.isWayThrough(hit: RaycastResult, from: Vector3, velocity: Vector3): boolean
+	for _, portal in PortalRegistry.getPlaced() do
+		local gap = PortalMath.signedDistance(portal, hit.Position)
+		if
+			portal.exit
+			and gap < 0.1
+			and gap > -GATE_DEPTH
+			and hit.Normal:Dot(portal.cframe.LookVector) > 0.9
+			and (
+				PortalMath.crossing(portal, from, (hit.Position - from) * 1.05)
+				or PortalMath.crossing(portal, from, velocity * LEAD)
+				-- Already in the opening, which is only possible on the way through.
+				or PortalMath.signedDistance(portal, from) <= 0
+			)
+		then
+			return true
+		end
+	end
+	return false
+end
+
 return PortalRegistry

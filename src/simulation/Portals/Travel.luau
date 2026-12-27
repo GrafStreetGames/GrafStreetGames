@@ -8,10 +8,8 @@
 --
 -- Attributes on the root, besides those in init:
 --   PortalInside        the opening the body is partly in, or identity. If that closes, the body is pushed out.
---   PortalExit          the portal just left
---   PortalStaleMove     the way the player was moving on entering, until PortalExitUntil. The camera turns only on
---                       the next drawn frame, so for a moment held keys still point the old way.
---   PortalExitVelocity  held for as long as they do. Otherwise the player would brake, or walk straight back in.
+--   PortalExitUntil     until then the aim may still be the one from before the trip. Combat turns it, see throughAim.
+--                       Movement keys need no such time: each says which way its camera was turned.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -21,7 +19,7 @@ local PortalMath = require(ReplicatedStorage.Shared.PortalMath)
 local PortalRegistry = require(ReplicatedStorage.Shared.PortalRegistry)
 local portalState = require(game:GetService("ReplicatedStorage").Shared.PortalState)
 
-local STALE_INPUT_TIME = 0.2 -- seconds for the camera turn to reach the movement keys, even at a low frame rate
+local STALE_INPUT_TIME = 0.2 -- seconds for the camera turn to reach the aim, even at a low frame rate
 local OVERLAP = 1 -- closer to the plane than this the body is partly inside the wall
 local BEHIND = 0.5 -- how far past the plane a body counts as arriving. Less than one behind a thin wall.
 local PUSHED_BEHIND = 3 -- the same for a body already in the opening, which others can push
@@ -87,13 +85,40 @@ local function guide(root: BasePart, cframe: CFrame, size: Vector2, footDepth: n
 	root.AssemblyLinearVelocity = cframe:VectorToWorldSpace(velocity + inward * (wanted - speed))
 end
 
-local function go(
-	root: BasePart,
-	entry: Portal,
-	exit: PortalRegistry.PlacedPortal,
-	shift: Vector3,
-	move: Vector3
-)
+-- Movement remembers directions between steps. Those that still mean something turn with the body, and the walls
+-- and ledges of the side it left are forgotten. Fuel, cooldowns, kicks and the run's time stay as they were.
+local function turnMovement(root: BasePart, turn: number)
+	local rotation = CFrame.Angles(0, turn, 0)
+	for _, name in { "MoveRunNormal", "MoveLastWallNormal", "MoveMantleTarget" } do
+		root:SetAttribute(name, Vector3.zero)
+	end
+	if root:GetAttribute("MoveState") == "Mantle" then
+		root:SetAttribute("MoveState", "Airborne")
+	end
+	-- This step's push is already set, and acts after the trip.
+	local force = root:FindFirstChild("MovementForce")
+	if force and force:IsA("VectorForce") then
+		force.Force = rotation * force.Force
+	end
+	local character = root.Parent :: Instance
+	local manager = character:FindFirstChildOfClass("ControllerManager")
+	if manager then
+		manager.FacingDirection = rotation * manager.FacingDirection
+	end
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		-- Speed out of a portal is earned: movement must not brake it.
+		humanoid:SetAttribute("MovePlain", false)
+		for _, name in { "MoveRunDir", "MoveGroundWishDir" } do
+			local direction = humanoid:GetAttribute(name)
+			if typeof(direction) == "Vector3" then
+				humanoid:SetAttribute(name, rotation * direction)
+			end
+		end
+	end
+end
+
+local function go(root: BasePart, entry: Portal, exit: PortalRegistry.PlacedPortal, shift: Vector3)
 	local through = PortalMath.transform(entry.cframe, exit.cframe)
 	local turn = turnBetween(entry.cframe, exit.cframe)
 	local velocity = through:VectorToWorldSpace(root.AssemblyLinearVelocity)
@@ -103,27 +128,12 @@ local function go(
 		* CFrame.Angles(0, turn, 0)
 		* root.CFrame.Rotation
 	root.AssemblyLinearVelocity = velocity
-	-- Speed out of a portal is earned: movement must not brake it.
-	local humanoid = root.Parent and root.Parent:FindFirstChildOfClass("Humanoid")
-	if humanoid then
-		humanoid:SetAttribute("MovePlain", false)
-	end
+	turnMovement(root, turn)
 
-	portalState(root):SetAttribute("PortalExit", exit.part.Name)
 	portalState(root):SetAttribute("PortalExitUntil", time() + STALE_INPUT_TIME)
-	portalState(root):SetAttribute("PortalExitVelocity", velocity)
-	portalState(root):SetAttribute("PortalStaleMove", move)
 	portalState(root):SetAttribute("PortalInside", exit.cframe)
 	portalState(root):SetAttribute("PortalYaw", portalState(root):GetAttribute("PortalYaw") :: number + turn)
 	portalState(root):SetAttribute("PortalTrips", portalState(root):GetAttribute("PortalTrips") :: number + 1)
-end
-
--- Whether held keys still point the way they did before the trip out of this portal.
-local function isStale(root: BasePart, portal: PortalRegistry.PlacedPortal, move: Vector3): boolean
-	return portal.part.Name == portalState(root):GetAttribute("PortalExit")
-		and time() < portalState(root):GetAttribute("PortalExitUntil") :: number
-		and move:Dot(portal.cframe.LookVector) < 0
-		and move:FuzzyEq(portalState(root):GetAttribute("PortalStaleMove") :: Vector3, 0.05)
 end
 
 -- Makes every wall solid to this body again.
@@ -134,7 +144,6 @@ end
 
 function Travel.step(humanoid: Humanoid, root: BasePart, deltaTime: number)
 	local footDepth = humanoid.HipHeight + root.Size.Y / 2
-	local move = humanoid.MoveDirection
 	local was = portalState(root):GetAttribute("PortalInside") :: CFrame
 
 	-- The opening the body is at. The one reached first, and by name when two are reached together, as in a
@@ -184,9 +193,6 @@ function Travel.step(humanoid: Humanoid, root: BasePart, deltaTime: number)
 	if nearest and nearest.exit then
 		local exit = nearest.exit :: PortalRegistry.PlacedPortal
 		setGroup(root, Config.BodyGroup)
-		if isStale(root, nearest, move) then
-			root.AssemblyLinearVelocity = portalState(root):GetAttribute("PortalExitVelocity") :: Vector3
-		end
 		local gap = PortalMath.signedDistance(nearest, root.Position)
 		local outSpeed = root.AssemblyLinearVelocity:Dot(nearest.cframe.LookVector)
 		portalState(root):SetAttribute(
@@ -194,7 +200,7 @@ function Travel.step(humanoid: Humanoid, root: BasePart, deltaTime: number)
 			if gap < OVERLAP then nearest.cframe else CFrame.identity
 		)
 		if gap + outSpeed * deltaTime < -REST then
-			go(root, nearest, exit, shift :: Vector3, move)
+			go(root, nearest, exit, shift :: Vector3)
 		elseif gap < OVERLAP then
 			guide(root, nearest.cframe, nearest.size, footDepth, deltaTime)
 		end

@@ -36,9 +36,16 @@ local function getRoot(): BasePart?
 	return if character then character:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
 end
 
+-- Movement works out where the keys point from the camera it finds, and sends this along, so the simulation knows
+-- which side of the trip that camera was on.
+local function tellYaw(yaw: number)
+	workspace.CurrentCamera:SetAttribute("PortalYaw", yaw)
+end
+
 local function restore()
 	if own then
 		workspace.CurrentCamera.CFrame = own
+		tellYaw(turnedYaw)
 		own = nil
 	end
 end
@@ -60,6 +67,7 @@ function CameraTurn.update()
 			* camera.CFrame
 	end
 	turnedRoot, turnedYaw = root, yaw -- a new root starts from its own value, so respawning doesn't turn
+	tellYaw(yaw)
 end
 
 local function isInOpening(portal: PortalMath.Portal, eye: Vector3): boolean
@@ -113,6 +121,8 @@ function CameraTurn.carryEye()
 		camera.CFrame = drawn
 		-- First-person models are posed against the camera every frame, so they come along and need no putting back.
 		local carry = drawn * (own :: CFrame):Inverse()
+		local ahead = carry:VectorToWorldSpace(-Vector3.zAxis)
+		tellYaw(turnedYaw + math.atan2(-ahead.X, -ahead.Z))
 		for _, child in camera:GetChildren() do
 			if child:IsA("PVInstance") then
 				child:PivotTo(carry * child:GetPivot())
