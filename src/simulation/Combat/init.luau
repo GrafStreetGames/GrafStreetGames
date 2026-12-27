@@ -253,6 +253,7 @@ local function simulatePlayer(
 	then
 		return
 	end
+	-- The Humanoid's attributes are near the 1,024-byte limit of a predicted instance: put new state elsewhere.
 	local previousSlot = humanoid:GetAttribute("CombatWeapon")
 	local rawBloom = humanoid:GetAttribute("CombatBloom")
 	local bloom = if typeof(rawBloom) == "number" and rawBloom > 0 then rawBloom else 0
