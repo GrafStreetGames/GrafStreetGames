@@ -64,7 +64,9 @@ The bounds and the kill height are in `src/shared/Config/Maps/City.luau`, outsid
 ```
 lune run city             # rebakes assets/maps/City.rbxm from tools/city (--draft <file> writes elsewhere)
 lune run test-city        # routes, sight lines, flicker, motion; part of "lune run check"
+lune run test-clip        # the clip-check rules on made-up cases; part of "lune run check"
 lune run map-check        # inventory, portal surfaces, wall runs, spawns, falls; part of "lune run check"
+lune run clip-check       # clipping: shared planes, stuck props, floating parts, deck slots, moving paths; not in "check" while it has findings
 lune run map-movement     # calculation: how the movement numbers fit
 lune run place            # builds build/<worktree>.rbxl, open it in Studio and press Play
 lune run place example.project.json   # the example scene and its practice targets instead
@@ -93,7 +95,7 @@ These are nominal values from the configured speeds on straight, level paths, no
 - **A portal does not ride a moving wall.** Tried with a test part: the portal stayed where it was placed after the wall moved 30 studs, and walking into the empty spot still teleported. Shuttle portals need the portals lane to attach a portal to the part it is on, and to remove it when that part goes.
 - **A portal on an ordinary wall** can no longer happen with marked walls on. It opens only the part its rays hit, so a tagged wall with another solid part just behind it needs that part in the portals' collision group, as `MapRules` does for the gate panels.
 - Shuttles fly and carry riders (`src/simulation/Shuttles.luau`). With the merged movement code, a solo player stood on the `loop east` deck for 30 s and drifted at most 0.74 studs. Jumping on a deck, the two crossing shuttles and two players are untested.
-- **Gates run short.** There are 24 panels for up to 60 portals, a portal stays after its owner dies, and one in the middle of a 14-wide panel leaves no room for a second (6.5 each). A few players can hold the gates for a match. Open for the team: replace the portal in the way, or close portals on death.
+- **Gates run short.** There are 24 panels for up to 60 portals, and one in the middle of a 14-wide panel leaves no room for a second (6.5 each). A few living players can hold the gates; portals close when their owner dies or leaves (`CloseOnOwnerDeath`). Open for the team: replace the portal in the way.
 - **Gates 7 and 8 look into the base doorways**, and shots now go through them. From gate 7 both doors of the north base are in clear sight 68 studs away, and from gate 8 both south doors at 49 (rays against collidable parts). The spawn pads stay hidden behind the lobby wall. Left for the layout work.
 - The south reaches B about 1.5 s sooner than the north, the open ground around the terraces is exposed, and under-layer sight lines are long (earlier review, not re-measured here).
 - Enemies can walk or portal into a base. Spawns only have short protection and a pad choice away from them.
