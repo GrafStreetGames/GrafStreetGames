@@ -1,6 +1,6 @@
 --!strict
 -- The flying shuttles, one model each, built where their timetable has them at the start. The simulation flies what
--- can be touched or hit (deck, hull, rails, portal panels), the client the rest. A dotted light marks each route.
+-- can be touched or hit (deck, hull, rails, portal panels), the client the rest.
 local Config = require("../../../../src/shared/Config/Shuttles")
 local Kit = require("../../kit")
 local Palette = require("../../palette")
@@ -156,34 +156,4 @@ return function(k: Kit.Kit)
 		local belly = b("belly lamp", -0.5, -1.3, 9, 0.5, -0.9, 10, CYAN, GLOW)
 		k.light(belly, CYAN, 26, 1.2)
 	end
-
-	-- The routes: short dashes of light under them, lit one after the other in the direction of travel.
-	local function dash(x: number, y: number, z: number, yaw: number, order: number)
-		local pose = CF.new(x, y, z) * CF.Angles(0, yaw, 0)
-		local group = k.mover("route dash", pose, { { "pulse", Seconds = 2.4, Dim = 0.1 } }, {
-			phase = -order * 0.3,
-			range = 520,
-		})
-		k.part(group, "dash", { 0.3, 0.18, 2.6 }, pose, CYAN, {
-			material = "Neon",
-			clear = 0.25,
-			solid = false,
-			shadow = false,
-		})
-	end
-	local loop = Config.routes.loop
-	for i = 0, 35 do
-		local a = math.rad(i * 10)
-		local r = loop.radius :: number
-		dash(r * math.cos(a), loop.y - 2.4, r * math.sin(a), -a, i)
-	end
-	local cross = Config.routes.cross
-	for _, s in { -1, 1 } do
-		local i = 0
-		for x = -310, 310, 20 do
-			i += 1
-			dash(s * x, cross.y - 6, s * (cross.z :: number), math.pi / 2, i)
-		end
-	end
-	local _ = V
 end

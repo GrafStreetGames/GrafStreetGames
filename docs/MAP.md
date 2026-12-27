@@ -57,7 +57,7 @@ A see-through voxel fish, 84 studs long, swims round the plaza on an 80 s lap: h
 | `WallRun` | One flat, invisible marker flush on each run face, 12 high, from 1 above its floor. It does not collide and cannot be queried | `Front` (unit vector out of the wall), `Level` (`under` or `upper`) |
 
 - `Pair`: 1 to 12 are the gate numbers; a gate's upper and under panel share one, and the sign over it shows the way to the other. 13 and 14 are the two shuttle routes. What a pair *means* is for the portals lane: nothing here assumes it limits where portals go.
-- `Moving = true` is set under the shuttles. The shuttles fly (`src/simulation/Shuttles.luau`).
+- `Moving = true` is set under the shuttles, which fly (see below). Nothing in the air marks their routes (owner's decision): the shuttles and their boarding places show where they go.
 - Gate panels collide. Shuttle panels do not collide but can be queried: bullets hit them, rays that respect collision (the portal code's) pass through.
 - `WallRun` markers and the two yellow strips on each run are only markers: the building behind is what stops bodies, shots and portals. Probe for that face.
 
@@ -81,7 +81,9 @@ The bounds and the kill height are in `src/shared/Config/Maps/City.luau`, outsid
 
 Most shop fronts on both levels open into a small room (9 to 14 studs deep, doorway 6 wide, no door) with a second way out: a doorway into the neighbour's room, or a back or side door to open ground. A front with no space for that has a closed shutter. The windows are solid `BreakablePane` glass. The tower bases of the under layer keep their shallow display fronts.
 
-Each room has an invisible part `doorway`, tagged `ShopRoom`, with the attributes `Street`, `Middle`, `Exit` (positions), `Out` (unit vector) and `Level`. `test-city` walks every room in by the door and, with that door shut, out another way. Room code: `tools/city/units/Shops/Rooms.luau`.
+There are six kinds of shop: noodle bar, parts dealer, clinic, arcade, clothes and repair. Each has its own floor, wall colour, lamp colour and props against the walls, and the sign outside fits it. They take turns along a street. The back wall is a normal wall with lit things of some shape on it (a menu board, shelves over thin light strips, small screens, machines), never one glowing rectangle. No room has a real light: walls, ceiling and floor are painted on their faces (`SurfaceGui`) so that the night does not take them, and props are dim `Neon`. A closed bay has a ribbed roller shutter with guide tracks and a poster, a grille or pipes.
+
+Each room has an invisible part `doorway`, tagged `ShopRoom`, with the attributes `Kind`, `Street`, `Middle`, `Exit` (positions), `Out` (unit vector) and `Level`. `test-city` walks every room in by the door and, with that door shut, out another way. Room code: `tools/city/units/Shops/Rooms.luau` (where rooms go, fronts, shutters) and `Shops/Inside.luau` (the six kinds).
 
 ## Sky traffic
 

@@ -6,6 +6,7 @@ local Workspace = game:GetService("Workspace")
 
 local RainParts = require("../Ambient/RainParts")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local CityLightMath = require(Shared:WaitForChild("CityLightMath"))
 local Config = require(Shared:WaitForChild("Config"):WaitForChild("CityLight"))
 
 local rule, ringRule = Config.rain, Config.ripples
@@ -13,10 +14,11 @@ local STREAK = "rbxasset://textures/particles/sparkles_main.dds"
 local SLANT = CFrame.Angles(0, 0, math.rad(rule.slant))
 local RING_COLOR = Color3.fromRGB(128, 150, 196)
 
--- A cell of the world: whether the sky is open above its middle, and how high its floor is.
-type Cell = { open: boolean, floor: number, checked: number }
-type Spot = { x: number, z: number, key: string, away: number }
-type Emitter = { part: Part, drops: ParticleEmitter, cell: string? }
+-- A cell of the world: which of its nine parts have open sky above them, and how high its floor is.
+type Cell = { mask: { [number]: boolean }, whole: boolean, any: boolean, floor: number, checked: number }
+-- A place rain can fall: a whole cell, or one part of a cell that a roof covers in places.
+type Spot = { x: number, z: number, key: string, cell: string, size: number, away: number }
+type Emitter = { part: Part, drops: ParticleEmitter, spot: Spot? }
 type Splash = { ring: RainParts.Ring, splash: ParticleEmitter }
 
 local Rain = {}
@@ -26,7 +28,7 @@ local rings: { Splash } = {}
 local folder: Folder
 local params = RaycastParams.new()
 local random = Random.new()
-local nextSearch = 1
+local offsets: { { number } } = {}
 
 local function newDrops(parent: Instance): ParticleEmitter
 	local drops = Instance.new("ParticleEmitter")
@@ -52,7 +54,16 @@ function Rain.start(parent: Instance)
 	params.RespectCanCollide = true
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = { folder }
-	for _ = 1, rule.cells do
+	local reach = math.floor(rule.radius / rule.grid)
+	for x = -reach, reach do
+		for z = -reach, reach do
+			table.insert(offsets, { x, z })
+		end
+	end
+	table.sort(offsets, function(a: { number }, b: { number })
+		return a[1] ^ 2 + a[2] ^ 2 < b[1] ^ 2 + b[2] ^ 2
+	end)
+	for _ = 1, rule.emitters do
 		local part = RainParts.ghost("Rain", Vector3.new(rule.grid, 0.2, rule.grid))
 		local drops = newDrops(part)
 		part.Parent = folder
@@ -80,51 +91,65 @@ local function keyOf(x: number, z: number): string
 	return `{math.floor(x / rule.grid)},{math.floor(z / rule.grid)}`
 end
 
-local function down(x: number, z: number): RaycastResult?
-	return Workspace:Raycast(Vector3.new(x, rule.from, z), Vector3.new(0, rule.floor - rule.from, 0), params)
+-- What a drop meets on its slanted way through the point `x, z` at the emitters' height.
+local function fall(x: number, z: number): RaycastResult?
+	local lean = math.tan(math.rad(rule.slant))
+	local drop = rule.from - rule.floor
+	local from = Vector3.new(x - lean * (rule.from - rule.emit), rule.from, z)
+	return Workspace:Raycast(from, Vector3.new(lean * drop, -drop, 0), params)
 end
 
--- Looks at the cells around the camera, a few each frame, and returns the open ones, nearest first.
+local function look(gx: number, gz: number, now: number): Cell
+	local grid = rule.grid
+	local floor = rule.from
+	local mask = CityLightMath.rainMask(function(u: number, v: number): boolean
+		local hit = fall((gx + u) * grid, (gz + v) * grid)
+		local height = if hit then hit.Position.Y else rule.floor
+		if height >= rule.open then
+			return false
+		end
+		floor = math.min(floor, height)
+		return true
+	end, rule.inset)
+	local count = 0
+	for index = 0, 8 do
+		count += if mask[index] then 1 else 0
+	end
+	return { mask = mask, whole = count == 9, any = count > 0, floor = floor, checked = now }
+end
+
+-- Looks at the cells around the camera, nearest first and a few each frame, and returns the places with open sky.
 local function survey(now: number, eye: Vector3): { Spot }
 	local grid = rule.grid
-	local reach = math.floor(rule.radius / grid)
 	local cx, cz = math.floor(eye.X / grid), math.floor(eye.Z / grid)
-	local side = reach * 2 + 1
-	local all = side * side
-	local rays = 0
-	-- Round the square from where the last frame stopped, so that every cell gets its turn.
-	for step = 0, all - 1 do
-		if rays >= rule.rays then
-			break
-		end
-		local index = (nextSearch + step - 1) % all
-		local gx, gz = cx + index // side - reach, cz + index % side - reach
+	local looks = 0
+	local open: { Spot } = {}
+	for _, offset in offsets do
+		local gx, gz = cx + offset[1], cz + offset[2]
 		local key = `{gx},{gz}`
 		local cell = known[key]
-		if not cell or now - cell.checked > rule.recheck then
-			rays += 1
-			local hit = down((gx + 0.5) * grid, (gz + 0.5) * grid)
-			known[key] = {
-				open = not hit or hit.Position.Y < rule.open,
-				floor = if hit then hit.Position.Y else rule.floor,
-				checked = now,
-			}
-			if rays >= rule.rays then
-				nextSearch = (index + 1) % all + 1
+		if looks < rule.looks and (not cell or now - cell.checked > rule.recheck) then
+			looks += 1
+			cell = look(gx, gz, now)
+			known[key] = cell
+		end
+		if not cell or not cell.any then
+			continue
+		end
+		local function add(x: number, z: number, size: number, name: string)
+			local away = Vector2.new(x - eye.X, z - eye.Z).Magnitude
+			if away < rule.radius then
+				table.insert(open, { x = x, z = z, key = name, cell = key, size = size, away = away })
 			end
 		end
-	end
-	local open: { Spot } = {}
-	for dx = -reach, reach do
-		for dz = -reach, reach do
-			local gx, gz = cx + dx, cz + dz
-			local key = `{gx},{gz}`
-			local cell = known[key]
-			if cell and cell.open then
-				local x, z = (gx + 0.5) * grid, (gz + 0.5) * grid
-				local away = Vector2.new(x - eye.X, z - eye.Z).Magnitude
-				if away < rule.radius then
-					table.insert(open, { x = x, z = z, key = key, away = away })
+		if cell.whole then
+			add((gx + 0.5) * grid, (gz + 0.5) * grid, grid, key)
+		else
+			for index = 0, 8 do
+				if cell.mask[index] then
+					local x = (gx + (index % 3 + 0.5) / 3) * grid
+					local z = (gz + (index // 3 + 0.5) / 3) * grid
+					add(x, z, grid / 3, `{key}:{index}`)
 				end
 			end
 		end
@@ -141,36 +166,44 @@ function Rain.step(now: number, eye: Vector3, w: number, tier: number, calm: boo
 	local most = if tier == 1 then rule.fewCells else rule.cells
 	local open = if share > 0.01 then survey(now, eye) else {}
 
-	-- A cell keeps its emitter while it is wanted, so drops do not jump.
+	-- A place keeps its emitter while it is wanted, so drops do not jump. `most` counts whole cells.
 	local wanted: { [string]: Spot } = {}
-	for index = 1, math.min(most, #open) do
-		wanted[open[index].key] = open[index]
+	local area, used = most * rule.grid ^ 2, 0
+	for _, spot in open do
+		if used >= #emitters or area <= 0 then
+			break
+		end
+		wanted[spot.key] = spot
+		used += 1
+		area -= spot.size ^ 2
 	end
 	local held: { [string]: true } = {}
 	for _, emitter in emitters do
-		if emitter.cell and wanted[emitter.cell] then
-			held[emitter.cell] = true
+		if emitter.spot and wanted[emitter.spot.key] then
+			held[emitter.spot.key] = true
 		else
-			emitter.cell = nil
+			emitter.spot = nil
 			emitter.drops.Enabled = false
 		end
 	end
 	local free = 1
-	for key, at in wanted do
+	for key, spot in wanted do
 		if not held[key] then
-			while emitters[free].cell do
+			while emitters[free].spot do
 				free += 1
 			end
 			local emitter = emitters[free]
-			emitter.cell = key
-			emitter.part.CFrame = CFrame.new(at.x, rule.emit, at.z) * SLANT
+			emitter.spot = spot
+			emitter.part.Size = Vector3.new(spot.size, 0.2, spot.size)
+			emitter.part.CFrame = CFrame.new(spot.x, rule.emit, spot.z) * SLANT
 		end
 	end
 	for _, emitter in emitters do
-		local cell = if emitter.cell then known[emitter.cell] else nil
-		if cell then
+		local spot = emitter.spot
+		local cell = if spot then known[spot.cell] else nil
+		if spot and cell then
 			emitter.drops.Lifetime = NumberRange.new(math.max(1, rule.emit - cell.floor) / rule.speed)
-			emitter.drops.Rate = rule.rate * share * (if calm then 0.5 else 1)
+			emitter.drops.Rate = rule.rate * (spot.size / rule.grid) ^ 2 * share * (if calm then 0.5 else 1)
 			emitter.drops.Enabled = true
 		end
 	end
@@ -194,7 +227,11 @@ function Rain.step(now: number, eye: Vector3, w: number, tier: number, calm: boo
 		local cell = known[keyOf(x, z)]
 		-- From just above the eye: under a roof only standing water gets rings, from its drips.
 		local hit = Workspace:Raycast(Vector3.new(x, eye.Y + 4, z), Vector3.new(0, -40, 0), params)
-		if hit and hit.Normal.Y > 0.9 and ((cell and cell.open) or hit.Material == Enum.Material.Water) then
+		if
+			hit
+			and hit.Normal.Y > 0.9
+			and ((cell and cell.any and hit.Position.Y < rule.open) or hit.Material == Enum.Material.Water)
+		then
 			RainParts.drop(ring, hit.Position, now, random:NextNumber(0.45, 1), random:NextNumber(0.35, 1.1))
 			if not calm then
 				each.splash:Emit(ringRule.splash)
