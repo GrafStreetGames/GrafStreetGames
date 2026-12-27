@@ -14,7 +14,22 @@
         "$path": "src/client"
       },
       "Assets": {
-        "$path": "assets"
+        "$className": "Folder",
+        "characters": {
+          "$path": "assets/characters"
+        },
+        "props": {
+          "$path": "assets/props"
+        },
+        "ui": {
+          "$path": "assets/ui"
+        },
+        "vfx": {
+          "$path": "assets/vfx"
+        },
+        "weapons": {
+          "$path": "assets/weapons"
+        }
       }
     },
     "ServerScriptService": {
@@ -26,6 +41,81 @@
       "$properties": {
         "AuthorityMode": "Server",
         "StreamingEnabled": true
+      },
+      "CityLook": {
+        "$path": {
+          "optional": "assets/maps/CityLook.rbxm"
+        }
+      },
+      "Terrain": {
+        "$className": "Terrain",
+        "Clouds": {
+          "$className": "Clouds",
+          "$properties": {
+            "Cover": 0.6,
+            "Density": 1,
+            "Color": [
+              0.1569,
+              0.3529,
+              1.0
+            ]
+          }
+        }
+      }
+    },
+    "Lighting": {
+      "$properties": {
+        "Technology": "Future",
+        "LightingStyle": "Realistic",
+        "PrioritizeLightingQuality": true,
+        "GlobalShadows": true,
+        "ClockTime": 18.3,
+        "GeographicLatitude": 20,
+        "Brightness": 1.5,
+        "Ambient": [
+          0.3294,
+          0.2667,
+          0.2667
+        ],
+        "OutdoorAmbient": [
+          0.4078,
+          0.3529,
+          0.3686
+        ],
+        "EnvironmentDiffuseScale": 0,
+        "EnvironmentSpecularScale": 0.5,
+        "ExposureCompensation": 0,
+        "ShadowSoftness": 0.3,
+        "FogColor": [
+          0.2196,
+          0.2588,
+          0.3686
+        ],
+        "FogStart": 0,
+        "FogEnd": 1100
+      },
+      "Sky": {
+        "$className": "Sky",
+        "$properties": {
+          "StarCount": 0,
+          "CelestialBodiesShown": false
+        }
+      },
+      "Bloom": {
+        "$className": "BloomEffect",
+        "$properties": {
+          "Intensity": 0.35,
+          "Size": 20,
+          "Threshold": 1.2
+        }
+      },
+      "ColorCorrection": {
+        "$className": "ColorCorrectionEffect",
+        "$properties": {
+          "Brightness": 0.05,
+          "Contrast": 0,
+          "Saturation": 0.1
+        }
       }
     }
   }
