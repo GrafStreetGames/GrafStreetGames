@@ -37,7 +37,7 @@ return {
 			damage = 85,
 			edgeDamage = 25,
 		},
-		Barrier = { cooldown = 25, life = 12, size = Vector3.new(8, 5, 1), ahead = 6, portalClearance = 14 },
+		Barrier = { cooldown = 25, life = 12, size = Vector3.new(8, 4, 1), ahead = 6, portalClearance = 14 },
 	},
 
 	Text = {
