@@ -65,7 +65,7 @@ The bounds and the kill height are in `src/shared/Config/Maps/City.luau`, outsid
 
 `src/client/CityMotion/Sky.luau` builds these on each client from `src/shared/Config/SkyTraffic.luau`; nothing is in the baked map. Places come from the server's clock, so everybody sees the same. Nothing collides or can be hit.
 
-- Ten voxel craft on two closed lanes: 4 east and west at y 118, 6 north and south at y 141. Both lanes are the same for the two halves. Anything that swims or hangs over the plaza should stay below y 110, or within 76 studs east and west of the middle.
+- Ten voxel craft on two closed lanes: 4 east and west at y 118, 6 north and south at y 141. Both lanes are the same for the two halves. Anything that swims or hangs over the plaza stays clear of them below y 110, or inside x -75 to 75 and z -65 to 65 at any height.
 - An airship circling 660 studs out at y 300, once in about 9 minutes.
 - Steam from 8 roof vents, four on each half.
 - 12 small lights gliding in the rifts between y -46 and -76.
