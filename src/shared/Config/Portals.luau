@@ -1,6 +1,11 @@
 --!strict
 -- Every tuning number for portals.
 return table.freeze({
+	-- A player's portals close when they die, which frees their gates. A leaver's always close.
+	CloseOnOwnerDeath = true,
+	-- Seconds a closing pair waits for somebody who is going through it.
+	CloseHold = 1,
+
 	-- Opening, in studs: an upright oval that fits this box. Characters are about 5 tall and 4 wide with arms.
 	Size = Vector2.new(6.5, 9),
 

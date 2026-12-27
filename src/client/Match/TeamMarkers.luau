@@ -1,10 +1,12 @@
 --!strict
--- Who is on your side: a thin chevron over every teammate, through walls. Protected players carry an outline, so
--- it is clear why shots do nothing. Roblox's own name tags are off, since they would show enemies.
+-- Who is on your side: a thin chevron over every teammate, through walls. Protected teammates carry an outline, so
+-- it is clear why shots do nothing. Roblox's own name tags are off, since they would show enemies. Enemies in view
+-- are outlined by EnemyOutline.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config.Match)
+local EnemyOutline = require(script.Parent.EnemyOutline)
 local Style = require(script.Parent.Style)
 
 local player = Players.LocalPlayer
@@ -17,6 +19,7 @@ function TeamMarkers.new()
 	-- A BillboardGui inside a ScreenGui does not draw, so each one sits in PlayerGui itself.
 	local holder = player:WaitForChild("PlayerGui")
 	local markers: { [Player]: Marker } = {}
+	local enemies = EnemyOutline.new()
 
 	local function create(): Marker
 		local gui = Instance.new("BillboardGui")
@@ -57,6 +60,7 @@ function TeamMarkers.new()
 
 	function api.update(camera: Camera)
 		local mine = Style.side(player)
+		local targets: { EnemyOutline.Target } = {}
 		for _, other in Players:GetPlayers() do
 			local character = other.Character
 			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -94,8 +98,13 @@ function TeamMarkers.new()
 			end
 
 			local protected = (character :: Model):FindFirstChildOfClass("ForceField") ~= nil
-			local enemy = Config.EnemyOutline and not mate
-			if protected or enemy then
+			if not mate and mine ~= "" and side ~= "" then
+				table.insert(targets, {
+					model = character :: Model,
+					color = if protected then Style.white else Style.color(side),
+				})
+			end
+			if protected and mate then
 				local outline = marker.outline
 				if not outline then
 					local new = Instance.new("Highlight")
@@ -107,12 +116,15 @@ function TeamMarkers.new()
 				end
 				if outline then
 					outline.Adornee = character
-					outline.OutlineColor = if protected then Style.white else Style.color(side)
+					outline.OutlineColor = Style.white
 				end
 			elseif marker.outline then
 				marker.outline:Destroy()
 				marker.outline = nil
 			end
+		end
+		if Config.EnemyOutline then
+			enemies.update(camera, targets)
 		end
 	end
 
