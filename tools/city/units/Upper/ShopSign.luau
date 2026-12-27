@@ -20,42 +20,17 @@ local Sign = {}
 
 -- The living sign of each trade: a colour of tools/look/palette.neon and a name from the letters of LiveSigns.
 local LIVE = {
-	cafe = { "amber", "MOKA" },
-	clothes = { "pink", "VELA" },
 	noodles = { "orange", "RAMU" },
-	electronics = { "cyanHot", "VOLT" },
-	flowers = { "lime", "LILA" },
+	parts = { "cyanHot", "VOLT" },
+	clinic = { "mint", "MEDI" },
+	arcade = { "pink", "TILT" },
+	clothes = { "amberHot", "VELA" },
+	repair = { "amber", "MEKA" },
 }
 local offered = 0
 
--- Five kinds of shop. They take turns along a street, so that no two neighbours are alike.
+-- Six kinds of shop, the ones of Shops/Inside. They take turns along a street, so that no two neighbours are alike.
 Sign.trades = {
-	{
-		kind = "cafe",
-		names = { "MOKKU", "DEMI", "KOFA BAR" },
-		colour = { 214, 138, 44 },
-		text = { 255, 208, 128 },
-		icon = {
-			{ 0.5, 0, 4.5, 3.5 },
-			{ 4.5, 1, 6, 1.8 },
-			{ 4.5, 2.4, 6, 3.2 },
-			{ 1.5, 4.3, 2.3, 6 },
-			{ 3, 4.3, 3.8, 5.6 },
-		},
-	},
-	{
-		kind = "clothes",
-		names = { "LOOMA", "SEAM", "VELA WEAR" },
-		colour = { 214, 92, 80 },
-		text = { 255, 164, 150 },
-		icon = {
-			{ 1.5, 0, 4.5, 4.4 },
-			{ 0, 2.8, 1.5, 5 },
-			{ 4.5, 2.8, 6, 5 },
-			{ 1.5, 4.4, 2.4, 5.6 },
-			{ 3.6, 4.4, 4.5, 5.6 },
-		},
-	},
 	{
 		kind = "noodles",
 		names = { "RAMU", "SLURP BAR", "UDO" },
@@ -64,10 +39,11 @@ Sign.trades = {
 		icon = { { 0, 2, 6, 3.4 }, { 1, 0, 5, 2 }, { 1.2, 3.9, 2, 6 }, { 3.4, 3.9, 4.2, 6 } },
 	},
 	{
-		kind = "electronics",
-		names = { "PIXO", "OHMEN", "TAKTIK" },
+		kind = "parts",
+		names = { "OHMEN", "BOLT BIN", "TAKTIK" },
 		colour = { 48, 170, 190 },
 		text = { 130, 236, 244 },
+		-- A chip with its legs.
 		icon = {
 			{ 1.2, 1.2, 4.8, 4.8 },
 			{ 1.7, 0, 2.5, 1.2 },
@@ -81,21 +57,56 @@ Sign.trades = {
 		},
 	},
 	{
-		kind = "flowers",
-		names = { "LILA", "BLOOMA", "PETALO" },
-		colour = { 116, 180, 70 },
-		text = { 190, 244, 136 },
-		-- A flower: five coral petals round a yellow centre, a bent stem and one leaf.
+		kind = "clinic",
+		names = { "MEDIKO", "PULSE", "VITA LAB" },
+		colour = { 60, 180, 140 },
+		text = { 160, 250, 214 },
+		-- A capsule with its two halves; no real medical emblem.
 		icon = {
-			{ 2.35, 4.7, 3.65, 6, 244, 128, 112 },
-			{ 0.95, 3.7, 2.25, 5, 244, 128, 112 },
-			{ 3.75, 3.7, 5.05, 5, 244, 128, 112 },
-			{ 1.45, 2.05, 2.75, 3.35, 244, 128, 112 },
-			{ 3.25, 2.05, 4.55, 3.35, 244, 128, 112 },
-			{ 2.45, 3.5, 3.55, 4.6, 255, 216, 90 },
-			{ 2.75, 1.1, 3.25, 2.05 },
-			{ 3.1, 0, 3.6, 1.1 },
-			{ 3.6, 0.55, 4.85, 1.35 },
+			{ 0.3, 2, 0.9, 4, 232, 240, 238 },
+			{ 0.9, 1.4, 3, 4.6, 232, 240, 238 },
+			{ 3, 1.4, 5.1, 4.6 },
+			{ 5.1, 2, 5.7, 4 },
+		},
+	},
+	{
+		kind = "arcade",
+		names = { "TILT", "HI SCORE", "PIXO" },
+		colour = { 224, 80, 130 },
+		text = { 255, 160, 196 },
+		-- A stick and two buttons.
+		icon = {
+			{ 0, 0, 6, 1.8 },
+			{ 1.2, 1.8, 2, 4.2 },
+			{ 0.6, 4.2, 2.6, 6, 244, 196, 60 },
+			{ 3.2, 2.2, 4.2, 3.2, 100, 220, 230 },
+			{ 4.7, 2.8, 5.7, 3.8, 100, 220, 230 },
+		},
+	},
+	{
+		kind = "clothes",
+		names = { "LOOMA", "SEAM", "VELA WEAR" },
+		colour = { 214, 166, 60 },
+		text = { 255, 216, 140 },
+		icon = {
+			{ 1.5, 0, 4.5, 4.4 },
+			{ 0, 2.8, 1.5, 5 },
+			{ 4.5, 2.8, 6, 5 },
+			{ 1.5, 4.4, 2.4, 5.6 },
+			{ 3.6, 4.4, 4.5, 5.6 },
+		},
+	},
+	{
+		kind = "repair",
+		names = { "MEKA", "FIX BAY", "PATCH" },
+		colour = { 232, 150, 40 },
+		text = { 255, 190, 90 },
+		-- A wrench.
+		icon = {
+			{ 2.3, 0, 3.7, 3.6 },
+			{ 1.2, 3.6, 4.8, 4.6 },
+			{ 1.2, 4.6, 2.4, 6 },
+			{ 3.6, 4.6, 4.8, 6 },
 		},
 	},
 } :: { Trade }
