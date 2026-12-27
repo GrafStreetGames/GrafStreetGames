@@ -421,10 +421,10 @@ function Vehicles.train(kit: Kit, x: number, y: number, z1: number)
 		end
 		for _, side in { west, east } do
 			local out = if side == west then -0.25 else 0
-			-- Orange edges above and below the windows, broken by the doors.
-			kit:glow(side + out, y + 6.75, z + 0.5, 0.25, 0.25, long - 1, "orange", fine)
-			kit:glow(side + out, y + 1, z + 0.5, 0.25, 0.25, 9, "orange", fine)
-			kit:glow(side + out, y + 1, z + 13.5, 0.25, 0.25, long - 14, "orange", fine)
+			-- One thin red line under the roof, one pale line at the floor, broken by the doors.
+			kit:glow(side + out, y + 6.75, z + 0.5, 0.25, 0.15, long - 1, "red", fine)
+			kit:glow(side + out, y + 1, z + 0.5, 0.25, 0.15, 9, "ember", fine)
+			kit:glow(side + out, y + 1, z + 13.5, 0.25, 0.15, long - 14, "ember", fine)
 			for _, door in { z + 9.5, z + 22 } do
 				kit:box(
 					side + (if side == west then -0.3 else 0),
@@ -439,7 +439,7 @@ function Vehicles.train(kit: Kit, x: number, y: number, z1: number)
 			end
 			for index = 0, 5 do
 				if random() < 0.7 then
-					kit:glow(side + out, y + 2, z + 1.5 + index * 5.2, 0.25, 0.5, 0.5, "blue", fine)
+					kit:glow(side + out, y + 2, z + 1.5 + index * 5.2, 0.25, 0.25, 1, "white", fine)
 				end
 			end
 		end

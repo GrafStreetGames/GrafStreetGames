@@ -1,5 +1,5 @@
 --!strict
--- Everything raised: viaduct, highway, walkway deck with its link and stairs, the high bridge and the crane.
+-- Everything raised: viaduct, highway, walkway deck with its link and stairs, the high bridge and the water tower.
 local Kit = require("../../kit")
 local Plan = require("../../plan")
 local Rails = require("../../rails")
@@ -13,7 +13,7 @@ local detail, soft = Shapes.detail, Shapes.soft
 -- Full relief between these z values; beyond them the fog eats it.
 local FINE = { north = -170, south = 90 }
 local RAIL = Rails.edge -- from an edge to the middle of the rail on it
-local CHECK = 0.5 -- size of one checker cell on the deck, in studs
+local TREAD_PLATE = { pitch = 1.25, row = 0.5, bar = 0.8 } -- pattern of the deck plates, in studs
 
 -- Deck, across: open ladder frame, inner rail, walking lane.
 local LANE = { x = Plan.deck.x + 4, w = Plan.deck.w - 4 }
@@ -29,16 +29,14 @@ local function isFine(z: number): boolean
 	return z > FINE.north and z < FINE.south
 end
 
--- Slim post with a slanted stepped tube, leaning along z.
-local function slantLamp(kit: Kit, x: number, y: number, z: number, high: number, mirror: boolean?)
+-- Slim post with a flat hood that hangs over the walkway. Only a thin line of light shows below it.
+local function hoodLamp(kit: Kit, x: number, y: number, z: number, high: number)
 	kit:box(x - 0.6, y, z - 0.6, 1.2, 1, 1.2, "steel")
-	kit:box(x - 0.35, y + 1, z - 0.35, 0.7, high - 1, 0.7, "steel")
+	kit:box(x - 0.3, y + 1, z - 0.3, 0.6, high - 1, 0.6, "steel")
 	kit:box(x - 0.45, y + high * 0.45, z - 0.45, 0.9, 0.4, 0.9, "trimLight", detail)
-	for step = 0, 6 do
-		local up, along = y + high - 0.6 + step * 0.25, z - 0.9 + step * 0.5
-		kit:box(x - 0.4, up + 0.3, along, 0.8, 0.25, 0.5, "steel", soft)
-		kit:glow(x - 0.25, up, along, 0.5, 0.3, 0.5, "white", { detail = true, mirror = mirror })
-	end
+	kit:box(x - 0.2, y + high, z - 2.4, 0.4, 0.4, 3, "steel", detail)
+	kit:box(x - 0.6, y + high - 0.1, z - 4.8, 1.2, 0.35, 2.8, "trimLight", detail)
+	kit:glow(x - 0.35, y + high - 0.3, z - 4.5, 0.7, 0.2, 2.2, "lampSoft", { detail = true })
 end
 
 local function viaduct(kit: Kit)
@@ -68,7 +66,7 @@ local function viaduct(kit: Kit)
 	while z < FINE.south do
 		index += 1
 		kit:box(v.x + 1.5, under - 0.5, z, v.w - 3, 1.5, 1, "trim", soft)
-		-- Fascia: raised panels of different length, some gaps, small blue lamps.
+		-- Fascia: raised panels of different length, some gaps, small dim lamps.
 		local panel = 2 + math.floor(random() * 4)
 		local fascia = random() > 0.25
 		if fascia then
@@ -82,12 +80,12 @@ local function viaduct(kit: Kit)
 				0.9,
 				0.25,
 				0.8,
-				"blue",
+				"ember",
 				{ detail = true, mirror = true }
 			)
 		end
 		if fascia and random() > 0.7 then
-			kit:glow(v.x + v.w + 0.4, under + 1.2, z + panel - 0.6, 0.2, 0.5, 0.6, "blue", { detail = true })
+			kit:glow(v.x + v.w + 0.4, under + 1.2, z + panel - 0.6, 0.2, 0.5, 0.6, "ember", { detail = true })
 		end
 		if index % 7 == 0 then
 			-- Hanging lattice tray with cables.
@@ -116,9 +114,9 @@ local function viaduct(kit: Kit)
 		kit:box(x - 0.5, under - 6, z0 - 0.5, 5, 1.5, 5, "trim", detail)
 		kit:box(x - 1.5, under - 4.5, z0 - 0.5, 7, 2, 5, "trim", detail)
 		kit:box(x - 3, under - 2.5, z0 - 0.5, 10, 2.5, 5, "trim", detail)
-		-- Two lit collars, a conduit and a control box.
-		for _, y in { 15, 16.6 } do
-			kit:glow(x - 0.25, y, z0 - 0.25, 4.5, 0.7, 4.5, "blue", { detail = true, mirror = true })
+		-- A pair of upright light bars, a conduit and a control box.
+		for _, side in { x - 0.2, x + 3.7 } do
+			kit:glow(side, 9, z0 + 4, 0.5, 9.5, 0.25, "amber", { detail = true })
 		end
 		kit:box(x - 0.4, 14.2, z0 - 0.4, 4.8, 0.5, 4.8, "steel", detail)
 		kit:box(x - 0.4, 17.8, z0 - 0.4, 4.8, 0.5, 4.8, "steel", detail)
@@ -195,9 +193,9 @@ local function highway(kit: Kit)
 	for _, z in { 22, -14, -54 } do
 		kit:light(h.x - 4, h.top - 1, z, "blue", 22, 1.1)
 	end
-	-- Slanted lamps on the far side, uneven. The deck stands behind them.
+	-- Hood lamps on the far side, uneven. The deck stands behind them.
 	for _, z in { -196, -150, -112, -71, -38, -4, 27, 66, 101 } do
-		slantLamp(kit, h.x + h.w - 0.5, h.top + 2.4, z, 13)
+		hoodLamp(kit, h.x + h.w - 0.5, h.top + 2.4, z, 13)
 	end
 	for z = h.z1 + 20, h.z2, 40 do
 		kit:box(h.x + 7, Plan.floor.lower, z, 6, under - Plan.floor.lower - 3, 5, "wallSlate")
@@ -206,19 +204,23 @@ local function highway(kit: Kit)
 	end
 end
 
-local function checker(kit: Kit, x: number, z: number, w: number, d: number)
-	local across, along = math.floor(w / CHECK), math.floor(d / CHECK)
+-- Tread plate: short raised bars in shifted rows, worn away in places.
+local function tread(kit: Kit, x: number, z: number, w: number, d: number)
 	local panes: { Types.Pane } = {}
-	for row = 0, along - 1 do
-		for column = row % 2, across - 1, 2 do
-			table.insert(panes, {
-				u = column * CHECK,
-				v = row * CHECK,
-				w = CHECK,
-				h = CHECK,
-				colour = { 9, 9, 13 },
-				alpha = 0.3,
-			})
+	for row = 0, math.floor(d / TREAD_PLATE.row) - 1 do
+		for column = 0, math.floor(w / TREAD_PLATE.pitch) - 1 do
+			local u = column * TREAD_PLATE.pitch + row % 2 * TREAD_PLATE.pitch / 2
+			local worn = Shapes.hash(column + math.floor(x), row // 3, math.floor(z))
+			if u + TREAD_PLATE.bar < w and worn > 0.12 then
+				table.insert(panes, {
+					u = u,
+					v = row * TREAD_PLATE.row,
+					w = TREAD_PLATE.bar,
+					h = 0.16,
+					colour = { 9, 9, 13 },
+					alpha = 0.35 + worn * 0.3,
+				})
+			end
 		end
 	end
 	kit:panel("+y", x, Plan.deck.top - 0.04, z, w, d, panes, { pixels = 16 })
@@ -241,7 +243,8 @@ local function deck(kit: Kit)
 			LANE.w,
 			0.5,
 			piece - 0.1,
-			Shapes.shade("trimLight", 0.55 + Shapes.hash(index, 0, 5) * 0.25)
+			Shapes.shade("trimLight", 0.62 + Shapes.hash(index, 0, 5) * 0.2),
+			{ material = "Marble" }
 		)
 		if index % 3 ~= 0 then
 			kit:box(LANE.x + 0.5, under - 0.6, z + 1, LANE.w - 1, 1, 0.8, "steel", soft)
@@ -249,7 +252,7 @@ local function deck(kit: Kit)
 		z += piece
 	end
 	for near = -58, 48, 21 do
-		checker(kit, LANE.x + 1, near, LANE.w - 2, 20)
+		tread(kit, LANE.x + 1, near, LANE.w - 2, 20)
 	end
 	kit:box(LANE.x, under, d.z1, 1, d.thick - 0.5, long, "wallSlate")
 	kit:box(LANE.x + LANE.w - 1, under, d.z1, 1, d.thick - 0.5, long, "wallSlate")
@@ -292,9 +295,9 @@ local function deck(kit: Kit)
 	end
 
 	for _, at in DECK_LAMPS do
-		slantLamp(kit, LANE.x - 0.5, d.top, at, 13)
+		hoodLamp(kit, LANE.x - 0.5, d.top, at, 13)
 		if LIT_LAMPS[at] then
-			kit:light(LANE.x + 1.2, d.top + 12, at, "white", 30, 0.6, { shadows = at == 2 })
+			kit:light(LANE.x + 0.5, d.top + 11.5, at - 3.4, "lamp", 30, 0.8, { shadows = at == 2 })
 		end
 	end
 
@@ -331,7 +334,19 @@ local function deck(kit: Kit)
 	for _, arm in { zc + 2, zc + 12 } do
 		kit:box(d.x + d.w - 1, d.top - 1.8, arm, 2.2, 1.2, 1, "steel", detail)
 	end
-	kit:box(x + 0.6, y + 11, zc + 0.6, 8.8, 0.8, 13.8, "trim")
+	kit:box(x + 0.6, y + 11, zc + 0.6, 8.8, 0.8, 13.8, "wallGrey")
+	-- Roof sheets with seams, patches and a drain.
+	kit:panel("+y", x + 0.6, y + 11.84, zc + 0.6, 8.8, 13.8, {
+		{ u = 0, v = 3.4, w = 8.8, h = 0.2, colour = { 14, 14, 20 }, alpha = 0.3 },
+		{ u = 0, v = 7, w = 8.8, h = 0.2, colour = { 14, 14, 20 }, alpha = 0.3 },
+		{ u = 0, v = 10.6, w = 8.8, h = 0.2, colour = { 14, 14, 20 }, alpha = 0.3 },
+		{ u = 4.3, v = 0, w = 0.2, h = 13.8, colour = { 14, 14, 20 }, alpha = 0.4 },
+		{ u = 5.2, v = 3.8, w = 2.6, h = 2.8, colour = { 96, 100, 122 }, alpha = 0.6 },
+		{ u = 0.6, v = 11.2, w = 3, h = 1.8, colour = { 88, 60, 52 }, alpha = 0.5 },
+		{ u = 7.4, v = 0.8, w = 0.8, h = 0.8, colour = { 6, 6, 9 }, alpha = 0.1 },
+	}, { pixels = 16 })
+	kit:glow(x + 1.5, y + 12.1, zc + 7, 0.8, 0.5, 0.15, "amber", { detail = true })
+	kit:glow(x + 3.1, y + 12.1, zc + 7, 0.4, 0.5, 0.15, "red", { detail = true })
 	kit:box(x + 1.5, y + 11.8, zc + 2, 4, 1.4, 5, "trimLight", detail)
 	for bar = 0, 4 do
 		kit:box(x + 1.8, y + 13.2, zc + 2.4 + bar * 0.9, 3.4, 0.25, 0.45, "steel", soft)
@@ -372,7 +387,7 @@ local function link(kit: Kit)
 		)
 		kit:box(x + 2, l.top - 1.6, l.z1 + 1, 0.8, 1.1, l.z2 - l.z1 - 2, "steel", soft)
 	end
-	checker(kit, l.x + 2, l.z1 + 1.5, 20, 9)
+	tread(kit, l.x + 2, l.z1 + 1.5, 20, 9)
 	for _, z in { l.z1, l.z2 - 1 } do
 		kit:box(l.x, l.top - l.thick - 1, z, l.w, l.thick + 0.5, 1, "wallSlate")
 	end
@@ -508,7 +523,7 @@ local function bridge(kit: Kit)
 		end
 	end
 	for _, x in { -52, -21, 17, 46, 83, 118 } do
-		slantLamp(kit, x, b.top, b.z + b.d - 1.5, 12)
+		hoodLamp(kit, x, b.top, b.z + b.d - 1.5, 12)
 	end
 	for _, x in { -30, 36, 92 } do
 		local foot = if x < 0 then 0 else Plan.floor.lower
@@ -517,109 +532,91 @@ local function bridge(kit: Kit)
 	end
 end
 
-local function crane(kit: Kit)
-	kit:group("Crane")
-	local c = Plan.crane
-	local size, module = 6, 7
-	for _, corner in { { 0, 0 }, { size - 1, 0 }, { 0, size - 1 }, { size - 1, size - 1 } } do
-		kit:box(c.x + corner[1], c.base, c.z + corner[2], 1, c.top - c.base, 1, "steelRed")
+-- Water tower on four braced legs, with a gallery and a stepped cap.
+local function tank(kit: Kit)
+	kit:group("WaterTower")
+	local t = Plan.tank
+	local r = t.radius
+	local function ring(y: number, radius: number, high: number, colour: any)
+		-- Three boxes make a stepped round.
+		local a, b = radius * 0.42, radius * 0.75
+		kit:box(t.x - radius, y, t.z - a, radius * 2, high, a * 2, colour)
+		kit:box(t.x - b, y, t.z - b, b * 2, high, b * 2, colour)
+		kit:box(t.x - a, y, t.z - radius, a * 2, high, radius * 2, colour)
 	end
-	local y, up = -20, true
-	while y < c.top - module do
-		kit:box(c.x, y, c.z, size, 0.7, size, "steelRed", soft)
-		if y > -10 then
-			for _, z in { c.z + 0.2, c.z + size - 0.8 } do
-				local from, to = c.x + 1, c.x + size - 1
-				Shapes.diagonal(
-					kit,
-					"x",
-					z,
-					if up then from else to,
-					y + 0.7,
-					if up then to else from,
-					y + module,
-					0.6,
-					"steelRed"
-				)
-			end
-			Shapes.diagonal(
-				kit,
-				"z",
-				c.x + 0.2,
-				if up then c.z + 1 else c.z + size - 1,
-				y + 0.7,
-				if up then c.z + size - 1 else c.z + 1,
-				y + module,
-				0.6,
-				"steelRed"
-			)
-		end
-		y += module
-		up = not up
-	end
-	-- Slewing ring, cab, jib as two chords with stepped bars, counterweights, mast head and stays.
-	kit:box(c.x - 1, c.top - 2, c.z - 1, 8, 2, 8, "steel")
-	kit:box(c.x - 5, c.top - 6, c.z + 1, 4, 5, 5, "wallRust")
-	kit:panel("+z", c.x - 5, c.top - 6, c.z + 6, 4, 5, {
-		{ u = 0.5, v = 1.6, w = 1.3, h = 2.4, colour = { 255, 118, 48 } },
-		{ u = 2.2, v = 1.6, w = 1.3, h = 2.4, colour = { 255, 150, 60 } },
-	})
-	local west, east = c.x - 40, c.x + 26
-	for _, z in { c.z + 1, c.z + 4.2 } do
-		kit:box(west, c.top, z, east - west, 0.8, 0.8, "steelRed")
-	end
-	kit:box(west + 3, c.top + 4, c.z + 2.6, east - west - 16, 0.8, 0.8, "steelRed", detail)
-	local x = west + 3
-	up = true
-	while x + 4 < east - 13 do
-		Shapes.diagonal(
-			kit,
-			"x",
-			c.z + 2.7,
-			x,
-			if up then c.top + 0.8 else c.top + 4,
-			x + 4,
-			if up then c.top + 4 else c.top + 0.8,
-			0.6,
+	local reach = 4.2
+	for _, leg in { { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } } do
+		kit:box(
+			t.x + leg[1] * reach - 0.6,
+			t.base,
+			t.z + leg[2] * reach - 0.6,
+			1.2,
+			t.low - t.base,
+			1.2,
 			"steelRed"
 		)
-		kit:box(x, c.top, c.z + 1.8, 0.6, 0.6, 2.4, "steelRed", soft)
-		x += 4
-		up = not up
 	end
-	kit:box(x, c.top, c.z + 1.8, 0.6, 0.8, 2.4, "steelRed", soft)
-	kit:box(east - 11, c.top - 4, c.z + 0.5, 4, 6, 5, "wallSlate")
-	kit:box(east - 6, c.top - 5, c.z + 0.5, 5, 7, 5, "wallGrey")
-	kit:box(c.x + 1, c.top, c.z + 1.5, 1, 15, 1, "steelRed")
-	kit:box(c.x + 4, c.top, c.z + 3.5, 1, 15, 1, "steelRed")
-	kit:box(c.x + 0.5, c.top + 15, c.z + 1, 5, 1.5, 4, "steel")
-	kit:glow(c.x + 2.5, c.top + 16.5, c.z + 2.5, 1, 1, 1, "red", { detail = true })
-	Shapes.diagonal(kit, "x", c.z + 2.7, c.x + 1, c.top + 15, west + 14, c.top + 4.5, 0.6, "steel")
-	Shapes.diagonal(kit, "x", c.z + 2.7, c.x + 5, c.top + 15, east - 7, c.top + 2, 0.6, "steel")
-	-- Trolley, chain and a hanging container.
-	local hook = west + 17
-	kit:box(hook - 1.5, c.top - 1.2, c.z + 0.8, 3, 1.2, 4.4, "steel", detail)
-	for ring = 0, 13 do
-		local flat = ring % 2 == 0
-		kit:box(
-			hook - (if flat then 0.45 else 0.2),
-			c.top - 2.2 - ring,
-			c.z + 3 - (if flat then 0.2 else 0.45),
-			if flat then 0.9 else 0.4,
-			1.1,
-			if flat then 0.4 else 0.9,
-			"steel",
-			soft
+	for y = -30, t.low - 14, 14 do
+		for _, side in { -1, 1 } do
+			kit:box(t.x - reach, y, t.z + side * reach - 0.3, reach * 2, 0.7, 0.6, "steel", detail)
+			kit:box(t.x + side * reach - 0.3, y, t.z - reach, 0.6, 0.7, reach * 2, "steel", detail)
+			local z = t.z + side * reach - 0.2
+			Shapes.diagonal(kit, "x", z, t.x - reach, y + 0.7, t.x + reach, y + 14, 0.4, "steel")
+			Shapes.diagonal(kit, "x", z, t.x + reach, y + 0.7, t.x - reach, y + 14, 0.4, "steel")
+		end
+	end
+	ring(t.low - 1, r + 1.6, 0.7, "steel")
+	ring(t.low - 0.3, r, t.high - t.low, "wallRust")
+	for index, y in { t.low + 2.5, t.low + 7, t.low + 11.5 } do
+		ring(y, r + 0.25, 0.5, if index == 2 then "trimLight" else "steelRed")
+	end
+	ring(t.high - 0.3, r + 0.8, 0.9, "trimLight")
+	ring(t.high + 0.6, r - 2, 1.6, "wallRust")
+	ring(t.high + 2.2, r - 4.4, 1.6, "steelRed")
+	kit:box(t.x - 0.3, t.high + 3.8, t.z - 0.3, 0.6, 5, 0.6, "steel", detail)
+	kit:glow(t.x - 0.5, t.high + 8.8, t.z - 0.5, 1, 1, 1, "red", { detail = true })
+	-- Gallery rail, feed pipe, level gauge and three small lamps.
+	for _, side in { -1, 1 } do
+		kit:box(t.x - 4, t.low + 2.4, t.z + side * (r + 1.3) - 0.15, 8, 0.3, 0.3, "steel", detail)
+		kit:box(t.x + side * (r + 1.3) - 0.15, t.low + 2.4, t.z - 4, 0.3, 0.3, 8, "steel", detail)
+		for post = -4, 4, 2 do
+			kit:box(t.x + post - 0.1, t.low - 0.3, t.z + side * (r + 1.3) - 0.1, 0.2, 2.7, 0.2, "steel", soft)
+			kit:box(t.x + side * (r + 1.3) - 0.1, t.low - 0.3, t.z + post - 0.1, 0.2, 2.7, 0.2, "steel", soft)
+		end
+	end
+	kit:box(t.x - 0.7, t.base, t.z - 0.7, 1.4, t.low - t.base, 1.4, "wallSlate", detail)
+	for level = 0, 6 do
+		local lit = level < 4
+		local place = if lit then kit.glow else kit.box
+		place(
+			kit,
+			t.x + 1.4,
+			t.low + 2 + level * 1.4,
+			t.z + r,
+			1.2,
+			0.7,
+			0.35,
+			if lit then "orange" else "trim",
+			detail
 		)
 	end
-	local y0 = c.top - 22
-	kit:box(hook - 5, y0, c.z, 10, 5.5, 6, "wallRust", detail)
-	for rib = 0, 7 do
-		kit:box(hook - 4.7 + rib * 1.25, y0 + 0.5, c.z + 6, 0.6, 4.5, 0.3, "steelRed", soft)
+	kit:light(t.x - 2, t.low - 4, t.z + 6, "lamp", 26, 0.6)
+end
+
+-- Cold light from below and behind, so rails, stairs and beams keep an edge against the dark.
+local RIMS: { { any } } = {
+	{ 45, 30, 46, "white", 30, 0.75 },
+	{ 20, 14, 50, "white", 26, 0.8 },
+	{ 34, 27, 63, "lamp", 24, 0.7 },
+	{ 66, 40, 52, "white", 26, 0.6 },
+	{ 88, 43, 28, "white", 26, 0.7 },
+	{ 66, 30, 8, "blue", 30, 0.6 },
+}
+local function rims(kit: Kit)
+	kit:group("RimLights")
+	for _, l in RIMS do
+		kit:light(l[1], l[2], l[3], l[4], l[5], l[6])
 	end
-	kit:box(hook - 5.2, y0 + 5.1, c.z - 0.2, 10.4, 0.6, 6.4, "trimLight", soft)
-	Shapes.diagonal(kit, "x", c.z + 2.8, hook - 4.5, y0 + 5.5, hook, y0 + 8, 0.4, "steel")
-	Shapes.diagonal(kit, "x", c.z + 2.8, hook, y0 + 8, hook + 4.5, y0 + 5.5, 0.4, "steel")
 end
 
 return function(kit: Kit)
@@ -629,5 +626,6 @@ return function(kit: Kit)
 	link(kit)
 	stairs(kit)
 	bridge(kit)
-	crane(kit)
+	tank(kit)
+	rims(kit)
 end

@@ -7,7 +7,7 @@ export type Face = "+x" | "-x" | "+z" | "-z" | "+y"
 export type BoxOptions = {
 	-- Fine relief: no collision, no touch, not found by raycasts.
 	detail: boolean?,
-	-- Also seen in the puddles of the plaza (only inside Plan.podium).
+	-- Not used any more: there are no mirrored copies under the floor. Units may still pass it.
 	mirror: boolean?,
 	material: string?,
 	transparency: number?,

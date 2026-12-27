@@ -15,7 +15,7 @@ local END = 0.35 -- how much of a bar counts as its end
 local GROUND = "Street/LowerCity"
 -- On purpose only: things that fly, drive or are not solid at all.
 local FREE_GROUPS =
-	{ "^Vehicle %d+$", "^Spark ", "^Train$", "^Parked$", "^Clouds$", "^Backdrop$", "^Mirror$" }
+	{ "^Vehicle %d+$", "^Spark ", "^Train$", "^Parked$", "^Clouds$", "^Veil$", "^Backdrop$", "^Mirror$" }
 -- Pictures thrown into the air by a projector: light, not things.
 local FREE_SHEETS = { ["Signs/Projection"] = true, ["Signs/Machine"] = true, ["Signs/Skyline"] = true }
 local FREE_NAMES = { Light = true, Haze = true, Rain = true, Cloud = true, Beam = true, RailBlock = true }

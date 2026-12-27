@@ -1,5 +1,5 @@
 --!strict
--- Sky and weather: lit clouds, haze banks, light shafts, steam, rain and ripples.
+-- Sky and weather: cloud light, haze banks, light shafts, steam, rain and ripples.
 local Kit = require("../kit")
 local Plan = require("../plan")
 local Types = require("../types")
@@ -9,38 +9,29 @@ type Rgb = { number }
 
 local Sky = {}
 
--- Clouds stand on a dome around the plaza. Angles in degrees; turn 0 is north (-z), 90 is east.
-local DOME = { x = 0, y = 0, z = -40, radius = 560 }
-local WASH: Rgb = { 24, 44, 124 }
-local DEEP: Rgb = { 34, 74, 206 }
-local EDGE: Rgb = { 104, 168, 255 }
--- Closes the gaps between the clouds. Fog mixes into it, so it reads as a deep blue-grey night.
-local BACKDROP: Rgb = { 8, 12, 44 }
-local BACK = { half = 720, low = -90, top = 760, thick = 8 }
-local INDIGO: Rgb = { 76, 70, 196 }
-local TUFT: Rgb = { 88, 104, 226 }
-local ROSE: Rgb = { 255, 112, 122 }
-
--- Large dim puffs that close the black gaps: rings of {height angle, count, size}.
-local WASHES = { { 2, 20, 330 }, { 14, 22, 330 }, { 32, 18, 350 }, { 52, 12, 360 }, { 74, 5, 400 } }
--- Lit banks: {turn, height, width, colour, second colour}. Uneven on purpose, more of them to the north.
-local BANKS: { { any } } = {
-	{ -52, 24, 34, DEEP, EDGE },
-	{ -36, 45, 26, INDIGO, ROSE },
-	{ -14, 30, 26, DEEP, EDGE },
-	{ 4, 37, 34, INDIGO, ROSE },
-	{ 24, 27, 24, DEEP, EDGE },
-	{ 41, 48, 30, INDIGO, ROSE },
-	{ -68, 14, 26, DEEP, EDGE },
-	{ -24, 15, 22, DEEP, EDGE },
-	{ 14, 17, 20, DEEP, EDGE },
-	{ 52, 14, 24, DEEP, EDGE },
-	{ 66, 27, 34, DEEP, EDGE },
-	{ 104, 30, 36, DEEP, EDGE },
-	{ 150, 24, 40, DEEP, ROSE },
-	{ 196, 34, 36, DEEP, EDGE },
-	{ 238, 22, 36, DEEP, EDGE },
-	{ 278, 31, 34, DEEP, EDGE },
+-- The clouds themselves are the engine's (Terrain.Clouds in default.project.json). This adds what they lack at
+-- night: a thin veil that lifts the black gaps, haze along the horizon and a few folds with light behind them.
+-- Angles in degrees; turn 0 is north (-z), 90 is east.
+local DOME = { x = 0, y = 0, z = -20, radius = 640 }
+local VEIL: Rgb = { 26, 38, 72 }
+local VEIL_CLEAR = 0.65
+local BACK = { half = 760, low = -800, top = 760, thick = 0.1 }
+local HORIZON: Rgb = { 60, 70, 94 }
+-- Rings of haze: {height angle, count, size, transparency}.
+local HORIZONS = { { -3, 30, 230, 0.1 }, { 5, 26, 250, 0.35 }, { 13, 20, 260, 0.6 } }
+local ROSE: Rgb = { 190, 84, 112 }
+local INDIGO: Rgb = { 92, 84, 176 }
+local STEEL: Rgb = { 92, 116, 170 }
+-- Lit folds: {turn, height, width, colour of the edge}. Long and flat, never round.
+local FOLDS: { { any } } = {
+	{ -40, 38, 30, ROSE },
+	{ -10, 30, 34, STEEL },
+	{ 16, 44, 26, ROSE },
+	{ 48, 30, 30, STEEL },
+	{ 110, 34, 34, STEEL },
+	{ 165, 30, 30, ROSE },
+	{ 205, 38, 34, STEEL },
+	{ 285, 32, 34, INDIGO },
 }
 
 local function dome(
@@ -67,76 +58,59 @@ local function dome(
 end
 
 function Sky.clouds(kit: Kit)
-	kit:group("Backdrop")
+	kit:group("Veil")
 	local far, thick = BACK.half, BACK.thick
 	local high = BACK.top - BACK.low
-	local options: Types.BoxOptions = { detail = true, shadow = false }
+	local options: Types.BoxOptions = { detail = true, shadow = false, transparency = VEIL_CLEAR }
 	for _, side in { -1, 1 } do
 		local at = side * far - thick / 2
-		kit:glow(DOME.x + at, BACK.low, DOME.z - far, thick, high, far * 2, BACKDROP, options)
-		kit:glow(DOME.x - far, BACK.low, DOME.z + at, far * 2, high, thick, BACKDROP, options)
+		kit:glow(DOME.x + at, BACK.low, DOME.z - far, thick, high, far * 2, VEIL, options)
+		kit:glow(DOME.x - far, BACK.low, DOME.z + at, far * 2, high, thick, VEIL, options)
 	end
-	kit:glow(DOME.x - far, BACK.top, DOME.z - far, far * 2, thick, far * 2, BACKDROP, options)
+	kit:glow(DOME.x - far, BACK.top, DOME.z - far, far * 2, thick, far * 2, VEIL, options)
 	kit:group("Clouds")
 	local random = Kit.random(5)
-	for _, ring in WASHES do
+	for _, ring in HORIZONS do
 		for index = 1, ring[2] do
 			dome(
 				kit,
 				(index + random() * 0.7) * 360 / ring[2],
-				ring[1] + (random() - 0.5) * 12,
+				ring[1] + (random() - 0.5) * 3,
 				ring[3] * (0.85 + random() * 0.4),
 				random() * 360,
-				WASH,
-				1.9,
-				0.15
+				HORIZON,
+				1,
+				ring[4]
 			)
 		end
 	end
-	for _, bank in BANKS do
-		-- Every bank has a heavy end. Its lit rim runs along the upper side.
-		for index = 0, 8 do
-			local t = index / 8
-			local size = 240 - 140 * t + random() * 40
-			local turn = bank[1] + (t - 0.4) * bank[3]
-			local up = bank[2] + t * 5 + (random() - 0.5) * 4
-			dome(kit, turn, up, size, random() * 360, bank[4], 3.4, 0.25)
-			-- Small bright tufts give the soft puffs a readable edge.
-			for _ = 1, 2 do
-				-- Rose is rare: most tufts of a rose bank stay cold.
-				local tint = if bank[5] == ROSE and random() < 0.75 then TUFT else bank[5]
-				local lift = (random() - 0.2) * size / 26
+	for _, fold in FOLDS do
+		for index = 0, 10 do
+			-- Overlapping puffs along a wavy line: a violet-blue body with a thin lit rim on top.
+			local t = index / 10
+			local turn = fold[1] + (t - 0.5) * fold[3]
+			local up = fold[2] + math.sin(t * 7 + fold[1]) * 3
+			dome(kit, turn, up, 130 + random() * 60, random() * 360, INDIGO, 0.9, 0.5)
+			if random() < 0.6 then
 				dome(
 					kit,
-					turn + (random() - 0.5) * size / 14,
-					up + lift,
-					size * 0.3,
+					turn + random() * 3,
+					up + 3 + random() * 2,
+					46 + random() * 40,
 					random() * 360,
-					tint,
-					4.6,
-					0.3
-				)
-			end
-			if random() < (if bank[5] == ROSE then 0.35 else 0.75) then
-				dome(
-					kit,
-					turn + 2 + random() * 3,
-					up + size / 45,
-					size * 0.55,
-					random() * 360,
-					bank[5],
-					4.2,
-					0.2
+					fold[4],
+					1.3,
+					0.35
 				)
 			end
 		end
 	end
 end
 
-local SHAFT: Rgb = { 120, 146, 190 }
-local FOG: Rgb = { 92, 122, 172 }
-local MIST: Rgb = { 112, 124, 158 }
-local GREY: Rgb = { 104, 108, 130 }
+local SHAFT: Rgb = { 130, 146, 172 }
+local FOG: Rgb = { 84, 96, 122 }
+local MIST: Rgb = { 96, 106, 130 }
+local GREY: Rgb = { 100, 104, 118 }
 local TEAL: Rgb = { 46, 142, 152 }
 local WARM: Rgb = { 196, 104, 66 }
 local CORAL: Rgb = { 214, 84, 84 }
@@ -162,6 +136,9 @@ local BANKS_OF_HAZE: { { any } } = {
 	{ 130, -30, -330, 130, 100, 60, TEAL, 120, 24, 0.75 },
 	{ -240, 0, -370, 460, 110, 40, MIST, 150, 46, 0.68 },
 	{ -230, -60, -80, 60, 60, 200, MIST, 80, 26, 0.75 },
+	-- South of the plaza: in the gaps between the houses and in front of the far towers.
+	{ -60, 1, 56, 96, 8, 18, FOG, 24, 22, 0.88 },
+	{ -140, -30, 170, 300, 100, 30, MIST, 80, 34, 0.72 },
 }
 
 function Sky.haze(kit: Kit)
@@ -214,10 +191,10 @@ end
 local RAIN_TILE = 24
 local RAIN_CLEAR = 15
 local RAIN_DROP = 50
-local RAIN_RATE = 0.4 -- drops per second and square stud
+local RAIN_RATE = 0.75 -- drops per second and square stud
 -- {x, z, w, d, top, rate}
 local RAIN_AREAS = {
-	{ x = -60, z = -106, w = 96, d = 168, top = 46, rate = 1.6 },
+	{ x = -60, z = -106, w = 96, d = 180, top = 46, rate = 1.6 },
 	{ x = 60, z = -90, w = 48, d = 168, top = 84, rate = 0.8 },
 	{ x = -32, z = -10, w = 120, d = 120, top = 136, rate = 0.7 },
 }
