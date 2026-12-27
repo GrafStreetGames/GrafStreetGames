@@ -1676,4 +1676,69 @@ do
 	hole = 7
 	assert(not held(-0.5), "a real end ends the run at once")
 end
+-- The relief reading: how far the first solid or tagged surface sticks out of the run wall.
+do
+	local roblox = require("@lune/roblox")
+	local fs, luau = require("@lune/fs"), require("@lune/luau")
+	local surfaces: { any } = {}
+	local world = {
+		Blockcast = function(_, _, _, _, params)
+			local best = nil
+			for _, surface in surfaces do
+				-- The cast starts 3.6 out from the wall face with a box 0.1 thick.
+				local distance = 3.6 - 0.05 - surface.out
+				if not params.excluded[surface] and (not best or distance < best.Distance) then
+					best = { Distance = distance, Instance = surface }
+				end
+			end
+			return best
+		end,
+	}
+	local Traversal = luau.load(fs.readFile("src/simulation/Traversal.luau"), {
+		injectGlobals = true,
+		environment = {
+			Vector3 = roblox.Vector3,
+			CFrame = roblox.CFrame,
+			workspace = world,
+			game = {
+				GetService = function()
+					return { Shared = { Config = { MovementConfig = "config" } } }
+				end,
+			},
+			require = function()
+				return config
+			end,
+		},
+	})()
+	local function surface(out: number, solid: boolean, tagged: boolean)
+		return {
+			out = out,
+			CanCollide = solid,
+			HasTag = function()
+				return tagged
+			end,
+		}
+	end
+	local function near(list: { any }): number?
+		surfaces = list
+		local params = {
+			excluded = {},
+			AddToFilter = function(self, part)
+				self.excluded[part] = true
+			end,
+		}
+		local root = { Position = zero }
+		return Traversal.Gaps(root, 3, V(-1, 0, 0), V(0, 0, -1), 1.4, 0, params).near
+	end
+	local function is(value: number?, want: number): boolean
+		return value ~= nil and math.abs(value - want) < 1e-6
+	end
+	local wall = surface(0, true, false)
+	assert(is(near({ wall }), 1.4), "a flat wall")
+	assert(is(near({ wall, surface(1, false, true) }), 0.4), "tagged relief is read")
+	assert(is(near({ wall, surface(3, true, false) }), -1.6), "a solid frame is read")
+	assert(is(near({ wall, surface(1, false, false) }), 1.4), "other non-solid things are not")
+	assert(is(near({ wall, surface(3.4, true, false) }), 1.4), "deeper than relief is an obstacle")
+	assert(near({}) == nil, "nothing there")
+end
 print("Movement rules passed at 30/60/120 Hz")
