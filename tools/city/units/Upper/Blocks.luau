@@ -423,7 +423,28 @@ return function(k: Kit.Kit)
 				end
 			end
 		end
-		Rooms.connect(site, taken, avoid)
+		-- No back door comes out through what stands on a wall: a window on a flat face, a shutter, a pier's foot.
+		local dressed = table.clone(avoid)
+		for _, f in faces do
+			local front = { face = f.name, at = f.at }
+			if open[f.name] and recess[f.name] == 0 then
+				table.insert(dressed, Rooms.rect(front, f.from, f.to, -1, 0))
+			elseif open[f.name] then
+				local length = f.to - f.from
+				local shops = math.max(1, math.floor(length / 26 + 0.5))
+				for p = 0, shops do
+					local a = f.from + p * length / shops
+					table.insert(dressed, Rooms.rect(front, a - 1.3, a + 1.3, -1, 0))
+				end
+			end
+		end
+		for _, segment in segments do
+			if not segment.room then
+				local front = { face = segment.face.name, at = segment.face.at }
+				table.insert(dressed, Rooms.rect(front, segment.a0 - 0.3, segment.a1 + 0.3, -1, 0))
+			end
+		end
+		Rooms.connect(site, taken, dressed)
 		-- A room with only its own front would be a trap: it stays shut.
 		for _, segment in segments do
 			local room = segment.room

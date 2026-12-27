@@ -263,10 +263,7 @@ end
 -- close to the room. Nothing that can be seen stands in a doorway or in a passage between rooms.
 local seenParts: { { any } } = {} -- name, then the low and high corner
 for _, part in parts do
-	if
-		part.item.Transparency < 1
-		and not (part.item:FindFirstAncestor("Moving") or part.item:FindFirstAncestor("Walkers"))
-	then
+	if part.item.Transparency < 1 and not part.item:FindFirstAncestor("Moving") then
 		local p = part.cf.Position
 		local rx, ry, rz = Space.reach(part)
 		table.insert(seenParts, { part.name, p.X - rx, p.Y - ry, p.Z - rz, p.X + rx, p.Y + ry, p.Z + rz })
@@ -338,8 +335,10 @@ for _, part in parts do
 	elseif part.name == "shop passage" then
 		local p = part.cf.Position
 		local rx, _, rz = Space.reach(part)
-		local found =
-			visible(p.X - rx + 0.2, p.Y + 0.3, p.Z - rz + 0.2, p.X + rx - 0.2, p.Y + 7, p.Z + rz - 0.2)
+		-- Also just past both mouths: a shutter or a window across a back door would hide it.
+		local gx = if math.abs(part.size[1] - 6) < 0.3 then -0.2 else 0.6
+		local gz = if gx > 0 then -0.2 else 0.6
+		local found = visible(p.X - rx - gx, p.Y + 0.6, p.Z - rz - gz, p.X + rx + gx, p.Y + 7, p.Z + rz + gz)
 		if found then
 			table.insert(roomFaults, string.format("passage at %.0f %.0f: %s in it", p.X, p.Z, found))
 		end
@@ -347,7 +346,7 @@ for _, part in parts do
 end
 check(
 	"shop rooms",
-	(rooms.upper or 0) >= 100 and #roomFaults == 0,
+	(rooms.upper or 0) >= 100 and (rooms.under or 0) >= 20 and #roomFaults == 0,
 	`{rooms.upper or 0} above, {rooms.under or 0} below; {if #roomFaults > 0
 		then `{#roomFaults} faults: {table.concat(roomFaults, "; ", 1, math.min(#roomFaults, 12))}`
 		else "all have a way in and a second way out"}`
