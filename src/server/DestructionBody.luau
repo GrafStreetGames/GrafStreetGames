@@ -1,0 +1,240 @@
+--!strict
+-- The voxels of one structure or chunk: cutting them, replacing their parts, and the part budget. Items keep
+-- boxes in the structure's own space; `origin` says where that space is now, so a tilted chunk cuts the same
+-- way as a standing wall.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config.Destruction)
+local Hole = require(ReplicatedStorage.Shared.Destruction.Hole)
+local VoxelCut = require(ReplicatedStorage.Shared.Destruction.VoxelCut)
+
+export type Item = {
+	x: number,
+	y: number,
+	z: number,
+	sx: number,
+	sy: number,
+	sz: number,
+	part: BasePart,
+	solid: boolean, -- an axis-aligned block that can be cut; other shapes are removed whole
+}
+export type Budget = { original: number, parts: number }
+export type Cut = { centre: Vector3, radius: number, power: number, seed: number }
+
+local DestructionBody = {}
+
+local totalExtra = 0
+
+export type Broken = (part: BasePart, position: Vector3, player: Player?) -> ()
+local listeners: { Broken } = {}
+-- Who answers for the cut being made now.
+DestructionBody.causer = nil :: Player?
+
+function DestructionBody.onPartBroken(fn: Broken)
+	table.insert(listeners, fn)
+end
+
+function DestructionBody.tell(part: BasePart, position: Vector3, player: Player?)
+	for _, fn in listeners do
+		task.spawn(fn, part, position, player)
+	end
+end
+
+-- Called before a part is destroyed, replaced or reparented. Only parts still in a structure count: rubble has
+-- been reported already.
+function DestructionBody.leaving(part: BasePart, player: Player?)
+	local at = part.Parent
+	while at and at ~= workspace do
+		if at:HasTag("MapStructure") then
+			DestructionBody.tell(part, part.Position, player)
+			return
+		end
+		at = at.Parent
+	end
+end
+
+function DestructionBody.material(mat: string): Config.Material
+	return Config.materials[mat] or Config.defaultMaterial
+end
+
+function DestructionBody.matOf(part: BasePart): string
+	return (part:GetAttribute("Mat") :: string?) or ""
+end
+
+function DestructionBody.world(origin: CFrame, b: VoxelCut.Box): (CFrame, Vector3)
+	local centre = Vector3.new(b.x + b.sx / 2, b.y + b.sy / 2, b.z + b.sz / 2)
+	return origin * CFrame.new(centre), Vector3.new(b.sx, b.sy, b.sz)
+end
+
+function DestructionBody.adjust(budget: Budget, delta: number)
+	local before = math.max(budget.parts - budget.original, 0)
+	budget.parts += delta
+	totalExtra += math.max(budget.parts - budget.original, 0) - before
+end
+
+function DestructionBody.forget(budget: Budget)
+	DestructionBody.adjust(budget, budget.original - budget.parts)
+end
+
+function DestructionBody.extraParts(): number
+	return totalExtra
+end
+
+function DestructionBody.affordable(budget: Budget, added: number): boolean
+	if added <= 0 then
+		return true
+	end
+	local cap = math.max(budget.original * Config.maxExtraShare, Config.minExtraPerStructure)
+	return budget.parts + added - budget.original <= cap and totalExtra + added <= Config.maxExtraParts
+end
+
+function DestructionBody.radiusFor(mat: string, radius: number, power: number): number
+	local ratio = power / DestructionBody.material(mat).strength
+	if ratio < Config.minRatio then
+		return 0
+	end
+	local scale = math.clamp(ratio ^ Config.radiusExponent, Config.radiusScaleMin, Config.radiusScaleMax)
+	return radius * scale
+end
+
+function DestructionBody.touchesSphere(item: Item, c: Vector3, radius: number): boolean
+	local x = math.max(item.x - c.X, 0, c.X - item.x - item.sx)
+	local y = math.max(item.y - c.Y, 0, c.Y - item.y - item.sy)
+	local z = math.max(item.z - c.Z, 0, c.Z - item.z - item.sz)
+	return x * x + y * y + z * z <= radius * radius
+end
+
+function DestructionBody.remove(budget: Budget, list: { Item }, item: Item)
+	local index = table.find(list, item)
+	if index then
+		table.remove(list, index)
+		DestructionBody.leaving(item.part, DestructionBody.causer)
+		item.part:Destroy()
+		DestructionBody.adjust(budget, -1)
+	end
+end
+
+-- Puts `kept` and `broken` boxes where `item` was. Broken ones are painted in the material's inner colour.
+function DestructionBody.replace(
+	budget: Budget,
+	list: { Item },
+	item: Item,
+	origin: CFrame,
+	kept: { VoxelCut.Box },
+	broken: { VoxelCut.Box },
+	made: { [BasePart]: boolean }?
+): { Item }
+	local inner = DestructionBody.material(DestructionBody.matOf(item.part)).inner
+	local all: { VoxelCut.Box } = {}
+	for _, b in kept do
+		table.insert(all, b)
+	end
+	for _, b in broken do
+		table.insert(all, b)
+	end
+	local biggest, most = 0, 0
+	for i, b in all do
+		if b.sx * b.sy * b.sz > most then
+			biggest, most = i, b.sx * b.sy * b.sz
+		end
+	end
+	local out: { Item } = {}
+	for i, b in all do
+		local part = item.part:Clone()
+		local cframe, size = DestructionBody.world(origin, b)
+		part.Anchored = true -- a chunk welds and frees it again in the same frame
+		part.Size = size
+		part.CFrame = cframe
+		local face = inner ~= nil and i > #kept
+		if face then
+			local c = inner :: { number }
+			part.Color = Color3.fromRGB(c[1], c[2], c[3])
+		end
+		-- Lamps and emitters stay on the biggest fragment only, so one hit never multiplies them. A broken
+		-- face has no facade images. Nested parts are items of their own.
+		for _, child in part:GetChildren() do
+			local image = child:IsA("Decal") or child:IsA("SurfaceAppearance")
+			if child:IsA("BasePart") or (image and face) or (not image and i ~= biggest) then
+				child:Destroy()
+			end
+		end
+		part.Parent = item.part.Parent
+		if made then
+			made[part] = true
+		end
+		local new = { x = b.x, y = b.y, z = b.z, sx = b.sx, sy = b.sy, sz = b.sz, part = part, solid = true }
+		table.insert(list, new)
+		table.insert(out, new)
+		DestructionBody.adjust(budget, 1)
+	end
+	DestructionBody.remove(budget, list, item)
+	return out
+end
+
+local function cutItem(
+	budget: Budget,
+	list: { Item },
+	item: Item,
+	origin: CFrame,
+	cut: Cut,
+	made: { [BasePart]: boolean }
+): boolean
+	local mat = DestructionBody.matOf(item.part)
+	local radius = DestructionBody.radiusFor(mat, cut.radius, cut.power)
+	local c = cut.centre
+	if radius <= 0 or not DestructionBody.touchesSphere(item, c, radius * (1 + Config.roughness)) then
+		return false
+	end
+	local info = DestructionBody.material(mat)
+	if not item.solid then
+		if not DestructionBody.touchesSphere(item, c, radius) then
+			return false
+		end
+		DestructionBody.remove(budget, list, item)
+		return true
+	end
+	-- Glass goes as the one part that was hit, never as everything it touches.
+	if info.pane then
+		DestructionBody.remove(budget, list, item)
+		return true
+	end
+	local rimWidth = if info.inner then Config.rimWidth else 0
+	local classify, bounds = Hole.make(c.X, c.Y, c.Z, radius, cut.seed, Config.roughness, rimWidth)
+	local kept, rim, removed = VoxelCut.cut(item, bounds, classify, Config.cutUnit)
+	if removed == 0 then
+		return false
+	end
+	if not DestructionBody.affordable(budget, #kept + #rim - 1) then
+		-- Fall back: coarser cells and no painted rim.
+		local coarse, plain = Hole.make(c.X, c.Y, c.Z, radius, cut.seed, Config.roughness, 0)
+		kept, rim, removed = VoxelCut.cut(item, plain, coarse, Config.fallbackUnit)
+		if removed == 0 then
+			return false
+		end
+		if not DestructionBody.affordable(budget, #kept - 1) then
+			if item.sx * item.sy * item.sz > Config.removeWholeVolume then
+				return false
+			end
+			kept = {}
+		end
+	end
+	DestructionBody.replace(budget, list, item, origin, kept, rim, made)
+	return true
+end
+
+-- Cuts a hole into a list of items. Returns true if anything changed; `made` collects the new parts.
+function DestructionBody.cut(
+	budget: Budget,
+	list: { Item },
+	origin: CFrame,
+	cut: Cut,
+	made: { [BasePart]: boolean }
+): boolean
+	local changed = false
+	for _, item in table.clone(list) do
+		changed = cutItem(budget, list, item, origin, cut, made) or changed
+	end
+	return changed
+end
+
+return DestructionBody

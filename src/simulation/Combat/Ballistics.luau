@@ -31,6 +31,7 @@ export type Projectile = {
 	position: Vector3,
 	velocity: Vector3,
 	impactNormal: Vector3?,
+	impactPart: BasePart?,
 	impactMaterial: Enum.Material?,
 	acceleration: Vector3,
 	remaining: number,
@@ -265,6 +266,7 @@ local function sweep(
 	end
 
 	projectile.impactNormal = (result :: RaycastResult).Normal
+	projectile.impactPart = part
 	projectile.impactMaterial = (result :: RaycastResult).Material
 	projectile.remaining = 0
 	local model = part.Parent

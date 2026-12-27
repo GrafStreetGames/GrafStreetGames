@@ -95,7 +95,7 @@ shared.Config.Portals = rules
 shared.PortalMath = load("src/shared/PortalMath.luau")
 local Placement = load("src/simulation/Portals/Placement.luau")
 
-local function box(min, max)
+local function box(min, max, material, pane)
 	table.insert(boxes, {
 		min = min,
 		max = max,
@@ -104,8 +104,11 @@ local function box(min, max)
 			IsA = function()
 				return false
 			end,
-			HasTag = function()
-				return true
+			HasTag = function(_, tag)
+				return tag == rules.WallTag or (pane == true and tag == "BreakablePane")
+			end,
+			GetAttribute = function(_, name)
+				return if name == "Mat" then material else nil
 			end,
 		},
 	})
@@ -149,4 +152,12 @@ local at, from = Vector3.new(0, 6.25, 0), Vector3.new(0, 6.25, 8)
 local kept = Placement.find(from, (at - from).Unit, { below }, {}, true)
 assert(kept and kept.Position.Y > 6, `stays clear of the portal below: {kept}`)
 
+-- Breakable walls and panes take none, even when marked: the portal would stay in the air after they are gone.
+for _, kind in { { "concrete", false }, { nil, true } } do
+	boxes = {}
+	box(Vector3.new(-30, -2, -30), Vector3.new(30, 0, 30))
+	box(Vector3.new(-7, 0, -2), Vector3.new(7, 12.5, 0), kind[1], kind[2])
+	assert(not Placement.find(from, (at - from).Unit, {}, {}, true), "a breakable wall took a portal")
+end
+boxes = flat
 print("Portal placement checks passed")
