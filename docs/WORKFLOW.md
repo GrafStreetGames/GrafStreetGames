@@ -39,8 +39,9 @@ Give each lane its own config file (`src/shared/Config/Movement.luau`) and each 
 ## Pull requests
 
 - Aim for under a day of work. Unfinished features can merge if they're switched off.
-- Bring in the latest `origin/main` before asking for review (rebase, or merge if already pushed).
-- The automatic check (CI) must pass. No approval is needed: `gh pr merge --squash --auto` merges once it does. The branch is then deleted.
+- Bring in the latest `origin/main` before opening the PR (rebase, or merge if already pushed).
+- The automatic check (CI) must pass. No approval is needed, in any lane. Agents turn on `gh pr merge --squash --auto` themselves as soon as they open a PR, and it merges once the check passes. The branch is then deleted.
+- To hold a PR back, make it a draft or comment that it should wait.
 - If `main` breaks, fixing or reverting it comes before anything else.
 
 ## Binary files

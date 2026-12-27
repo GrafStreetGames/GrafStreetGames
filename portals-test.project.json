@@ -1,0 +1,70 @@
+{
+  "name": "GrafStreetGames",
+  "emitLegacyScripts": false,
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Simulation": {
+        "$path": "src/simulation"
+      },
+      "Shared": {
+        "$path": "src/shared"
+      },
+      "Client": {
+        "$path": "src/client"
+      },
+      "Assets": {
+        "$className": "Folder",
+        "characters": {
+          "$path": "assets/characters"
+        },
+        "props": {
+          "$path": "assets/props"
+        },
+        "ui": {
+          "$path": "assets/ui"
+        },
+        "vfx": {
+          "$path": "assets/vfx"
+        },
+        "weapons": {
+          "$path": "assets/weapons"
+        }
+      }
+    },
+    "ServerScriptService": {
+      "Server": {
+        "$path": "src/server"
+      },
+      "PortalTests": {
+        "$path": "tests/portals"
+      }
+    },
+    "Workspace": {
+      "$properties": {
+        "AuthorityMode": "Server",
+        "StreamingEnabled": true
+      },
+      "KeepsCombatRangeOut": {
+        "$className": "Part",
+        "$properties": {
+          "Anchored": true,
+          "CanCollide": false,
+          "CanQuery": false,
+          "CanTouch": false,
+          "Transparency": 1,
+          "Size": [
+            1,
+            1,
+            1
+          ],
+          "Position": [
+            0,
+            -400,
+            0
+          ]
+        }
+      }
+    }
+  }
+}

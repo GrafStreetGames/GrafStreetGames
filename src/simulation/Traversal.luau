@@ -1,0 +1,131 @@
+--!strict
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local config = require(ReplicatedStorage.Shared.Config.MovementConfig)
+local up = Vector3.yAxis
+local x, z = Vector3.xAxis, Vector3.zAxis
+local Traversal = {}
+
+local function ledge(root: BasePart, sole: number, wish: Vector3, params: RaycastParams): Vector3?
+	if wish.Magnitude < config.MantleApproach then
+		return nil
+	end
+	local dir = wish.Unit
+	local feet = root.Position - up * sole
+	local radius = math.max(root.Size.X, root.Size.Z) * 0.5
+	local face =
+		workspace:Raycast(feet + up * config.MantleMinHeight, dir * (radius + config.MantleReach), params)
+	if not face or math.abs(face.Normal.Y) > config.WallMaxUpDot then
+		return nil
+	end
+	local inward = -(face.Normal - up * face.Normal.Y).Unit
+	if dir:Dot(inward) < config.MantleApproach then
+		return nil
+	end
+	local across = dir * face.Distance + inward * config.MantleInset
+	local high = feet + up * (config.MantleMaxHeight + config.GroundTolerance)
+	local top = workspace:Raycast(high + across, -up * config.MantleMaxHeight, params)
+	if not top or top.Normal.Y < math.cos(math.rad(config.MaxSlopeDeg)) then
+		return nil
+	end
+	local rise = top.Position.Y - feet.Y
+	if rise < config.MantleMinHeight or rise > config.MantleMaxHeight then
+		return nil
+	end
+
+	-- Check a supported landing footprint and the headroom along both legs of the climb.
+	local side = inward:Cross(up) * radius
+	local height = sole * 2 + config.MantleLift
+	for _, offset in { Vector3.zero, side, -side } do
+		local landing = top.Position + offset + up * config.GroundTolerance
+		local support = workspace:Raycast(landing, -up * (2 * config.GroundTolerance), params)
+		if not support or support.Normal.Y < math.cos(math.rad(config.MaxSlopeDeg)) then
+			return nil
+		end
+		local start = root.Position + offset
+		if
+			workspace:Raycast(start, up * (rise + height - sole), params)
+			or workspace:Raycast(landing, up * height, params)
+			or workspace:Raycast(landing + up * height, -across, params)
+		then
+			return nil
+		end
+	end
+	return top.Position + up * sole
+end
+
+-- True when the face ends within a few studs ahead: a post or the last bit of a wall.
+function Traversal.Brush(root: BasePart, wish: Vector3, normal: Vector3, params: RaycastParams): boolean
+	local along = wish - normal * wish:Dot(normal)
+	if along.Magnitude < 0.1 then
+		return false
+	end
+	local reach = math.max(root.Size.X, root.Size.Z) * 0.5 + config.WallReach + 0.5
+	local from = root.Position + along.Unit * config.WallRunMinLength
+	local hit = workspace:Raycast(from, -normal * reach, params)
+	return not hit or hit.Normal:Dot(normal) < config.SameWallDot
+end
+
+function Traversal.Probe(
+	root: BasePart,
+	sole: number,
+	wish: Vector3,
+	params: RaycastParams,
+	last: Vector3,
+	runNormal: Vector3,
+	jumpPressed: boolean,
+	travel: Vector3?
+): (Vector3?, Vector3?)
+	local target = if jumpPressed then ledge(root, sole, wish, params) else nil
+	local best: Vector3? = nil
+	local bestAlignment = math.huge
+	local nearest = math.huge
+	local cf = root.CFrame
+	-- The cardinal rays already cover forward and both sides for axis-aligned input.
+	local directions = { x, -x, z, -z }
+	if wish.Magnitude > config.MoveDeadzone and wish.X ~= 0 and wish.Z ~= 0 then
+		local forward = wish.Unit
+		local side = forward:Cross(up)
+		table.insert(directions, forward)
+		table.insert(directions, side)
+		table.insert(directions, -side)
+	end
+	local function halfWidth(dir: Vector3): number
+		return 0.5
+			* (
+				math.abs(dir:Dot(cf.RightVector)) * root.Size.X
+				+ math.abs(dir:Dot(cf.LookVector)) * root.Size.Z
+			)
+	end
+	-- A face straight ahead of a run is an inner corner: it wins before the runner reaches it.
+	if travel and travel.Magnitude > 0.5 and wish:Dot(travel) > -0.5 then
+		local dir = travel.Unit
+		local hit = workspace:Raycast(root.Position, dir * (halfWidth(dir) + config.WallReach), params)
+		if hit and math.abs(hit.Normal.Y) <= config.WallMaxUpDot then
+			local h = (hit.Normal - up * hit.Normal.Y).Unit
+			if h:Dot(last) < config.SameWallDot and h:Dot(dir) < -0.5 then
+				return h, target
+			end
+		end
+	end
+	for _, dir in directions do
+		local reach = halfWidth(dir) + config.WallReach
+		local hit = workspace:Raycast(root.Position, dir * (reach + config.WallHoldReach), params)
+		if hit and math.abs(hit.Normal.Y) <= config.WallMaxUpDot then
+			local h = (hit.Normal - up * hit.Normal.Y).Unit
+			-- The face already being run on holds a little further: turning the body changes its
+			-- width, and a catch at the edge of reach must not drop and count as a second run.
+			local held = h:Dot(runNormal) >= config.SameWallDot
+			if h:Dot(last) < config.SameWallDot and (held or hit.Distance <= reach) then
+				-- Stay on the current face at corners, then favor travel along a wall over an end cap.
+				local current = h:Dot(runNormal) >= config.SameWallDot and wish:Dot(h) <= config.WallRunIntent
+				local alignment = if current then -1 else math.abs(h:Dot(wish))
+				if alignment < bestAlignment or (alignment == bestAlignment and hit.Distance < nearest) then
+					best, bestAlignment, nearest = h, alignment, hit.Distance
+				end
+			end
+		end
+	end
+	return best, target
+end
+
+return table.freeze(Traversal)
