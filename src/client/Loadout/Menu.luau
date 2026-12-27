@@ -471,10 +471,10 @@ local function layout(small: boolean)
 	standard.Visible = not small
 	if small then
 		for index, slot in slots do
-			place(tabs[slot], 12 + (index - 1) * 224, 6, 216, 44)
+			place(tabs[slot], 12 + (index - 1) * 224, 4, 216, 48)
 			tabs[slot].TextSize = 14
 		end
-		place(close, 548, 6, 100, 44)
+		place(close, 548, 4, 100, 48)
 		place(viewport, 408, 56, 240, 82)
 		place(title, 12, 56, 388, 24)
 		title.TextSize = 20
