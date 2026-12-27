@@ -6,15 +6,20 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Combat = require(ReplicatedStorage.Shared.Config.Combat)
 type Weapon = Combat.Weapon
 
+local Arms = require(script.Parent.Arms)
+local Lean = require(ReplicatedStorage.Simulation.Combat.Lean)
 local Recoil = require(script.Parent.Recoil)
 local handling = require(ReplicatedStorage.Shared.Config.Recoil)
+local leanConfig = require(ReplicatedStorage.Shared.Config.Lean)
 local Viewmodel = {}
 local tuning = Combat.Viewmodel
-local hip = CFrame.new(tuning.hipX, tuning.hipY, tuning.hipZ) * CFrame.Angles(0, math.rad(tuning.hipYaw), 0)
+local hip = CFrame.new(tuning.hipX, tuning.hipY, tuning.hipZ)
+	* CFrame.Angles(math.rad(tuning.hipPitch), math.rad(tuning.hipYaw), 0)
 
 type Parts = { [BasePart]: CFrame }
 type Rig = {
 	model: Model,
+	arms: Arms.Pair,
 	camera: Camera,
 	root: BasePart,
 	name: string,
@@ -106,6 +111,7 @@ local function equip(camera: Camera, root: BasePart, weapon: Weapon): Rig?
 	model.Parent = camera
 	return {
 		model = model,
+		arms = Arms.new(model),
 		camera = camera,
 		root = root,
 		name = weapon.name,
@@ -167,7 +173,9 @@ local function motion(rig: Rig, view: CFrame, dt: number): CFrame
 	rig.heave += (math.clamp(-velocity.Y / pace, -1, 1) - rig.heave) * blend
 	rig.stride += math.min(speed, pace * 1.5) * dt * handling.strideRate
 	local bob = tuning.bob * rig.speed
-	local x = math.sin(rig.stride) * bob + math.clamp(lag.X, -0.25, 0.25) * 0.22
+	local x = math.sin(rig.stride) * bob
+		- rig.strafe * handling.strafeTravel
+		+ math.clamp(lag.X, -0.25, 0.25) * 0.22
 	local y = math.cos(rig.stride * 2) * bob * 0.6 + math.clamp(lag.Y, -0.25, 0.25) * 0.15
 	local roll = math.rad(handling.strafeRoll * rig.strafe)
 	local offset = CFrame.new(x, y + handling.airTravel * rig.heave, 0)
@@ -207,7 +215,10 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 	local base = camera.CFrame
 	local limit = math.max(0, math.rad(handling.maxPitch) - math.asin(math.clamp(base.LookVector.Y, -1, 1)))
 	rig.original = base
-	camera.CFrame = base * CFrame.Angles(math.min(math.rad(climb.X), limit), math.rad(climb.Y), 0)
+	local amount = (weaponAttribute(root, "CombatLean") :: number?) or 0
+	local aimedView = base * CFrame.Angles(math.min(math.rad(climb.X), limit), math.rad(climb.Y), 0)
+	camera.CFrame = (aimedView + Lean.offset(aimedView.LookVector, amount))
+		* CFrame.Angles(0, 0, -math.rad(leanConfig.roll) * amount)
 	rig.applied = camera.CFrame
 	local reloadEnd: number = (weaponAttribute(root, "CombatReloadUntil") :: number?) or 0
 	local equipEnd: number = (weaponAttribute(root, "CombatEquipUntil") :: number?) or 0
@@ -220,7 +231,8 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 	local drop = ease(0.14, 0.4, reload) - ease(0.49, 0.74, reload)
 	local draw = ease(0, 1, (equipEnd - now) / weapon.equipTime)
 	local view = camera:GetRenderCFrame()
-	local pose = motion(rig, view, dt) * hip:Lerp(rig.aimPose, rig.aim)
+	local restPose = if weapon.name == "Beacon" then tuning.sidearmPose else hip
+	local pose = motion(rig, view, dt) * restPose:Lerp(rig.aimPose, rig.aim)
 	local lift = math.rad(stock.X * rig.profile.lift * (1 - rig.aim * (1 - handling.adsLift)))
 	local twist = math.rad(stock.Y * rig.profile.lift)
 	local travelBack = stock.X * tuning.kickTravel
@@ -254,6 +266,8 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 	for part, rest in rig.action do
 		part.CFrame = action * rest
 	end
+	local reach = ease(0.02, 0.20, reload) - ease(0.71, 0.92, reload)
+	Arms.update(rig.arms, view, pivot, if rig.pump then action else pivot, mag, reach)
 	return rig.muzzle.WorldPosition
 end
 

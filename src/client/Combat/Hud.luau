@@ -95,6 +95,20 @@ local function build(playerGui: PlayerGui, root: BasePart)
 	local pivot = box(gui, "Aim", 0, 0, ink)
 	pivot.Position = UDim2.fromScale(0.5, 0.5)
 	mark(pivot, "Dot", 3, 3, 0)
+	local optic = box(pivot, "Scope", 0, 0, ink)
+	local opticalScale = Instance.new("UIScale")
+	opticalScale.Parent = optic
+	for _, side in { -1, 1 } do
+		local horizontal = box(optic, "Hair", 68, 1, ink)
+		horizontal.Position = UDim2.fromOffset(if side < 0 then -77 else 9, 0)
+		local vertical = box(optic, "Hair", 1, 68, ink)
+		vertical.Position = UDim2.fromOffset(0, if side < 0 then -77 else 9)
+		for tick = 1, 4 do
+			local w = if tick % 2 == 0 then 10 else 6
+			box(optic, "Windage", 1, w, ink).Position = UDim2.fromOffset(side * 15 * tick, -w / 2)
+			box(optic, "Elevation", w, 1, ink).Position = UDim2.fromOffset(-w / 2, side * 15 * tick)
+		end
+	end
 	local reticle: { Frame } = {}
 	local hits: { Frame } = {}
 	for i = 1, 4 do
@@ -120,6 +134,8 @@ local function build(playerGui: PlayerGui, root: BasePart)
 		ammoBar = ammoBar,
 		status = status,
 		reticle = reticle,
+		optic = optic,
+		opticalScale = opticalScale,
 		hits = hits,
 		result = result,
 		warning = warning,
@@ -207,6 +223,8 @@ local function updateAim(ui: View, camera: Camera, weapon: Weapon, dt: number)
 	end
 	ui.shot = shot
 	local ads = weaponAttribute(ui.root, "CombatADS")
+	ui.optic.Visible = weapon.name == "Vesper" and ads == true and camera.FieldOfView < 31
+	ui.opticalScale.Scale = camera.ViewportSize.Y / 680
 	local bloom = (weaponAttribute(ui.root, "CombatBloom") :: number?) or 0
 	local spread = (if ads then weapon.adsSpread else weapon.spread)
 		+ bloom

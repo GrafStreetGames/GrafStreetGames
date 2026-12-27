@@ -7,6 +7,7 @@ local Accuracy = require(ReplicatedStorage.Shared.Config.Accuracy)
 local Ballistics = require(script.Ballistics)
 local Config = require(ReplicatedStorage.Shared.Config.Combat)
 local Health = require(script.Health)
+local Lean = require(script.Lean)
 local Range = require(script.Range_greybox)
 local WeaponState = require(script.WeaponState)
 
@@ -32,6 +33,8 @@ end
 
 button("CombatShoot", Enum.KeyCode.MouseLeftButton, Enum.KeyCode.ButtonR2)
 button("CombatZoom", Enum.KeyCode.MouseRightButton, Enum.KeyCode.ButtonL2)
+button("CombatLeanLeft", Enum.KeyCode.Q)
+button("CombatLeanRight", Enum.KeyCode.E)
 button("CombatReload", Enum.KeyCode.R, Enum.KeyCode.ButtonX)
 button("CombatNext", Enum.KeyCode.ButtonY, Enum.KeyCode.V)
 local slotKeys: { { Enum.KeyCode } } = {
@@ -198,15 +201,37 @@ local function simulatePlayer(
 		bloom = 0
 		humanoid:SetAttribute("CombatBloom", 0)
 	end
+	local head = character:FindFirstChild("Head")
+	if
+		not head
+		or not head:IsA("BasePart")
+		or (head.Position - root.Position).Magnitude > Config.MaxDistanceFromHead
+	then
+		return
+	end
+	-- An in-progress burst may finish after the camera binding disappears.
+	local previous = humanoid:GetAttribute("CombatShotDirection")
+	local ray = direction or (if typeof(previous) == "Vector3" then previous else root.CFrame.LookVector)
+	local current = humanoid:GetAttribute("CombatLean")
+	local amount = Lean.step(
+		character,
+		head.Position,
+		ray,
+		if typeof(current) == "number" then current else 0,
+		humanoid:GetAttribute("CombatADS") == true or rawShotADS == true,
+		read(context, "CombatLeanLeft") == true,
+		read(context, "CombatLeanRight") == true,
+		dt
+	)
+	if current ~= amount then
+		humanoid:SetAttribute("CombatLean", amount)
+	end
 	if not fired then
 		return
 	end
 	local weapon = Config.Weapons[index]
 	local shotADS = rawShotADS == true
 	local shotBloom = bloom + Accuracy.movement(root.AssemblyLinearVelocity, shotADS)
-	-- An in-progress burst may finish after the camera binding disappears.
-	local previous = humanoid:GetAttribute("CombatShotDirection")
-	local ray = direction or (if typeof(previous) == "Vector3" then previous else root.CFrame.LookVector)
 	humanoid:SetAttribute("CombatShotDirection", ray)
 	humanoid:SetAttribute("CombatShotADS", shotADS)
 	humanoid:SetAttribute("CombatShotBloom", shotBloom)
@@ -216,17 +241,9 @@ local function simulatePlayer(
 			math.min(bloomTuning.limit, bloom + (if shotADS then bloomTuning.aimed else bloomTuning.hip))
 		)
 	end
-	local head = character:FindFirstChild("Head")
-	if
-		not head
-		or not head:IsA("BasePart")
-		or (head.Position - root.Position).Magnitude > Config.MaxDistanceFromHead
-	then
-		return
-	end
 	-- Capture the launch point once. Observers may receive the shot after
 	-- the shooter has already moved away from this position.
-	local origin = head.Position
+	local origin = head.Position + Lean.offset(ray, amount)
 	humanoid:SetAttribute("CombatShotOrigin", origin)
 	if not RunService:IsServer() then
 		return

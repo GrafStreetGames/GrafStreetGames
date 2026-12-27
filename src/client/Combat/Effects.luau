@@ -38,7 +38,9 @@ type Tracer = {
 	age: number,
 	tail: Attachment,
 	beam: Beam,
+	glow: Beam,
 	wake: Beam?,
+	aimed: boolean,
 	finishedAt: number?,
 }
 
@@ -227,16 +229,43 @@ local function spawnTracer(
 	weapon: Weapon,
 	projectile: Projectile,
 	visualStart: Vector3,
-	shot: number
+	shot: number,
+	aimed: boolean
 )
 	local profile = style.profiles[weapon.name]
 	local part = makePart(getTracerFolder(), CFrame.new(visualStart), Vector3.one * 0.05, 1)
 	part.Name = "Tracer"
 	local tip = Instance.new("Attachment")
+	tip.Name = "Head"
 	tip.Parent = part
 	local tail = Instance.new("Attachment")
+	tail.Name = "Tail"
 	tail.Parent = part
 	local beam = streak(part, tip, tail, profile.color, profile.width)
+	beam.Name = "Core"
+	beam.LightEmission = 0.47
+	beam.Brightness = 2.8
+	beam.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, style.coreColor),
+		ColorSequenceKeypoint.new(0.35, style.coreColor),
+		ColorSequenceKeypoint.new(0.8, style.gold),
+		ColorSequenceKeypoint.new(1, profile.color),
+	})
+	beam.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0),
+		NumberSequenceKeypoint.new(0.42, 0.07),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	local glow = streak(part, tip, tail, profile.color, profile.width * style.glowScale)
+	glow.Name = "Afterglow"
+	glow.Brightness = 1.8
+	glow.LightEmission = 0.82
+	glow.Color = ColorSequence.new(style.gold, profile.color)
+	glow.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.62),
+		NumberSequenceKeypoint.new(0.43, 0.42),
+		NumberSequenceKeypoint.new(1, 1),
+	})
 	local wake: Beam? = nil
 	if profile.wake > 0 then
 		local vapor = streak(part, tip, tail, style.wakeColor, profile.width)
@@ -259,6 +288,8 @@ local function spawnTracer(
 		part = part,
 		tail = tail,
 		beam = beam,
+		glow = glow,
+		aimed = aimed,
 		wake = wake,
 		shot = shot,
 		offset = visualStart - projectile.position,
@@ -351,12 +382,42 @@ local function updateFragments(dt: number)
 	end
 end
 
+-- A streak viewed straight down its axis projects to a point. For the shooter,
+-- give just the rear attachment a little parallax towards the gun. The tip and
+-- every simulated collision stay on the shared trajectory.
+local function localTail(
+	tracer: Tracer,
+	delta: Vector3,
+	eye: Vector3,
+	pixel: number,
+	fade: number,
+	camera: Camera
+): Vector3
+	if eye.Magnitude < 0.1 then
+		return delta
+	end
+	local axis = eye.Unit
+	local depth = delta:Dot(axis)
+	local side = delta - axis * depth
+	local pixels = if tracer.aimed then style.aimPixels else style.hipPixels
+	local minimum =
+		math.min(delta.Magnitude * 0.4, math.max(0, eye.Magnitude + depth) * pixel * pixels * fade)
+	if side.Magnitude >= minimum then
+		return delta
+	end
+	local towardMuzzle = tracer.offset - axis * tracer.offset:Dot(axis)
+	local bias = if towardMuzzle.Magnitude > 0.05 then towardMuzzle.Unit else -camera.CFrame.UpVector
+	local direction = if side.Magnitude > 0.001 then side.Unit else bias
+	return axis * depth + direction * minimum
+end
+
 local function updateTracers(dt: number, camera: Camera)
 	local clamped = if dt == dt and dt > 0 then math.min(dt, MAX_DT) else 0
 	if clamped == 0 then
 		return
 	end
 	updateFragments(clamped)
+	local pixel = 2 * math.tan(math.rad(camera.FieldOfView) * 0.5) / math.max(360, camera.ViewportSize.Y)
 	for index = #tracers, 1, -1 do
 		local tracer = tracers[index]
 		if not tracer.part.Parent then
@@ -367,8 +428,9 @@ local function updateTracers(dt: number, camera: Camera)
 		local projectile = tracer.projectile
 		local finished = tracer.finishedAt
 		if finished then
-			tracer.age += clamped
-			if tracer.age - finished >= style.profiles[tracer.weapon.name].trail then
+			-- Keep the final streak visible for at least two frames under load.
+			tracer.age += math.min(clamped, style.glowTime * 0.5)
+			if tracer.age - finished >= style.glowTime then
 				tracer.part:Destroy()
 				table.remove(tracers, index)
 				continue
@@ -385,14 +447,14 @@ local function updateTracers(dt: number, camera: Camera)
 			end
 		end
 
-		-- Time-based shutter keeps the same streak length at 30 and 144 FPS.
-		-- At impact the tail closes on the surface without passing through it.
+		-- Include the previous frame's travel when the shutter would leave a gap.
 		local profile = style.profiles[tracer.weapon.name]
 		local elapsed = tracer.finishedAt or tracer.age
-		local fade = 1 - (tracer.age - elapsed) / profile.trail
+		local fade = 1 - (tracer.age - elapsed) / style.glowTime
+		local shutter = math.clamp(clamped, profile.trail, style.glowTime)
 		local duration = math.min(
 			elapsed,
-			profile.trail * fade,
+			shutter * fade,
 			projectile.traveled / math.max(1, projectile.velocity.Magnitude)
 		)
 		local blend = if tracer.finishedAt then 0 else math.max(0, 1 - elapsed / style.muzzleBlend)
@@ -400,11 +462,19 @@ local function updateTracers(dt: number, camera: Camera)
 		local tailBlend = math.max(0, 1 - (elapsed - duration) / style.muzzleBlend) * fade
 		local delta = projectile.velocity * duration - projectile.acceleration * (0.5 * duration * duration)
 		local tail = projectile.position - delta + tracer.offset * tailBlend
-		local distance = (head - camera.CFrame.Position).Magnitude
-		local width = math.clamp(distance * style.widthPerStud, profile.width, style.maxWidth)
+		local eye = head - camera.CFrame.Position
+		local width = math.clamp(eye.Magnitude * pixel * style.corePixels, profile.width, style.maxWidth)
+		if tracer.aimed or tracer.weapon.pellets > 1 then
+			width *= 0.72
+		end
 		tracer.part.Position = head
-		tracer.tail.Position = tail - head
-		tracer.beam.Width0 = width * fade
+		tracer.tail.Position = if tracer.player == Players.LocalPlayer
+			then localTail(tracer, tail - head, eye, pixel, fade, camera)
+			else tail - head
+		tracer.beam.Width0 = width * fade * fade
+		tracer.beam.Width1 = width * 0.06 * fade
+		tracer.glow.Width0 = width * style.glowScale * fade
+		tracer.glow.Width1 = width * 0.35 * fade
 		if tracer.wake then
 			tracer.wake.Width1 = profile.wake * fade
 		end
@@ -482,7 +552,7 @@ local function observe(
 	fire(state, visualStart, unitDirection, ads and hand == nil)
 	local projectiles = Ballistics.launch(character, origin, unitDirection, weapon, ads, shot, bloom)
 	for _, projectile in projectiles do
-		spawnTracer(player, root, weapon, projectile, visualStart, shot)
+		spawnTracer(player, root, weapon, projectile, visualStart, shot, ads and hand == nil)
 	end
 end
 
@@ -491,7 +561,6 @@ function Effects.update(root: BasePart, weapon: Weapon, muzzle: Vector3?, dt: nu
 	if not camera then
 		return
 	end
-	updateTracers(dt, camera)
 	local device = audioOutput(camera)
 	observe(Players.LocalPlayer, root, weapon, nil, camera, device, muzzle)
 	for _, player in Players:GetPlayers() do
@@ -509,6 +578,7 @@ function Effects.update(root: BasePart, weapon: Weapon, muzzle: Vector3?, dt: nu
 			observe(player, other, equipped, hand, camera, device, nil)
 		end
 	end
+	updateTracers(dt, camera)
 	for player, state in shooters do
 		if not state.seen then
 			state.container:Destroy()

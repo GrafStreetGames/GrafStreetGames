@@ -21,11 +21,11 @@ local paints = {
 }
 -- Receiver limits, fore-end, muzzle station, sight height, stock reach and finish.
 local plans = {
-	Relay = { -12, 26, 62, 84, 34, 39, "527C83", "70F9DD", "E9B755" },
-	Zip = { -11, 18, 37, 53, 30, 29, "B84F56", "FF9B53", "F2C6A1" },
+	Relay = { -12, 26, 62, 84, 31, 39, "527C83", "70F9DD", "E9B755" },
+	Zip = { -11, 18, 37, 53, 29, 29, "B84F56", "FF9B53", "F2C6A1" },
 	Breaker = { -13, 28, 60, 77, 30, 41, "CC773D", "FFB733", "E2C393" },
-	Vesper = { -17, 30, 69, 119, 39, 47, "A8BFC2", "63E9FF", "E56E54" },
-	Cadence = { -27, 22, 57, 79, 35, 38, "36628B", "FF6C89", "EAB96C" },
+	Vesper = { -17, 30, 69, 139, 35, 47, "A8BFC2", "63E9FF", "E56E54" },
+	Cadence = { -27, 22, 57, 79, 32, 38, "36628B", "FF6C89", "EAB96C" },
 	Beacon = { -8, 17, 23, 32, 28, 0, "E3B862", "84F3D5", "EC8057" },
 }
 local function build(name, plan, field)
@@ -39,7 +39,7 @@ local function build(name, plan, field)
 	local smg = name == "Zip"
 	local pump = name == "Breaker"
 	local bull = name == "Cadence"
-	local body = if pistol then 5 elseif pump or bull then 8 else 7
+	local body = if pistol then 4.6 elseif pump or bull then 7 else 6
 	local height = if pistol then 21 elseif smg then 22 else 24
 	local motion = nil
 	local function box(tag, color, from, to, x, w, low, high, fine)
@@ -70,6 +70,22 @@ local function build(name, plan, field)
 		end
 		p.Parent = model
 		return p
+	end
+	-- Cylinder axes follow the bore unless a transverse pin is requested.
+	local function lathe(tag, color, a, b, y, d, fine)
+		local p = box(tag, color, a, b, 0, d, y - d / 2, y + d / 2, fine)
+		if p then
+			p.Shape = r.Enum.PartType.Cylinder
+			p.Size = V(b - a, d, d) * unit
+			p.CFrame = p.CFrame * r.CFrame.Angles(0, math.pi / 2, 0)
+		end
+		return p
+	end
+	local function chamfer(tag, color, a, b, x, h, w, angle)
+		for _, side in { -1, 1 } do
+			local p = box(tag, color, a, b, x * side, w, h - 0.6, h + 0.6)
+			p.CFrame = p.CFrame * r.CFrame.Angles(0, 0, math.rad(angle * side))
+		end
 	end
 	local function sides(tag, color, a, b, offset, width, bottom, top, fine)
 		for _, sign in { -1, 1 } do
@@ -174,11 +190,11 @@ local function build(name, plan, field)
 	for i = 0, 2 do
 		sides("Code", "light", rear + 6 + i * 3, rear + 8 + i * 3, body + 0.6, 1, 10, 12, true)
 	end
-	box("Barrel", "carbon", front - 2, muzzle - 1, 0, 6, 14, 20)
+	lathe("Barrel", "carbon", front - 2, muzzle - 1, 17, if sniper then 4 else 5.5)
 	-- Different fore-end construction and muzzle assemblies for each role.
 	if pump then
-		box("UpperTube", "steel", front, muzzle - 4, 0, 9, 15, 21)
-		box("FeedTube", "shadow", front, muzzle - 8, 0, 7, 6, 13)
+		lathe("UpperTube", "steel", front, muzzle - 4, 17, 9)
+		lathe("FeedTube", "shadow", front, muzzle - 8, 9.5, 7)
 		box("Clamp", "trim", nose + 3, nose + 6, 0, 10, 6, 21)
 		motion = "Action"
 		box("Pump", "carbon", front + 4, nose, 0, 14, 4, 14)
@@ -217,53 +233,114 @@ local function build(name, plan, field)
 		if smg then
 			box("HandStop", "carbon", nose - 6, nose, 0, 8, 0, 12)
 			box("FingerRest", "coat", nose - 10, nose - 4, 0, 8, 3, 9)
-			box("Can", "shadow", nose + 1, muzzle - 3, 0, 11, 12, 22)
+			lathe("Can", "shadow", nose + 1, muzzle - 3, 17, 10)
 		elseif bull then
 			box("Bridge", "coat", front - 4, nose - 7, 0, 9, 3, 7)
 			box("AngledGrip", "shadow", nose - 14, nose - 6, 0, 9, 4, 11)
-			box("Coil", "steel", nose, muzzle - 5, 0, 8, 13, 21)
+			lathe("Coil", "steel", nose, muzzle - 5, 17, 8)
 			for j = 0, 2 do
-				box("Inductor", "trim", nose + 2 + j * 4, nose + 4 + j * 4, 0, 10, 12, 22)
+				lathe("Inductor", "trim", nose + 2 + j * 4, nose + 3 + j * 4, 17, 9)
 			end
 		elseif sniper then
 			sides("Bipod", "carbon", front + 5, nose + 6, 5, 3, 6, 9)
 			sides("Foot", "coat", nose + 2, nose + 8, 5, 4, 5, 10)
-			box("Sleeve", "edge", nose, muzzle - 22, 0, 7, 14, 20)
+			lathe("Sleeve", "steel", nose, muzzle - 16, 17, 4.5)
 			box("Isolator", "trim", nose + 2, nose + 5, 0, 9, 13, 21)
-			box("Dampener", "shadow", muzzle - 22, muzzle - 4, 0, 11, 12, 22)
+			lathe("Dampener", "shadow", muzzle - 16, muzzle - 4, 17, 6.5)
 			for j = 0, 3 do
-				box("Baffle", "steel", muzzle - 21 + j * 4, muzzle - 19 + j * 4, 0, 12, 11, 23, true)
+				lathe("Baffle", "steel", muzzle - 15 + j * 2, muzzle - 14 + j * 2, 17, 7, true)
 			end
 		else
 			box("Stop", "coat", nose - 9, nose - 5, 0, 10, 4, 11)
 			box("GasBlock", "steel", nose - 1, nose + 4, 0, 10, 12, 23)
-			box("Sleeve", "edge", nose + 3, nose + 11, 0, 7, 14, 20)
+			lathe("Sleeve", "edge", nose + 3, nose + 11, 17, 6)
 		end
 	end
 	if not pistol then
 		ribbed(front - 3, nose - 2, height, 8)
 	end
-	local brake = if pump then 13 elseif sniper then 12 else 9
-	box("Brake", "steel", muzzle - 7, muzzle, 0, brake, 17 - brake / 2, 17 + brake / 2)
-	box("Crown", "carbon", muzzle - 2, muzzle, 0, brake + 1, 16.5 - brake / 2, 17.5 + brake / 2)
-	box("Bore", "void", muzzle, muzzle + 1, 0, brake - 4, 19 - brake / 2, 15 + brake / 2, true)
+	local brake = if pump then 11 elseif sniper then 7 else 8
+	lathe("Brake", "steel", muzzle - 7, muzzle, 17, brake)
+	lathe("Crown", "carbon", muzzle - 2, muzzle, 17, brake + 0.7)
+	lathe("Bore", "void", muzzle, muzzle + 0.15, 17, brake - 2, true)
 	for j = 1, 2 do
-		sides("Cut", "void", muzzle - 2 - j * 2, muzzle - 1 - j * 2, brake / 2, 1, 15, 19, true)
+		sides("Cut", "void", muzzle - 2 - j * 2, muzzle - 1 - j * 2, brake / 2, 0.4, 16, 18, true)
+	end
+	chamfer("ReceiverBevel", "steel", rear + 1, front, body - 0.6, height - 1.4, 3, -36)
+	chamfer("TopEdge", "edge", front, nose, body - 1, height - 2, 3.4, -45)
+	chamfer("Undercut", "steel", rear + 2, front, body - 0.7, 10, 3, 42)
+	for _, f in { rear + 3, front - 4, nose - 4 } do
+		local pin = box("Pin", "carbon", f - 1.2, f + 1.2, 0, body * 2 + 4, 12, 14.4, true)
+		if pin then
+			pin.Shape = r.Enum.PartType.Cylinder
+		end
+		sides("PinSlot", "edge", f - 0.65, f + 0.65, body + 2.1, 0.35, 13, 13.4, true)
 	end
 	-- Raised sight picture. Keep the entire optical axis free of geometry.
-	local optic = if pistol then -6 elseif bull then 2 else -3
-	local radius = if sniper then 10 elseif pistol or pump then 5 elseif smg then 6 else 8
-	local depth = if sniper then 32 elseif bull then 14 elseif pump or pistol then 3 else 6
+	local optic = if pistol then -6 elseif bull then 2 elseif sniper then -5 else -2
+	local radius = if sniper then 7.5 elseif pistol or pump then 4.4 elseif smg then 5 else 6
+	local depth = if sniper then 41 elseif bull then 12 elseif pump or pistol then 3 else 6
 	local bottom = eye - radius
 	box("Saddle", "carbon", optic - 2, optic + depth + 2, 0, radius * 2, height - 1, bottom + 1)
 	box("Mount", "steel", optic - 1, optic + depth, 0, radius * 2 + 2, bottom - 1, bottom + 1)
 	if sniper then
-		box("Riser", "shadow", optic + 8, optic + 19, 0, 10, height - 1, bottom)
-		box("Turret", "carbon", optic + 9, optic + 17, 0, 9, eye + radius, eye + radius + 6)
-		box("Dial", "trim", optic + 8, optic + 18, 0, 11, eye + radius + 4, eye + radius + 5)
-		sides("Windage", "steel", optic + 10, optic + 16, radius + 1, 4, eye - 3, eye + 3)
-	end
-	if not pump and not pistol then
+		-- A hollow, faceted tube leaves the world visible through the bore.
+		local function ring(a, b, rad, thickness, color, steps)
+			for k = 0, steps - 1 do
+				local theta = k * 2 * math.pi / steps
+				local w = 2 * (rad + thickness / 2) * math.tan(math.pi / steps)
+				local p = box("Ocular", color, a, b, 0, w, 0, thickness)
+				p.CFrame = CF(0, eye * unit, -(a + b) * unit / 2)
+					* r.CFrame.Angles(0, 0, theta)
+					* CF(0, rad * unit, 0)
+			end
+		end
+		local count = if field then 8 else 12
+		ring(optic, optic + depth, radius, 1.45, "steel", count)
+		ring(optic - 2, optic + 4, radius, 2.1, "carbon", count)
+		ring(optic + depth - 6, optic + depth + 2, radius, 2.3, "carbon", count)
+		for _, f in { optic + 7, optic + 26 } do
+			ring(f, f + 3, radius + 1, 1.5, "shadow", count)
+			box("ScopeBase", "steel", f, f + 3, 0, 8, height, bottom)
+		end
+		if not field then
+			ring(optic + 4, optic + 5, radius + 1, 0.9, "trim", count)
+			ring(optic - 2.5, optic - 2, radius - 0.45, 0.6, "edge", count)
+			local lens = lathe("Glass", "steel", optic + 0.5, optic + 1, eye, 2 * radius)
+			lens.Material = r.Enum.Material.Glass
+			lens.Transparency = 0.86
+			lens.Color = r.Color3.fromRGB(53, 139, 179)
+		end
+		local turret = box("Dial", "carbon", optic + 12, optic + 21, 0, 6, eye + radius, eye + radius + 5)
+		turret.Shape = r.Enum.PartType.Cylinder
+		turret.Size = V(6, 9, 9) * unit
+		turret.CFrame = turret.CFrame * r.CFrame.Angles(0, 0, math.pi / 2)
+		if not field then
+			for _, top in { eye + radius + 1, eye + radius + 4.5 } do
+				local lip = box("DialLip", "steel", optic + 12, optic + 21, 0, 1, top, top + 1)
+				lip.Shape = r.Enum.PartType.Cylinder
+				lip.Size = V(1, 10, 10) * unit
+				lip.CFrame = lip.CFrame * r.CFrame.Angles(0, 0, math.pi / 2)
+			end
+			for j = 0, 9 do
+				local tick = box("Knurl", if j == 0 then "trim" else "shadow", 0, 1, 0, 0.65, 0, 3)
+				tick.CFrame = CF(0, (eye + radius + 3) * unit, -(optic + 16.5) * unit)
+					* r.CFrame.Angles(0, j * math.pi / 5, 0)
+					* CF(0, 0, 4.48 * unit)
+			end
+		end
+		local knob = box("Windage", "carbon", optic + 13, optic + 20, 0, 23, eye - 3.5, eye + 3.5)
+		knob.Shape = r.Enum.PartType.Cylinder
+		-- Only the outer knobs should be solid.
+		knob.Size = V(4, 7, 7) * unit
+		knob.CFrame = knob.CFrame * CF(10 * unit, 0, 0)
+		local handle = box("BoltStem", "steel", rear + 5, rear + 7, body + 4, 10, 15, 17)
+		handle.Shape = r.Enum.PartType.Cylinder
+		handle:SetAttribute("Motion", "Action")
+		local ball = box("BoltHandle", "carbon", rear + 3, rear + 9, body + 9, 6, 13, 19)
+		ball.Shape = r.Enum.PartType.Ball
+		ball:SetAttribute("Motion", "Action")
+	elseif not pump and not pistol then
 		local top = eye + radius
 		sides("Housing", "shadow", optic, optic + depth, radius, 2, bottom, top - 2)
 		sides("Shoulder", "steel", optic, optic + depth, radius - 1, 2, top - 2, top)
@@ -284,47 +361,12 @@ local function build(name, plan, field)
 		box("Blade", "carbon", nose - 4, nose, 0, 3, height, eye - 1)
 		box("BladePip", "lamp", nose - 5, nose - 3, 0, 2, eye - 2, eye - 1)
 	end
-	sides("Pip", "light", optic - 2, optic - 1, radius, 1.25, eye - 0.625, eye + 0.625)
+	if not sniper then
+		sides("Pip", "light", optic - 2, optic - 1, radius, 1, eye - 0.5, eye + 0.5)
+	end
 	-- Individual sight profiles, with the detailing concentrated around the ocular face.
 	if sniper then
-		for _, station in { optic - 2, optic + depth - 2 } do
-			for i = 0, 2 do
-				sides(
-					"Ocular",
-					"steel",
-					station,
-					station + 3,
-					radius - 1 - i,
-					2,
-					eye + radius - 4 + i,
-					eye + radius - 2 + i
-				)
-				sides(
-					"Ocular",
-					"steel",
-					station,
-					station + 3,
-					radius - 1 - i,
-					2,
-					bottom + 2 - i,
-					bottom + 4 - i
-				)
-			end
-		end
-		for j = 0, 4 do
-			sides(
-				"FocusRib",
-				"edge",
-				optic + 2 + j * 2,
-				optic + 3 + j * 2,
-				radius + 2,
-				1,
-				eye - 4,
-				eye + 4,
-				true
-			)
-		end
-		box("Index", "trim", optic - 2, optic, 0, 1, eye + radius - 1, eye + radius + 1, true)
+		box("Index", "trim", optic - 3, optic - 2, 0, 1, eye + radius, eye + radius + 1, true)
 	elseif bull then
 		-- Offset burst counter and a luminous three-tick identity.
 		box("Computer", "steel", optic - 1, optic + 12, -11, 6, height - 2, eye + 3)
@@ -381,15 +423,29 @@ local function build(name, plan, field)
 		end
 		box("Pilot", "lamp", rear - 2, rear - 1, -3, 2, 13, 15)
 	end
-	for tag, pos in { Muzzle = V(0, 17, -muzzle - 1.2), Sight = V(0, eye, -optic) } do
+	local rest = if pistol
+		then V(-9, -1, 1)
+		elseif smg then V(-10, 5, -28)
+		elseif pump then V(-11, 7, -46)
+		elseif bull then V(-11, 5, -39)
+		elseif sniper then V(-11, 8, -56)
+		else V(-11, 8, -44)
+	for tag, pos in
+		{
+			Support = rest,
+			MagGrip = V(-9, base + 3, -mag),
+			Muzzle = V(0, 17, -muzzle - 1.2),
+			Sight = V(0, eye, -optic),
+		}
+	do
 		local pin = r.Instance.new("Attachment")
 		pin.Name = tag
 		pin.CFrame = CF(pos * unit)
 		pin.Parent = model.PrimaryPart
 	end
 	local path = "assets/weapons/" .. model.Name .. ".rbxm"
-	fs.writeFile(path, r.serializeModel({ model }))
-	local check = r.deserializeModel(fs.readFile(path))[1]
+	local data = r.serializeModel({ model })
+	local check = r.deserializeModel(data)[1]
 	assert(check.PrimaryPart == check.Grip and check.Grip.CFrame == CF())
 	assert(check.Grip.Muzzle.CFrame.Z < 0 and check.Grip.Sight.CFrame.Y > 0)
 	assert(check.Magazine and check.Barrel and check.Receiver)
@@ -397,10 +453,21 @@ local function build(name, plan, field)
 	assert(n * 12 <= (if field then 4000 else 15000))
 	for _, p in check:GetChildren() do
 		assert(p:IsA("Part") and p.Anchored and not p.CanCollide and not p.CanTouch and not p.CanQuery)
-		local delta = check.Grip.Sight.CFrame.Position - p.CFrame.Position
-		assert(delta.Z < 0 or math.abs(delta.X) > p.Size.X / 2 or math.abs(delta.Y) > p.Size.Y / 2, p.Name)
+		-- Check the sight axis through the entire optic, including its rear lip.
+		-- Panels rotate about the bore. Cylinders have an axial or transverse orientation.
+		local origin = check.Grip.Sight.CFrame.Position
+		local point = p.CFrame:PointToObjectSpace(V(origin.X, origin.Y, p.CFrame.Z))
+		local half = p.Size / 2
+		assert(
+			p.Name == "Glass"
+				or math.abs(point.X) > half.X
+				or math.abs(point.Y) > half.Y
+				or math.abs(point.Z) > half.Z,
+			p.Name
+		)
 	end
-	print(check.Name, n, "blocks")
+	fs.writeFile(path, data)
+	print(check.Name, n, "parts")
 end
 for name, plan in plans do
 	build(name, plan, false)
