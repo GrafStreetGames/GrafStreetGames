@@ -3,7 +3,7 @@
 # pin MagGrip (21,9,-9)
 # pin Muzzle (78.2,0,17)
 # pin Sight (-2,0,30)
-# pin Support (42,11,3)
+# pin Support (42,11,-1)
 B_Static_SmoothPlastic_Grip_001 = box(3,3,6,at=(0,0,0)) | color(0.188,0.208,0.243)
 B_Static_SmoothPlastic_Handle_002 = extrude2d([(-9,-12),(1,-12),(6,11),(-5,11)],-3.8,3.8,plane="xz") | bevel(all,0.9,segs=1) | color(0.188,0.208,0.243)
 B_Static_Metal_Receiver_003 = extrude2d([(-12,17),(-5,9),(33,9),(33,19),(28,23),(-12,23)],-5.4,5.4,plane="xz") | bevel(all,1.8,segs=1) | cut(extrude2d([(-13,-3.78),(-5,-5.4),(-5,-7.4),(-13,-7.4)],8,24,plane="xy")) | cut(extrude2d([(-13,3.78),(-5,5.4),(-5,7.4),(-13,7.4)],8,24,plane="xy")) | color(0.268,0.294,0.345)
