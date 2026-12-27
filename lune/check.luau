@@ -14,8 +14,9 @@ if not fs.isFile(TYPES_PATH) then
 end
 
 local STEPS = {
-	{ "format", "stylua", { "--check", "src", "lune" } },
+	{ "format", "stylua", { "--check", "src", "lune", "tools/city" } },
 	{ "lint", "selene", { "src" } },
+	{ "city", "lune", { "run", "test-city" } },
 	{ "build", "rojo", { "build", "--output", "build/check.rbxl" } },
 	{ "sourcemap", "rojo", { "sourcemap", "--include-non-scripts", "--output", "sourcemap.json" } },
 	{
