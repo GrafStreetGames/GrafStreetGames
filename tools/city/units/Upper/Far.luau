@@ -172,7 +172,7 @@ return function(k: Kit.Kit)
 		local a = i * 12 + 6 + (i % 4) * 2
 		local x, z = around(a, 790 + (i % 3) * 45)
 		if not gap(a) then
-			local top = math.min((130 + (i * 71) % 170) * cluster(a), 390)
+			local top = math.min((130 + (i * 71) % 170) * cluster(a), 340)
 			tower(x, z, 60 + (i * 23) % 46, top, 0.45, 1, i + 3)
 		end
 	end
@@ -181,7 +181,7 @@ return function(k: Kit.Kit)
 		local a = i * 12 + 1.5
 		local x, z = around(a, 1010 + (i % 3) * 70)
 		if not gap(a) then
-			local top = math.min((150 + (i * 97) % 210) * cluster(a), 450)
+			local top = math.min((150 + (i * 97) % 210) * cluster(a), 400)
 			tower(x, z, 80 + (i * 31) % 60, top, 0.72, 0, i + 1)
 		end
 	end
