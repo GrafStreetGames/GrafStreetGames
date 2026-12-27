@@ -31,7 +31,8 @@ function Health.resolve(
 	player: Player,
 	root: BasePart,
 	hits: { [BasePart]: { damage: number, headshot: boolean, direction: Vector3 } },
-	now: number
+	now: number,
+	weaponName: string?
 )
 	-- Keep feedback with weapon state. Animation and movement share the root payload budget.
 	local shooter = root.Parent and root.Parent:FindFirstChildOfClass("Humanoid")
@@ -69,6 +70,7 @@ function Health.resolve(
 		local dealt = math.min(hp, hit.damage)
 		victim:SetAttribute("CombatHealth", hp - dealt)
 		humanoid:SetAttribute("CombatHurtAt", now)
+		humanoid:SetAttribute("CombatHurtBy", player.UserId)
 		humanoid:SetAttribute("CombatHurtDirection", hit.direction)
 		humanoid:SetAttribute("CombatHurtCount", numberAttribute(humanoid, "CombatHurtCount", 0) + 1)
 		total += dealt
@@ -76,6 +78,10 @@ function Health.resolve(
 		if dealt >= hp then
 			lethal = true
 			humanoid:SetAttribute("CombatEliminatedBy", player.UserId)
+			-- For the death card and kill feed. The distance is root to root.
+			humanoid:SetAttribute("CombatEliminatedWith", weaponName)
+			humanoid:SetAttribute("CombatEliminatedHead", hit.headshot)
+			humanoid:SetAttribute("CombatEliminatedDistance", (victim.Position - root.Position).Magnitude)
 			if target and shooter then
 				shooter:SetAttribute("CombatKills", numberAttribute(shooter, "CombatKills", 0) + 1)
 			end

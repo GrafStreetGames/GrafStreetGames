@@ -1,6 +1,6 @@
 # The city map (greybox)
 
-`Workspace.City` is a **greybox** of the two-level map: the layout is approved, the look is not made. A prettier bake with the same layout is meant to replace the model. Teams are 15 v 15 ([decided](GAME_DESIGN.md)); the mode is still undecided, and no team code exists.
+`Workspace.City` is a **greybox** of the two-level map: the layout is approved, the look is not made. A prettier bake with the same layout is meant to replace the model. Teams are 15 v 15 ([decided](GAME_DESIGN.md)). The [match](GAME_DESIGN.md#the-match-working-assumption) runs on this map; its mode is a working assumption.
 
 ## Layout
 
@@ -17,9 +17,9 @@ North is -z. The south half is the north half turned by 180 degrees. Distances a
 | -24 | Plaza floor, objective B, the service tunnel |
 | -90 | Kill height. Anyone who falls into the rifts dies here |
 
-- **Objectives:** B is on the plaza floor in the middle, A (west) and C (east) are on the upper courts at x = ±384, open to the street below. They are markers only: no capture logic exists.
+- **Objectives:** B is on the plaza floor in the middle, A (west) and C (east) are on the upper courts at x = ±384, open to the street below. The match captures them: the zones are in `src/shared/Config/Maps/CityMatch.luau`, and the painted ring (parts named `A`, `B`, `C` in a folder called `Objectives`) fills with the capturing team's colour.
 - **Working assumptions, not decided:** A and C above with B below, 12 gate pairs, and a glass roof that starts closed (the greybox still has 12 of 60 panes open).
-- **Bases:** north and south ends (z = ±450), two storeys, four spawns each. The spawns are neutral: the game has no teams yet, so anyone can appear in either base.
+- **Bases:** north and south ends (z = ±450), two storeys, four spawns each. The match switches the map's four neutral spawns per base off and makes 15 team pads per base, all facing the plaza.
 - **Ways between levels:** stairs in wells, stairs to the gallery and plaza, two long flights through the open gap, the tunnel ramps, the court openings, open panes in the glass roof and the rifts.
 - **Towers:** four, standing on the plaza's edge, named in the model.
 
@@ -51,7 +51,7 @@ North is -z. The south half is the north half turned by 180 degrees. Distances a
 
 The map walls run through the outermost buildings. A shot only meets one high above them, on its way out of the map.
 
-Dead players come back after the combat lane's respawn time (`src/server/Respawn.server.luau`): the movement setup turns the Humanoid state machine off, so the engine's own respawn does not run.
+The movement setup turns the Humanoid state machine off, so the engine's own respawn does not run. On this map the match brings players back (`src/server/Match`); other places use `src/server/Respawn.server.luau`.
 
 The bounds and the kill height are in `src/shared/Config/Maps/City.luau`, outside the model, so a new bake keeps them.
 
@@ -91,10 +91,10 @@ These are nominal values from the configured speeds on straight, level paths, no
 - **What `RequireMarkedWalls = true` solves:** only parts tagged `PortalWall` (the 24 gate panels) take portals, so the two points above go away. It changes nothing for wall running or shots. All 24 gate panels accept a portal with that rule on (checked by calling the placement code with it), so the map is ready. Portals lane.
 - **Gates 7 and 8 look into the base doorways.** From gate 7 both doors of the north base are in clear sight 68 studs away, and from gate 8 both south doors at 49 (rays against collidable parts). The spawn pads stay hidden behind the lobby wall. Left for the layout work.
 - The south reaches B about 1.5 s sooner than the north, the open ground around the terraces is exposed, and under-layer sight lines are long (earlier review, not re-measured here).
-- Spawns are neutral with no protection time, so either side can appear in either base.
+- Enemies can walk or portal into a base. Spawns only have short protection and a pad choice away from them.
 
 ## Still placeholder
 
 - Every surface, building, tower, tree, sign and person is greybox. People are static (`person_greybox`) and do not flee.
 - Shuttles, hologram, traffic and lifts do not move. No destruction, no interiors, no living signs.
-- No objective or team logic, no spawn protection.
+- The match HUD and markers are a first version.

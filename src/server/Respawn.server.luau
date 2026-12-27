@@ -2,7 +2,15 @@
 -- Brings dead players back. The movement setup turns the Humanoid state machine off, and without it a Humanoid
 -- at zero health never enters Dead, so the engine's own respawn does not run.
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+-- On the city map the match owns death and respawn (src/server/Match). This stays for the other places.
+local Map = require(ReplicatedStorage:WaitForChild("Shared").Config.Maps.City)
+if Workspace:FindFirstChild(Map.Model) then
+	return
+end
 
 -- Seconds between tries when loading a character fails. After the last one the player stays dead.
 local RETRY_DELAYS = { 1, 2, 4 }
