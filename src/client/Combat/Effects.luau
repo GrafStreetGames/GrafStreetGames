@@ -1,4 +1,5 @@
 --!strict
+local weaponAttribute = require(script.Parent.WeaponAttributes)
 -- Cosmetics only. Each observer keeps one reusable voice per streamed shooter.
 local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
@@ -147,7 +148,7 @@ local function equip(root: BasePart, weapon: Weapon, device: AudioDeviceOutput, 
 		model = model,
 		muzzle = muzzle,
 		voice = voice,
-		shot = (root:GetAttribute("CombatShot") :: number?) or 0,
+		shot = (weaponAttribute(root, "CombatShot") :: number?) or 0,
 		seen = true,
 	}
 end
@@ -298,8 +299,8 @@ local function observe(
 		return
 	end
 	state.seen = true
-	local shot: number = (root:GetAttribute("CombatShot") :: number?) or 0
-	local direction: Vector3 = (root:GetAttribute("CombatShotDirection") :: Vector3?)
+	local shot: number = (weaponAttribute(root, "CombatShot") :: number?) or 0
+	local direction: Vector3 = (weaponAttribute(root, "CombatShotDirection") :: Vector3?)
 		or root.CFrame.LookVector
 	if hand and state.model and state.muzzle then
 		-- The shot direction is only replicated on fire. Follow the body between bursts.
@@ -336,8 +337,8 @@ local function observe(
 	local head = character:FindFirstChild("Head")
 	local fallbackOrigin = if hand and muzzle then muzzle else camera.CFrame.Position
 	local origin = if head and head:IsA("BasePart") then head.Position else fallbackOrigin
-	local ads = root:GetAttribute("CombatShotADS") == true
-	local rawBloom = root:GetAttribute("CombatShotBloom")
+	local ads = weaponAttribute(root, "CombatShotADS") == true
+	local rawBloom = weaponAttribute(root, "CombatShotBloom")
 	local bloom: number? = if typeof(rawBloom) == "number" and rawBloom == rawBloom then rawBloom else nil
 	local look = root.CFrame.LookVector
 	local unitDirection = if direction.Magnitude > 1e-4
@@ -370,7 +371,7 @@ function Effects.update(root: BasePart, weapon: Weapon, muzzle: Vector3?, dt: nu
 		if not other or not other:IsA("BasePart") or not hand or not hand:IsA("BasePart") then
 			continue
 		end
-		local equipped = Combat.Weapons[(other:GetAttribute("CombatWeapon") :: number?) or 0]
+		local equipped = Combat.Weapons[(weaponAttribute(other, "CombatWeapon") :: number?) or 0]
 		if equipped and ((other:GetAttribute("CombatHealth") :: number?) or 0) > 0 then
 			observe(player, other, equipped, hand, camera, device, nil)
 		end

@@ -1,4 +1,5 @@
 --!strict
+local weaponAttribute = require(script.Parent.WeaponAttributes)
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -34,7 +35,7 @@ local function render(dt: number)
 		clear()
 		return
 	end
-	local slot = root:GetAttribute("CombatWeapon")
+	local slot = weaponAttribute(root, "CombatWeapon")
 	local weapon = Config.Weapons[if type(slot) == "number" then slot else Config.StarterIndex]
 	if root ~= previousRoot then
 		clear()

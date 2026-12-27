@@ -1,4 +1,5 @@
 --!strict
+local weaponAttribute = require(script.Parent.WeaponAttributes)
 -- Local presentation only. Shots and their direction belong to the simulation.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -95,7 +96,7 @@ local function equip(camera: Camera, root: BasePart, weapon: Weapon): Rig?
 		pump = model:FindFirstChild("Pump") ~= nil,
 		baseFov = camera.FieldOfView,
 		lastFov = camera.FieldOfView,
-		shot = (root:GetAttribute("CombatShot") :: number?) or 0,
+		shot = (weaponAttribute(root, "CombatShot") :: number?) or 0,
 		firedAt = -math.huge,
 		aim = 0,
 		stride = 0,
@@ -151,16 +152,16 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 		return nil
 	end
 
-	local shot: number = (root:GetAttribute("CombatShot") :: number?) or 0
+	local shot: number = (weaponAttribute(root, "CombatShot") :: number?) or 0
 	if shot ~= rig.shot then
 		rig.firedAt = if shot > rig.shot then now else -math.huge
 		rig.shot = shot
 	end
 	local age = now - rig.firedAt
 	local kick = weapon.kick * math.exp(-tuning.recovery * age)
-	local reloadEnd: number = (root:GetAttribute("CombatReloadUntil") :: number?) or 0
-	local equipEnd: number = (root:GetAttribute("CombatEquipUntil") :: number?) or 0
-	local aiming = root:GetAttribute("CombatADS") and reloadEnd <= now and equipEnd <= now
+	local reloadEnd: number = (weaponAttribute(root, "CombatReloadUntil") :: number?) or 0
+	local equipEnd: number = (weaponAttribute(root, "CombatEquipUntil") :: number?) or 0
+	local aiming = weaponAttribute(root, "CombatADS") and reloadEnd <= now and equipEnd <= now
 	updateAim(rig, if aiming then 1 else 0, weapon.zoom, dt)
 
 	-- Pose directly from replicated deadlines so cancellation and rollback undo the animation.

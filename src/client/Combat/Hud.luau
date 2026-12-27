@@ -1,4 +1,5 @@
 --!strict
+local weaponAttribute = require(script.Parent.WeaponAttributes)
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -121,7 +122,7 @@ local function build(playerGui: PlayerGui, root: BasePart)
 		hits = hits,
 		result = result,
 		warning = warning,
-		shot = (root:GetAttribute("CombatShot") :: number?) or 0,
+		shot = (weaponAttribute(root, "CombatShot") :: number?) or 0,
 		kick = 0,
 		hit = (root:GetAttribute("CombatHitCount") :: number?) or 0,
 		hitUntil = 0,
@@ -143,11 +144,11 @@ end
 local function updateStatus(ui: View, weapon: Weapon, now: number)
 	local root = ui.root
 	local input = UserInputService.PreferredInput
-	local slot = (root:GetAttribute("CombatWeapon") :: number?) or 1
+	local slot = (weaponAttribute(root, "CombatWeapon") :: number?) or 1
 	local health = (root:GetAttribute("CombatHealth") :: number?) or Combat.MaxHealth
-	local ammo = (root:GetAttribute("CombatAmmo") :: number?) or weapon.magazine
-	local reserve = (root:GetAttribute("CombatReserve") :: number?) or weapon.reserve
-	local remaining = ((root:GetAttribute("CombatReloadUntil") :: number?) or 0) - now
+	local ammo = (weaponAttribute(root, "CombatAmmo") :: number?) or weapon.magazine
+	local reserve = (weaponAttribute(root, "CombatReserve") :: number?) or weapon.reserve
+	local remaining = ((weaponAttribute(root, "CombatReloadUntil") :: number?) or 0) - now
 	local fraction = math.clamp(health / Combat.MaxHealth, 0, 1)
 	local healthColor = if fraction <= 0.25 then red else mint
 	ui.hp.Text = tostring(math.ceil(health))
@@ -186,7 +187,7 @@ local function positionMark(frame: Frame, radius: number)
 end
 
 local function updateAim(ui: View, camera: Camera, weapon: Weapon, dt: number)
-	local shot = (ui.root:GetAttribute("CombatShot") :: number?) or 0
+	local shot = (weaponAttribute(ui.root, "CombatShot") :: number?) or 0
 	ui.kick *= math.exp(-Combat.Viewmodel.recovery * dt)
 	if shot > ui.shot then
 		ui.kick = math.min(ui.kick + weapon.kick, 3)
@@ -194,8 +195,8 @@ local function updateAim(ui: View, camera: Camera, weapon: Weapon, dt: number)
 		ui.kick = 0
 	end
 	ui.shot = shot
-	local ads = ui.root:GetAttribute("CombatADS")
-	local bloom = (ui.root:GetAttribute("CombatBloom") :: number?) or 0
+	local ads = weaponAttribute(ui.root, "CombatADS")
+	local bloom = (weaponAttribute(ui.root, "CombatBloom") :: number?) or 0
 	local spread = (if ads then weapon.adsSpread else weapon.spread) + bloom
 	local focal = camera.ViewportSize.Y / (2 * math.tan(math.rad(camera.FieldOfView / 2)))
 	local radius = math.clamp(focal * math.tan(math.rad(spread)), if ads then 6 else 10, 65)

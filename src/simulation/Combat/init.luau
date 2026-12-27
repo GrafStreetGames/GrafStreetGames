@@ -133,17 +133,18 @@ function Combat.SimulatePlayer(
 	if not character or humanoid.Health <= 0 or not Health.step(root, now, dt) then
 		return
 	end
-	if root:GetAttribute("CombatWeapon") == nil then
-		root:SetAttribute("CombatWeapon", Config.StarterIndex)
+	if humanoid:GetAttribute("CombatWeapon") == nil then
+		humanoid:SetAttribute("CombatWeapon", Config.StarterIndex)
 	end
-	local rawBloom = root:GetAttribute("CombatBloom")
+	local rawBloom = humanoid:GetAttribute("CombatBloom")
 	local bloom = if typeof(rawBloom) == "number" and rawBloom > 0 then rawBloom else 0
 	if bloom > 0 and dt > 0 then
 		bloom = math.max(0, bloom - BLOOM_RECOVERY * dt)
-		root:SetAttribute("CombatBloom", bloom)
+		humanoid:SetAttribute("CombatBloom", bloom)
 	end
 	local direction = aim(context)
-	local fired, rawShotADS = WeaponState.step(root, Config.Weapons, {
+	-- Separate weapon prediction from the character root's animation and health attributes.
+	local fired, rawShotADS = WeaponState.step(humanoid, Config.Weapons, {
 		fire = direction ~= nil and read(context, "CombatShoot") == true,
 		ads = read(context, "CombatZoom") == true,
 		reload = read(context, "CombatReload") == true,
@@ -157,16 +158,16 @@ function Combat.SimulatePlayer(
 	local shotADS = rawShotADS == true
 	local shotBloom = bloom
 	-- An in-progress burst may finish after the camera binding disappears.
-	local previous = root:GetAttribute("CombatShotDirection")
+	local previous = humanoid:GetAttribute("CombatShotDirection")
 	local ray = direction or (if typeof(previous) == "Vector3" then previous else root.CFrame.LookVector)
-	root:SetAttribute("CombatShotDirection", ray)
-	root:SetAttribute("CombatShotADS", shotADS)
-	root:SetAttribute("CombatShotBloom", shotBloom)
+	humanoid:SetAttribute("CombatShotDirection", ray)
+	humanoid:SetAttribute("CombatShotADS", shotADS)
+	humanoid:SetAttribute("CombatShotBloom", shotBloom)
 	if
-		Config.Weapons[root:GetAttribute("CombatWeapon") :: number].automatic
-		or Config.Weapons[root:GetAttribute("CombatWeapon") :: number].burst > 1
+		Config.Weapons[humanoid:GetAttribute("CombatWeapon") :: number].automatic
+		or Config.Weapons[humanoid:GetAttribute("CombatWeapon") :: number].burst > 1
 	then
-		root:SetAttribute("CombatBloom", math.min(BLOOM_MAX, shotBloom + BLOOM_INCREMENT))
+		humanoid:SetAttribute("CombatBloom", math.min(BLOOM_MAX, shotBloom + BLOOM_INCREMENT))
 	end
 	if not RunService:IsServer() then
 		return
@@ -179,8 +180,8 @@ function Combat.SimulatePlayer(
 	then
 		return
 	end
-	local weaponIndex = root:GetAttribute("CombatWeapon")
-	local shotId = root:GetAttribute("CombatShot")
+	local weaponIndex = humanoid:GetAttribute("CombatWeapon")
+	local shotId = humanoid:GetAttribute("CombatShot")
 	if typeof(weaponIndex) ~= "number" or typeof(shotId) ~= "number" then
 		return
 	end
