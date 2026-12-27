@@ -132,6 +132,14 @@ end
 -- Higher than the snap distance, the portal stays where it was aimed.
 near(bottomAt(8), 3.5, "aimed high")
 near(bottomAt(12.4, 6.9), 3.5, "a top corner slides in and stays")
+-- A panel that starts 0.4 above its floor: down to its lower edge. The floor is two parts that meet in the middle.
+local flat = boxes
+boxes = {}
+box(Vector3.new(-30, -2, -30), Vector3.new(0, 0, 30))
+box(Vector3.new(0, -2, -30), Vector3.new(30, 0, 30))
+box(Vector3.new(-7, 0.4, -2), Vector3.new(7, 12.9, 0))
+near(bottomAt(6.65), 0.4, "stops at the panel's edge")
+boxes = flat
 rules.FloorSnap = 0
 near(bottomAt(6.25), 1.75, "turned off")
 rules.FloorSnap = 2.5

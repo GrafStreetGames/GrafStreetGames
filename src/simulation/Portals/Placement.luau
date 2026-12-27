@@ -172,13 +172,21 @@ end
 -- Lowers a spot that already fits onto a floor just below it. The spot stays where it was if that doesn't fit too.
 local function snapToFloor(attempt: Attempt, others: { PortalMath.Portal }, walls: Walls): Walls
 	local bottom = attempt.centre - Vector3.yAxis * (HALF.Y - EDGE) - Vector3.zAxis * SKIN
-	local floor = cast(attempt, bottom, -Vector3.yAxis * (Config.FloorSnap + EDGE))
-	local gap = if floor then floor.Distance - EDGE else 0
+	-- A block, not a ray: a gate's middle can sit right on a seam between two floor parts.
+	local floor = workspace:Blockcast(
+		attempt.wall * CFrame.new(bottom),
+		Vector3.new(1, EDGE, EDGE),
+		-Vector3.yAxis * (Config.FloorSnap + EDGE),
+		attempt.params
+	)
+	local gap = if floor then floor.Distance - EDGE / 2 else 0
 	if gap <= SETTLED then
 		return walls
 	end
 	local before = attempt.centre
 	attempt.centre -= Vector3.yAxis * gap
+	-- The wall itself can end a little above the floor, and then the opening stops at its edge.
+	attempt.centre += fitAxis(attempt, Y, HALF.Y, X, HALF.X) or Vector3.zero
 	-- The drop comes on top of MaxSlide: a slide to a corner has nearly used that up.
 	local lowered = validate(attempt, others, Config.MaxSlide + Config.FloorSnap)
 	if not lowered then
