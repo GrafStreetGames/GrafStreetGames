@@ -103,6 +103,19 @@ return function(PortalMath: any): { [string]: () -> () }
 		near(blocked.position, Vector3.new(4, 0, 0), "stops at the blocker")
 	end
 
+	cases["a grazing shot still gets in when the wall sticks out a little"] = function()
+		local a, b = pair(Vector3.zero, X, Vector3.new(100, 0, 0), Z)
+		local angle = math.rad(80)
+		local shot = Vector3.new(-math.cos(angle), 0, math.sin(angle)) * 40
+		local calls = 0
+		local function wall(): any -- 0.02 studs proud of the portal
+			calls += 1
+			return if calls == 1 then { Distance = (2 - 0.02) / math.cos(angle) } else nil
+		end
+		local start = Vector3.new(2, 0, -2 * math.tan(angle))
+		assert(#PortalMath.cast({ a, b }, start, shot, wall, 4).segments == 2, "blocked by its own wall")
+	end
+
 	cases["an unlinked portal is just wall"] = function()
 		local a = pair(Vector3.zero, X, Vector3.new(100, 0, 0), Z)
 		a.exit = nil

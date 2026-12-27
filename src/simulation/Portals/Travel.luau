@@ -119,7 +119,8 @@ function Travel.step(humanoid: Humanoid, root: BasePart, deltaTime: number)
 	local footDepth = humanoid.HipHeight + root.Size.Y / 2
 	local ignored = root:GetAttribute("PortalExit")
 
-	-- The portal reached first, because the order of getPlaced can differ between client and server.
+	-- The portal reached first, and by name when two are reached together, as in a corner. The order of getPlaced
+	-- can differ between client and server.
 	local soonest = math.huge
 	local entry: PortalRegistry.PlacedPortal? = nil
 	local inside = Vector3.zero
@@ -141,7 +142,9 @@ function Travel.step(humanoid: Humanoid, root: BasePart, deltaTime: number)
 		end
 		if inwardSpeed > MIN_ENTRY_SPEED or (isPushing and inwardSpeed > -MIN_ENTRY_SPEED) then
 			local after, at = arrival(portal, root, footDepth, gap, inwardSpeed, deltaTime)
-			if after and after < soonest and isPathClear(root, portal.cframe * at - inward * 0.1) then
+			local isFirst = after ~= nil
+				and (after < soonest or (after == soonest and entry and portal.part.Name < entry.part.Name))
+			if after and isFirst and isPathClear(root, portal.cframe * at - inward * 0.1) then
 				soonest, entry, inside = after, portal, at
 			end
 		end

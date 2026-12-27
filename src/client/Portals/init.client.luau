@@ -40,7 +40,7 @@ for index = 1, PortalView.MaxLiveViews do
 	windows[index] = PortalWindow.new(folder)
 	viewports[index] = windows[index].viewport
 end
-local scene = SceneCopy.new(viewports)
+local scene = if #windows > 0 then SceneCopy.new(viewports) else nil -- none are copied when views are off
 
 local shown: { [BasePart]: Shown } = {}
 local closing: { Shown } = {}
@@ -155,6 +155,9 @@ local function findCandidates(portals: { PortalRegistry.PlacedPortal }, camera: 
 end
 
 local function updateWindows(portals: { PortalRegistry.PlacedPortal })
+	if not scene then
+		return
+	end
 	local camera = workspace.CurrentCamera
 	local chosen: { [BasePart]: Candidate } = {}
 	for index, candidate in findCandidates(portals, camera) do

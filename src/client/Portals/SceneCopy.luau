@@ -19,9 +19,8 @@ type Data = {
 	pending: { [BasePart]: true },
 	parts: { [BasePart]: { pair: Pair, changed: RBXScriptConnection } },
 	moving: { [BasePart]: Pair },
-	actors: { [Model]: { models: { Model }, pairs: { Pair } } },
+	actors: { [Model]: { models: { Model }, pairs: { Pair }, connections: { RBXScriptConnection } } },
 	staleActors: { [Model]: true },
-	connections: { RBXScriptConnection },
 }
 export type SceneCopy = typeof(setmetatable({} :: Data, SceneCopy))
 
@@ -52,16 +51,24 @@ local KEPT_IN_ACTOR = {
 	"BaseWrap",
 }
 
+-- A change to any of these on a character means copying it again.
+local SHOWN_IN_ACTOR = { "BasePart", "DataModelMesh", "Decal", "SurfaceAppearance", "CharacterAppearance" }
+
+local function isAny(instance: Instance, classes: { string }): boolean
+	for _, class in classes do
+		if instance:IsA(class) then
+			return true
+		end
+	end
+	return false
+end
+
 local function strip(copy: Instance, kept: { string })
 	for _, tag in copy:GetTags() do
 		copy:RemoveTag(tag) -- or code that looks things up by tag would find the copies
 	end
 	for _, child in copy:GetChildren() do
-		local keep = false
-		for _, class in kept do
-			keep = keep or child:IsA(class)
-		end
-		if keep then
+		if isAny(child, kept) then
 			strip(child, kept)
 		else
 			child:Destroy()
@@ -82,14 +89,32 @@ local function actorOf(part: Instance): Model?
 	return actor
 end
 
-local function archivableParts(model: Model): { BasePart }
-	local parts: { BasePart } = {}
-	for _, descendant in model:GetDescendants() do
-		if descendant:IsA("BasePart") and descendant.Archivable then
-			table.insert(parts, descendant)
+-- The parts that end up in a clone, in the same order as in the clone.
+local function archivableParts(model: Instance, parts: { BasePart }?): { BasePart }
+	local found = parts or {}
+	for _, child in model:GetChildren() do
+		if child.Archivable then
+			if child:IsA("BasePart") then
+				table.insert(found, child)
+			end
+			archivableParts(child, found)
 		end
 	end
-	return parts
+	return found
+end
+
+-- Keeps the copies looking like their source. `also` hears about every changed property.
+local function mirror(pair: Pair, also: ((property: string) -> ())?): RBXScriptConnection
+	return pair.source.Changed:Connect(function(property)
+		if MIRRORED[property] then
+			for _, copy in pair.copies do
+				(copy :: any)[property] = (pair.source :: any)[property]
+			end
+		end
+		if also then
+			also(property)
+		end
+	end)
 end
 
 local function cloneActor(actor: Model): Model?
@@ -110,7 +135,6 @@ function SceneCopy.new(targets: { ViewportFrame }): SceneCopy
 			moving = {},
 			actors = {},
 			staleActors = {},
-			connections = {},
 		} :: Data,
 		SceneCopy
 	)
@@ -118,17 +142,15 @@ function SceneCopy.new(targets: { ViewportFrame }): SceneCopy
 	for _, descendant in workspace:GetDescendants() do
 		self:_added(descendant)
 	end
-	self.connections = {
-		workspace.DescendantAdded:Connect(function(descendant)
-			self:_added(descendant)
-		end),
-		workspace.DescendantRemoving:Connect(function(descendant)
-			self:_removing(descendant)
-		end),
-		RunService.Heartbeat:Connect(function()
-			self:_build()
-		end),
-	}
+	workspace.DescendantAdded:Connect(function(descendant)
+		self:_added(descendant)
+	end)
+	workspace.DescendantRemoving:Connect(function(descendant)
+		self:_removing(descendant)
+	end)
+	RunService.Heartbeat:Connect(function()
+		self:_build()
+	end)
 	return self
 end
 
@@ -146,11 +168,6 @@ function SceneCopy._added(self: SceneCopy, descendant: Instance)
 				self.pending[part] = true
 			end
 		end
-	elseif descendant:IsA("CharacterAppearance") then
-		local actor = actorOf(descendant)
-		if actor then
-			self.staleActors[actor] = true
-		end
 	end
 end
 
@@ -158,10 +175,6 @@ function SceneCopy._removing(self: SceneCopy, descendant: Instance)
 	if descendant:IsA("BasePart") then
 		self.pending[descendant] = nil
 		self:_forgetPart(descendant)
-		local actor = actorOf(descendant)
-		if actor and self.actors[actor] then
-			self.staleActors[actor] = true
-		end
 	elseif descendant:IsA("Model") then
 		self.staleActors[descendant] = nil
 		self:_forgetActor(descendant)
@@ -186,6 +199,9 @@ function SceneCopy._forgetActor(self: SceneCopy, actor: Model)
 		for _, model in entry.models do
 			model:Destroy()
 		end
+		for _, connection in entry.connections do
+			connection:Disconnect()
+		end
 		self.actors[actor] = nil
 	end
 end
@@ -203,7 +219,8 @@ function SceneCopy._build(self: SceneCopy)
 	for part in self.pending do
 		self.pending[part] = nil
 		local camera = workspace.CurrentCamera
-		if not (camera and part:IsDescendantOf(camera)) then -- first-person models are only for this screen
+		local isHere = part:IsDescendantOf(workspace)
+		if isHere and not (camera and part:IsDescendantOf(camera)) then -- first-person models are only for this screen
 			local actor = actorOf(part)
 			if actor then
 				self.staleActors[actor] = true -- copied whole next frame, once all its parts are in
@@ -233,13 +250,9 @@ function SceneCopy._copyPart(self: SceneCopy, part: BasePart)
 			self.moving[part] = pair
 		end
 	end
-	local changed = part.Changed:Connect(function(property)
+	local changed = mirror(pair, function(property)
 		if property == "Anchored" or (property == "Transparency" and #pair.copies == 0) then
 			self.pending[part] = true
-		elseif MIRRORED[property] then
-			for _, copy in pair.copies do
-				(copy :: any)[property] = (part :: any)[property]
-			end
 		end
 	end)
 	self.parts[part] = { pair = pair, changed = changed }
@@ -270,7 +283,26 @@ function SceneCopy._copyActor(self: SceneCopy, actor: Model)
 		model.Parent = target
 		models[index] = model
 	end
-	self.actors[actor] = { models = models, pairs = pairs }
+
+	-- Listening on the character itself still says whose part it was once a weapon has been put away.
+	local function refresh(descendant: Instance)
+		if isAny(descendant, SHOWN_IN_ACTOR) then
+			self.staleActors[actor] = true
+		end
+	end
+	local connections = {
+		actor.DescendantAdded:Connect(refresh),
+		actor.DescendantRemoving:Connect(function(descendant)
+			refresh(descendant)
+			if descendant:IsA("BasePart") then
+				self.pending[descendant] = true -- it may have been dropped, and is scenery now
+			end
+		end),
+	}
+	for _, pair in pairs do
+		table.insert(connections, mirror(pair))
+	end
+	self.actors[actor] = { models = models, pairs = pairs, connections = connections }
 end
 
 -- Moves the copies of everything that moves, in one view. Call it for views that are showing, after placing the camera.

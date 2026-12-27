@@ -74,7 +74,11 @@ end
 
 -- Clients can't see ServerScriptService, so copy what they need. A client script starts running once it is there.
 for _, child in script.Parent:GetChildren() do
-	if child.Name == "KeyChecks" or (child:IsA("Script") and child.RunContext == Enum.RunContext.Client) then
+	if
+		child.Name == "KeyChecks"
+		or child.Name == "ViewChecks"
+		or (child:IsA("Script") and child.RunContext == Enum.RunContext.Client)
+	then
 		child:Clone().Parent = ReplicatedStorage
 	end
 end
@@ -99,6 +103,49 @@ setup.OnServerInvoke = function(player: Player, root: CFrame?, a: CFrame?, b: CF
 	end
 end
 setup.Parent = ReplicatedStorage
+
+-- Gives ViewChecks something on the player's character that comes and goes.
+local prop: BasePart? = nil
+local propSetup = Instance.new("RemoteFunction")
+propSetup.Name = "PortalTestProp"
+propSetup.OnServerInvoke = function(player: Player, action: string)
+	local character = player.Character :: Model
+	local tool = if prop then prop:FindFirstAncestorOfClass("Tool") else nil
+	if action == "equip" and tool then
+		tool.Parent = character
+	elseif action == "unequip" and tool then
+		tool.Parent = player:FindFirstChildOfClass("Backpack")
+	elseif action == "drop" and tool then
+		tool.Parent = workspace
+	elseif action == "recolour" and prop then
+		prop.Color = Color3.new(1, 0, 0)
+		prop.Transparency = 0.5
+	elseif action == "destroy" and prop then
+		(tool or prop):Destroy()
+		prop = nil
+	elseif action == "equip" or action == "weld" then
+		local part = Instance.new("Part")
+		part.Name = "PortalTestProp"
+		part.Size = Vector3.one
+		part.CanCollide = false
+		part.Massless = true
+		local head = character:FindFirstChild("Head") :: BasePart
+		part.CFrame = head.CFrame * CFrame.new(0, 2, 0)
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0, weld.Part1, weld.Parent = part, head, part
+		if action == "equip" then
+			local newTool = Instance.new("Tool")
+			newTool.RequiresHandle = false
+			newTool.CanBeDropped = true
+			part.Parent = newTool
+			newTool.Parent = character
+		else
+			part.Parent = character
+		end
+		prop = part
+	end
+end
+propSetup.Parent = ReplicatedStorage
 
 -- Gives the player a speed a second from now, and returns the step. KeyChecks does the same on the client in that
 -- step, so the push itself is predicted and only the portal can cause a correction.

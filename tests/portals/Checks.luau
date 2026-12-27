@@ -2,7 +2,7 @@
 -- Automated checks for placing and travelling, on the greybox map. In a playtest, from the server's command bar:
 --   print(require(game.ServerScriptService.PortalTests.Checks)())
 -- Takes about a minute and moves the first player around. Don't touch the keys meanwhile.
--- Keys, the camera and lag aren't covered here: see TwoPlayers.server.luau.
+-- Keys, the camera and lag are covered by KeyChecks, other players by TwoPlayers, and the view by ViewChecks.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -12,7 +12,6 @@ local Config = require(ReplicatedStorage.Shared.Config.Portals)
 local Placement = require(ReplicatedStorage.Simulation.Portals.Placement)
 local PortalMath = require(ReplicatedStorage.Shared.PortalMath)
 
-local STEP = 1 / 60
 local SPEEDS = { 16, 50, 100, 300 }
 
 type Sample = { position: Vector3, velocity: Vector3, trips: number, up: number, yaw: number }
@@ -350,13 +349,15 @@ return function(): string
 	entered = nil
 	launch = function()
 		root.CFrame = CFrame.lookAlong(north * Vector3.new(0, -4 + footDepth, -6), -north.LookVector)
-		root.AssemblyLinearVelocity = Vector3.new(0, 0, -50)
+		drive = Vector3.new(0, 0, -50)
 	end
 	task.wait(0.6)
+	local fromWall = root.Position.Z + 100
+	drive = nil
 	check(
 		"an unlinked portal is wall",
-		entered == nil and root.Position.Z > -100,
-		`stopped at {root.Position}`
+		entered == nil and fromWall > 0 and fromWall < 2,
+		`stopped {fromWall} from it`
 	)
 
 	-- A thin wall in front of a portal isn't jumped over, however fast.
@@ -368,7 +369,7 @@ return function(): string
 	pane.Parent = workspace
 	entered = nil
 	launch = function()
-		root.CFrame = CFrame.lookAlong(Vector3.new(30, footDepth, -93), -Vector3.zAxis)
+		root.CFrame = CFrame.lookAlong(Vector3.new(30, footDepth, -93.5), -Vector3.zAxis) -- would arrive this step
 		root.AssemblyLinearVelocity = Vector3.new(0, 0, -300)
 	end
 	task.wait(0.4)

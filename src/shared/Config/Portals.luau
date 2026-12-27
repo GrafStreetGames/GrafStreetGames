@@ -19,7 +19,8 @@ return table.freeze({
 	-- Free space needed in front of an opening, so whoever comes out has somewhere to stand.
 	Clearance = 4,
 	-- How far the camera may be from the head before the aim starts at the head instead.
-	MaxAimOffset = 8,
+	-- First person needs little. More would let a modified client aim around corners.
+	MaxAimOffset = 3,
 
 	-- Travel happens this far from the wall, because the wall behind a portal is solid. It has to be more than
 	-- how close a character's middle can get: 1.51 when running at a wall, where the head leans forward.

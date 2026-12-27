@@ -26,7 +26,7 @@ local PortalMath = {}
 -- Going in through the front of one portal means coming out of the front of the other: a half turn about up.
 local HALF_TURN = CFrame.new(0, 0, 0, -1, 0, 0, 0, 1, 0, 0, 0, -1)
 
--- A portal lies exactly on its wall, so a ray reaches both together. The portal wins within this many studs.
+-- A portal lies on its wall, so a ray reaches both together. The portal wins over anything this close in front of it.
 local SURFACE_TOLERANCE = 0.05
 local MINIMUM_STEP = 1e-4
 
@@ -61,6 +61,8 @@ end
 
 -- Casts a ray that continues through linked portals. Portals with no exit behave like plain wall.
 -- `raycast` is normally `function(origin, displacement) return workspace:Raycast(origin, displacement, params) end`.
+-- Start shots at the eye, not the muzzle: a muzzle can poke through a portal's plane, and from behind it doesn't count.
+-- `params` applies to the whole path, so a filter that excludes the shooter also stops them hitting themselves.
 -- After `maxHops` portals the next one is treated as solid, so facing portals can't loop forever.
 function PortalMath.cast(
 	portals: { Portal },
@@ -80,14 +82,20 @@ function PortalMath.cast(
 		local reach = if hit then hit.Distance else remaining
 
 		local nearest: Portal? = nil
-		local nearestDistance = math.min(reach + SURFACE_TOLERANCE, remaining)
+		local nearestDistance = math.huge
 		for _, portal in portals do
 			local fraction = if portal.exit
 				then PortalMath.crossing(portal, origin, direction * remaining)
 				else nil
-			if fraction and fraction * remaining <= nearestDistance then
+			if not fraction then
+				continue
+			end
+			local distance = fraction * remaining
+			-- Measured straight out from the wall, so a grazing shot gets the same tolerance as a square one.
+			local depth = (distance - reach) * -direction:Dot(portal.cframe.LookVector)
+			if depth <= SURFACE_TOLERANCE and distance < nearestDistance then
 				nearest = portal
-				nearestDistance = fraction * remaining
+				nearestDistance = distance
 			end
 		end
 

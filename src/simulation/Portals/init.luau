@@ -33,8 +33,9 @@ local ROOT_ATTRIBUTES: { [string]: any } = {
 	PortalRefusedAt = 0,
 	PortalExit = "", -- see Travel
 	PortalExitUntil = 0,
-	PortalAHeld = false,
-	PortalBHeld = false,
+	-- Held until seen released, so a key kept down through a respawn doesn't place a portal.
+	PortalAHeld = true,
+	PortalBHeld = true,
 	PortalAReadyAt = 0,
 	PortalBReadyAt = 0,
 }
