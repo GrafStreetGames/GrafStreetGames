@@ -58,6 +58,49 @@ expect("pane", "inside a structure", function(m)
 	firstPart(m):AddTag("BreakablePane")
 end)
 
+-- A corner comes down on its own; losing most of a storey's piers brings all of it down.
+local Config = require("../src/shared/Config/Destruction")
+local Support = require("../src/shared/Destruction/Support")
+local function fallen(model: any, lost: { string }): { [string]: boolean }
+	local pieces = {}
+	for _, child in model:GetChildren() do
+		local restsOn = {}
+		for id in string.gmatch(child:GetAttribute("RestsOn"), "[^,]+") do
+			table.insert(restsOn, id)
+		end
+		local id = child:GetAttribute("PieceId")
+		table.insert(pieces, {
+			id = id,
+			role = child:GetAttribute("Role"),
+			storey = child:GetAttribute("Storey"),
+			intact = 1,
+			remaining = if table.find(lost, id) then 0 else 1,
+			restsOn = restsOn,
+			unbreakable = child:GetAttribute("Unbreakable") == true,
+		})
+	end
+	local out = {}
+	for _, id in Support.evaluate(pieces, Config) do
+		out[id] = true
+	end
+	return out
+end
+local function must(what: string, ok: boolean)
+	if not ok then
+		failures += 1
+		print(`FAILED {what}`)
+	end
+end
+local one = fallen(sample(), { "p11" })
+must("one pier leaves the floor up", not one.s1_1)
+local corner = fallen(sample(), { "p11", "p12" })
+must("two piers drop the corner floor and the pier on it", corner.s1_1 and corner.p21 and not corner.r1)
+local both = fallen(sample(), { "p11", "p12", "p21", "p22" })
+must("two piers on both storeys bring the whole corner down", both.s1_1 and both.r1 and not both.r4)
+must("the far corner stays", not corner.s1_4 and not corner.r4 and not corner.p28)
+local most = fallen(sample(), { "p11", "p12", "p13", "p14", "p15" })
+must("most piers drop the whole building", most.s1_4 and most.r4 and most.p28)
+
 print(if failures == 0 then "destruction check tests passed" else `{failures} failed`)
 if failures > 0 then
 	process.exit(1)

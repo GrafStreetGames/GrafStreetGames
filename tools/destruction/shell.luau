@@ -113,22 +113,47 @@ function Shell.build(options: Options): any
 		end
 	end
 
-	local below = "f"
+	-- Floors and the roof are cut into bays between the piers, so that a corner can come down on its own.
+	local function edges(stationsAlong: { number }, length: number): { number }
+		local out = { 0 }
+		for i = 2, #stationsAlong - 1 do
+			table.insert(out, stationsAlong[i] + PIER / 2)
+		end
+		table.insert(out, length)
+		return out
+	end
+	local ex, ez = edges(xs, width), edges(zs, depth)
+	local nx, nz = #ex - 1, #ez - 1
+	local function bayId(storey: number, i: number, j: number): string
+		local prefix = if storey == options.storeys then "r" else `s{storey}_`
+		return `{prefix}{(i - 1) * nz + j}`
+	end
+
 	for storey = 1, options.storeys do
 		local base = (storey - 1) * STOREY
 		local low = if storey == 1 then 1 else base
 		local top = base + STOREY - FLOOR
-		local piers = {}
-		local function pier(x: number, z: number)
-			local id = `p{storey}{#piers + 1}`
-			table.insert(piers, id)
-			box(piece(model, id, "pier", storey, { below }), origin, style, x, low, z, PIER, top - low, PIER)
-		end
+		local piers: { [string]: string } = {} -- "i,j" of the station to the pier's id
+		local count = 0
 		for i, x in xs do
 			for j, z in zs do
-				if i == 1 or i == #xs or j == 1 or j == #zs then
-					pier(x, z)
+				if i ~= 1 and i ~= #xs and j ~= 1 and j ~= #zs then
+					continue
 				end
+				count += 1
+				local id = `p{storey}{count}`
+				piers[`{i},{j}`] = id
+				local under = {}
+				if storey == 1 then
+					table.insert(under, "f")
+				else
+					for bi = math.max(i - 1, 1), math.min(i, nx) do
+						for bj = math.max(j - 1, 1), math.min(j, nz) do
+							table.insert(under, bayId(storey - 1, bi, bj))
+						end
+					end
+				end
+				box(piece(model, id, "pier", storey, under), origin, style, x, low, z, PIER, top - low, PIER)
 			end
 		end
 
@@ -157,52 +182,54 @@ function Shell.build(options: Options): any
 			end
 		end
 		local function span(
+			under: string,
 			door: boolean,
 			from: number,
 			to: number,
 			place: (any, string, number, number, number, number) -> ()
 		)
 			walls += 1
-			local made = piece(model, `w{storey}_{walls}`, "wall", storey, { below })
+			local made = piece(model, `w{storey}_{walls}`, "wall", storey, { under })
 			wall(from, to, door, function(mat: string, u: number, y: number, length: number, height: number)
 				place(made, mat, u, y, length, height)
 			end)
 		end
-		for _, z in { 0, depth - WALL } do
-			for i = 1, #xs - 1 do
-				span(i == 1, xs[i] + PIER, xs[i + 1], function(made, mat, u, y, length, height)
+		for side, z in { 0, depth - WALL } do
+			for i = 1, nx do
+				local under = if storey == 1 then "f" else bayId(storey - 1, i, if side == 1 then 1 else nz)
+				span(under, i == 1, xs[i] + PIER, xs[i + 1], function(made, mat, u, y, length, height)
 					box(made, origin, mat, u, y, z, length, height, WALL)
 				end)
 			end
 		end
-		for _, x in { 0, width - WALL } do
-			for j = 1, #zs - 1 do
-				span(j == 1, zs[j] + PIER, zs[j + 1], function(made, mat, u, y, length, height)
+		for side, x in { 0, width - WALL } do
+			for j = 1, nz do
+				local under = if storey == 1 then "f" else bayId(storey - 1, if side == 1 then 1 else nx, j)
+				span(under, j == 1, zs[j] + PIER, zs[j + 1], function(made, mat, u, y, length, height)
 					box(made, origin, mat, x, y, u, WALL, height, length)
 				end)
 			end
 		end
 
-		local roof = storey == options.storeys
-		local id = if roof then "roof" else `s{storey}`
-		local slab = piece(model, id, if roof then "roof" else "slab", storey, piers)
-		for x = 0, width - 1, TILE do
-			for z = 0, depth - 1, TILE do
-				box(
-					slab,
-					origin,
-					"concrete",
-					x,
-					top,
-					z,
-					math.min(TILE, width - x),
-					FLOOR,
-					math.min(TILE, depth - z),
-					"floor"
-				)
+		local role = if storey == options.storeys then "roof" else "slab"
+		for i = 1, nx do
+			for j = 1, nz do
+				local under = {}
+				for _, station in { { i, j }, { i + 1, j }, { i, j + 1 }, { i + 1, j + 1 } } do
+					local id = piers[`{station[1]},{station[2]}`]
+					if id then
+						table.insert(under, id)
+					end
+				end
+				local slab = piece(model, bayId(storey, i, j), role, storey, under)
+				for x = ex[i], ex[i + 1] - 0.5, TILE do
+					for z = ez[j], ez[j + 1] - 0.5, TILE do
+						local sx, sz = math.min(TILE, ex[i + 1] - x), math.min(TILE, ez[j + 1] - z)
+						box(slab, origin, "concrete", x, top, z, sx, FLOOR, sz, "floor")
+					end
+				end
 			end
 		end
-		below = id
 	end
 	return model
 end

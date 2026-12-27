@@ -50,7 +50,7 @@ sign.Name = "sign"
 sign:SetAttribute("PieceId", "sign")
 sign:SetAttribute("Role", "facade")
 sign:SetAttribute("Storey", 2)
-sign:SetAttribute("RestsOn", "s1")
+sign:SetAttribute("RestsOn", "s1_1")
 for i = 0, 2 do
 	local part = roblox.Instance.new("Part")
 	part.Name = "letter"
