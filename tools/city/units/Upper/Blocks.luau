@@ -723,7 +723,7 @@ return function(k: Kit.Kit)
 									u + 2.2,
 									sy + 1.2,
 									sy + 2.6,
-									0,
+									-0.05,
 									0.3,
 									Tech.DARK,
 									Lib.DECOR
@@ -796,7 +796,7 @@ return function(k: Kit.Kit)
 							a0 + 2.4 + Lib.noise(part, n),
 							gy,
 							gy + 1.6,
-							-0.02,
+							-0.06,
 							1.2,
 							Tech.WORN,
 							Lib.METAL
