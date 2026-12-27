@@ -240,7 +240,7 @@ local function block(parent: Instance, cframe: CFrame, size: Vector3, color: Col
 	return part
 end
 
-local function build(wall: Wall): Model
+local function build(at: CFrame): Model
 	local model = Instance.new("Model")
 	model.Name = "Barrier"
 	local size = barrier.size
@@ -250,13 +250,35 @@ local function build(wall: Wall): Model
 		local height = size.Y * course[2]
 		block(
 			model,
-			wall.cframe * CFrame.new(0, y + height / 2, 0),
+			at * CFrame.new(0, y + height / 2, 0),
 			Vector3.new(size.X * course[1], height, size.Z),
 			if index == 2 then Color3.fromRGB(84, 196, 170) else Color3.fromRGB(96, 110, 128)
 		)
 		y += height
 	end
-	model.Parent = container()
+	return model
+end
+
+local function orb(parent: Instance, position: Vector3): Part
+	local part = block(parent, CFrame.new(position), Vector3.one * 0.8, Color3.fromRGB(255, 163, 53))
+	part.Material = Enum.Material.Neon
+	part.CanCollide = false
+	part.CanQuery = false
+	return part
+end
+
+-- The gadget's own shape at the origin, for the menu.
+function Gadgets.model(name: string): Model?
+	if name == "Barrier" then
+		return build(CFrame.identity)
+	elseif name ~= "Burst" then
+		return nil
+	end
+	local model = Instance.new("Model")
+	orb(model, Vector3.zero)
+	for _, side in { -1, 1 } do
+		block(model, CFrame.new(0, side * 0.45, 0), Vector3.new(0.5, 0.15, 0.5), Color3.fromRGB(96, 110, 128))
+	end
 	return model
 end
 
@@ -271,21 +293,8 @@ local function present()
 			end
 			continue
 		end
-		local part: Part
-		if grenade.part then
-			part = grenade.part
-		else
-			part = block(
-				container(),
-				CFrame.new(grenade.position),
-				Vector3.one * 0.8,
-				Color3.fromRGB(255, 163, 53)
-			)
-			part.Material = Enum.Material.Neon
-			part.CanCollide = false
-			part.CanQuery = false
-			grenade.part = part
-		end
+		local part = grenade.part or orb(container(), grenade.position)
+		grenade.part = part
 		part.Position = grenade.position
 		grenades[keep] = grenade
 		keep += 1
@@ -314,7 +323,9 @@ local function present()
 			end
 			walls[player] = nil
 		elseif not wall.model then
-			wall.model = build(wall)
+			local model = build(wall.cframe)
+			model.Parent = container()
+			wall.model = model
 		end
 	end
 	for _, item in removed do

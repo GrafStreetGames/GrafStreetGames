@@ -121,6 +121,8 @@ local function build(playerGui: PlayerGui, root: BasePart)
 	local weapon = label(strip, "Weapon", 170, 17, 110, 17)
 	local hint = label(strip, "Slots", 170, 38, 110, 13)
 	hint.TextColor3 = muted
+	local gadget = label(strip, "Gadget", 170, -18, 110, 14)
+	gadget.TextStrokeTransparency = 0.4
 	local ammo = label(strip, "Magazine", 254, 25, 56, 31)
 	local reserve = label(strip, "Reserve", 303, 29, 50, 15)
 	reserve.TextColor3 = muted
@@ -192,6 +194,7 @@ local function build(playerGui: PlayerGui, root: BasePart)
 		healthBar = healthBar,
 		weapon = weapon,
 		hint = hint,
+		gadget = gadget,
 		ammo = ammo,
 		reserve = reserve,
 		ammoBar = ammoBar,
@@ -259,11 +262,12 @@ local function updateStatus(ui: View, weapon: Weapon, now: number)
 			else ""
 		ui.hint.Text = key .. name
 		local gadget = character and character:GetAttribute("LoadoutGadget")
+		ui.gadget.Text = ""
 		if type(gadget) == "string" and gadget ~= "" then
 			local readyAt = character and character:GetAttribute("GadgetReadyAt")
 			local wait = if type(readyAt) == "number" then math.ceil(readyAt - now) else 0
 			local press = if keyboard then "[C] " elseif gamepad then "UP " else ""
-			ui.hint.Text ..= `   {press}{string.upper(gadget)}{if wait > 0 then ` {wait}` else ""}`
+			ui.gadget.Text = `{press}{string.upper(gadget)}{if wait > 0 then ` {wait}` else ""}`
 		end
 	else
 		local count = #Combat.Weapons

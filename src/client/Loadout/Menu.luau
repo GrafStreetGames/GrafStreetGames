@@ -429,13 +429,11 @@ local function showSlot(slot: SlotName)
 	table.clear(cards)
 	for _, name in Config.Slots[slot] do
 		local card = button(grid)
-		if weapons[name] then
-			make("ViewportFrame", card, {
-				BackgroundTransparency = 1,
-				Ambient = Color3.fromRGB(170, 180, 195),
-				LightColor = white,
-			})
-		end
+		make("ViewportFrame", card, {
+			BackgroundTransparency = 1,
+			Ambient = Color3.fromRGB(170, 180, 195),
+			LightColor = white,
+		})
 		local label = text(card, 16)
 		label.Name = "Name"
 		label.Text = string.upper(name)
