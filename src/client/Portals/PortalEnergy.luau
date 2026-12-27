@@ -6,6 +6,9 @@
 --
 -- EditableMesh needs "Enable Mesh / Image APIs" switched on in a published experience's settings.
 
+-- NEW ORDER from the owner, 2026-12-27 15:50: see the end of CLAUDE.local.md in this worktree. Outlines flow like liquid, slot A blue
+-- and slot B orange, no square cells, and the pink pad stays whole round the portal. Delete this note when it is done.
+
 local AssetService = game:GetService("AssetService")
 
 local Config = game:GetService("ReplicatedStorage").Shared.Config

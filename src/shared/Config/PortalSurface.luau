@@ -62,6 +62,8 @@ return table.freeze({
 	-- Panels of one size share this many moving meshes, so neighbours don't match.
 	VARIANTS = 3,
 
+	-- FAULT SEEN BY THE OWNER at e897935, lower gate 3: with one portal placed the whole sheet and its edge line vanish and
+	-- the bare pale panel shows. The sheet must stay, whole and moving, right up to the rim of the portal. Fix before merging.
 	-- A placed portal: the sheet is cut to its oval, lies flat against the wall round it and is darkened there.
 	HOLE_MARGIN = 0.05,
 	HOLE_OFF_WALL = 0.07,
@@ -81,14 +83,15 @@ return table.freeze({
 
 	-- The flat tones from trough to crest, the neon edge in front of each band and the few brightest cells. The red of
 	-- each also says how much it glows.
+	-- Owner, 2026-12-27: "more pink rather than dark purple". A start: tune it in Studio, plain look below included.
 	TONES = {
-		Color3.fromRGB(30, 8, 62),
-		Color3.fromRGB(52, 12, 104),
-		Color3.fromRGB(80, 20, 150),
-		Color3.fromRGB(112, 36, 196),
+		Color3.fromRGB(74, 12, 66),
+		Color3.fromRGB(122, 22, 98),
+		Color3.fromRGB(176, 38, 134),
+		Color3.fromRGB(226, 72, 168),
 	},
-	LINE = Color3.fromRGB(196, 118, 255),
-	SPARK = Color3.fromRGB(222, 172, 255),
+	LINE = Color3.fromRGB(255, 150, 214),
+	SPARK = Color3.fromRGB(255, 206, 236),
 
 	EMISSIVE = Color3.fromRGB(255, 225, 245),
 	GLOW_IDLE = 1.0,

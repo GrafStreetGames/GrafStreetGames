@@ -93,4 +93,39 @@ function CityLightMath.tier(saved: number): number
 	return if saved == 0 or saved >= 7 then 3 elseif saved >= 4 then 2 else 1
 end
 
+-- A light's hue (0 to 1) outside the violet band (245 to 310 degrees), which is for portals only: it becomes
+-- blue. A colour with hardly any saturation keeps its hue.
+function CityLightMath.noVioletHue(hue: number, saturation: number): number
+	if saturation > 0.15 and hue > 244 / 360 and hue < 311 / 360 then
+		return 230 / 360
+	end
+	return hue
+end
+
+-- Which of the nine parts of a rain cell are open to the sky. `open(x, z)` answers for one point of the cell,
+-- both from 0 to 1. A part is open when its four corners and its middle are; a corner on the cell's edge is
+-- taken `inset` inside it. Parts are numbered row by row from 0.
+function CityLightMath.rainMask(open: (x: number, z: number) -> boolean, inset: number): { [number]: boolean }
+	local known: { [number]: boolean } = {}
+	local function at(x: number, z: number): boolean
+		local key = x * 100 + z
+		if known[key] == nil then
+			known[key] = open(math.clamp(x / 6, inset, 1 - inset), math.clamp(z / 6, inset, 1 - inset))
+		end
+		return known[key]
+	end
+	local mask: { [number]: boolean } = {}
+	for row = 0, 2 do
+		for column = 0, 2 do
+			local x, z = column * 2, row * 2
+			mask[row * 3 + column] = at(x + 1, z + 1)
+				and at(x, z)
+				and at(x + 2, z)
+				and at(x, z + 2)
+				and at(x + 2, z + 2)
+		end
+	end
+	return mask
+end
+
 return CityLightMath
