@@ -87,4 +87,10 @@ function CityLightMath.shadows(lamps: { Lamp }, budget: number, rule: ShadowRule
 	return on, off
 end
 
+-- What the graphics setting can carry: 1 low (saved quality 1 to 3), 2 middle (4 to 6), 3 high (7 to 10, or
+-- Automatic, which is 0).
+function CityLightMath.tier(saved: number): number
+	return if saved == 0 or saved >= 7 then 3 elseif saved >= 4 then 2 else 1
+end
+
 return CityLightMath

@@ -93,4 +93,44 @@ CityLight.under = {
 	portal = { brightness = 0.8, sun = rgb(0.6, 0.7, 1) },
 } :: Look
 
+-- Real lamps that throw shadows: the nearest ones, as many as the graphics setting carries (tier 1, 2, 3).
+CityLight.shadows = {
+	every = 0.25, -- seconds
+	budget = { 0, 4, 12 },
+	range = 30, -- a lamp that reaches less far never casts
+	ahead = 15, -- studs a lamp in front of the camera counts as closer
+	rule = { on = 90, off = 110, closer = 12, switches = 2 },
+}
+
+-- The under layer's lamps that were cool in the bake, made warmer in play (src/client/CityLight/Lamps).
+CityLight.lamps = {
+	cold = { light = rgb(1, 196 / 255, 146 / 255), lens = rgb(214 / 255, 160 / 255, 112 / 255), dim = 0.75 },
+	cyan = { dim = 0.6 },
+}
+
+-- Weather of the under layer and dust above. Counts fall with the graphics tier and with reduced motion.
+CityLight.rain = {
+	grid = 12, -- studs; one emitter per open cell
+	from = 48, -- the ray for a roof starts here
+	open = 20, -- a cell is open if the first thing hit is below this
+	floor = -40, -- drops over a hole end here
+	emit = 27,
+	slant = 6,
+	rate = 70,
+	speed = 62,
+	size = 0.34,
+	clear = 0.3,
+	color = rgb(150 / 255, 165 / 255, 190 / 255),
+	radius = 90,
+	cells = 24,
+	fewCells = 8, -- on tier 1
+	rays = 6, -- a frame
+	recheck = 1.5,
+}
+CityLight.ripples = { count = 40, calm = 10, radius = 38, rays = 6, splash = 3 }
+-- Water dripping off the edges of the great opening: the two rims, without the bridges.
+CityLight.drips = { radii = { 63, 83 }, y = 24.6, count = 16, step = 7.5, bridge = 8 }
+CityLight.haze = { puffs = 6, near = 12, far = 60, size = { 14, 20 }, clear = 0.93, seconds = 9 }
+CityLight.dust = { box = Vector3.new(40, 16, 40), rate = 12, size = 0.06, color = rgb(1, 0.82, 0.6) }
+
 return CityLight

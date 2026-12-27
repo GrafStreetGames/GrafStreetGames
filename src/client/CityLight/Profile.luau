@@ -36,11 +36,17 @@ function Profile.mixed(w: number): { [string]: { [string]: any } }
 end
 
 -- The look at a place in the city, or nil where the city is not: then Lighting itself is the look.
+-- A view asks once per part, nearly always for the same place, so the last one is kept.
+local lastW, lastLook = -1, nil :: any
 function Profile.at(position: Vector3): { [string]: { [string]: any } }?
 	if not Workspace:FindFirstChild("City") then
 		return nil
 	end
-	return Profile.mixed(Profile.blend(position.Y))
+	local w = Profile.blend(position.Y)
+	if w ~= lastW then
+		lastW, lastLook = w, Profile.mixed(w)
+	end
+	return lastLook
 end
 
 local function find(parent: Instance, class: string): any

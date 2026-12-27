@@ -40,5 +40,10 @@ return function(Math: any): { [string]: () -> () }
 		assert(#on == 0 and #off == 2 and off[1] == 3 and off[2] == 2)
 	end
 
+	cases["the saved quality gives a tier, Automatic the highest"] = function()
+		assert(Math.tier(0) == 3 and Math.tier(1) == 1 and Math.tier(3) == 1)
+		assert(Math.tier(4) == 2 and Math.tier(6) == 2 and Math.tier(7) == 3 and Math.tier(10) == 3)
+	end
+
 	return cases
 end
