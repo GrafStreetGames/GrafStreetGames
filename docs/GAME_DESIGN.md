@@ -44,6 +44,38 @@ The [greybox map](MAP.md) uses these. **Nobody has decided them.**
 - There are 12 gate pairs.
 - The glass roof over the middle starts closed. The greybox still has 12 of its 60 panes open.
 
+### The match (working assumption)
+
+`src/server/Match` runs a conquest-style match so the map can be played. **Nobody has decided any of this**, and every number is in `src/shared/Config/Match.luau`.
+
+- Two teams, North and South, up to 15 each, assigned automatically. No team damage.
+- Stand in A, B or C to capture it. Both teams inside: contested, nothing moves. More players capture faster, up to four (10 s alone, 5 s with four). An enemy objective goes neutral first.
+- One point per held objective every 2 s, up to 600, with a 15 minute limit. Kills give no points. If both teams pass 600 at once, more points win (both show 600). Draws are possible: equal points when time runs out or at 600.
+- When the match starts, portals close and everyone respawns at their base (`ReloadAtLive`).
+- 30 s warm-up, 15 s end screen, then a clean reset: scores, objectives, numbers, portals and characters.
+- Respawn after 5 s at your own base. Protection for 3 s, ending at your first shot, portal trip or 70 studs from the spawn.
+- A team two players ahead for 10 s gives up its next player to die.
+- A death within 8 s of being hit counts for that attacker.
+
+Interface for the death-screen menu: the match owns death, respawn time and a small card (`MatchDeathCard`, `DisplayOrder` 5, 420 x 72 at the bottom centre). The menu may read the player's `RespawnAt` (server time, 0 while alive) and `ReplicatedStorage.MatchState`'s `Phase`. The top centre of the screen belongs to the match bar. On touch the menu's button takes the top right corner; on a screen too narrow for both, the bar starts 80 down (`TopBar.touchY`).
+
+**Server size:** 15 v 15 needs a maximum of 30 players in the published place's settings. It is not set yet (a local place reports 12), and only a person with access to the experience can change it.
+
+Open questions, with the default in use:
+
+| Question | Default |
+|---|---|
+| First mode, target score and length | Conquest, 600, 15 min |
+| Points for kills | None |
+| Respawn time, and spawning at held objectives | 5 s; not built |
+| Outline on visible enemies (`EnemyOutline`) | Off |
+| Team names and colours | North blue, South orange, the same for everyone |
+| Teammate markers through walls | Yes |
+| Moving players to balance; choosing a team or staying with a party | Moved; not built |
+| Overtime on a draw | None |
+| Does the match start with a respawn and closed portals? (`ReloadAtLive`) | Yes |
+| May enemies enter your base? | Yes |
+
 ### Proposed interfaces from the map work
 
 Neither is final. The map carries both tags. The map's own server rules (`src/server/MapRules.server.luau`) read `PortalSurface` to open the wall behind each gate panel. The portal code reads a tag of its own, `PortalWall`, and only parts with it take portals; gate panels carry it.
@@ -68,7 +100,7 @@ Agree on these as a team and record the answer here. Claude sessions must ask ra
 | Question | Decision |
 |---|---|
 | Game name | |
-| First game mode | |
+| First game mode | Not decided. A conquest-style [working assumption](#the-match-working-assumption) is in use |
 | Map size and name | |
 | Vehicles | |
 | Time to kill | |
