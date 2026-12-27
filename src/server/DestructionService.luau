@@ -62,6 +62,7 @@ local nextSeed = 0
 local event: RemoteEvent? = nil
 local started = false
 local enabled = true
+local round = 0
 
 local function send(kind: string, payload: { [string]: any })
 	if event then
@@ -515,6 +516,7 @@ end
 -- Makes every building and pane whole. Yields: one building per frame, so that they do not all replicate at once.
 function DestructionService.ResetRound()
 	local wasEnabled = enabled
+	round += 1
 	DestructionService.SetEnabled(false)
 	local all = {}
 	for _, state in states do
@@ -530,6 +532,11 @@ function DestructionService.ResetRound()
 	send("reset", {})
 	enabled = wasEnabled
 	warmUp()
+end
+
+-- Counts the resets, so that whoever keeps wear knows to drop it.
+function DestructionService.Round(): number
+	return round
 end
 
 -- `fn` runs before a part of a building or a pane is destroyed, replaced, hidden or reparented.

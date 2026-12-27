@@ -65,20 +65,19 @@ end
 
 DestructionService.Start()
 
-local wasEnabled = true
+local round = 0
 RunService.PostSimulation:Connect(function(delta: number)
 	local hits = StructureHits.drain()
 	local enabled = DestructionService.Enabled()
+	if not enabled or round ~= DestructionService.Round() then
+		round = DestructionService.Round()
+		wear = Wear.new()
+		table.clear(panes)
+		table.clear(bites)
+	end
 	if not enabled then
-		if wasEnabled then
-			wear = Wear.new()
-			table.clear(panes)
-			table.clear(bites)
-		end
-		wasEnabled = false
 		return
 	end
-	wasEnabled = true
 	for _, hit in hits do
 		take(hit)
 	end
