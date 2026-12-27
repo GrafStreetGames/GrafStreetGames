@@ -41,7 +41,15 @@ return table.freeze({
 	WallRunSpeed = 44,
 	WallRunMinSpeed = 8,
 	WallRunDuration = 1.5,
-	WallRunGrace = 0.18,
+	WallRunGrace = 0.22,
+	-- Share of gravity held off during the grace after a wall ends.
+	WallRunEndSupport = 0.5,
+	-- A first catch refuses a wish this far off the wall, or moving off it this fast.
+	WallRunLeaveDot = 0.05,
+	WallRunLeaveSpeed = 1,
+	-- A first contact this close to parallel (cosine, about 46 degrees) keeps this share of its speed.
+	WallRunEntryDot = 0.7,
+	WallRunEntryKeep = 0.95,
 	WallRunAccel = 165,
 	-- A run lifts, then sags harder the older it gets, so the end can be felt coming.
 	WallRunGravity = 14,

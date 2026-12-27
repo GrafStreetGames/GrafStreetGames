@@ -88,6 +88,11 @@ type Config = {
 	read WallRunMinSpeed: number,
 	read WallRunDuration: number,
 	read WallRunGrace: number,
+	read WallRunEndSupport: number,
+	read WallRunLeaveDot: number,
+	read WallRunLeaveSpeed: number,
+	read WallRunEntryDot: number,
+	read WallRunEntryKeep: number,
 	read WallRunAccel: number,
 	read WallRunGravity: number,
 	read WallRunEndGravity: number,
@@ -219,6 +224,7 @@ local function wallKick(
 	look: Vector3?,
 	lift: number,
 	up: Vector3,
+	ran: number,
 	c: Config
 ): Vector3
 	local rise = up * math.max(0, c.WallJumpUp * lift - velocity.Y)
@@ -235,10 +241,17 @@ local function wallKick(
 	end
 	l = l.Unit
 	local t = along.Unit
-	local speed = math.sqrt(along.Magnitude ^ 2 + out ^ 2)
-	local low = math.atan2(out, along.Magnitude)
+	-- Turned round to jump: kick as far out as allowed, and give back what the turn braked off the run.
+	local back = l:Dot(t) < 0 and l:Dot(h) > -0.5
+	local carried = along.Magnitude
+	if back then
+		carried = math.max(carried, ran)
+	end
+	local speed = math.sqrt(carried ^ 2 + out ^ 2)
+	local low = math.atan2(out, carried)
+	local most = math.max(low, math.rad(c.WallJumpMaxAngle))
 	local want = math.atan2(math.max(l:Dot(h), 0), math.max(l:Dot(t), 0))
-	local angle = math.clamp(want, low, math.max(low, math.rad(c.WallJumpMaxAngle)))
+	local angle = if back then most else math.clamp(want, low, most)
 	return h * (speed * math.sin(angle)) + t * (speed * math.cos(angle)) - flat + rise
 end
 
@@ -273,12 +286,23 @@ local function wallDrive(s: Snapshot, n: Snapshot, f: Frame, wish: Vector3, c: C
 		return nil, nil
 	end
 	local same = h:Dot(s.RunNormal) >= c.SameWallDot
-	if same and f.now >= s.RunUntil then
+	-- Only a kick or a landing buys a new timer, so wall to wall without one cannot climb for ever.
+	local unpaid = s.WallSeenUntil > 0
+	if (same or unpaid) and f.now >= s.RunUntil then
 		return nil, nil
 	end
 	local fresh = s.State ~= "WallRun"
 	-- A new face straight off the last one, without a kick. It inherits the time left.
 	local corner = not same and (not fresh or f.now <= s.WallSeenUntil) and f.now < s.RunUntil
+	-- A first catch is never taken from someone steering or drifting off the wall.
+	if
+		fresh
+		and not corner
+		and (s.WallChain or 0) == 0
+		and (wish:Dot(h) > c.WallRunLeaveDot or f.velocity:Dot(h) > c.WallRunLeaveSpeed)
+	then
+		return nil, nil
+	end
 	if fresh and not corner and ((f.height and f.height < c.WallRunMinHeight) or f.brush) then
 		return nil, nil
 	end
@@ -319,9 +343,12 @@ local function wallDrive(s: Snapshot, n: Snapshot, f: Frame, wish: Vector3, c: C
 		-- Turn before contact, so the new face neither stops the run nor bounces it back.
 		local keep = math.max(c.WallRunCornerKeep * flat.Magnitude, speed)
 		turn = dir * keep - flat - h * c.WallRunPull
-	elseif fresh and chain > 0 then
-		-- Landing a kick: the speed goes along the wall instead of being lost against it.
-		local want = math.min(c.WallRunCornerKeep * flat.Magnitude, math.max(speed, goal))
+	elseif fresh and (chain > 0 or speed >= c.WallRunEntryDot * flat.Magnitude) then
+		-- The speed goes along the wall instead of being lost against it: after a kick,
+		-- and on a first contact that was already heading mostly along it.
+		local want = if chain > 0
+			then math.min(c.WallRunCornerKeep * flat.Magnitude, math.max(speed, goal))
+			else math.min(c.WallRunEntryKeep * flat.Magnitude, c.WallRunChainMax)
 		turn = dir * math.max(0, want - speed) + h * math.max(0, -c.WallRunPull - velocity:Dot(h))
 	end
 	if turn then
@@ -331,7 +358,7 @@ local function wallDrive(s: Snapshot, n: Snapshot, f: Frame, wish: Vector3, c: C
 			turn = nil
 		end
 	end
-	if not same and not corner then
+	if not same and not corner and not unpaid then
 		n.RunUntil = f.now + c.WallRunDuration
 	end
 	n.RunNormal, n.WallSeenUntil = h, f.now + c.WallRunGrace
@@ -479,7 +506,12 @@ function Rules.Step(s: Snapshot, f: Frame, c: Config): Result
 		local face = runFace(s, f)
 		if face and Rules.CanKick(s, f, c) then
 			local h = (face - up * face.Y).Unit
-			kick = wallKick(f.velocity, h, f.look, climb(s.WallChain or 0, c), up, c)
+			-- The speed a real run had reached. A touch has none to give back.
+			local ran = (s.WallSeenUntil - c.WallRunGrace) - (s.RunUntil - c.WallRunDuration)
+			local had = if s.WallSeenUntil > 0 and ran >= c.WallRunEarn
+				then math.min(c.WallRunSpeed + c.WallRunChainSpeed * (s.WallChain or 0), c.WallRunChainMax)
+				else 0
+			kick = wallKick(f.velocity, h, f.look, climb(s.WallChain or 0, c), up, had, c)
 			n.State, n.StateAt = "WallJump", f.now
 			n.WallCount, n.LastWallNormal = math.min(s.WallCount + 1, c.MaxWallJumps), h
 			n.WallChain = (s.WallChain or 0) + 1
@@ -545,8 +577,24 @@ function Rules.Step(s: Snapshot, f: Frame, c: Config): Result
 		elseif speed > 0 then
 			accel = -v.Unit * math.min(c.AirDecel, speed / f.dt)
 		end
+		-- A wall that simply ran out lets the runner down gently for as long as a late kick counts.
+		if
+			not jetting
+			and not slideHeld
+			and not f.wallNormal
+			and f.now <= s.WallSeenUntil
+			and f.now < s.RunUntil
+			and wish.Magnitude > 0
+			and wish:Dot(s.RunNormal) <= c.WallRunIntent
+		then
+			accel -= f.gravity * c.WallRunEndSupport
+		end
 		if jetting then
 			n.State = "Jetpack"
+			-- Fuel pays for height, so the next wall may start a timer of its own.
+			if f.now > s.WallSeenUntil then
+				n.WallSeenUntil = -1
+			end
 			n.JetReadyAt = 0
 			-- Relighting burns a little extra, so tapping cannot stretch a tank by coasting between taps.
 			if s.BoostSpent and s.State ~= "Jetpack" then

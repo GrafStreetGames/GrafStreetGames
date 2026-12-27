@@ -998,8 +998,8 @@ for _, hz in { 30, 60, 120 } do
 
 	-- Grace after the wall ends.
 	local ran = run({ air = true, wallNormal = out, wish = forth, velocity = forth * 44 }).next
-	assert(run({ air = true, now = 10.17, buttons = 1, velocity = forth * 44 }, ran).next.State == "WallJump")
-	assert(run({ air = true, now = 10.19, buttons = 1, velocity = forth * 44 }, ran).next.State ~= "WallJump")
+	assert(run({ air = true, now = 10.21, buttons = 1, velocity = forth * 44 }, ran).next.State == "WallJump")
+	assert(run({ air = true, now = 10.23, buttons = 1, velocity = forth * 44 }, ran).next.State ~= "WallJump")
 
 	-- A held jetpack is not stolen. Releasing beside the wall catches it. Slide and low feet refuse.
 	local beside =
@@ -1141,5 +1141,65 @@ for _, hz in { 30, 60, 120 } do
 		return peak
 	end
 	assert(rise(true) <= rise(false) + 2, "tapping " .. rise(true) .. " against " .. rise(false))
+
+	-- A plain jump beside a wall is not caught while steering or drifting off it.
+	for _, degrees in { 0, 5, 10, 15 } do
+		local a = math.rad(degrees)
+		local wish = V(math.sin(a), 0, math.cos(a))
+		local state = run({ air = true, wallNormal = out, wish = wish, velocity = wish * 41 }).next.State
+		assert((state == "WallRun") == (degrees == 0), "first catch steering away " .. degrees)
+	end
+	assert(
+		run({ air = true, wallNormal = out, wish = forth, velocity = V(3, 0, 41) }).next.State ~= "WallRun",
+		"drifting off is not caught"
+	)
+
+	-- Another face without a kick gets the time left, not a new timer.
+	local hopped = run({ air = true, now = 11, wallNormal = -out, wish = forth, velocity = forth * 44 }, {
+		State = "Airborne",
+		StateAt = 10.9,
+		PrevButtons = 0,
+		WasGrounded = false,
+		JumpAvailable = false,
+		CoyoteUntil = -1,
+		BufferUntil = -1,
+		SlideReadyAt = 0,
+		Fuel = 100,
+		JetReadyAt = 0,
+		JetArmed = true,
+		WallCount = 0,
+		WallReadyAt = 0,
+		LastWallNormal = zero,
+		RunNormal = out,
+		RunUntil = 11.5,
+		WallSeenUntil = 10.5,
+		MantleTarget = zero,
+		MantleReadyAt = 0,
+	}).next
+	assert(hopped.State == "WallRun" and hopped.RunUntil == 11.5, "no new timer without a kick")
+
+	-- Turned right round before the kick: fully out, with the run's speed given back.
+	for _, degrees in { 120, 135, 180 } do
+		local a = math.rad(degrees)
+		local mid = table.clone(ran)
+		mid.RunUntil, mid.WallSeenUntil = 11, 10.4
+		local look = V(math.sin(a), 0, math.cos(a))
+		local result = run(
+			{ air = true, now = 10.3, wallNormal = out, buttons = 1, velocity = forth * 20, look = look },
+			mid
+		)
+		local v = forth * 20 + result.kick
+		assert(v.Magnitude > 50 and near(math.atan2(v.X, v.Z), math.rad(75)), "turned round " .. degrees)
+	end
+
+	-- A first contact at 30 degrees keeps most of its speed.
+	local angle = math.rad(30)
+	local slanted = V(-math.sin(angle), 0, math.cos(angle))
+	local first = run({ air = true, wallNormal = out, wish = slanted, velocity = slanted * 49 })
+	assert((slanted * 49 + first.kick).Z >= 0.95 * 49 - 0.001, "speed carries onto the wall")
+
+	-- Running off the end of a wall falls at half weight during the grace.
+	local ledge = run({ air = true, now = 10.1, wish = forth, velocity = forth * 44 }, ran)
+	assert(near(ledge.accel.Y, -gravity.Y * config.WallRunEndSupport), "gentle wall end")
 end
 print("Movement rules passed at 30/60/120 Hz")
