@@ -64,9 +64,9 @@ function KillFeed.new()
 			label.TextColor3 = colour
 			label.Text = text
 		end
-		cell(killer, 8, 108, killerColour, Enum.TextXAlignment.Right)
-		cell(how, 120, 96, Style.muted, Enum.TextXAlignment.Center)
-		cell(victim, 220, 102, victimColour, Enum.TextXAlignment.Left)
+		cell(killer, 6, 98, killerColour, Enum.TextXAlignment.Right)
+		cell(how, 108, 130, Style.muted, Enum.TextXAlignment.Center)
+		cell(victim, 242, 84, victimColour, Enum.TextXAlignment.Left)
 		table.insert(rows, { frame = frame, ends = os.clock() + Config.Feed.seconds })
 		while #rows > Config.Feed.rows do
 			(table.remove(rows, 1) :: any).frame:Destroy()

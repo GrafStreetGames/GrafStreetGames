@@ -18,8 +18,9 @@ type Row = { frame: Frame, cells: { TextLabel } }
 function Scoreboard.new(state: Folder)
 	local gui = Style.gui("MatchScoreboard", 20)
 	local board = Style.box(gui, "Board", WIDTH, 96 + Config.TeamSize * ROW)
-	board.AnchorPoint = Vector2.new(0.5, 0.5)
-	board.Position = UDim2.fromScale(0.5, 0.5)
+	-- Hung from the bottom, so that it stays clear of the top bar on a small screen.
+	board.AnchorPoint = Vector2.new(0.5, 1)
+	board.Position = UDim2.new(0.5, 0, 1, -8)
 	board.Visible = false
 	Style.edge(board)
 	local scale = Style.scaled(board)
@@ -105,7 +106,11 @@ function Scoreboard.new(state: Folder)
 		if not visible then
 			return
 		end
-		scale.Scale = math.min(1.2, (viewport.X - 16) / WIDTH, (viewport.Y - 110) / board.Size.Y.Offset)
+		local height = board.Size.Y.Offset
+		local size = math.min(1.2, (viewport.X - 16) / WIDTH, (viewport.Y - 110) / height)
+		scale.Scale = size
+		-- In the middle where there is room.
+		board.Position = UDim2.new(0.5, 0, 1, -math.max(8, (viewport.Y - height * size) / 2))
 		local north, south = state:GetAttribute("ScoreNorth") or 0, state:GetAttribute("ScoreSouth") or 0
 		if ended then
 			local winner = state:GetAttribute("Winner")
