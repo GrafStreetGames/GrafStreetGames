@@ -5,7 +5,7 @@ return table.freeze({
 	Model = "City",
 	-- A player whose root falls below this dies. The lowest floor is the plaza at -24.
 	KillHeight = -90,
-	-- Inner faces of the invisible walls. They stop players, not shots.
+	-- Inner faces of the invisible walls. They stop players, and shots too, since they collide.
 	HalfWidth = 438,
 	HalfLength = 478,
 	WallBottom = -130,

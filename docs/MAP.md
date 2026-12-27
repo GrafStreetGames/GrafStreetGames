@@ -34,7 +34,7 @@ North is -z. The south half is the north half turned by 180 degrees. Distances a
 
 - `Pair`: 1 to 12 are the gate numbers; a gate's upper and under panel share one, and the sign over it shows the way to the other. 13 and 14 are the two shuttle routes. What a pair *means* is for the portals lane: nothing here assumes it limits where portals go.
 - `Moving = true` is set under the shuttles. **The shuttles do not move yet**: there is no timetable or server code, and the lines in the air only show the planned routes.
-- Both tagged parts are queryable and take bullet hits. Gate panels do not collide; wall-run faces do.
+- Both tagged parts are queryable and take bullet hits. Gate panels do not collide; wall-run faces do. The two yellow strips on each run are untagged markers without collision: probe for the face, not the strips.
 
 ## Shots and players
 
@@ -44,7 +44,9 @@ North is -z. The south half is the north half turned by 180 degrees. Distances a
 | Glass roof panes and floor grates (`Breakable` marks the panes for later) | yes | yes |
 | Visible stair steps (players and shots meet the smooth slope just above) | the slope | the slope |
 | Lamps, neon, signs, shop glass, people, trees, hedges, the hologram, markers | no | no |
-| Invisible map walls (made by the server, `src/server/MapRules.server.luau`) | yes | no |
+| Invisible map walls (made by the server, `src/server/MapRules.server.luau`) | yes | yes |
+
+The map walls run through the outermost buildings. A shot only meets one high above them, on its way out of the map.
 
 The bounds and the kill height are in `src/shared/Config/Maps/City.luau`, outside the model, so a new bake keeps them.
 
@@ -70,9 +72,14 @@ The test range of the combat lane only appears in a place with no parts, so it s
 - A wall kick carries about 18.6 studs. **No wall-run face has a facing wall that close**: the nearest are 20 to 35 studs off, and some have none. Chaining kicks or runs between two walls is not possible yet; it needs a layout change or a burst.
 - Runs are 46 to 148 long: 1.3 to 4.1 seconds at sprint speed.
 
+## Known issues
+
+- **Gates 7 and 8 look into the base doorways.** From gate 7 both doors of the north base are in clear sight 68 studs away, and from gate 8 both south doors at 49 (rays against collidable parts). The spawn pads stay hidden behind the lobby wall. Left for the layout work.
+- The south reaches B about 1.5 s sooner than the north, the open ground around the terraces is exposed, and under-layer sight lines are long (earlier review, not re-measured here).
+- Spawns are neutral with no protection time, so either side can appear in either base.
+
 ## Still placeholder
 
 - Every surface, building, tower, tree, sign and person is greybox. People are static (`person_greybox`) and do not flee.
 - Shuttles, hologram, traffic and lifts do not move. No destruction, no interiors, no living signs.
 - No objective or team logic, no spawn protection.
-- Known from earlier review: the south reaches B about 1.5 s sooner than the north, the open ground around the terraces is exposed, and under-layer sight lines are long.

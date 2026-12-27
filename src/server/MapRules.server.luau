@@ -22,7 +22,6 @@ local function wall(x: number, z: number, width: number, length: number)
 	part.Size = Vector3.new(width, Map.WallTop - Map.WallBottom, length)
 	part.Position = Vector3.new(x, (Map.WallTop + Map.WallBottom) / 2, z)
 	part.Transparency = 1
-	part.CanQuery = false
 	part.CanTouch = false
 	part.CastShadow = false
 	part.Parent = bounds
