@@ -16,6 +16,7 @@ export type Projectile = {
 	velocity: Vector3,
 	impactNormal: Vector3?,
 	impactMaterial: Enum.Material?,
+	impactPart: BasePart?,
 	acceleration: Vector3,
 	remaining: number,
 	traveled: number,
@@ -164,6 +165,7 @@ local function sweep(projectile: Projectile, weapon: Weapon, dt: number): (boole
 
 	projectile.impactNormal = normal
 	projectile.impactMaterial = material
+	projectile.impactPart = part
 	projectile.remaining = 0
 	local model = part.Parent
 	if not model or not model:IsA("Model") or not model:FindFirstChildOfClass("Humanoid") then

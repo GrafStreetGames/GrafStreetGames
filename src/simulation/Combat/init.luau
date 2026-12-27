@@ -26,6 +26,14 @@ type ActiveShot = {
 	projectiles: { Ballistics.Projectile },
 }
 
+-- Server only: a bullet that hit the world rather than a player. Listeners may change the world, never the shot.
+type Impact = (part: BasePart, position: Vector3, attacker: Player) -> ()
+local impactListeners: { Impact } = {}
+
+function Combat.OnImpact(listener: Impact)
+	table.insert(impactListeners, listener)
+end
+
 local actions: { Action } = {}
 local function button(name: string, ...: Enum.KeyCode)
 	table.insert(actions, { Name = name, Type = Enum.InputActionType.Bool, Keys = { ... } })
@@ -141,6 +149,12 @@ local function stepShots(now: number, dt: number)
 					aggregate.headshot = aggregate.headshot or hit.headshot
 				else
 					hits[victim] = hit
+				end
+			end
+			local struck = projectile.impactPart
+			if finished and not victim and struck then
+				for _, listener in impactListeners do
+					task.spawn(listener, struck, projectile.position, shot.attacker)
 				end
 			end
 			if not finished then
