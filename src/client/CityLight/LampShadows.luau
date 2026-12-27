@@ -12,6 +12,8 @@ local Settings = UserSettings():GetService("UserGameSettings")
 local LampShadows = {}
 local lamps: { [Light]: true } = {}
 local waited = 0
+local atOnce = table.clone(rule.rule)
+atOnce.switches = math.huge
 
 local function add(item: Instance)
 	-- Lamps on things that move never cast: their shadows would be worked out again every frame.
@@ -46,8 +48,9 @@ local function place(light: Light): Vector3?
 	return nil
 end
 
-function LampShadows.step(step: number, camera: Camera)
-	waited += step
+-- `jumped`: the camera is somewhere else at once, so all the lamps there switch in this frame.
+function LampShadows.step(step: number, camera: Camera, jumped: boolean)
+	waited = if jumped then rule.every else waited + step
 	if waited < rule.every then
 		return
 	end
@@ -68,7 +71,7 @@ function LampShadows.step(step: number, camera: Camera)
 		end
 	end
 	local budget = rule.budget[CityLightMath.tier(Settings.SavedQualityLevel.Value)]
-	local on, off = CityLightMath.shadows(found, budget, rule.rule)
+	local on, off = CityLightMath.shadows(found, budget, if jumped then atOnce else rule.rule)
 	for _, index in off do
 		lights[index].Shadows = false
 		count -= 1
