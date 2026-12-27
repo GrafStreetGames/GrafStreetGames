@@ -39,12 +39,16 @@ return function(k: Kit.Kit)
 			14,
 			12.5,
 			{ 126, 142, 152 },
-			{ material = "SmoothPlastic", solid = false, shadow = false }
+			{ material = "SmoothPlastic", shadow = false }
 		)
-		p.CanQuery = true
 		p:AddTag("PortalSurface")
+		-- The tag the portal code reads. Its rays ignore parts without collision, so the panel collides.
+		p:AddTag("PortalWall")
 		p:SetAttribute("Width", 14)
-		p:SetAttribute("Height", 12)
+		p:SetAttribute("Height", 12.5)
+		p:SetAttribute("Front", k.V.new(n[1], 0, n[2]))
+		p:SetAttribute("Pair", g.number)
+		p:SetAttribute("Moving", false)
 		p:SetAttribute("Facing", g.face)
 		p:SetAttribute("Gate", g.number)
 		p:SetAttribute("Level", if upper then "upper" else "under")

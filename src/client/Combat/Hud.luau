@@ -132,9 +132,6 @@ local function build(playerGui: PlayerGui, root: BasePart)
 
 	local pivot = box(gui, "Aim", 0, 0, ink)
 	pivot.Position = UDim2.fromScale(0.5, 0.5)
-	local glass = box(pivot, "Glass", 0, 0, Color3.fromRGB(15, 181, 218))
-	glass.AnchorPoint = center
-	round(glass)
 	local halo = box(pivot, "Halo", 9, 9, ember)
 	halo.AnchorPoint = center
 	round(halo)
@@ -199,7 +196,7 @@ local function build(playerGui: PlayerGui, root: BasePart)
 		ammoBar = ammoBar,
 		status = status,
 		dot = dot,
-		glass = glass,
+
 		halo = halo,
 		arcs = arcs,
 		etched = etched,
@@ -212,11 +209,11 @@ local function build(playerGui: PlayerGui, root: BasePart)
 		warning = warning,
 		shot = (weaponAttribute(root, "CombatShot") :: number?) or 0,
 		kick = 0,
-		hit = (root:GetAttribute("CombatHitCount") :: number?) or 0,
+		hit = (weaponAttribute(root, "CombatHitCount") :: number?) or 0,
 		hitUntil = 0,
 		hitDuration = 0,
 		reticleFade = 0,
-		hurt = (root:GetAttribute("CombatHurtCount") :: number?) or 0,
+		hurt = (weaponAttribute(root, "CombatHurtCount") :: number?) or 0,
 		hurtUntil = 0,
 	}
 end
@@ -313,13 +310,10 @@ local function updateAim(ui: View, camera: Camera, weapon: Weapon, dt: number)
 	local projection = if sniper then 0 else light
 	ui.dot.BackgroundColor3 = white:Lerp(filament, light)
 	ui.halo.BackgroundTransparency = 1 - 0.27 * light
-	-- The Vesper opening spans about 0.11 times the focal length in pixels.
-	ui.glass.Visible = scope > 0
+	-- Only the aiming marks are collimated. The display moves with the sight.
+
 	ui.optic.Visible = scope > 0
 	if scope > 0 then
-		local diameter = math.round(focal * 0.108)
-		ui.glass.Size = UDim2.fromOffset(diameter, diameter)
-		ui.glass.BackgroundTransparency = 1 - 0.13 * scope
 		ui.opticalScale.Scale = focal / 1750
 		for _, line in ui.etched do
 			fadeMark(line, 1 - 0.91 * scope)
@@ -328,7 +322,9 @@ local function updateAim(ui: View, camera: Camera, weapon: Weapon, dt: number)
 
 	-- Expand with bloom and kick, but keep the projections inside the window.
 	local scale = math.clamp(focal / 670, 0.65, 2.4)
-	local offset = math.round(scale * (14 + 20 * radius / (radius + 24 * scale)))
+	local offset = math.round(
+		(if weapon.name == "Beacon" then 0.72 else 1) * scale * (14 + 20 * radius / (radius + 24 * scale))
+	)
 	for _, arm in ui.arcs do
 		arm.arc.Visible = projection > 0
 		if projection > 0 then
@@ -353,11 +349,11 @@ end
 
 local function updateFeedback(ui: View, camera: Camera, now: number)
 	local root = ui.root
-	local hit = (root:GetAttribute("CombatHitCount") :: number?) or 0
+	local hit = (weaponAttribute(root, "CombatHitCount") :: number?) or 0
 	if hit > ui.hit then
-		local head = root:GetAttribute("CombatHeadshot")
-		local kill = root:GetAttribute("CombatKill")
-		local damage = math.round((root:GetAttribute("CombatHitDamage") :: number?) or 0)
+		local head = weaponAttribute(root, "CombatHeadshot")
+		local kill = weaponAttribute(root, "CombatKill")
+		local damage = math.round((weaponAttribute(root, "CombatHitDamage") :: number?) or 0)
 		ui.hitDuration = if kill then 0.85 else 0.4
 		ui.hitUntil = now + ui.hitDuration
 		ui.result.TextColor3 = if kill then mint elseif head then amber else white
@@ -384,7 +380,7 @@ local function updateFeedback(ui: View, camera: Camera, now: number)
 		end
 	end
 
-	local hurt = (root:GetAttribute("CombatHurtCount") :: number?) or 0
+	local hurt = (weaponAttribute(root, "CombatHurtCount") :: number?) or 0
 	if hurt ~= ui.hurt then
 		ui.hurtUntil = if hurt > ui.hurt then now + 0.75 else 0
 		ui.hurt = hurt
@@ -393,7 +389,7 @@ local function updateFeedback(ui: View, camera: Camera, now: number)
 		ui.warning.Visible = false
 		return
 	end
-	local direction: Vector3 = (root:GetAttribute("CombatHurtDirection") :: Vector3?) or Vector3.zero
+	local direction: Vector3 = (weaponAttribute(root, "CombatHurtDirection") :: Vector3?) or Vector3.zero
 	local right = camera.CFrame.RightVector
 	local sideways = direction:Dot(right)
 	local forward = direction:Dot(Vector3.new(right.Z, 0, -right.X))

@@ -1,0 +1,72 @@
+--!strict
+-- A short cross at the centre of the screen when the simulation refuses a portal. Greybox UI.
+
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+
+local PortalView = require(game:GetService("ReplicatedStorage").Shared.Config.PortalView)
+local portalState = require(game:GetService("ReplicatedStorage").Shared.PortalState)
+
+local RefusedCue = {}
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "PortalRefused_greybox"
+gui.IgnoreGuiInset = true
+gui.ResetOnSpawn = false
+gui.Enabled = false
+
+local group = Instance.new("CanvasGroup")
+group.AnchorPoint = Vector2.new(0.5, 0.5)
+group.Position = UDim2.fromScale(0.5, 0.5)
+group.Size = UDim2.fromOffset(48, 48)
+group.BackgroundTransparency = 1
+group.Parent = gui
+
+for _, angle in { 45, -45 } do
+	local bar = Instance.new("Frame")
+	bar.AnchorPoint = Vector2.new(0.5, 0.5)
+	bar.Position = UDim2.fromScale(0.5, 0.5)
+	bar.Size = UDim2.fromOffset(40, 5)
+	bar.Rotation = angle
+	bar.BorderSizePixel = 0
+	bar.BackgroundColor3 = PortalView.RefusedColor
+	local outline = Instance.new("UIStroke")
+	outline.Color = PortalView.RefusedOutline
+	outline.Parent = bar
+	bar.Parent = group
+end
+gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+
+local fade = TweenService:Create(
+	group,
+	TweenInfo.new(PortalView.RefusedTime, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+	{ GroupTransparency = 1 }
+)
+fade.Completed:Connect(function(state)
+	if state == Enum.PlaybackState.Completed then
+		gui.Enabled = false
+	end
+end)
+
+local seenRoot: BasePart? = nil
+local seenAt = 0
+
+function RefusedCue.update()
+	local character = Players.LocalPlayer.Character
+	local root = if character then character:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
+	if not root then
+		return
+	end
+	local at = (portalState(root):GetAttribute("PortalRefusedAt") :: number?) or 0
+	if root == seenRoot and at ~= seenAt then
+		fade:Cancel()
+		group.GroupTransparency = 0
+		gui.Enabled = at > seenAt -- a smaller value means the refusal was rolled back
+		if gui.Enabled then
+			fade:Play()
+		end
+	end
+	seenRoot, seenAt = root, at
+end
+
+return RefusedCue

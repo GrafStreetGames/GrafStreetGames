@@ -1,5 +1,6 @@
 --!strict
--- All mutable state lives on the predicted Humanoid, including button edges.
+-- Active weapon and edges live on the Humanoid. The predicted character
+-- holds inactive slot data so six weapons fit within the per-instance limit.
 local WeaponState = {}
 
 local MAX_SLOTS = 6
@@ -114,7 +115,8 @@ function WeaponState.step(
 	root: Attributes,
 	weapons: { read [number]: Weapon },
 	input: Input,
-	now: number
+	now: number,
+	inventory: Attributes
 ): (boolean, boolean)
 	local index: number = root:GetAttribute("CombatWeapon") or 1
 	local weapon = weapons[index]
@@ -138,15 +140,15 @@ function WeaponState.step(
 	-- Only inactive slots need saved copies. Switching interrupts unfinished actions.
 	local target = switchTarget(root, input, index, #weapons)
 	if target ~= index then
-		root:SetAttribute(`CombatAmmo{index}`, ammo)
-		root:SetAttribute(`CombatReserve{index}`, reserve)
-		root:SetAttribute(`CombatReady{index}`, nextFire)
+		inventory:SetAttribute(`CombatAmmo{index}`, ammo)
+		inventory:SetAttribute(`CombatReserve{index}`, reserve)
+		inventory:SetAttribute(`CombatReady{index}`, nextFire)
 		index = target
 		weapon = weapons[index]
-		ammo = root:GetAttribute(`CombatAmmo{index}`) or weapon.magazine
-		reserve = root:GetAttribute(`CombatReserve{index}`) or weapon.reserve
+		ammo = inventory:GetAttribute(`CombatAmmo{index}`) or weapon.magazine
+		reserve = inventory:GetAttribute(`CombatReserve{index}`) or weapon.reserve
 		equipUntil = now + weapon.equipTime
-		nextFire = root:GetAttribute(`CombatReady{index}`) or 0
+		nextFire = inventory:GetAttribute(`CombatReady{index}`) or 0
 		reloadUntil, burstLeft, burstAt = 0, 0, 0
 	end
 

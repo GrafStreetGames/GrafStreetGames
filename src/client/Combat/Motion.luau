@@ -50,7 +50,7 @@ function Motion.reload(t: number, sidearm: boolean, bullpup: boolean, empty: boo
 	)
 	local mag = CFrame.new(
 		-0.24 * sweep - 0.10 * load,
-		-depth * clear - 0.91 * sweep,
+		-depth * clear - 0.42 * sweep,
 		0.24 * sweep - 0.25 * load
 	) * CFrame.Angles(-0.28 * turn + 0.18 * load, 0.27 * turn, -0.19 * turn)
 	return weapon, mag, reach, rack

@@ -6,6 +6,7 @@ local process = require("@lune/process")
 local roblox = require("@lune/roblox")
 
 local Budget = require("../tools/city/budget")
+local Geometry = require("../tools/city/geometry")
 local Kit = require("../tools/city/kit")
 local Layout = require("../tools/city/layout")
 local Units = require("../tools/city/units")
@@ -60,6 +61,15 @@ for _, unit in Units do
 		end
 	end
 	kit.unit:SetAttribute("Greybox", #rough > 0)
+end
+-- Free space in front of every portal surface, measured on the finished map.
+local solids = Geometry.collect(root, function(p)
+	return p.CanCollide
+end)
+for _, item in root:GetDescendants() do
+	if item:IsA("BasePart") and item:HasTag("PortalSurface") then
+		item:SetAttribute("ClearDepth", Geometry.clearDepth(solids, item, 60))
+	end
 end
 fs.writeFile(output, roblox.serializeModel({ root }))
 print(

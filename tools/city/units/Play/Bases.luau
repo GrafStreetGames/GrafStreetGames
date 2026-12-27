@@ -46,19 +46,25 @@ return function(k: Kit.Kit)
 		b("roof", -70, 50, 372, 70, 53, 480, EDGE)
 		b("team band", -70.4, 54, 371.6, 70.4, 57, 390, team, { material = "SmoothPlastic" })
 		b("back", -70, -9, 474, 70, 50, 480, STONE2)
-		for _, x in { -30, -10, 10, 30 } do
-			local p = b(
-				if s < 0 then "North spawn" else "South spawn",
-				x - 3,
-				UP,
-				452,
-				x + 3,
-				UP + 0.4,
-				458,
-				team,
-				{ class = "SpawnLocation", material = "SmoothPlastic", solid = false }
-			)
-			p.Neutral, p.Duration = true, 0
+		-- 15 places for 15 players, all facing out to the plaza.
+		for _, z in { 431, 445, 459 } do
+			for _, x in { -32, -16, 0, 16, 32 } do
+				local p = b(
+					if s < 0 then "North spawn" else "South spawn",
+					x - 3,
+					UP,
+					z,
+					x + 3,
+					UP + 0.4,
+					z + 6,
+					team,
+					{ class = "SpawnLocation", material = "SmoothPlastic", solid = false }
+				)
+				if s < 0 then
+					p.CFrame = p.CFrame * k.CF.Angles(0, math.pi, 0)
+				end
+				p.Neutral, p.Duration = true, 0
+			end
 		end
 		for _, x in { -40, 40 } do
 			light(

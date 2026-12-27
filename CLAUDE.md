@@ -28,8 +28,8 @@ lune run worktree done <lane> <short-name>   # after the PR merges, from the mai
 | Command | Does |
 |---|---|
 | `lune run check` | Everything CI checks. Run it before every push |
-| `lune run place` | Builds `build/<worktree>.rbxl` to open in Studio |
-| `lune run serve` | Live-syncs this worktree into Studio on its own port |
+| `lune run place [project]` | Builds `build/<worktree>.rbxl` to open in Studio, or `build/<worktree>-<project>.rbxl` |
+| `lune run serve [project] [port]` | Live-syncs this worktree into Studio on its own port |
 | `lune run look` | Rebakes the example city into `assets/maps/CityLook.rbxm` |
 
 ## Files are the truth, Studio is a preview

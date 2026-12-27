@@ -17,22 +17,39 @@ end
 local Arms = require(script.Parent.Arms)
 local Lean = require(ReplicatedStorage.Simulation.Combat.Lean)
 local Motion = require(script.Parent.Motion)
+local tracks = script.Parent.Flair
+local sample = require(tracks.Sample)
+type Track = { { number } }
+local profiles: { [string]: { draw: Track, reload: Track, magazine: Track } } = {
+	Relay = require(tracks.Relay),
+	Zip = require(tracks.Zip),
+	Breaker = require(tracks.Breaker),
+	Vesper = require(tracks.Vesper),
+	Cadence = require(tracks.Cadence),
+	Beacon = require(tracks.Beacon),
+}
 local Recoil = require(script.Parent.Recoil)
+local WeaponMotion = require(script.Parent.WeaponMotion)
 local handling = require(ReplicatedStorage.Shared.Config.Recoil)
 local leanConfig = require(ReplicatedStorage.Shared.Config.Lean)
+local motionConfig = require(ReplicatedStorage.Shared.Config.WeaponMotion)
 local Viewmodel = {}
 local tuning = Combat.Viewmodel
-local hip = CFrame.new(tuning.hipX, tuning.hipY, tuning.hipZ)
-	* CFrame.Angles(math.rad(tuning.hipPitch), math.rad(tuning.hipYaw), 0)
+local OpticalDisplay = require(script.Parent.OpticalDisplay)
 
 type Parts = { [BasePart]: CFrame }
 type Rig = {
 	model: Model,
 	arms: Arms.Pair,
+	gait: typeof(WeaponMotion.new()),
 	camera: Camera,
 	root: BasePart,
 	name: string,
 	aimPose: CFrame,
+	display: TextLabel?,
+	drawPhase: number,
+	inspection: number,
+	inspectRate: number,
 	muzzle: Attachment,
 	magazine: Parts,
 	action: Parts,
@@ -53,7 +70,6 @@ type Rig = {
 	aimRate: number,
 	heaveRate: number,
 	speed: number,
-	stride: number,
 	carryFov: number?,
 	carrySensitivity: number,
 	outgoing: Model?,
@@ -73,6 +89,10 @@ end
 -- Otherwise every frame would add the whole climb again, even during recovery.
 function Viewmodel.unwind()
 	local rig = active
+	if rig and rig.camera.FieldOfView == rig.lastFov then
+		-- Leave lastFov intact for a scoped weapon swap.
+		rig.camera.FieldOfView = rig.baseFov
+	end
 	if rig and rig.original then
 		if rig.camera.CFrame == rig.applied then
 			rig.camera.CFrame = rig.original
@@ -119,6 +139,9 @@ local function equip(camera: Camera, root: BasePart, weapon: Weapon): Rig?
 		model:Destroy()
 		return nil
 	end
+	local display = if weapon.name == "Vesper"
+		then OpticalDisplay.mount(model, sight, camera.FieldOfView, weapon.zoom)
+		else nil
 	local magazine: Parts = {}
 	local action: Parts = {}
 	local cells: { BasePart } = {}
@@ -168,6 +191,11 @@ local function equip(camera: Camera, root: BasePart, weapon: Weapon): Rig?
 	return {
 		model = model,
 		arms = Arms.new(model),
+		gait = WeaponMotion.new(),
+		display = display,
+		drawPhase = 0,
+		inspection = 0,
+		inspectRate = 0,
 		camera = camera,
 		root = root,
 		name = weapon.name,
@@ -192,7 +220,6 @@ local function equip(camera: Camera, root: BasePart, weapon: Weapon): Rig?
 		aimRate = 0,
 		heaveRate = 0,
 		speed = 0,
-		stride = 0,
 		carryFov = nil,
 		carrySensitivity = 0,
 		outgoing = nil,
@@ -260,19 +287,15 @@ local function motion(rig: Rig, view: CFrame, dt: number): CFrame
 		response,
 		dt
 	)
+	-- WeaponMotion supplies the shared stride for the gun and hands. Only add posture here.
 	local speed = math.min(Vector3.new(velocity.X, 0, velocity.Z).Magnitude / handling.walkSpeed, 1)
 	local ground = 1 - math.min(math.abs(velocity.Y) / 6, 1)
 	rig.speed += (speed * ground - rig.speed) * blend
-	rig.stride = (rig.stride + dt * rig.speed * handling.stepRate) % (2 * math.pi)
-	local step = rig.speed * math.sin(rig.stride) * handling.stepHeight
-	local pitch = math.clamp(lag.Y, -0.25, 0.25) * 0.15
+	-- WeaponMotion supplies the shared stride for the gun and hands.
+	local pitch = math.clamp(lag.Y, -0.25, 0.25) * 0.20
 	local yaw = math.clamp(lag.X, -0.25, 0.25) * 0.22
-	local offset = CFrame.new(0, handling.airTravel * rig.heave + step, rig.speed * 0.032)
-		* CFrame.Angles(
-			pitch - 0.018 * rig.speed + step * 0.22,
-			-yaw,
-			-math.rad(handling.strafeRoll * rig.strafe)
-		)
+	local offset = CFrame.new(yaw * 0.46, handling.airTravel * rig.heave + pitch * 0.31, rig.speed * 0.032)
+		* CFrame.Angles(pitch - 0.018 * rig.speed, -yaw, -math.rad(handling.strafeRoll * rig.strafe))
 	return offset:Lerp(CFrame.identity, rig.aim)
 end
 
@@ -280,7 +303,7 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 	local rig = active
 	if not rig or rig.root ~= root or rig.name ~= weapon.name or rig.camera ~= camera then
 		local previous: Model? = nil
-		local carry = camera.FieldOfView
+		local carry = if rig then rig.lastFov else camera.FieldOfView
 		local sensitivity = UserInputService.MouseDeltaSensitivity
 		if rig and rig.root == root and rig.camera == camera then
 			previous = rig.model
@@ -309,6 +332,9 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 	local charge = math.ceil(#rig.cells * ammo / weapon.magazine)
 	if charge ~= rig.charge then
 		rig.charge = charge
+		if rig.display then
+			rig.display.Text = string.format("%02d / %02d", ammo, weapon.magazine)
+		end
 		for i, cell in rig.cells do
 			cell.Material = if i <= charge then Enum.Material.Neon else Enum.Material.SmoothPlastic
 			cell.Color = if i > charge
@@ -340,7 +366,26 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 	local reload = 1 - math.clamp((reloadEnd - now) / weapon.reloadTime, 0, 1)
 	local present, magOffset, reach, rack =
 		Motion.reload(reload, weapon.name == "Beacon", weapon.name == "Cadence", ammo == 0)
-	local draw = 1 - ease(0.28, 1, swap)
+	-- The recovery beat can outlast the server equip lock. Let input blend
+	-- it away, and use the true firing pose immediately on a confirmed shot.
+	local keys = profiles[weapon.name]
+	local drawDuration = 0.19 + weapon.equipTime * 0.82
+	if age < 0.12 or reloadEnd > now then
+		rig.drawPhase = 1
+	elseif rig.drawPhase < 1 then
+		rig.drawPhase = math.min(1, rig.drawPhase + dt * (if aiming then 2.5 else 1) / drawDuration)
+	end
+	local draw = if rig.drawPhase < 1
+		then sample(keys.draw, rig.drawPhase):Lerp(CFrame.identity, rig.aim)
+		else CFrame.identity
+	if reload > 0 and reload < 1 then
+		present *= sample(keys.reload, reload)
+		if reload > 0.333 and reload < 0.635 then
+			-- Rotate the freed magazine around the glove instead of the weapon origin.
+			local pin = rig.arms.mag
+			magOffset *= pin * sample(keys.magazine, reload) * pin:Inverse()
+		end
+	end
 	local view = camera:GetRenderCFrame()
 	if rig.outgoing then
 		local lower = ease(0, 0.39, swap)
@@ -355,16 +400,59 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 			rig.outgoing = nil
 		end
 	end
-	local restPose = if weapon.name == "Beacon" then tuning.sidearmPose else hip
-	local pose = restPose:Lerp(rig.aimPose, rig.aim) * motion(rig, view, dt)
+	local restPose = tuning.carry[weapon.name]
+	-- Bring the left side up for inspection while held. Combat inputs always win.
+	local inspect = not aiming
+		and swap == 1
+		and rig.drawPhase == 1
+		and reloadEnd <= now
+		and age > 0.25
+		and not UserInputService:GetFocusedTextBox()
+		and UserInputService:IsKeyDown(Enum.KeyCode.H)
+	rig.inspection, rig.inspectRate = Motion.follow(
+		rig.inspection,
+		rig.inspectRate,
+		if inspect then 1 else 0,
+		if inspect then 14 else 29,
+		dt
+	)
+	if age < 0.12 then
+		rig.inspection, rig.inspectRate = 0, 0
+	end
+	local showcase = CFrame.new(if weapon.name == "Beacon" then 0.29 else 0.64, -0.76, -1.85)
+		* CFrame.Angles(0.16, 1.04, -0.18)
+	restPose = restPose:Lerp(showcase, rig.inspection)
+	local normal = root:GetAttribute("MoveRunNormal")
+	local side = if typeof(normal) == "Vector3" then normal:Dot(view.RightVector) else 0
+	local velocity = root.AssemblyLinearVelocity
+	local mode = root:GetAttribute("MoveState")
+	-- Ease back into the ready pose for hip fire, and leave the reload path unobstructed.
+	local firing = 1 - ease(0.07, 0.24, age)
+	local gait = WeaponMotion.step(
+		rig.gait,
+		motionConfig,
+		dt,
+		if typeof(mode) == "string" then mode else "Idle",
+		Vector3.new(velocity.X, 0, velocity.Z).Magnitude,
+		velocity.Y,
+		side,
+		rig.aim,
+		math.clamp(math.max(reach, 1 - ease(0.65, 1, rig.drawPhase), rig.inspection, 0.75 * firing), 0, 1),
+		rig.profile.weight
+	)
+	local pose = CFrame.new(gait.x, gait.y, gait.z)
+		* restPose:Lerp(rig.aimPose, rig.aim)
+		* CFrame.Angles(math.rad(gait.pitch), math.rad(gait.yaw), math.rad(gait.roll))
+		* motion(rig, view, dt)
 	local lift = math.rad(stock.X * rig.profile.lift * (1 - rig.aim * (1 - handling.adsLift)))
 	local twist = math.rad(stock.Y * rig.profile.lift)
 	local travelBack = stock.X * tuning.kickTravel
 	local pivot = view
 		* pose
 		* present
-		* CFrame.new(0.13 * draw, -1.32 * draw, travelBack + 0.2 * draw)
-		* CFrame.Angles(lift - 0.68 * draw, twist + 0.12 * draw, -twist + 0.44 * draw)
+		* draw
+		* CFrame.new(0, 0, travelBack)
+		* CFrame.Angles(lift, twist, -twist)
 	rig.model:PivotTo(pivot)
 
 	-- Apply offsets in grip space. Mesh axes can differ between moving pieces.
@@ -377,9 +465,14 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 		* (ease(0, 0.2 * cycleTime, age) - ease(0.24 * cycleTime, cycleTime, age) + rack)
 	if rig.pump then
 		local cycle = age * weapon.rpm / 60
+		-- Catch the fore-end on draw and cycle after the magazine seats.
+		local catch = ease(0.23, 0.5, rig.drawPhase) - ease(0.54, 0.8, rig.drawPhase)
+		local close = ease(0.79, 0.875, reload) - ease(0.875, 0.96, reload)
 		travel = tuning.pumpTravel
 			* (
-				ease(handling.pumpStart, handling.pumpBack, cycle)
+				0.76 * catch
+				+ close
+				+ ease(handling.pumpStart, handling.pumpBack, cycle)
 				- ease(handling.pumpReturn, handling.pumpEnd, cycle)
 			)
 	end
@@ -387,8 +480,7 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 	for part, rest in rig.action do
 		part.CFrame = action * rest
 	end
-
-	Arms.update(rig.arms, view, pivot, if rig.pump then action else pivot, mag, reach)
+	Arms.update(rig.arms, view, pivot, if rig.pump then action else pivot, mag, reach, gait)
 	return rig.muzzle.WorldPosition
 end
 

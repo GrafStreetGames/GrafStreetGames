@@ -9,11 +9,8 @@ local Movers = require("./Movers")
 local Rain = require("./Rain")
 local Water = require("./Water")
 
--- Places without the example scene (the real map) have nothing to animate here.
-local city = Workspace:WaitForChild("CityLook", 20)
-if not city then
-	return
-end
+-- The example scene is not in every place (the game map has its own), so wait without a warning.
+local city = Workspace:WaitForChild("CityLook", math.huge) :: Instance
 
 local folder = Instance.new("Folder")
 folder.Name = "AmbientLocal"

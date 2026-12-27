@@ -26,7 +26,7 @@ return function(k: Kit.Kit)
 		BASE,
 		1300,
 		{ 92, 104, 122 },
-		{ material = "SmoothPlastic", shadow = false, far = true }
+		{ material = "SmoothPlastic", solid = false, shadow = false, far = true }
 	)
 
 	-- A point on a rounded square around the map, `out` studs from the middle.
