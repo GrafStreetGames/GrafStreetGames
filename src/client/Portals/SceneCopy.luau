@@ -34,6 +34,8 @@ type View = {
 	count: number,
 	moving: { [Scenery]: true },
 	ready: boolean, -- has everything it needs
+	isFull: boolean, -- something new found no room
+	chosenAt: number,
 }
 
 local SceneCopy = {}
@@ -189,6 +191,8 @@ function SceneCopy.new(targets: { ViewportFrame }): SceneCopy
 			count = 0,
 			moving = {},
 			ready = false,
+			isFull = false,
+			chosenAt = 0,
 		}
 	end
 
@@ -343,6 +347,14 @@ function SceneCopy.look(self: SceneCopy, index: number, exit: CFrame, hidden: In
 		self:_added(descendant) -- a portal placed on this frame hasn't been reported yet
 	end
 	view.lamps = ViewLighting.lampsNear(self.lights, exit)
+	self:_choose(index)
+end
+
+-- Queues up the most noticeable parts for a view, and what has to go.
+function SceneCopy._choose(self: SceneCopy, index: number)
+	local view = self.views[index]
+	local exit = view.exit :: CFrame
+	view.isFull, view.chosenAt = false, os.clock()
 
 	-- Sorted by whole widths of distance, which is close enough and takes one pass.
 	local buckets: { { Scenery } } = {}
@@ -359,7 +371,7 @@ function SceneCopy.look(self: SceneCopy, index: number, exit: CFrame, hidden: In
 		end
 	end
 	local queue: { Scenery } = {}
-	local room = PortalView.MaxCopies
+	local room = PortalView.MaxCopies - PortalView.SpareCopies
 	local chosen: { [Scenery]: true } = {}
 	for bucket = 0, PortalView.Detail do
 		for _, item in buckets[bucket] or {} do
@@ -427,8 +439,9 @@ function SceneCopy._build(self: SceneCopy)
 				}
 				self.scenery[item.place] = item
 				self.find[part] = item
-				for index in self.views do
+				for index, view in self.views do
 					self:_put(item, index)
+					view.isFull = view.isFull or view.count >= PortalView.MaxCopies
 				end
 			end
 		end
@@ -448,6 +461,9 @@ function SceneCopy._build(self: SceneCopy)
 				end
 			end
 		end
+		if view.isFull and os.clock() - view.chosenAt > 1 then
+			self:_choose(index)
+		end
 		-- A map that is still arriving isn't ready either.
 		if #view.queue == 0 and view.exit and next(self.pending) == nil then
 			view.ready = true
@@ -463,7 +479,7 @@ function SceneCopy._build(self: SceneCopy)
 		for index, view in self.views do
 			if not self:_belongs(item, view) then
 				self:_drop(item, index)
-			elseif view.ready then
+			elseif view.ready and view.count < PortalView.MaxCopies - PortalView.SpareCopies then
 				self:_put(item, index)
 			end
 		end

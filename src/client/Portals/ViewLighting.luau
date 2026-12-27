@@ -112,10 +112,11 @@ function ViewLighting.bake(part: BasePart, lamps: { Lamp }, eye: Vector3): Color
 		local reach = size.Magnitude / 2
 		for _, lamp in lamps do
 			local offset = position - lamp.position
-			-- From the part's nearest point, roughly.
-			local distance = math.max(0, offset.Magnitude - reach * 0.6)
+			local distance = math.max(0, offset.Magnitude - reach * 0.3)
 			if distance < lamp.range and (not lamp.facing or offset:Dot(lamp.facing) > 0) then
-				local strength = (1 - distance / lamp.range) ^ 2 * math.min(1, lamp.range / reach / 2)
+				-- A lamp only lights a patch of something large.
+				local share = lamp.range / (lamp.range + reach * 2)
+				local strength = (1 - distance / lamp.range) ^ 2 * share
 				light += lamp.light * strength
 			end
 		end

@@ -13,6 +13,7 @@ return table.freeze({
 	Detail = 60, -- things further away than this many times their own width are left out
 	LitWidth = 2.5, -- neon parts count as this much wider
 	MaxCopies = 3000, -- parts per view, the most noticeable first
+	SpareCopies = 300, -- of those, kept free for things that appear later, such as rubble
 	CopyTime = 0.003, -- seconds of copying per frame
 	CheckedPerFrame = 150, -- parts looked at again per frame, to catch what has moved
 

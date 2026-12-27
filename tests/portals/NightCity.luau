@@ -71,7 +71,9 @@ return function(rubble: number?)
 	)
 		local dark = color:Lerp(Color3.new(), 0.45)
 		for floor = 1, height // 10 do
-			block(Vector3.new(width + 1, 0.8, 1.6), face * CFrame.new(0, floor * 10, -0.4), dark)
+			if floor > 1 or clear == 0 then
+				block(Vector3.new(width + 1, 0.8, 1.6), face * CFrame.new(0, floor * 10, -0.4), dark)
+			end
 			local lit = random:NextNumber() -- windows light up in clusters
 			for column = 0, width // 6 - 1 do
 				local x = -width / 2 + 4 + column * 6
