@@ -64,7 +64,9 @@ The bounds and the kill height are in `src/shared/Config/Maps/City.luau`, outsid
 ```
 lune run city             # rebakes assets/maps/City.rbxm from tools/city (--draft <file> writes elsewhere)
 lune run test-city        # routes, sight lines, flicker, motion; part of "lune run check"
+lune run test-clip        # the clip-check rules on made-up cases; part of "lune run check"
 lune run map-check        # inventory, portal surfaces, wall runs, spawns, falls; part of "lune run check"
+lune run clip-check       # clipping: shared planes, stuck props, floating parts, deck slots, moving paths; not in "check" while it has findings
 lune run map-movement     # calculation: how the movement numbers fit
 lune run place            # builds build/<worktree>.rbxl, open it in Studio and press Play
 lune run place example.project.json   # the example scene and its practice targets instead
