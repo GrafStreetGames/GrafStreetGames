@@ -431,19 +431,6 @@ return function(
 					)
 				end
 			end
-			for _, at in if deep then { 0.08, 0.9 } else {} do
-				thing(
-					"crate shelf",
-					at,
-					1.3,
-					7 + j,
-					7.8 + j,
-					off(-back - 3, 0.2),
-					off(1.3, 0.6),
-					Lib.TIMBER,
-					WOOD
-				)
-			end
 		end
 	end
 

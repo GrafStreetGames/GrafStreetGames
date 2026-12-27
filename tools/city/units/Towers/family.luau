@@ -177,7 +177,8 @@ local function inside(k: Kit.Kit, t: Layout.Tower, glow: Rgb, mark: { string })
 			local way = (if flight % 2 == 1 then 1 else -1) * -side
 			local low = cx - way * 14
 			k.stair("tower stair", { low, z }, { way, 0 }, y0, y1 - y0, 28, 12, STEP, FLANK)
-			table.insert(holes[flight + 1], { cx - 14, z - 5, cx + 14, z + 5 })
+			-- A hair narrower than the stair, so the slab's edge does not share a plane with the stair's side.
+			table.insert(holes[flight + 1], { cx - 14, z - 4.95, cx + 14, z + 4.95 })
 			-- A low wall along the open well: cover, and nobody walks off by chance.
 			local edge = z + side * 5
 			k.box(

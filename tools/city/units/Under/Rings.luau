@@ -53,7 +53,7 @@ return function(k: Kit.Kit)
 		"arcade wall",
 		R_ARCADE - 1,
 		R_ARCADE + 2.5,
-		PLAZA,
+		PLAZA - 0.1, -- below the pit wall's underside, so the two do not share a plane
 		GALLERY - 2,
 		0,
 		360,

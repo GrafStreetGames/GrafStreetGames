@@ -691,6 +691,21 @@ return function(k: Kit.Kit)
 									Lib.DECOR
 								)
 							elseif what == 1 then
+								-- The line hangs between two posts.
+								for _, post in { a0 + 0.7, a1 - 0.85 } do
+									f.box(
+										"UpperGreen",
+										"line post",
+										post,
+										post + 0.15,
+										sy + 0.3,
+										sy + 4.2,
+										1.2,
+										1.35,
+										Lib.STEEL,
+										Lib.DECOR
+									)
+								end
 								f.box(
 									"UpperGreen",
 									"washing line",
@@ -703,20 +718,6 @@ return function(k: Kit.Kit)
 									Lib.STEEL,
 									Lib.DECOR
 								)
-								for _, e in { a0 + 0.6, a1 - 0.75 } do
-									f.box(
-										"UpperGreen",
-										"line arm",
-										e,
-										e + 0.15,
-										sy + 4,
-										sy + 4.15,
-										-0.36,
-										1.2,
-										Lib.STEEL,
-										Lib.DECOR
-									)
-								end
 								for c = 0, 1 do
 									f.box(
 										"UpperGreen",
@@ -732,14 +733,28 @@ return function(k: Kit.Kit)
 									)
 								end
 							elseif not (oriel == p and s >= 2) then
+								-- On a post from the balcony floor, and no wider than the bay.
+								local at = math.max(a0 + 0.7, math.min(u, a1 - 2.9))
+								f.box(
+									"UpperGreen",
+									"screen post",
+									at + 1.03,
+									at + 1.17,
+									sy + 0.3,
+									sy + 1.2,
+									0.08,
+									0.21,
+									Lib.STEEL,
+									Lib.DECOR
+								)
 								f.box(
 									"UpperGreen",
 									"small screen",
-									u,
-									u + 2.2,
+									at,
+									at + 2.2,
 									sy + 1.2,
 									sy + 2.6,
-									-0.36,
+									-0.05,
 									0.3,
 									Tech.DARK,
 									Lib.DECOR
@@ -747,8 +762,8 @@ return function(k: Kit.Kit)
 								f.box(
 									"UpperGreen",
 									"screen picture",
-									u + 0.2,
-									u + 2,
+									at + 0.2,
+									at + 2,
 									sy + 1.4,
 									sy + 2.4,
 									0.3,
