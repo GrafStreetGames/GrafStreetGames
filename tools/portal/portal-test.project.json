@@ -1,0 +1,16 @@
+{
+  "name": "portal-test",
+  "emitLegacyScripts": false,
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Shared": { "$path": "../../src/shared" },
+      "Client": { "$path": "../../src/client" },
+      "PortalTest": {
+        "$className": "Folder",
+        "TestWall": { "$path": "TestWall.luau" },
+        "Demo": { "$path": "Demo.client.luau" }
+      }
+    }
+  }
+}
