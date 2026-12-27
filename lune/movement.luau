@@ -1,0 +1,907 @@
+--!strict
+local V = require("@lune/roblox").Vector3.new
+local Rules = require("../src/simulation/MovementRules")
+local config = require("../src/shared/Config/MovementConfig")
+local zero = V(0, 0, 0)
+local gravity = V(0, -196.2, 0)
+local function near(a: number, b: number)
+	return math.abs(a - b) <= 0.001
+end
+for _, hz in { 30, 60, 120 } do
+	local function run(o, previous)
+		local isSlide = o.slideAge ~= nil
+		local s = previous
+			or {
+				State = if isSlide then "Slide" elseif o.air or o.landing then "Airborne" else "Idle",
+				StateAt = if isSlide then (o.now or 10) - o.slideAge else 0,
+				PrevButtons = o.PrevButtons or 0,
+				WasGrounded = if isSlide then true else not (o.air or o.landing),
+				JumpAvailable = isSlide or o.ledgeAge ~= nil or not o.air,
+				CoyoteUntil = if o.ledgeAge then 10 - o.ledgeAge + 0.10 else -1,
+				BufferUntil = if o.bufferAge then 10 - o.bufferAge + 0.12 else -1,
+				SlideReadyAt = o.SlideReadyAt or 0,
+				Fuel = o.Fuel or 100,
+				JetReadyAt = o.JetReadyAt or 0,
+				JetArmed = o.JetArmed ~= false,
+				WallCount = o.WallCount or 0,
+				WallReadyAt = o.WallReadyAt or 0,
+				LastWallNormal = o.LastWallNormal or zero,
+				RunNormal = o.RunNormal or zero,
+				RunUntil = o.RunUntil or -1,
+				WallSeenUntil = o.WallSeenUntil or -1,
+				MantleTarget = o.MantleTarget or zero,
+				MantleReadyAt = o.MantleReadyAt or 0,
+			}
+		return Rules.Step(s, {
+			now = o.now or 10,
+			dt = o.dt or (1 / hz),
+			velocity = o.velocity or zero,
+			normal = o.normal or V(0, 1, 0),
+			up = V(0, 1, 0),
+			wish = if o.missingWish then nil else o.wish or zero,
+			grounded = not o.air,
+			buttons = o.buttons or 0,
+			sprint = o.sprint or false,
+			gravity = o.gravity or gravity,
+			passiveTangentAccel = o.passiveTangentAccel or zero,
+			wallNormal = o.wallNormal,
+			mantleTarget = o.mantleTarget,
+			position = o.position or zero,
+		}, config)
+	end
+	local takeoff = run({ buttons = 1 })
+	assert(
+		takeoff.kick.Y == 50 and takeoff.next.JetReadyAt == 10.14,
+		"Space jump delays held jetpack by 140 ms"
+	)
+	assert(near(run({ wish = V(1, 0, 1) }).drive.Magnitude, 27), "diagonal walking")
+	assert(near(run({ wish = V(1, 0, 1), sprint = true }).drive.Magnitude, 41), "sprint")
+	assert(run({ wish = V(0 / 0, 0, 1) }).drive.Magnitude == 0)
+	assert(run({ missingWish = true }).drive.Magnitude == 0)
+	assert(run({ buttons = 1, PrevButtons = 1 }).kick.Magnitude == 0)
+	assert(run({ air = true, ledgeAge = 0.09, buttons = 1 }).kick.Y == 50)
+	assert(run({ air = true, ledgeAge = 0.11, buttons = 1 }).kick.Y == 0)
+	assert(run({ landing = true, bufferAge = 0.11 }).kick.Y == 50)
+	assert(run({ landing = true, bufferAge = 0.13 }).kick.Y == 0)
+	assert(run({ air = true, velocity = V(44, 0, 0) }).accel.Magnitude == 0)
+	local left = run({ air = true }, run({}).next)
+	local jump = run({ air = true, buttons = 1, now = 10.05, velocity = V(35, -10, 0) }, left.next)
+	assert(jump.kick == V(0, 60, 0) and not jump.next.JumpAvailable)
+	assert(
+		run({ air = true, buttons = 1, now = 10.05, velocity = V(35, -10, 0) }, left.next).kick == jump.kick,
+		"replay"
+	)
+	assert(run({ air = true, buttons = 1, now = 10.3 }, left.next).kick.Y == 0, "frame spike")
+	local buffered = run({ air = true, buttons = 1 })
+	local land = run({ buttons = 1, now = 10.08 }, buffered.next)
+	assert(land.kick.Y == 50 and land.next.BufferUntil < 0)
+	assert(run({ buttons = 1, now = 10.6 }, land.next).kick.Y == 0, "held repeat")
+	assert(near(run({ air = true, wish = V(1, 0, 0) }).accel.X, 56))
+
+	-- Exact coyote deadline is inclusive; strictly past disarms jump availability.
+	local leftAt10 = run({ air = true, now = 10 }, run({ now = 9.9 }).next)
+	local coyoteDeadline = leftAt10.next.CoyoteUntil
+	assert(coyoteDeadline == 10 + config.CoyoteTime, "coyote deadline set on ledge exit")
+	local coyoteExpiredNoPress = run({ air = true, now = coyoteDeadline + 1e-6 }, leftAt10.next)
+	assert(not coyoteExpiredNoPress.next.JumpAvailable, "coyote disarms after expiry")
+	local coyoteAtEdge = run({ air = true, now = coyoteDeadline, buttons = 1 }, leftAt10.next)
+	assert(
+		coyoteAtEdge.kick.Y == config.JumpSpeed
+			and not coyoteAtEdge.next.JumpAvailable
+			and coyoteAtEdge.next.CoyoteUntil == -1
+			and coyoteAtEdge.next.BufferUntil == -1,
+		"coyote jump succeeds at exact deadline"
+	)
+	local coyotePastEdge = run({ air = true, now = coyoteDeadline + 1e-6, buttons = 1 }, leftAt10.next)
+	assert(
+		coyotePastEdge.kick.Y == 0
+			and not coyotePastEdge.next.JumpAvailable
+			and coyotePastEdge.next.BufferUntil == coyoteDeadline + 1e-6 + config.JumpBuffer,
+		"coyote jump fails past deadline but still buffers for landing"
+	)
+
+	-- Exact buffer deadline is inclusive; strictly past clears BufferUntil.
+	local bufferedAt10 = run({ air = true, now = 10, buttons = 1 })
+	local bufferDeadline = bufferedAt10.next.BufferUntil
+	assert(bufferDeadline == 10 + config.JumpBuffer, "buffer deadline set on press")
+	local bufferAtEdge = run({ now = bufferDeadline, buttons = 1 }, bufferedAt10.next)
+	assert(
+		bufferAtEdge.kick.Y == config.JumpSpeed
+			and not bufferAtEdge.next.JumpAvailable
+			and not bufferAtEdge.next.WasGrounded
+			and bufferAtEdge.next.BufferUntil == -1
+			and bufferAtEdge.next.CoyoteUntil == -1
+			and bufferAtEdge.next.State == "Airborne",
+		"buffered jump succeeds at exact deadline"
+	)
+	local bufferPastEdge = run({ now = bufferDeadline + 1e-6, buttons = 1 }, bufferedAt10.next)
+	assert(
+		bufferPastEdge.kick.Y == 0
+			and bufferPastEdge.next.JumpAvailable
+			and bufferPastEdge.next.BufferUntil == -1
+			and bufferPastEdge.next.State == "Idle",
+		"buffered jump fails past deadline and lands cleanly"
+	)
+	local bufferExpiredAir = run({ air = true, now = bufferDeadline + 1e-6, buttons = 1 }, bufferedAt10.next)
+	assert(bufferExpiredAir.next.BufferUntil == -1, "expired buffer clears mid-air")
+
+	-- Jump consumption, no coyote after consumed jump, rearming on land, and non-jump bit masking.
+	local groundIdle = run({ now = 20 })
+	local groundJump = run({ now = 20.1, buttons = 1, velocity = V(12, 0, 0) }, groundIdle.next)
+	assert(
+		groundJump.kick == V(0, config.JumpSpeed, 0)
+			and groundJump.next.State == "Airborne"
+			and groundJump.next.StateAt == 20.1
+			and not groundJump.next.WasGrounded
+			and not groundJump.next.JumpAvailable
+			and groundJump.next.CoyoteUntil == -1
+			and groundJump.next.BufferUntil == -1,
+		"ground jump consumes availability and updates StateAt"
+	)
+	local airAfterRelease = run({ air = true, now = 20.2, buttons = 0 }, groundJump.next)
+	local airSecondPress = run({ air = true, now = 20.25, buttons = 1 }, airAfterRelease.next)
+	assert(
+		airSecondPress.kick.Magnitude == 0
+			and not airSecondPress.next.JumpAvailable
+			and airSecondPress.next.BufferUntil == 20.25 + config.JumpBuffer,
+		"consumed jump cannot fire again in air"
+	)
+	local consumedLedge = run({ air = true, now = 20.3, buttons = 1 }, {
+		State = "Idle",
+		StateAt = 0,
+		PrevButtons = 0,
+		WasGrounded = true,
+		JumpAvailable = false,
+		CoyoteUntil = -1,
+		BufferUntil = -1,
+		SlideReadyAt = 0,
+		Fuel = 100,
+		JetReadyAt = 0,
+		JetArmed = true,
+		WallCount = 0,
+		WallReadyAt = 0,
+		LastWallNormal = zero,
+		RunNormal = zero,
+		RunUntil = -1,
+		WallSeenUntil = -1,
+		MantleTarget = zero,
+		MantleReadyAt = 0,
+	})
+	assert(
+		consumedLedge.kick.Magnitude == 0
+			and not consumedLedge.next.JumpAvailable
+			and consumedLedge.next.CoyoteUntil == -1,
+		"leaving support without JumpAvailable grants no coyote window"
+	)
+	local landedRearm = run({ now = 20.5, buttons = 0 }, airAfterRelease.next)
+	assert(
+		landedRearm.next.JumpAvailable
+			and landedRearm.next.WasGrounded
+			and landedRearm.next.CoyoteUntil == -1
+			and landedRearm.next.State == "Idle"
+			and landedRearm.next.StateAt == 20.5,
+		"landing rearms jump availability"
+	)
+	local rearmedJump = run({ now = 20.6, buttons = 1 }, landedRearm.next)
+	assert(rearmedJump.kick.Y == config.JumpSpeed, "rearmed jump fires on fresh press")
+	local nonJumpToggle = run({ now = 20.7, buttons = 2, PrevButtons = 0 })
+	assert(
+		nonJumpToggle.kick.Magnitude == 0 and nonJumpToggle.next.PrevButtons == 2,
+		"non-jump bits do not trigger jump"
+	)
+	local holdJumpToggleOther = run({ now = 20.8, buttons = 3, PrevButtons = 1 })
+	assert(
+		holdJumpToggleOther.kick.Magnitude == 0 and holdJumpToggleOther.next.PrevButtons == 3,
+		"toggling other buttons while holding jump never retriggers jump"
+	)
+
+	-- Air steering cap when overspeed and at WalkSpeed, plus vertical velocity isolation.
+	local dt = 1 / hz
+	local perpOver = run({ air = true, velocity = V(44, -60, 0), wish = V(0, 0, 1) })
+	local perpOverNext = V(44, 0, 0) + perpOver.accel * dt
+	assert(
+		near(perpOverNext.Magnitude, 44)
+			and perpOver.accel.Z > 0
+			and perpOver.accel.X < 0
+			and perpOver.accel.Y == 0,
+		"overspeed perpendicular air steer caps horizontal speed and ignores vertical velocity"
+	)
+	local diagOver = run({ air = true, velocity = V(44, 0, 0), wish = V(1, 0, 1) })
+	assert(
+		diagOver.accel.Magnitude == 0,
+		"overspeed diagonal wish with dot product above WalkSpeed adds no acceleration"
+	)
+	local angledOver = run({ air = true, velocity = V(44, 0, 0), wish = V(0.4, 0, 0.9) })
+	local angledOverNext = V(44, 0, 0) + angledOver.accel * dt
+	assert(
+		near(angledOverNext.Magnitude, 44)
+			and angledOver.accel.Z > 0
+			and angledOver.accel.X < 0
+			and angledOver.accel.Y == 0,
+		"overspeed angled air steer caps horizontal speed when gain is positive"
+	)
+	assert(
+		run({ air = true, velocity = V(44, 0, 0), wish = V(1, 0, 0) }).accel.Magnitude == 0,
+		"overspeed forward air wish adds no speed"
+	)
+	local perpAtWalk = run({ air = true, velocity = V(config.WalkSpeed, 0, 0), wish = V(0, 0, 1) })
+	local perpAtWalkNext = V(config.WalkSpeed, 0, 0) + perpAtWalk.accel * dt
+	assert(
+		near(perpAtWalkNext.Magnitude, config.WalkSpeed) and perpAtWalk.accel.Z > 0,
+		"air steer at WalkSpeed caps horizontal speed at WalkSpeed"
+	)
+	local belowWalk = run({ air = true, velocity = V(20, 0, 0), wish = V(1, 0, 0) })
+	assert(near(belowWalk.accel.X, config.AirAccel), "below WalkSpeed accelerates at full AirAccel")
+
+	-- Analog input, exact deadzone, infinite rejection, vertical wish, and over-unit clamping.
+	local atDeadzone = run({ wish = V(config.MoveDeadzone, 0, 0) })
+	assert(
+		atDeadzone.drive.Magnitude == 0 and atDeadzone.next.State == "Idle",
+		"exact deadzone is treated as neutral"
+	)
+	assert(
+		run({ air = true, wish = V(config.MoveDeadzone, 0, 0) }).accel.Magnitude == 0,
+		"exact deadzone in air adds no acceleration"
+	)
+	assert(
+		run({ wish = V(math.huge, 0, 0) }).drive.Magnitude == 0
+			and run({ wish = V(-math.huge, 0, 0) }).drive.Magnitude == 0,
+		"infinite wish rejected"
+	)
+	assert(
+		run({ wish = V(0, 1, 0) }).drive.Magnitude == 0
+			and run({ air = true, wish = V(0, 1, 0) }).accel.Magnitude == 0,
+		"pure vertical wish ignored"
+	)
+	local justAboveDeadzone = run({ wish = V(0.11, 0, 0) })
+	assert(
+		near(justAboveDeadzone.drive.X, config.WalkSpeed * 0.11) and justAboveDeadzone.next.State == "Walk",
+		"just above deadzone preserves analog magnitude"
+	)
+	local halfWalk = run({ wish = V(0.5, 0, 0) })
+	assert(
+		near(halfWalk.drive.X, config.WalkSpeed * 0.5) and halfWalk.next.State == "Walk",
+		"half-stick walk scales drive"
+	)
+	local halfSprint = run({ wish = V(0.5, 0, 0), sprint = true })
+	assert(
+		near(halfSprint.drive.X, config.SprintSpeed * 0.5) and halfSprint.next.State == "Sprint",
+		"half-stick sprint scales drive"
+	)
+	local overUnit = run({ wish = V(2, 0, 0), sprint = true })
+	assert(near(overUnit.drive.X, config.SprintSpeed), "over-unit wish clamps to unit disk")
+	local halfAirRest = run({ air = true, wish = V(0.5, 0, 0) })
+	assert(near(halfAirRest.accel.X, config.AirAccel), "half-stick air accelerates from rest")
+	local halfAirNearCap =
+		run({ air = true, velocity = V(config.WalkSpeed * 0.5 - 0.1, 0, 0), wish = V(0.5, 0, 0) })
+	assert(near(halfAirNearCap.accel.X, 0.1 / dt), "half-stick air clamps gain to analog WalkSpeed target")
+	assert(
+		run({ air = true, velocity = V(config.WalkSpeed * 0.5, 0, 0), wish = V(0.5, 0, 0) }).accel.Magnitude
+			== 0,
+		"half-stick air stops accelerating at analog target"
+	)
+
+	-- Reversal intent on ground (immediate opposite target drive) and in air (full AirAccel).
+	local revWalk = run({ velocity = V(config.WalkSpeed, 0, 0), wish = V(-1, 0, 0) })
+	assert(
+		near(revWalk.drive.X, -config.WalkSpeed) and revWalk.next.State == "Walk",
+		"ground walk reversal targets opposite speed"
+	)
+	local revSprint = run({ velocity = V(config.SprintSpeed, 0, 0), wish = V(-1, 0, 0), sprint = true })
+	assert(
+		near(revSprint.drive.X, -config.SprintSpeed) and revSprint.next.State == "Sprint",
+		"ground sprint reversal targets opposite speed"
+	)
+	local revAirOver = run({ air = true, velocity = V(44, 0, 0), wish = V(-1, 0, 0) })
+	assert(
+		near(revAirOver.accel.X, -config.AirAccel) and revAirOver.accel.Y == 0,
+		"air overspeed reversal accelerates opposite at full AirAccel"
+	)
+	local revAirWalk = run({ air = true, velocity = V(config.WalkSpeed, 0, 0), wish = V(-1, 0, 0) })
+	assert(
+		near(revAirWalk.accel.X, -config.AirAccel),
+		"air walk reversal accelerates opposite at full AirAccel"
+	)
+
+	-- Respawn latch: held buttons latched in initial PrevButtons never fire on spawn or landing.
+	local respawnSnapshot = {
+		State = "Airborne",
+		StateAt = 30,
+		PrevButtons = 1,
+		WasGrounded = false,
+		JumpAvailable = false,
+		CoyoteUntil = -1,
+		BufferUntil = -1,
+		SlideReadyAt = 0,
+		Fuel = 100,
+		JetReadyAt = 0,
+		JetArmed = false,
+		WallCount = 0,
+		WallReadyAt = 0,
+		LastWallNormal = zero,
+		RunNormal = zero,
+		RunUntil = -1,
+		WallSeenUntil = -1,
+		MantleTarget = zero,
+		MantleReadyAt = 0,
+	}
+	local spawnAir = run({ air = true, now = 30.05, buttons = 1 }, respawnSnapshot)
+	assert(
+		spawnAir.kick.Magnitude == 0
+			and spawnAir.next.BufferUntil == -1
+			and spawnAir.next.PrevButtons == 1
+			and spawnAir.next.StateAt == 30,
+		"respawn latched jump does not buffer or launch in air"
+	)
+	local spawnLand = run({ now = 30.1, buttons = 1 }, spawnAir.next)
+	assert(
+		spawnLand.kick.Magnitude == 0
+			and spawnLand.next.JumpAvailable
+			and spawnLand.next.BufferUntil == -1
+			and spawnLand.next.State == "Idle"
+			and spawnLand.next.StateAt == 30.1,
+		"respawn latched jump does not fire on landing"
+	)
+	local spawnRelease = run({ now = 30.2, buttons = 0 }, spawnLand.next)
+	assert(
+		spawnRelease.kick.Magnitude == 0
+			and spawnRelease.next.PrevButtons == 0
+			and spawnRelease.next.StateAt == 30.1,
+		"releasing latched jump stays in Idle without resetting StateAt"
+	)
+	local spawnFreshJump = run({ now = 30.25, buttons = 1 }, spawnRelease.next)
+	assert(spawnFreshJump.kick.Y == config.JumpSpeed, "fresh press after respawn release jumps")
+
+	-- Rollback immutability: frozen inputs never mutate and branching replays stay isolated.
+	local saved = table.freeze({
+		State = "Idle",
+		StateAt = 40,
+		PrevButtons = 0,
+		WasGrounded = true,
+		JumpAvailable = true,
+		CoyoteUntil = -1,
+		BufferUntil = -1,
+		SlideReadyAt = 0,
+		Fuel = 100,
+		JetReadyAt = 0,
+		JetArmed = true,
+		WallCount = 0,
+		WallReadyAt = 0,
+		LastWallNormal = zero,
+		RunNormal = zero,
+		RunUntil = -1,
+		WallSeenUntil = -1,
+		MantleTarget = zero,
+		MantleReadyAt = 0,
+	})
+	local frameLeave = table.freeze({
+		now = 40.05,
+		dt = dt,
+		velocity = V(10, 0, 0),
+		wish = V(1, 0, 0),
+		normal = V(0, 1, 0),
+		up = V(0, 1, 0),
+		grounded = false,
+		buttons = 0,
+		sprint = false,
+		gravity = gravity,
+		passiveTangentAccel = zero,
+		position = zero,
+	})
+	local leftFrozen = Rules.Step(saved, frameLeave, config)
+	local leftSnapshot = table.freeze(leftFrozen.next)
+	local branchA = Rules.Step(
+		leftSnapshot,
+		table.freeze({
+			now = 40.08,
+			dt = dt,
+			velocity = V(10, -2, 0),
+			wish = V(1, 0, 0),
+			normal = V(0, 1, 0),
+			up = V(0, 1, 0),
+			grounded = false,
+			buttons = 1,
+			sprint = false,
+			gravity = gravity,
+			passiveTangentAccel = zero,
+			position = zero,
+		}),
+		config
+	)
+	local branchB = Rules.Step(
+		leftSnapshot,
+		table.freeze({
+			now = 40.08 + config.CoyoteTime,
+			dt = dt,
+			velocity = V(10, -10, 0),
+			wish = V(0, 0, 0),
+			normal = V(0, 1, 0),
+			up = V(0, 1, 0),
+			grounded = false,
+			buttons = 1,
+			sprint = false,
+			gravity = gravity,
+			passiveTangentAccel = zero,
+			position = zero,
+		}),
+		config
+	)
+	local replayA = Rules.Step(
+		leftSnapshot,
+		table.freeze({
+			now = 40.08,
+			dt = dt,
+			velocity = V(10, -2, 0),
+			wish = V(1, 0, 0),
+			normal = V(0, 1, 0),
+			up = V(0, 1, 0),
+			grounded = false,
+			buttons = 1,
+			sprint = false,
+			gravity = gravity,
+			passiveTangentAccel = zero,
+			position = zero,
+		}),
+		config
+	)
+	assert(
+		saved.State == "Idle"
+			and saved.StateAt == 40
+			and saved.WasGrounded
+			and saved.JumpAvailable
+			and saved.CoyoteUntil == -1
+			and leftSnapshot.State == "Airborne"
+			and leftSnapshot.StateAt == 40.05
+			and leftSnapshot.CoyoteUntil == 40.05 + config.CoyoteTime
+			and leftSnapshot.JumpAvailable
+			and branchA.kick.Y == config.JumpSpeed + 2
+			and branchA.next.StateAt == 40.05
+			and not branchA.next.JumpAvailable
+			and branchB.kick.Y == 0
+			and not branchB.next.JumpAvailable
+			and replayA.kick == branchA.kick
+			and replayA.accel == branchA.accel
+			and replayA.next.BufferUntil == branchA.next.BufferUntil
+			and replayA.next.CoyoteUntil == branchA.next.CoyoteUntil
+			and replayA.next.JumpAvailable == branchA.next.JumpAvailable,
+		"rollback replay is immutable and deterministic"
+	)
+
+	-- Reversal braking cutoff: ignore tiny residual velocity while still braking real reversals.
+	local residualVel = V(-0.000468, 0, -0.000466)
+	local diagTarget = V(1, 0, 1).Unit
+	local brakeCutoff = config.GroundDecel * dt
+	assert(
+		not Rules.shouldBrake(residualVel, diagTarget, config.GroundDecel, dt),
+		"tiny negative residue does not trigger reversal braking"
+	)
+	local exactCutoff = 2
+	assert(
+		not Rules.shouldBrake(V(-exactCutoff, 0, 0), V(1, 0, 0), exactCutoff * hz, dt),
+		"reverse speed at exact one-step cutoff does not brake"
+	)
+	assert(
+		not Rules.shouldBrake(V(-brakeCutoff * 0.99, 0, 0), V(1, 0, 0), config.GroundDecel, dt),
+		"reverse speed inside one-step cutoff does not brake"
+	)
+	assert(
+		Rules.shouldBrake(V(-brakeCutoff * 1.01, 0, 0), V(1, 0, 0), config.GroundDecel, dt),
+		"reverse speed past one-step cutoff brakes"
+	)
+	assert(
+		Rules.shouldBrake(V(-config.WalkSpeed, 0, 0), V(1, 0, 0), config.GroundDecel, dt),
+		"walk reverse velocity brakes"
+	)
+	assert(
+		Rules.shouldBrake(V(-config.SprintSpeed, 0, 0), V(1, 0, 0), config.GroundDecel, dt),
+		"sprint reverse velocity brakes"
+	)
+	assert(
+		Rules.shouldBrake(-diagTarget * config.SprintSpeed, diagTarget, config.GroundDecel, dt),
+		"diagonal sprint reverse velocity brakes"
+	)
+	assert(not Rules.shouldBrake(zero, diagTarget, config.GroundDecel, dt), "zero velocity does not brake")
+	assert(
+		not Rules.shouldBrake(diagTarget * config.SprintSpeed, diagTarget, config.GroundDecel, dt),
+		"forward velocity does not brake"
+	)
+
+	-- M2: Slide entry, caps, jump exit, seam/impact, cooldown and flat/slope integration.
+	local fullSprint = run({ now = 0, wish = V(1, 0, 0), sprint = true })
+	assert(fullSprint.drive == V(41, 0, 0), "full sprint before slide")
+	local slideEntry = run({ now = 1, velocity = fullSprint.drive, buttons = 2 }, fullSprint.next)
+	assert(
+		slideEntry.kick == V(12, 0, 0)
+			and slideEntry.next.State == "Slide"
+			and slideEntry.drive.Magnitude == 0
+			and slideEntry.accel.Magnitude == 0,
+		"slide entry adds 12 studs/s tangent kick with zero continuous drive"
+	)
+	assert(run({ velocity = V(27, 0, 0), buttons = 2 }).next.State ~= "Slide", "below SlideMinSpeed rejected")
+	assert(run({ velocity = V(70, 0, 0), buttons = 2 }).kick.X == 0, "overspeed slide adds no kick")
+	assert(
+		run({ velocity = V(70, 0, 0), buttons = 2 }).next.State == "Slide",
+		"overspeed slide still enters Slide while preserving speed"
+	)
+	assert(
+		near(run({ velocity = V(60, 0, 0), buttons = 2 }).kick.X, 4),
+		"slide kick clamps to SlideMaxSpeed headroom"
+	)
+	local slideJump = run({ slideAge = 0.5, velocity = V(32, 0, 0), buttons = 3, PrevButtons = 2 })
+	assert(
+		slideJump.kick == V(0, 50, 0)
+			and slideJump.next.State == "Airborne"
+			and near(slideJump.next.SlideReadyAt, 10 + config.SlideCooldown),
+		"jump wins over slide, preserves XZ and starts cooldown"
+	)
+	local seam = run({ slideAge = 0.2, velocity = V(21, 0, 0), buttons = 2, PrevButtons = 2 })
+	assert(seam.kick.Magnitude == 0 and seam.accel.X <= 0, "seam impact never restores slide speed")
+	assert(
+		run({ slideAge = 0.2, velocity = V(4, 0, 0), buttons = 2 }).next.State ~= "Slide",
+		"low speed exits"
+	)
+	assert(
+		run({ slideAge = 0.2, velocity = V(16, 0, 0), buttons = 2, PrevButtons = 2 }).next.State ~= "Slide",
+		"exact SlideExitSpeed exits"
+	)
+	assert(
+		run({ slideAge = 1.049, velocity = V(32, 0, 0), buttons = 2, PrevButtons = 2 }).next.State == "Slide",
+		"slide continues just before 1.05 seconds"
+	)
+	local started = run({ now = 1, velocity = V(36, 0, 0), buttons = 2 }).next
+	assert(started.State == "Slide")
+	local deadline = started.StateAt + 1.05
+	local expired = run({ now = deadline, velocity = V(22, 0, 0), buttons = 2 }, started).next
+	assert(
+		expired.State ~= "Slide" and expired.SlideReadyAt == deadline + config.SlideCooldown,
+		"slide deadline"
+	)
+	local releasedSlide = run({ slideAge = 0.2, velocity = V(32, 0, 0), buttons = 0, PrevButtons = 2 })
+	assert(
+		releasedSlide.next.State ~= "Slide"
+			and near(releasedSlide.next.SlideReadyAt, 10 + config.SlideCooldown),
+		"releasing slide exits and starts cooldown"
+	)
+	assert(
+		run({ velocity = V(36, 0, 0), buttons = 2, now = 10.349 }, releasedSlide.next).next.State ~= "Slide",
+		"repeated slide press at 0.349 s after exit fails"
+	)
+	assert(
+		run({ velocity = V(36, 0, 0), buttons = 2, now = 10.35 }, releasedSlide.next).next.State == "Slide",
+		"repeated slide press at 0.35 s after exit succeeds"
+	)
+	local airExit = run({ slideAge = 0.2, air = true, velocity = V(32, 8, 0), buttons = 2, PrevButtons = 2 })
+	assert(
+		airExit.next.State == "Airborne" and near(airExit.next.SlideReadyAt, 10 + config.SlideCooldown),
+		"losing support during slide starts cooldown and enters Airborne"
+	)
+	assert(
+		run({ landing = true, velocity = V(36, 0, 0), buttons = 2 }).next.State ~= "Slide",
+		"newly landed character defers slide until next press"
+	)
+	-- Camera yaw / wish cannot redirect Slide.
+	local steerSlide =
+		run({ slideAge = 0.2, velocity = V(32, 0, 0), wish = V(0, 0, 1), buttons = 2, PrevButtons = 2 })
+	assert(near(steerSlide.accel.Z, 0) and steerSlide.drive.Magnitude == 0, "wish cannot redirect slide")
+
+	-- Integrate from the measured sprint plus the entry kick, including a fractional final tick.
+	local slideV = fullSprint.drive + slideEntry.kick
+	assert(slideV == V(53, 0, 0), "full sprint enters slide at 53")
+	local tSim = 0
+	local slideSnap = slideEntry.next
+	while tSim < 0.50 - 1e-9 do
+		local stepDt = math.min(dt, 0.50 - tSim)
+		local res = Rules.Step(slideSnap, {
+			now = slideEntry.next.StateAt + tSim + stepDt,
+			dt = stepDt,
+			velocity = slideV,
+			normal = V(0, 1, 0),
+			up = V(0, 1, 0),
+			wish = V(0, 0, 1),
+			grounded = true,
+			buttons = 2,
+			sprint = true,
+			gravity = gravity,
+			passiveTangentAccel = zero,
+			position = zero,
+		}, config)
+		slideV = slideV + res.accel * stepDt
+		slideSnap = res.next
+		tSim += stepDt
+	end
+	assert(near(slideV.Magnitude, 43), "0.50s flat slide from 53 ends at 43")
+
+	-- Slope response: downhill > flat > uphill at ±20 deg, plus passive subtraction.
+	local ang = math.rad(20)
+	local downNormal = V(math.sin(ang), math.cos(ang), 0)
+	local downTangent = V(math.cos(ang), -math.sin(ang), 0)
+	local upNormal = V(-math.sin(ang), math.cos(ang), 0)
+	local upTangent = V(math.cos(ang), math.sin(ang), 0)
+	local aDown = Rules.SlideAcceleration(downTangent * 32, downNormal, gravity, zero, dt, config)
+	local aFlat = Rules.SlideAcceleration(V(32, 0, 0), V(0, 1, 0), gravity, zero, dt, config)
+	local aUp = Rules.SlideAcceleration(upTangent * 32, upNormal, gravity, zero, dt, config)
+	assert(
+		aDown:Dot(downTangent) > aFlat.X and aFlat.X > aUp:Dot(upTangent),
+		"downhill > flat > uphill slide acceleration"
+	)
+	local gDownTangent = gravity - downNormal * gravity:Dot(downNormal)
+	local aDownComp = Rules.SlideAcceleration(downTangent * 32, downNormal, gravity, gDownTangent, dt, config)
+	assert(
+		near((aDownComp + gDownTangent - aDown).Magnitude, 0),
+		"passive tangent acceleration is subtracted exactly once"
+	)
+
+	-- M3: holding Space after takeoff waits for the deadline, a fresh press in flight does not.
+	local waiting = run({ air = true, now = 10.139, buttons = 1 }, takeoff.next)
+	assert(
+		waiting.next.State == "Airborne" and waiting.accel == zero and waiting.next.Fuel == 100,
+		"jump grace"
+	)
+	local start = run({ air = true, now = 10.14, buttons = 1, wish = V(1, 0, 0) }, waiting.next)
+	assert(
+		start.next.State == "Jetpack" and near(start.next.Fuel, 100 - 50 * dt),
+		"held Space engages at deadline"
+	)
+	assert(
+		start.kick == zero and near(start.accel.X, 56) and near(start.accel.Y + gravity.Y, 270),
+		"powered steering"
+	)
+	local released = run({ air = true, now = 10.14 + dt }, start.next)
+	local boost =
+		run({ air = true, now = start.next.StateAt + 0.10, buttons = 1, velocity = V(0, 19, 0) }, start.next)
+	local cruise =
+		run({ air = true, now = start.next.StateAt + 0.12, buttons = 1, velocity = V(0, 19, 0) }, boost.next)
+	assert(boost.accel.Y > -gravity.Y and near(cruise.accel.Y, -gravity.Y), "ignition eases into cruise")
+	local rising = run({ air = true, buttons = 1, velocity = V(0, 65, 0) })
+	assert(rising.accel == zero and rising.kick == zero, "jet cannot stack on a faster launch")
+	assert(
+		released.next.State == "Airborne" and released.accel == zero and released.next.Fuel == start.next.Fuel,
+		"release cuts thrust without airborne refill"
+	)
+	local tap = run({ air = true, now = 10.04 }, takeoff.next)
+	local fresh = run({ air = true, now = 10.08, buttons = 1, velocity = V(0, -60, 0) }, tap.next)
+	assert(
+		fresh.next.State == "Jetpack" and fresh.kick == zero and near(fresh.accel.Y + gravity.Y, 270),
+		"fresh airborne press starts immediately"
+	)
+	assert(
+		not spawnAir.next.JetArmed
+			and spawnAir.accel == zero
+			and spawnAir.next.Fuel == 100
+			and spawnRelease.next.JetArmed,
+		"held respawn disarms until release"
+	)
+	local partial = { air = true, Fuel = 25 * dt, buttons = 1 }
+	local a, b = run(partial), run(partial)
+	assert(a.next.Fuel == 0 and near(a.accel.Y, (270 - gravity.Y) / 2), "last half tick receives half thrust")
+	assert(a.next.Fuel == b.next.Fuel and a.accel == b.accel and a.kick == b.kick, "exhaustion replay")
+	local empty = run({ air = true, now = 10 + dt, buttons = 1 }, a.next)
+	assert(
+		empty.next.State == "Airborne" and empty.accel == zero and empty.next.Fuel == 0,
+		"empty tank cuts thrust"
+	)
+	local ledger = run({ air = true, now = 9, Fuel = 100 }).next
+	local velocity = zero
+	for i = 1, 2 * hz do
+		local tick = run({ air = true, now = 9 + i * dt, buttons = 1, velocity = velocity }, ledger)
+		velocity += (tick.accel + gravity) * dt
+		assert(tick.kick == zero and velocity.Y <= 28.001, "no launch or speed overshoot")
+		ledger = tick.next
+		if i == math.floor(hz * 0.12) then
+			assert(velocity.Y >= 26.99, "initial thrust feels distinct from cruise")
+		end
+		if i == hz then
+			assert(near(ledger.Fuel, 50) and near(velocity.Y, 19), "one second of sustained flight")
+		end
+	end
+	assert(near(ledger.Fuel, 0) and near(velocity.Y, 19), "full tank provides two seconds of flight")
+	for i = 1, hz do
+		ledger = run({ now = 11 + i * dt }, ledger).next
+	end
+	assert(near(ledger.Fuel, 40), "ground recovery is forty per second")
+	assert(run({ Fuel = 99.99 }).next.Fuel == 100, "regen caps at capacity")
+	-- M4: vertical walls, one launch per press, and two different faces per airtime.
+	local h = V(1, 0, 0)
+	local along = V(0, 0, 1)
+	local wallRun = run({ air = true, wallNormal = h, wish = along, velocity = along * 8 })
+	assert(wallRun.next.State == "WallRun", "running along a wall engages at 8 studs/s")
+	assert(
+		wallRun.next.RunNormal == h and wallRun.next.RunUntil == 11.5,
+		"run remembers its face and deadline"
+	)
+	assert(
+		wallRun.accel.Z > 0 and wallRun.accel.Y > 0 and wallRun.accel.Y < -gravity.Y,
+		"run accelerates along the wall under reduced gravity"
+	)
+	assert(
+		run({ air = true, wallNormal = h, wish = along, velocity = along * 7.99 }).next.State ~= "WallRun",
+		"insufficient tangent speed"
+	)
+	assert(
+		run({ air = true, wallNormal = h, wish = along, velocity = h * -36 }).next.State ~= "WallRun",
+		"normal speed cannot start run"
+	)
+	local function beside(now, previous, wish, buttons, face)
+		return run({
+			air = true,
+			now = now,
+			wallNormal = face,
+			wish = wish,
+			velocity = along * 44,
+			buttons = buttons,
+		}, previous)
+	end
+	local atSpeed = beside(10.5, wallRun.next, along, 0, h)
+	assert(
+		atSpeed.next.State == "WallRun" and near(atSpeed.accel.Z, 0) and atSpeed.next.RunUntil == 11.5,
+		"target speed and fixed duration"
+	)
+	local heldRun = run({
+		air = true,
+		wallNormal = h,
+		wish = along,
+		velocity = along * 24,
+		buttons = 1,
+		PrevButtons = 1,
+		Fuel = 42,
+	})
+	assert(
+		heldRun.next.State == "WallRun" and heldRun.next.Fuel == 42 and heldRun.kick == zero,
+		"held Space does not spend fuel or kick"
+	)
+	local push = beside(10.6, atSpeed.next, along, 1, h)
+	local pushReplay = beside(10.6, atSpeed.next, along, 1, h)
+	assert(
+		push.kick == pushReplay.kick and push.next.WallCount == 1 and pushReplay.next.WallCount == 1,
+		"wall run kick replay"
+	)
+	local reverseRun = run({ air = true, wallNormal = -along, wish = -h, velocity = -h * 24 })
+	assert(
+		reverseRun.next.State == "WallRun" and reverseRun.accel.X < 0,
+		"wall runs follow the other axis and direction"
+	)
+	assert(
+		push.next.State == "WallJump" and push.kick == V(26, 44, 0) and push.next.Fuel == 100,
+		"jump off preserves wall-run speed"
+	)
+	local seamGap = beside(10.51, atSpeed.next, along, 0, nil)
+	local lateKick = beside(10.6, seamGap.next, along, 1, nil)
+	assert(
+		lateKick.next.State == "WallJump" and lateKick.kick == push.kick,
+		"kick still works 100 ms after last contact"
+	)
+	assert(
+		beside(11, seamGap.next, along, 1, nil).next.State ~= "WallJump",
+		"wall contact eventually expires"
+	)
+	assert(
+		beside(10.6, atSpeed.next, zero, 0, h).next.State ~= "WallRun",
+		"releasing movement stops wall run"
+	)
+	assert(beside(10.6, atSpeed.next, h, 0, h).next.State ~= "WallRun", "steering away detaches")
+	local endRun = beside(11.5, atSpeed.next, along, 0, h)
+	assert(endRun.next.State ~= "WallRun", "wall run expires at 1.5 seconds")
+	assert(beside(12, endRun.next, along, 0, h).next.State ~= "WallRun", "cannot refresh the same face")
+	local grounded = run({ now = 12.1 }, endRun.next)
+	assert(
+		grounded.next.RunNormal == zero and grounded.next.WallSeenUntil < 0,
+		"landing clears wall run contact"
+	)
+	assert(beside(12.3, grounded.next, along, 0, h).next.State == "WallRun", "landing allows same face again")
+
+	local kick = run({ air = true, wallNormal = h, buttons = 1, velocity = V(-5, 0, 20) })
+	assert(kick.kick == V(31, 44, 0) and kick.next.State == "WallJump", "fresh Space kicks off a wall")
+	assert(
+		kick.next.WallCount == 1 and kick.next.LastWallNormal == h and kick.next.WallReadyAt == 10.25,
+		"wall history"
+	)
+	assert(
+		kick.accel == zero and kick.next.Fuel == 100 and kick.next.BufferUntil == -1,
+		"wall beats jet and clears buffer"
+	)
+	local fastWall = run({ air = true, wallNormal = h, buttons = 1, velocity = V(50, 60, 20) })
+	assert(fastWall.kick == zero and fastWall.next.State == "WallJump", "preserve faster launch components")
+	for _, face in { zero, V(0, 1, 0), V(0, -1, 0), V(1, 0.5, 0), V(0 / 0, 0, 0) } do
+		assert(run({ air = true, wallNormal = face, buttons = 1 }).next.State ~= "WallJump", "invalid wall")
+	end
+	assert(
+		run({ air = true, wallNormal = h, buttons = 1, PrevButtons = 1 }).kick == zero,
+		"held jump does not kick"
+	)
+	assert(run({ air = true, wallNormal = h, bufferAge = 0.02 }).kick == zero, "no buffered wall kick")
+	local wallLock = run({ air = true, now = 10.13, wallNormal = -h, wish = -h, buttons = 1 }, kick.next)
+	assert(
+		wallLock.next.State == "WallJump"
+			and wallLock.accel == zero
+			and wallLock.kick == zero
+			and wallLock.next.Fuel == 100,
+		"no steering or jet during wall lock"
+	)
+	local freeWall = run({ air = true, now = 10.14 }, wallLock.next)
+	assert(freeWall.next.State == "Airborne", "wall lock expires at 140ms")
+	local function nextWall(face, now, snapshot)
+		return run({ air = true, now = now, wallNormal = face, buttons = 1 }, snapshot)
+	end
+	assert(nextWall(-h, 10.249, freeWall.next).kick == zero, "wall cooldown")
+	assert(nextWall(h, 10.25, freeWall.next).kick == zero, "adjacent same-plane block")
+	assert(nextWall(V(0.98, 0, 0.2).Unit, 10.25, freeWall.next).kick == zero, "near-parallel wall")
+	local opposite = nextWall(-h, 10.25, freeWall.next)
+	assert(
+		opposite.kick == V(-26, 44, 0) and opposite.next.WallCount == 2,
+		"opposite wall at cooldown deadline"
+	)
+	local secondRelease = run({ air = true, now = 10.45 }, opposite.next)
+	assert(nextWall(h, 10.5, secondRelease.next).kick == zero, "third kick rejected")
+	local reset = run({ now = 10.6 }, secondRelease.next)
+	assert(reset.next.WallCount == 0 and reset.next.LastWallNormal == zero, "landing resets wall history")
+
+	-- A valid ledge outranks a wall. Ground and coyote jumps outrank both.
+	local top = V(3, 4, 0)
+	local ledge = { air = true, buttons = 1, wallNormal = -h, wish = h, mantleTarget = top, Fuel = 24 }
+	local climb = run(ledge)
+	assert(
+		climb.next.State == "Mantle" and climb.next.MantleTarget == top and climb.kick == zero,
+		"mantle priority"
+	)
+	assert(
+		climb.accel.Y > -gravity.Y and climb.next.Fuel == 24 and climb.next.WallCount == 0,
+		"powered ascent without fuel or kick"
+	)
+	local replay = run(ledge)
+	assert(
+		replay.accel == climb.accel and replay.next.MantleTarget == top and replay.next.Fuel == 24,
+		"mantle replay"
+	)
+	for _, direction in { zero, -h } do
+		assert(
+			run({ air = true, buttons = 1, wish = direction, mantleTarget = top }).next.State ~= "Mantle",
+			"must move toward ledge"
+		)
+	end
+	assert(
+		run({ air = true, buttons = 1, wish = h, mantleTarget = top, MantleReadyAt = 10.01 }).next.State
+			~= "Mantle",
+		"mantle cooldown"
+	)
+	assert(
+		run({ buttons = 1, wish = h, wallNormal = -h, mantleTarget = top }).kick.Y == 50,
+		"ground jump priority"
+	)
+	assert(
+		run({ air = true, ledgeAge = 0.09, buttons = 1, wish = h, wallNormal = -h, mantleTarget = top }).kick.Y
+			== 50,
+		"coyote priority"
+	)
+	local climbing = run({ air = true, now = 10.2, position = V(0, 2, 0) }, climb.next)
+	assert(
+		climbing.next.State == "Mantle" and climbing.next.MantleTarget == top,
+		"retain the original target"
+	)
+	local blocked =
+		run({ air = true, now = 10.3, position = V(0, 2, 0), wallNormal = h, buttons = 1 }, climbing.next)
+	assert(
+		blocked.next.State == "Mantle" and blocked.next.Fuel == 24 and blocked.kick == zero,
+		"no jet or wall cancel"
+	)
+	local timeout = run({ air = true, now = 10.55, buttons = 1, wish = h, mantleTarget = top }, blocked.next)
+	assert(timeout.next.State == "Airborne" and timeout.kick == zero, "mantle times out at 550ms")
+	local heldLedge = run({ air = true, now = 12, buttons = 1, wish = h, mantleTarget = top }, timeout.next)
+	assert(heldLedge.next.State ~= "Mantle", "held Space cannot restart a mantle")
+
+	-- Carry a single snapshot through the full movement chain, injecting measured velocities.
+	local sprint = run({ wish = h, sprint = true })
+	local slide = run({ now = 10.3, velocity = sprint.drive, buttons = 2 }, sprint.next)
+	local launch = run({ now = 10.5, velocity = h * 39, buttons = 3 }, slide.next)
+	local jet = run({ now = 10.7, air = true, velocity = V(39, 11, 0), buttons = 1 }, launch.next)
+	local coast = run({ now = 10.8, air = true }, jet.next)
+	local rebound = nextWall(-h, 10.9, coast.next)
+	assert(sprint.next.State == "Sprint" and slide.next.State == "Slide" and launch.kick.Y == 50)
+	assert(
+		jet.next.State == "Jetpack" and coast.next.State == "Airborne" and rebound.next.State == "WallJump"
+	)
+	assert(
+		rebound.next.Fuel == jet.next.Fuel and rebound.next.WallCount == 1,
+		"preserve spent fuel through wall jump"
+	)
+end
+print("Movement rules passed at 30/60/120 Hz")

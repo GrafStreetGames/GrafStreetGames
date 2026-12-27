@@ -1,5 +1,19 @@
 # Arena movement specification
 
+> **First-person motion playtest.** In `city-motion-v2.rbxl`, first-person arms and weapons follow stride, wall side, slide, flight, mantle and landing. Aiming removes gait offsets. Slide from sprint at 41 studs/s to enter at 53 with 12 studs/s of added speed. On flat ground the ideal speed after half a second is 43. The slide lasts up to 1.05 s and has a 0.35 s cooldown. A speed-dependent field of view adds up to 8 degrees.
+
+> **City movement tuning.** The combined playtest in `build/city-velocity.rbxl` uses 27 walk, 41 sprint and 44 wall-run speed. Ground acceleration and braking are 225 and 255, air acceleration is 56, and mantle speed is 27. Wall bank reverses with the contact side. Holding Space after a jump engages the jet after 0.14 s. The first 0.12 s targets 28 studs/s upward at 270 studs/s², then sustained flight targets 19 at 180. Fuel capacity, drain and ground recovery are unchanged. These settings supersede the earlier playtest values below.
+
+> **Wall-running revision.** Start in the orange lane in `build/movement-wallrun.rbxl`. Jump beside either wall and keep moving along it. At 8 studs/s of parallel motion the run engages automatically. It accelerates toward 38 studs/s, eases the fall, and lasts up to 1.5 s per face without jet fuel. Release movement or steer away to detach. A fresh Space press jumps off, preserving forward momentum and targeting 26 outward and 44 upward. The jump stays available for 0.10 s after contact ends. Keep the two-jump limit and same-face rejection. MoveRunNormal, MoveRunUntil and MoveWallSeenUntil track the run for replay. The mantle steps are now left of spawn.
+
+> **M4 playtest revision.** Jump and coyote time take priority. A fresh airborne Space press while moving into a clear ledge starts a mantle. Otherwise a nearby eligible wall gives a wall jump. Space without a traversal target controls the jetpack. Holding Space never grabs a new ledge or wall. Release and press again to fly after a traversal move.
+>
+> Mantles use a fixed landing target measured on entry, force-driven lift and forward movement, a 0.55 s timeout and 0.70 s cooldown. The top must be 0.65–6.5 studs above the feet with landing support and clearance. Neither traversal action spends fuel. Test with `lune run movement`, `lune run check`, then `lune run traversal_greybox`.
+
+> **M3 playtest revision, 2026-12-27.** This supersedes the C/E bindings and discrete burst rules, tuning, and acceptance tests below and in the original plan. Either Ctrl key slides. Tap Space to jump or keep holding for thrust after 0.16 s. Pressing Space again in the air engages immediately after ground and coyote jump priority. Releasing Space cuts thrust. Keep normal air steering and landing jump buffering. Use Jump bit 1 and Slide bit 2 only.
+>
+> The Jetpack state uses continuous force toward 16 studs/s upward with 120 studs/s² net acceleration. A 100-unit tank drains at 50/s in powered flight, stays unchanged in free fall, and refills at 40/s on the ground. Use MoveFuel, MoveJetArmed and MoveJetReadyAt in place of the burst ledger. Holding Space across respawn must require release before ignition. The HUD reads predicted fuel. Verify two seconds of flight, partial final thrust, release and re-engagement, and 2.5 seconds to refill from empty.
+
 **Status** — Design for review, 2026-12-27. Hybrid controller selected. All numbers, bindings and limits below are proposed playtest defaults. The four mechanics are the requested prototype scope. Team launch decisions remain in [Game design](GAME_DESIGN.md).
 
 The player should cross a firing lane quickly on foot, slide down a ramp, jump off the lip at speed, arrest a fall with one burst and kick away from a wall without losing the ability to aim. An opponent should see one readable launch per input. Use Splitgate 2 as a pace reference only. Keep the mechanics, presentation and test course original.
