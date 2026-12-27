@@ -256,11 +256,15 @@ local function once(runner: Runner, asset: string, mine: boolean, volume: number
 	sound.PlaybackSpeed = 1 + config.KickPitchStep * math.clamp(chain, 0, config.KickPitchSteps)
 	sound:Play()
 	sound.Ended:Once(function()
-		for _, made: Instance? in { sound, emitter } do
-			local index = table.find(runner.sounds, made)
+		local made: { Instance } = { sound }
+		if emitter then
+			table.insert(made, emitter)
+		end
+		for _, part in made do
+			local index = table.find(runner.sounds, part)
 			if index then
 				table.remove(runner.sounds, index)
-				made:Destroy()
+				part:Destroy()
 			end
 		end
 	end)
