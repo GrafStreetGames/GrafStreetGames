@@ -9,7 +9,6 @@ local Config = require(ReplicatedStorage.Shared.Config.Portals)
 local SURFACE_TAG = "PortalSurface" -- set by the bake, see docs/MAP.md
 
 local hosts: { [string]: BasePart } = {}
-local watching = false
 
 local PortalHosts = {}
 
@@ -36,13 +35,14 @@ function PortalHosts.watch(added: (BasePart) -> ())
 	end
 end
 
+-- Starts filling the list `get` reads. Call it in Setup: signals can't be connected inside a simulation step.
+function PortalHosts.start()
+	PortalHosts.watch(function(part)
+		hosts[part.Name] = part
+	end)
+end
+
 function PortalHosts.get(name: string): BasePart?
-	if not watching then
-		watching = true
-		PortalHosts.watch(function(part)
-			hosts[part.Name] = part
-		end)
-	end
 	local part = hosts[name]
 	return if part and part:IsDescendantOf(workspace) then part else nil
 end

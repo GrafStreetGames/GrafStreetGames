@@ -209,6 +209,7 @@ local Portals = {}
 
 -- Runs once on each side, before the simulation starts.
 function Portals.Setup()
+	PortalHosts.start()
 	if RunService:IsServer() then
 		startServer()
 	else
