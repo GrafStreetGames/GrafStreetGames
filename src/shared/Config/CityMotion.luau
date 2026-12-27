@@ -37,7 +37,75 @@ CityMotion.kinds = {
 
 -- Lanes for `travel`: corners as {x, z}; from the last corner it starts again at the first, so hide both ends.
 -- Never through fighting space: under the promenade only above y 18 or outside the walls.
-CityMotion.paths = {} :: { [string]: { points: { { number } }, y: number, corner: number } }
+CityMotion.paths = {
+	-- Deep in the rift, below all fighting: a narrow round in one closed stretch of the trench, between two bridges.
+	underRiftEast = {
+		points = {
+			{ 152, 49 },
+			{ 147, 63 },
+			{ 141, 75 },
+			{ 150, 80 },
+			{ 156, 66 },
+			{ 162, 53 },
+			{ 152, 49 },
+		},
+		y = -34,
+		corner = 4,
+	},
+	underRiftWest = {
+		points = {
+			{ -152, -49 },
+			{ -147, -63 },
+			{ -141, -75 },
+			{ -150, -80 },
+			{ -156, -66 },
+			{ -162, -53 },
+			{ -152, -49 },
+		},
+		y = -38,
+		corner = 4,
+	},
+} :: { [string]: { points: { { number } }, y: number, corner: number } }
+
+-- Walks of the people and flights of the delivery pods under the promenade, swept clear of the map (north half;
+-- the loop below adds the same turned half round for the south).
+local twins: { [string]: { number } } = {
+	-- Pavements of the upper city: long narrow rounds, walked in both directions.
+	walkSpoke1 = { -50, -270, -46, -160, 28 },
+	walkSpoke2 = { -34, -274, -30, -164, 28 },
+	walkSpoke3 = { -10, -274, -6, -164, 28 },
+	walkEast1 = { 228, -50, 378, -46, 28 },
+	walkEast2 = { 316, 36, 426, 40, 28 },
+	-- Over head height under the promenade.
+	podOuter = { -186, -112, -166, 88, 20 },
+	podInner = { -138, -112, -98, 88, 20 },
+}
+for name, box in twins do
+	for _, turned in { 1, -1 } do
+		local x0, z0, x1, z1 = box[1] * turned, box[2] * turned, box[3] * turned, box[4] * turned
+		CityMotion.paths[name .. (if turned > 0 then "North" else "South")] = {
+			points = { { x0, z0 }, { x1, z0 }, { x1, z1 }, { x0, z1 }, { x0, z0 } },
+			y = box[5],
+			corner = 1.5,
+		}
+	end
+end
+
+-- Slow changes of the whole place (src/client/CityMotion/Ambience).
+CityMotion.ambience = {
+	rate = 10, -- updates a second
+	wind = 9,
+	gustSeconds = 23,
+	cover = 0.55,
+	coverSwing = 0.08,
+	cloudSeconds = 240,
+	clock = 14.4,
+	clockSwing = 0.12,
+	sunSeconds = 600,
+	lampsPerUpdate = 30,
+	breath = 0.09, -- share of a lamp's brightness
+	breathSeconds = 9,
+}
 
 -- States for `stage`, in seconds. All clients see the same state at the same time.
 CityMotion.cycles = {
@@ -49,7 +117,8 @@ CityMotion.range = 420 -- default Range
 CityMotion.near = 160 -- closer than this: every frame
 CityMotion.farStep = 3 -- farther away, or behind the camera: every third frame
 CityMotion.behind = 60 -- things behind the camera count as far from here on
-CityMotion.partsPerFrame = 500 -- moving stops here and goes on with the next group in the next frame
+CityMotion.partsPerFrame = 900 -- moving stops here and goes on with the next group in the next frame
+CityMotion.nearParts = 600 -- of these, the most that the groups closer than `near` take before the far ones
 CityMotion.lightsPerFrame = 120 -- the same for parts, lights and screens that change their brightness
 
 return CityMotion

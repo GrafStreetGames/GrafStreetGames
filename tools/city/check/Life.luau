@@ -4,7 +4,10 @@
 local Config = require("../../../src/shared/Config/CityMotion")
 local Path = require("../../../src/client/Ambient/Path")
 local Rules = require("../../../src/client/CityMotion/Rules")
+local Shuttles = require("../../../src/shared/Config/Shuttles")
 local Space = require("./Space")
+local Timetable = require("../../../src/shared/ShuttleTimetable")
+local Walking = require("../../../src/shared/Config/CityWalkers")
 
 export type Result = { name: string, ok: boolean, detail: string }
 
@@ -87,6 +90,64 @@ return function(model: any, parts: { Space.Part }): { Result }
 		name = "no violet light",
 		ok = #violet == 0,
 		detail = if #violet == 0 then "hue 245 to 310 is free for portals" else table.concat(violet, ", "),
+	})
+
+	-- People may be walked through and shot through.
+	local people, solid = 0, {}
+	for _, item in model:GetDescendants() do
+		if item:HasTag(Walking.tag) then
+			people += 1
+			for _, part in item:GetDescendants() do
+				if part:IsA("BasePart") and (part.CanCollide or part.CanQuery or part.CanTouch) then
+					table.insert(solid, part.Name)
+					break
+				end
+			end
+		end
+	end
+	table.insert(results, {
+		name = "people",
+		ok = #solid == 0 and people > 0,
+		detail = `{people} of them, {#solid} solid`,
+	})
+
+	-- The shuttles: where the bake put them is where the timetable starts, they stop at their stops, never jump, and
+	-- the two halves of the fleet are each other turned half round.
+	local late = {}
+	for name, entry in Shuttles.fleet do
+		local route = Shuttles.routes[entry.route] :: any
+		local period, docks, was = Timetable.period(route), 0, Timetable.pose(route, entry.mirror, 0)
+		local twin = Timetable.pose(route, not entry.mirror, 17)
+		local own = Timetable.pose(route, entry.mirror, 17)
+		if math.abs(own.x + twin.x) + math.abs(own.z + twin.z) > 0.01 then
+			table.insert(late, `{name} is not mirrored`)
+		end
+		for tick = 1, math.ceil(period * 60) do
+			local now = Timetable.pose(route, entry.mirror, tick / 60)
+			local moved = math.sqrt((now.x - was.x) ^ 2 + (now.z - was.z) ^ 2)
+			if moved > (route.cruise + 1) / 60 then
+				table.insert(late, `{name} jumps at {tick / 60}`)
+				break
+			end
+			if now.docked and not was.docked then
+				docks += 1
+			end
+			was = now
+		end
+		if docks < #route.stops - 1 then
+			table.insert(late, `{name} stops {docks} times, not {#route.stops}`)
+		end
+	end
+	table.insert(results, {
+		name = "shuttle timetable",
+		ok = #late == 0,
+		detail = if #late == 0
+			then string.format(
+				"loop %.1f s, cross %.1f s, smooth and mirrored",
+				Timetable.period(Shuttles.routes.loop :: any),
+				Timetable.period(Shuttles.routes.cross :: any)
+			)
+			else table.concat(late, "; "),
 	})
 
 	-- The clockwork itself: no strobe, no jumps.

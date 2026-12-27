@@ -9,6 +9,7 @@ local Layout = require("./layout")
 local LookPalette = require("../look/palette")
 local Motion = require("./motion")
 local Palette = require("./palette")
+local Walking = require("../../src/shared/Config/CityWalkers")
 
 type Rgb = Palette.Rgb
 export type Options = {
@@ -49,7 +50,9 @@ function Kit.new(unitName: string, root: any)
 	end
 	local function home(where: string, at: any, o: Options): any
 		if movers[where] then
-			count.moving += 1
+			if not movers[where]:HasTag(Walking.tag) then
+				count.moving += 1
+			end
 			return movers[where]
 		end
 		if o.far then
@@ -75,6 +78,23 @@ function Kit.new(unitName: string, root: any)
 		model.Name = name
 		model.Parent = child(unit, "Folder", "Moving", "moving")
 		Motion.write(model, pivot, moves, options)
+		movers[key] = model
+		return key
+	end
+	-- A person (src/client/CityMotion/Walkers). `values` are its attributes: Pivot, and Path or Radius and Middle,
+	-- At, Speed, Phase. Returns the name to use as `where` for its parts.
+	local function walker(values: { [string]: any }): string
+		local key = "walker"
+		while movers[key] do
+			key ..= "'"
+		end
+		local model = I.new("Model")
+		model.Name = "walker"
+		model.Parent = child(unit, "Folder", "Walkers", "walkers")
+		for name, value in values do
+			model:SetAttribute(name, value)
+		end
+		model:AddTag(Walking.tag)
 		movers[key] = model
 		return key
 	end
@@ -349,6 +369,7 @@ function Kit.new(unitName: string, root: any)
 		unit = unit,
 		look = look,
 		mover = mover,
+		walker = walker,
 		effect = effect,
 		part = part,
 		box = box,

@@ -5,6 +5,14 @@ local Kit = require("../../kit")
 local Layout = require("../../layout")
 local Palette = require("../../palette")
 
+-- The core of each lobby in the tower's own material, pale enough that a player stands out against it.
+local CORE: { [string]: { rgb: { number }, material: string } } = {
+	ORVANE = { rgb = { 206, 214, 218 }, material = "SmoothPlastic" },
+	TESSUM = { rgb = { 112, 96, 80 }, material = "Concrete" },
+	KALLUM = { rgb = { 146, 144, 140 }, material = "Metal" },
+	BRISK = { rgb = { 176, 150, 116 }, material = "WoodPlanks" },
+}
+
 return function(k: Kit.Kit, t: Layout.Tower)
 	local UP, UNDER, inside = Layout.UP, Layout.UNDER, Layout.inside
 	local EDGE = Palette.EDGE
@@ -35,8 +43,8 @@ return function(k: Kit.Kit, t: Layout.Tower)
 		cx + 28,
 		LOBBY,
 		cz + 22,
-		{ 176, 150, 116 },
-		{ material = "WoodPlanks" }
+		CORE[t.name].rgb,
+		{ material = CORE[t.name].material }
 	)
 	local wallX = if t.wall == "+x" then x1 - 3 else x0
 	local wz0, wz1 = z0, z1

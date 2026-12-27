@@ -7,14 +7,17 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local Ambience = require("./Ambience")
 local Config =
 	require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("CityMotion"))
 local Group = require("./Group")
+local Shuttles = require("./Shuttles")
+local Walkers = require("./Walkers")
 
 local groups: { Group.Group } = {}
 local partList: { BasePart } = {}
 local cframeList: { CFrame } = {}
-local frame, firstMove, firstGlow = 0, 1, 1
+local frame, firstMove, firstNear, firstGlow = 0, 1, 1, 1
 
 local function add(root: Instance)
 	local group = Group.new(root)
@@ -48,7 +51,14 @@ local function isDue(group: Group.Group, index: number, eye: Vector3, look: Vect
 	return not slow or (frame + index) % Config.farStep == 0
 end
 
-RunService.PreRender:Connect(function()
+Shuttles.start()
+Walkers.start()
+Ambience.start()
+
+-- Average script time of a frame in milliseconds, written on the script once a second, to be read while testing.
+local spent, frames, since = 0, 0, os.clock()
+
+local function move()
 	local camera = Workspace.CurrentCamera
 	local count = #groups
 	if not camera or count == 0 then
@@ -63,25 +73,35 @@ RunService.PreRender:Connect(function()
 	local now = Workspace:GetServerTimeNow() % 86400
 	local calm = GuiService.ReducedMotionEnabled
 
-	local start = firstMove
-	firstMove = 1
-	for step = 0, count - 1 do
-		local index = (start + step - 1) % count + 1
-		local group = groups[index]
-		if group.partCount == 0 or not isDue(group, index, eye, look) then
-			continue
-		end
-		if #partList > 0 and #partList + group.partCount > Config.partsPerFrame then
-			firstMove = index
-			break
-		end
-		group:move(now, partList, cframeList)
+	-- What is near goes first, what is far shares the room that is left. Both go round robin, within the limits.
+	local function isNear(group: Group.Group): boolean
+		return (group.place - eye).Magnitude <= math.min(Config.near, group.range)
 	end
+	local function share(first: number, near: boolean, most: number): number
+		for step = 0, count - 1 do
+			local index = (first + step - 1) % count + 1
+			local group = groups[index]
+			if
+				group.partCount == 0
+				or isNear(group) ~= near
+				or not (near or isDue(group, index, eye, look))
+			then
+				continue
+			end
+			if #partList > 0 and #partList + group.partCount > most then
+				return index
+			end
+			group:move(now, partList, cframeList)
+		end
+		return 1
+	end
+	firstNear = share(firstNear, true, Config.nearParts)
+	firstMove = share(firstMove, false, Config.partsPerFrame)
 	if #partList > 0 then
 		Workspace:BulkMoveTo(partList, cframeList, Enum.BulkMoveMode.FireCFrameChanged)
 	end
 
-	start = firstGlow
+	local start = firstGlow
 	firstGlow = 1
 	local written = 0
 	for step = 0, count - 1 do
@@ -96,4 +116,21 @@ RunService.PreRender:Connect(function()
 		end
 	end
 	debug.profileend()
+end
+
+RunService.PreRender:Connect(function(step: number)
+	local before = os.clock()
+	move()
+	debug.profilebegin("CityLife")
+	Shuttles.step()
+	Walkers.step(step)
+	Ambience.step(step)
+	debug.profileend()
+	spent += os.clock() - before
+	frames += 1
+	if os.clock() - since >= 1 then
+		script:SetAttribute("Milliseconds", spent / frames * 1000)
+		script:SetAttribute("Frames", frames / (os.clock() - since))
+		spent, frames, since = 0, 0, os.clock()
+	end
 end)

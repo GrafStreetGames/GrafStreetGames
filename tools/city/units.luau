@@ -4,7 +4,7 @@
 export type Unit = { name: string, pieces: { string } }
 
 return {
-	{ name = "Play", pieces = { "Stairs", "Gates", "WallRuns", "Bases", "Objectives", "Shuttles" } },
+	{ name = "Play", pieces = { "Stairs", "Gates", "WallRuns", "Bases", "Objectives" } },
 	{ name = "Towers", pieces = { "ORVANE", "TESSUM", "KALLUM", "BRISK" } },
 	{ name = "Centre", pieces = { "Ring", "Roof", "Column", "Hologram" } },
 	{ name = "Upper", pieces = { "Ground", "Terraces", "Loggia", "Blocks", "Green", "People", "Far" } },
@@ -22,4 +22,6 @@ return {
 			"Signs",
 		},
 	},
+	-- Last: it also hangs what the others built into the wind.
+	{ name = "Motion", pieces = { "Shuttles", "Lanes", "Water", "Wind" } },
 } :: { Unit }
