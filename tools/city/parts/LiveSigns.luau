@@ -9,7 +9,7 @@ local Palette = require("../../look/palette")
 
 local Names = require("../../../src/shared/Signs/Names")
 
-export type Kind = "shop" | "blade" | "screen" | "arrow" | "tube"
+export type Kind = "shop" | "blade" | "screen" | "arrow" | "tube" | "panel"
 export type Face = "+x" | "-x" | "+z" | "-z"
 export type Mount = { face: Face, x: number, y: number, z: number }
 export type Options = {
@@ -21,6 +21,10 @@ export type Options = {
 	-- "facade" piece of that structure: it falls with the wall and comes back with the building.
 	structure: any?,
 	host: string?,
+	-- A panel: its size, and whether the whole plate glows behind dark marks instead of the marks themselves.
+	wide: number?,
+	high: number?,
+	lit: boolean?,
 }
 
 local BOARD = { 16, 15, 22 }
@@ -73,17 +77,39 @@ local PICTURES = {
 	},
 }
 
+-- Marks of the hung panels, in a square from -1 to 1: none of them is a letter of any script we know of.
+local MARKS = {
+	{ { -1, 0.55, 1, 1 }, { -0.2, -1, 0.25, 0.55 }, { -1, -1, -0.2, -0.55 } },
+	{ { -1, -1, -0.55, 1 }, { -0.55, 0.55, 1, 1 }, { 0.1, -0.5, 1, -0.05 } },
+	{ { -1, 0.6, 1, 1 }, { -1, -0.2, 0.4, 0.2 }, { -0.4, -1, 1, -0.6 } },
+	{ { 0.55, -1, 1, 1 }, { -1, 0.1, 0.1, 0.55 }, { -1, -1, -0.55, -0.3 } },
+	{ { -1, -0.2, 1, 0.2 }, { -0.7, 0.2, -0.25, 1 }, { 0.25, -1, 0.7, -0.2 } },
+	{ { -1, -1, 1, -0.6 }, { -0.2, -0.6, 0.2, 1 }, { 0.5, 0.2, 1, 0.65 } },
+}
+
 local LiveSigns = {}
 
 function LiveSigns.place(k: any, kind: Kind, at: Mount, options: Options?): any
 	local o: Options = options or {}
 	local colourName = o.colour
-		or ({ shop = "amber", blade = "cyanHot", screen = "white", arrow = "orange", tube = "pink" } :: any)[kind]
+		or ({
+			shop = "amber",
+			blade = "cyanHot",
+			screen = "white",
+			arrow = "orange",
+			tube = "pink",
+			panel = "amber",
+		} :: any)[kind]
 	local colour = assert((Palette.neon :: any)[colourName], `no neon colour {colourName}`)
 	local pattern = o.pattern
-		or (
-			{ shop = "sequence", blade = "chase", screen = "steady", arrow = "sequence", tube = "buzz" } :: any
-		)[kind]
+		or ({
+			shop = "sequence",
+			blade = "chase",
+			screen = "steady",
+			arrow = "sequence",
+			tube = "buzz",
+			panel = "steady",
+		} :: any)[kind]
 	local id = `{kind}:{math.round(at.x * 10)},{math.round(at.y * 10)},{math.round(at.z * 10)}:{at.face}`
 
 	local circuit = k.I.new("Folder")
@@ -240,7 +266,43 @@ function LiveSigns.place(k: any, kind: Kind, at: Mount, options: Options?): any
 		end
 	end
 
-	if kind == "shop" then
+	if kind == "panel" then
+		-- A hung sign, read from both sides: (x, y, z) is its middle and nothing reaches back to a wall. The marks are
+		-- invented and go through the board, so that one part serves both faces.
+		local w, h = o.wide or 5, o.high or 3
+		wide, high = w, h
+		local seed = math.floor(math.abs(at.x * 13 + at.y * 7 + at.z * 3))
+		local upright = h > w
+		local long, short = if upright then h else w, if upright then w else h
+		strokes = math.max(1, math.floor(long / short + 0.3))
+		if o.lit then
+			tube(-w / 2, -h / 2, -0.25, w / 2, h / 2, 0.25, 0)
+		else
+			box("board", -w / 2, -h / 2, -0.25, w / 2, h / 2, 0.25, BOARD, "SmoothPlastic")
+		end
+		for _, e in { -1, 1 } do
+			local v, u = e * h / 2, e * w / 2
+			box("frame", -w / 2 - 0.25, v - 0.15, -0.33, w / 2 + 0.25, v + 0.15, 0.33, STEEL, "Metal")
+			box("frame", u - 0.15, -h / 2 + 0.15, -0.35, u + 0.15, h / 2 - 0.15, 0.35, STEEL, "Metal")
+		end
+		local cell = long / strokes
+		local half = math.min(short, cell) * 0.34
+		for i = 1, strokes do
+			local mid = -long / 2 + (i - 0.5) * cell
+			local cu, cv = if upright then 0 else mid, if upright then -mid else 0
+			for n, bar in MARKS[(seed + i * 3) % #MARKS + 1] do
+				-- A hair deeper each, so that crossing bars share no face.
+				local d = 0.42 + n * 0.025
+				local u0, v0 = cu + bar[1] * half, cv + bar[2] * half
+				local u1, v1 = cu + bar[3] * half, cv + bar[4] * half
+				if o.lit then
+					box("mark", u0, v0, -d, u1, v1, d, BOARD, "SmoothPlastic")
+				else
+					tube(u0, v0, -d, u1, v1, d, i)
+				end
+			end
+		end
+	elseif kind == "shop" then
 		local word = o.name or "VOLU"
 		local size = 0.5
 		local long = (#word * 4 - 1) * size
@@ -341,46 +403,52 @@ function LiveSigns.place(k: any, kind: Kind, at: Mount, options: Options?): any
 		rim(8, 6, Palette.neon.ember)
 	end
 
-	-- Coloured light on the wall, without a light source: one soft shadow in the sign's colour on an unseen sheet.
-	local reach = SPILL
-	local sheet = box(
-		"spill",
-		-wide / 2 - reach,
-		-high / 2 - reach,
-		0.12,
-		wide / 2 + reach,
-		high / 2 + reach,
-		0.17,
-		BOARD,
-		"SmoothPlastic",
-		1
-	)
-	sheet.CanQuery = false
-	local tint = if kind == "screen" then { 120, 190, 230 } else colour
-	local faces = { ["+x"] = "Right", ["-x"] = "Left", ["+z"] = "Back", ["-z"] = "Front" }
-	local gui = k.I.new("SurfaceGui")
-	gui.Face = k.r.Enum.NormalId[faces[at.face]]
-	gui.LightInfluence, gui.Brightness = 0, 2
-	gui.SizingMode, gui.PixelsPerStud = k.r.Enum.SurfaceGuiSizingMode.PixelsPerStud, PIXELS
-	local core = k.I.new("Frame")
-	core.Name = "Core"
-	core.AnchorPoint = k.r.Vector2.new(0.5, 0.5)
-	core.Position = k.r.UDim2.fromScale(0.5, 0.5)
-	-- As wide as the sign: the blur has the margin around it to fade out in, before the sheet ends.
-	core.Size = k.r.UDim2.new(1, -2 * reach * PIXELS, 1, -2 * reach * PIXELS)
-	core.BorderSizePixel, core.BackgroundTransparency = 0, 1
-	core.Parent = gui
-	local soft = k.I.new("UIShadow")
-	soft.Color =
-		k.C.fromRGB(math.min(255, tint[1] * 1.6), math.min(255, tint[2] * 1.6), math.min(255, tint[3] * 1.6))
-	soft.BlurRadius, soft.Spread = k.r.UDim.new(0, 22), k.r.UDim2.fromOffset(10, 10)
-	soft.Transparency = GLOW_CLEAR
-	soft.Parent = core
-	gui.Parent = sheet
-	glow(gui, 0)
-	if o.light then
-		local lamp = k.light(sheet, { tint[1], tint[2], tint[3] }, 18, 1.2)
-		glow(lamp, 0)
+	-- A hung panel has no wall to throw its colour on.
+	if kind ~= "panel" then
+		-- Coloured light on the wall, without a light source: one soft shadow in the sign's colour on an unseen sheet.
+		local reach = SPILL
+		local sheet = box(
+			"spill",
+			-wide / 2 - reach,
+			-high / 2 - reach,
+			0.12,
+			wide / 2 + reach,
+			high / 2 + reach,
+			0.17,
+			BOARD,
+			"SmoothPlastic",
+			1
+		)
+		sheet.CanQuery = false
+		local tint = if kind == "screen" then { 120, 190, 230 } else colour
+		local faces = { ["+x"] = "Right", ["-x"] = "Left", ["+z"] = "Back", ["-z"] = "Front" }
+		local gui = k.I.new("SurfaceGui")
+		gui.Face = k.r.Enum.NormalId[faces[at.face]]
+		gui.LightInfluence, gui.Brightness = 0, 2
+		gui.SizingMode, gui.PixelsPerStud = k.r.Enum.SurfaceGuiSizingMode.PixelsPerStud, PIXELS
+		local core = k.I.new("Frame")
+		core.Name = "Core"
+		core.AnchorPoint = k.r.Vector2.new(0.5, 0.5)
+		core.Position = k.r.UDim2.fromScale(0.5, 0.5)
+		-- As wide as the sign: the blur has the margin around it to fade out in, before the sheet ends.
+		core.Size = k.r.UDim2.new(1, -2 * reach * PIXELS, 1, -2 * reach * PIXELS)
+		core.BorderSizePixel, core.BackgroundTransparency = 0, 1
+		core.Parent = gui
+		local soft = k.I.new("UIShadow")
+		soft.Color = k.C.fromRGB(
+			math.min(255, tint[1] * 1.6),
+			math.min(255, tint[2] * 1.6),
+			math.min(255, tint[3] * 1.6)
+		)
+		soft.BlurRadius, soft.Spread = k.r.UDim.new(0, 22), k.r.UDim2.fromOffset(10, 10)
+		soft.Transparency = GLOW_CLEAR
+		soft.Parent = core
+		gui.Parent = sheet
+		glow(gui, 0)
+		if o.light then
+			local lamp = k.light(sheet, { tint[1], tint[2], tint[3] }, 18, 1.2)
+			glow(lamp, 0)
+		end
 	end
 
 	circuit:SetAttribute(Names.id, id)
