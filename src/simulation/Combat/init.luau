@@ -8,6 +8,7 @@ local Ballistics = require(script.Ballistics)
 local Config = require(ReplicatedStorage.Shared.Config.Combat)
 local Health = require(script.Health)
 local Lean = require(script.Lean)
+local Loadout = require(script.Loadout)
 local Range = require(script.Range_greybox)
 local WeaponState = require(script.WeaponState)
 
@@ -180,9 +181,6 @@ local function simulatePlayer(
 		return
 	end
 	local previousSlot = humanoid:GetAttribute("CombatWeapon")
-	if previousSlot == nil then
-		humanoid:SetAttribute("CombatWeapon", Config.StarterIndex)
-	end
 	local rawBloom = humanoid:GetAttribute("CombatBloom")
 	local bloom = if typeof(rawBloom) == "number" and rawBloom > 0 then rawBloom else 0
 	if bloom > 0 and dt > 0 then
@@ -191,14 +189,18 @@ local function simulatePlayer(
 	end
 	local direction = aim(context)
 	-- Separate weapon prediction from the character root's animation and health attributes.
-	local fired, rawShotADS = WeaponState.step(humanoid, Config.Weapons, {
-		fire = direction ~= nil and read(context, "CombatShoot") == true,
-		ads = read(context, "CombatZoom") == true,
-		reload = read(context, "CombatReload") == true,
-		slot = 0,
-		slotMask = selectedSlotMask(context),
-		nextWeapon = read(context, "CombatNext") == true,
-	}, now, character)
+	local carry = Loadout.step(player, character, humanoid, root, now)
+	local fired, rawShotADS = false, false
+	if carry then
+		fired, rawShotADS = WeaponState.step(humanoid, Config.Weapons, {
+			fire = direction ~= nil and read(context, "CombatShoot") == true,
+			ads = read(context, "CombatZoom") == true,
+			reload = read(context, "CombatReload") == true,
+			slot = 0,
+			slotMask = selectedSlotMask(context),
+			nextWeapon = read(context, "CombatNext") == true,
+		}, now, character, carry)
+	end
 	-- Heat belongs to the weapon being fired. Switching to a precision
 	-- weapon must never inherit spread from the previous automatic.
 	local index = humanoid:GetAttribute("CombatWeapon") :: number

@@ -8,6 +8,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Accuracy = require(ReplicatedStorage.Shared.Config.Accuracy)
 local Combat = require(ReplicatedStorage.Shared.Config.Combat)
+local Loadout = require(ReplicatedStorage.Shared.Config.Loadout)
 type Weapon = Combat.Weapon
 
 local Hud = {}
@@ -243,13 +244,29 @@ local function updateStatus(ui: View, weapon: Weapon, now: number)
 	ui.healthBar.BackgroundColor3 = healthColor
 	ui.healthBar.Size = UDim2.fromOffset(94 * fraction, 4)
 	ui.weapon.Text = string.upper(weapon.name)
-	local count = #Combat.Weapons
-	ui.hint.Text = if input == Enum.PreferredInput.KeyboardAndMouse
-		then `[{slot}]   1-{count}`
-		elseif input == Enum.PreferredInput.Gamepad then `{slot}/{count}   Y  NEXT`
-		else `{slot}/{count}`
+	-- With a loadout the hint names the other weapon and how to take it out.
+	local character = root.Parent
+	local primary = character and character:GetAttribute("LoadoutPrimary")
+	local sidearm = character and character:GetAttribute("LoadoutSidearm")
+	local keyboard = input == Enum.PreferredInput.KeyboardAndMouse
+	local gamepad = input == Enum.PreferredInput.Gamepad
+	if not Loadout.AllWeapons and type(primary) == "number" and type(sidearm) == "number" then
+		local stowed = if slot == sidearm then primary else sidearm
+		local name = string.upper(Combat.Weapons[stowed].name)
+		local key = if keyboard
+			then `[{if stowed == primary then 1 else 2}]  `
+			elseif gamepad then "Y  "
+			else ""
+		ui.hint.Text = key .. name
+	else
+		local count = #Combat.Weapons
+		ui.hint.Text = if keyboard
+			then `[{slot}]   1-{count}`
+			elseif gamepad then `{slot}/{count}   Y  NEXT`
+			else `{slot}/{count}`
+	end
 	ui.ammo.Text = tostring(ammo)
-	ui.reserve.Text = `/ {reserve}`
+	ui.reserve.Text = if Loadout.InfiniteReserve then "/ ∞" else `/ {reserve}`
 	ui.ammo.TextColor3 = if ammo <= weapon.magazine * 0.2 then amber else white
 	if remaining > 0 then
 		ui.status.Text = "RELOADING"
@@ -260,7 +277,7 @@ local function updateStatus(ui: View, weapon: Weapon, now: number)
 		ui.ammoBar.Size = UDim2.fromOffset(94 * math.clamp(ammo / weapon.magazine, 0, 1), 4)
 		ui.status.Text = if ammo > 0
 			then ""
-			elseif reserve <= 0 then "OUT OF AMMO"
+			elseif reserve <= 0 and not Loadout.InfiniteReserve then "OUT OF AMMO"
 			elseif input == Enum.PreferredInput.KeyboardAndMouse then "[R]  RELOAD"
 			elseif input == Enum.PreferredInput.Gamepad then "[X]  RELOAD"
 			else "RELOAD"

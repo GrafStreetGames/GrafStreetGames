@@ -43,7 +43,6 @@ end
 
 return {
 	Weapons = weapons,
-	StarterIndex = 1,
 	MaxHealth = 100,
 	RegenDelay = 4,
 	RegenRate = 25,
