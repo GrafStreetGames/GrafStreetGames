@@ -27,13 +27,19 @@ local V, C, I, CF = r.Vector3, r.Color3, r.Instance, r.CFrame
 local cos, sin, rad, abs = math.cos, math.sin, math.rad, math.abs
 local UP, UNDER = Layout.UP, Layout.UNDER
 
--- Shadows that would not be seen are not worked out: glow, glass, small pieces and thin trim. Rails and posts keep
--- theirs, however thin: their pattern on a stair is worth it.
+-- Shadows that would not be seen are not worked out: glow, glass, small pieces and thin trim. Rails, posts, trees and
+-- hulls keep theirs, however thin: the rail pattern on a stair is worth it.
 local function casts(name: string, size: { number }, o: Options): boolean
 	if o.material == "Neon" or (o.clear or 0) > 0.5 then
 		return false
 	end
-	if name:find("rail") or name:find("post") then
+	if
+		name:find("rail")
+		or name:find("post")
+		or name:find("trunk")
+		or name:find("leaves")
+		or name:find("hull")
+	then
 		return true
 	end
 	local x, y, z = size[1], size[2], size[3]
