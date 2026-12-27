@@ -74,7 +74,8 @@ hint.Name = "LoadoutHint"
 hint.ResetOnSpawn = false
 local open = Instance.new("TextButton")
 open.AnchorPoint = Vector2.new(0, 1)
-open.Position = UDim2.new(0, 16, 1, -16)
+-- Clear of the jetpack gauge in the same corner.
+open.Position = UDim2.new(0, 16, 1, -72)
 open.Size = UDim2.fromOffset(170, 44)
 open.BackgroundColor3 = Color3.fromRGB(11, 19, 29)
 open.BackgroundTransparency = 0.18
