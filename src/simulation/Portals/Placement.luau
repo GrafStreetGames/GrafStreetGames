@@ -18,6 +18,9 @@ local FLAT = 0.999 -- cosine between two normals that count as the same surface
 local SKIN = 0.1 -- distance from the wall at which casts along it run
 local EDGE = 0.02 -- how far inside the opening its edges are tested, so touching something isn't overlapping
 local SETTLED = 1e-3
+-- The clearance cast stays this far off the top and bottom edges. A block cast has a skin of its own, so closer than
+-- this it can hit the side of the next floor slab, and a gate then refuses aim at its lower half.
+local FLOOR_GAP = 0.08
 local MAX_PASSES = 4
 -- At least one probe per stud: gaps in a wall narrower than that go unnoticed.
 local COLUMNS, ROWS = math.ceil(Config.Size.X), math.ceil(Config.Size.Y)
@@ -142,7 +145,8 @@ local function validate(attempt: Attempt, others: { PortalMath.Portal }): Walls?
 	-- Room in front.
 	local size = Vector3.new(2 * (HALF.X - EDGE), 2 * (HALF.Y - EDGE), EDGE)
 	local out = wall:VectorToWorldSpace(front * Config.Clearance)
-	if workspace:Blockcast(wall * CFrame.new(centre + front * SKIN), size, out, attempt.params) then
+	local room = Vector3.new(size.X, 2 * (HALF.Y - FLOOR_GAP), size.Z)
+	if workspace:Blockcast(wall * CFrame.new(centre + front * SKIN), room, out, attempt.params) then
 		return nil
 	end
 	-- Allowed, flat wall behind the whole opening.
