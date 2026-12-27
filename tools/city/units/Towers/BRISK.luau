@@ -85,7 +85,7 @@ return function(k: Kit.Kit, t: Layout.Tower)
 		})
 	end
 	-- Five sails of slats on the top roof. The wind runs along them from one to the next.
-	k.box("BRISK", "sail deck", cx - 19, 300.6, cz - 20, cx + 26, 305, cz + 14, TIMBER, FAR)
+	k.box("BRISK", "sail deck", cx - 19, 299.7, cz - 20, cx + 26, 305, cz + 14, TIMBER, FAR)
 	k.box("BRISK", "sail hub", cx + 1, 305, cz - 7, cx + 9, 314, cz + 1, CAP, FAR)
 	local hub = CF.new(cx + 5, 305, cz - 3)
 	for i = 0, 4 do
