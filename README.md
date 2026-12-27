@@ -11,6 +11,7 @@ A fast arena shooter with portals, built in Roblox by a team of four. Early setu
 | [GAME_DESIGN](docs/GAME_DESIGN.md) | What we're making, and what's still undecided |
 | [ARCHITECTURE](docs/ARCHITECTURE.md) | Where code goes and the networking model |
 | [ART_DIRECTION](docs/ART_DIRECTION.md) | The style guide: read before any visual work |
+| [MAP](docs/MAP.md) | The game map (greybox): layout, tags, how to rebuild and test it |
 | [CITY_EXAMPLE](docs/CITY_EXAMPLE.md) | An example scene in that style: open it, change it, rebake it |
 | [ART_PIPELINE](docs/ART_PIPELINE.md) | Custom models: style, budgets, import steps |
 | [CLAUDE.md](CLAUDE.md) | Rules for Claude Code sessions |
@@ -24,4 +25,5 @@ assets/          Roblox models (.rbxm), one file per asset
 art/             source files (Blender, Sculta, textures)
 lune/            project commands
 tools/look/      generator for the example city
+tools/city/      plan and checks of the game map
 ```

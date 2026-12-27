@@ -18,27 +18,71 @@ Use these to settle arguments. If a feature doesn't serve one, cut it.
 | Question | Decision | Date |
 |---|---|---|
 | Is this a voxel game? | Yes: this is a voxel-based game | 2026-12-27 |
-| Setting and art direction | A futuristic voxel megacity on a rainy night. See [art direction](ART_DIRECTION.md) | 2026-12-27 |
+| Setting and art direction | A futuristic voxel megacity on two levels: daylight above, a rainy neon night below. See [art direction](ART_DIRECTION.md) | 2026-12-27 |
 | Kind of map | A large map with objectives, Battlefield-like | 2026-12-27 |
+| Team size | 15 v 15 | 2026-12-27 |
 | Ground and buildings | Smooth rolling ground with blocky voxel buildings | 2026-12-27 |
 | Where can portals go? | Only on designed spots | 2026-12-27 |
 | What happens to broken pieces? | They stay solid, pile up as cover and stay for the whole match | 2026-12-27 |
 | Does movement include wall running? | Yes. Its numbers belong to the movement lane | 2026-12-27 |
 | Does falling rubble hurt players? | Yes, and it can kill. Damage grows with the size of the piece and how far it fell. No warning before a fall. No team damage. The player who caused the fall gets the kill and can be hurt by it | 2026-12-27 |
-| Map setting | A large round, sunken corporate plaza ringed by colossal towers, at night in rain. Original design | 2026-12-27 |
+| Map setting | A large round, sunken corporate plaza ringed by colossal towers. Original design | 2026-12-27 |
+| Levels of the city | Two. Above, a bright promenade in daylight with people. Below it, a dark, wet, neon under layer | 2026-12-27 |
+| What do portal spots look like? | One recognisable gate structure, used for every spot and placed by a system players can learn | 2026-12-27 |
+| How is cover made? | By the architecture (corners, levels, columns, arcades), not by loose obstacles | 2026-12-27 |
 | Moving shuttles | Shuttles move on fixed routes, with portal spots on the underside | 2026-12-27 |
 | Neon signs | Animated. Breaking any part of a sign switches the whole sign off | 2026-12-27 |
 | Do buildings have interiors? | Buildings that players can reach do | 2026-12-27 |
 | Loadouts | Players have loadouts, modelled on the structure of Voxel Wars (its structure only: our own names, models, sounds and UI) | 2026-12-27 |
 
-These are decisions, not working features. `main` has an [example scene](CITY_EXAMPLE.md) that shows the style. It is not the game's map, which doesn't exist yet.
+These are decisions, not working features. `main` has an [example scene](CITY_EXAMPLE.md) that shows the style. It is not the game's map. The map exists only as a [greybox](MAP.md).
+
+### Working assumptions of the map
+
+The [greybox map](MAP.md) uses these. **Nobody has decided them.**
+
+- Objectives A and C are on the upper level and B is below.
+- There are 12 gate pairs.
+- The glass roof over the middle starts closed. The greybox still has 12 of its 60 panes open.
+
+### The match (working assumption)
+
+`src/server/Match` runs a conquest-style match so the map can be played. **Nobody has decided any of this**, and every number is in `src/shared/Config/Match.luau`.
+
+- Two teams, North and South, up to 15 each, assigned automatically. No team damage.
+- Stand in A, B or C to capture it. Both teams inside: contested, nothing moves. More players capture faster, up to four (10 s alone, 5 s with four). An enemy objective goes neutral first.
+- One point per held objective every 2 s, up to 600, with a 15 minute limit. Kills give no points. If both teams pass 600 at once, more points win (both show 600). Draws are possible: equal points when time runs out or at 600.
+- When the match starts, portals close and everyone respawns at their base (`ReloadAtLive`).
+- 30 s warm-up, 15 s end screen, then a clean reset: scores, objectives, numbers, portals and characters.
+- Respawn after 5 s at your own base. Protection for 3 s, ending at your first shot, portal trip or 70 studs from the spawn.
+- A team two players ahead for 10 s gives up its next player to die.
+- A death within 8 s of being hit counts for that attacker.
+
+Interface for the death-screen menu: the match owns death, respawn time and a small card (`MatchDeathCard`, `DisplayOrder` 5, 420 x 72 at the bottom centre). The menu may read the player's `RespawnAt` (server time, 0 while alive) and `ReplicatedStorage.MatchState`'s `Phase`. The top centre of the screen belongs to the match bar. On touch the menu's button takes the top right corner; on a screen too narrow for both, the bar starts 80 down (`TopBar.touchY`).
+
+**Server size:** 15 v 15 needs a maximum of 30 players in the published place's settings. It is not set yet (a local place reports 12), and only a person with access to the experience can change it.
+
+Open questions, with the default in use:
+
+| Question | Default |
+|---|---|
+| First mode, target score and length | Conquest, 600, 15 min |
+| Points for kills | None |
+| Respawn time, and spawning at held objectives | 5 s; not built |
+| Outline on visible enemies (`EnemyOutline`) | Off |
+| Team names and colours | North blue, South orange, the same for everyone |
+| Teammate markers through walls | Yes |
+| Moving players to balance; choosing a team or staying with a party | Moved; not built |
+| Overtime on a draw | None |
+| Does the match start with a respawn and closed portals? (`ReloadAtLive`) | Yes |
+| May enemies enter your base? | Yes |
 
 ### Proposed interfaces from the map work
 
-Neither is final or built.
+Neither is final. The map carries both tags. The map's own server rules (`src/server/MapRules.server.luau`) read `PortalSurface` to open the wall behind each gate panel; neither lane reads either tag to decide anything. The portal code reads a tag of its own, `PortalWall`, and only when its marked-walls rule is switched on; gate panels carry it too.
 
 - **For the portals lane:** a portal spot is a flat part tagged `PortalSurface`, with attributes for size, front and clear depth. Spots with `Moving = true` move on a server timetable, so a placed portal has to follow them.
-- **For the movement lane:** `WallRun` is the proposed tag for wall-run faces.
+- **For the movement lane:** `WallRun` is the proposed tag for wall-run faces. The movement now on `main` runs on any upright surface and does not read it.
 
 ## Working assumptions: loadouts
 
@@ -59,8 +103,7 @@ Agree on these as a team and record the answer here. Claude sessions must ask ra
 | Question | Decision |
 |---|---|
 | Game name | |
-| Team size and players per server | |
-| First game mode | |
+| First game mode | Not decided. A conquest-style [working assumption](#the-match-working-assumption) is in use |
 | Map size and name | |
 | Vehicles | |
 | Time to kill | |
