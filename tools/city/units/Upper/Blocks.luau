@@ -5,13 +5,14 @@
 local Kit = require("../../kit")
 local Layout = require("../../layout")
 local Lib = require("./Lib")
+local Rooms = require("../Shops/Rooms")
 local Shop = require("./Shop")
 local Tech = require("../../tech")
 
 type Rgb = Lib.Rgb
 
 local UP, UNDER = Layout.UP, Layout.UNDER
-local ROOM = 10 -- how deep a shop with a real room reaches into its building
+local DOOR_HIGH = 8.6 -- the top of a shop doorway above the pavement
 local PLINTH: Rgb = { 96, 94, 100 }
 
 type Family = {
@@ -302,29 +303,63 @@ return function(k: Kit.Kit)
 		end
 	end
 
-	local vents, turn = 0, 0
+	-- What each building is, and which of its ground-floor shops get a room. Every room of the level is decided before
+	-- any body is made: the boxes of neighbours may overlap, and each body has to leave all the rooms open.
+	type Segment = { face: any, a0: number, a1: number, seed: number, turn: number, room: Rooms.Room? }
+	type Plan = {
+		open: { [string]: boolean }, -- seen from outside
+		recess: { [string]: number },
+		remote: boolean,
+		ground: number,
+		faces: any,
+		site: Rooms.Site,
+		segments: { Segment },
+	}
+	-- The pillar on each corner of a building: how far it reaches in along both walls.
+	local function corner(b: any, index: number): number
+		return (if b.look == "glass" then 1.4 else 2.6) + (index * 0.0277) % 0.37
+	end
+	local plans: { [number]: Plan } = {}
+	local taken: { Rooms.Room } = {}
+	local avoid: { Rooms.Rect } = {}
+	for _, w in Layout.wells do
+		table.insert(avoid, w)
+	end
+	for _, t in Layout.towers do
+		table.insert(avoid, t.box)
+	end
+	-- No room reaches past the edge of the map.
+	for _, x in { -1, 1 } do
+		table.insert(avoid, { math.min(x * 437, x * 600), -600, math.max(x * 437, x * 600), 600 })
+		table.insert(avoid, { -600, math.min(x * 477, x * 600), 600, math.max(x * 477, x * 600) })
+	end
+	-- Rooms and passages keep clear of the pillars, of every building.
+	for index, b in Layout.blocks do
+		if b.top > UP then
+			local s, q = corner(b, index), b.box
+			for _, x in { q[1], q[3] - s } do
+				for _, z in { q[2], q[4] - s } do
+					table.insert(avoid, { x, z, x + s, z + s })
+				end
+			end
+		end
+	end
+	local turn = 0
 	for index, b in Layout.blocks do
 		if b.top <= UP then
 			continue
 		end
-		-- The south half is the north half turned, and comes right after it in the list.
-		local twin = (index - 1) % 2
 		local i = (index + 1) // 2
-		local family = FAMILY[b.look]
-		local wall = family.walls[(i + twin) % 3 + 1]
 		local x0, z0, x1, z1 = b.box[1], b.box[2], b.box[3], b.box[4]
 		local high = b.top - UP
 		local ground = math.min(13.4 + i % 3 * 0.3, high - 4)
-		local roof = b.top - 3
 		local nearX = math.clamp(if (x0 + x1) > 0 then 384 else -384, x0, x1)
 		local remote = (
 			math.min(math.abs(x0), math.abs(x1)) >= 334 or math.min(math.abs(z0), math.abs(z1)) >= 440
 		) and not nearPlay(nearX, math.clamp(0, z0, z1))
 		local faces = Lib.faces(k, b.box)
-		-- A few hundredths per building, so that neighbours never share a plane.
-		local j = (index * 0.0277) % 0.37
 
-		local open: { [string]: boolean } = {} -- seen from outside
+		local open: { [string]: boolean } = {}
 		local recess: { [string]: number } = {}
 		for _, f in faces do
 			local seen, hidden = 0, 0
@@ -347,70 +382,164 @@ return function(k: Kit.Kit)
 				else 0
 		end
 
-		-- Shops on the plaza and on the ways to A and C get real rooms. Never on two faces that meet at a corner,
-		-- and never next to a wall that must stay whole (a wall run or a gate).
-		local function busyFace(f: Lib.Face): boolean
-			return Layout.busy[f.name .. "/" .. f.at] ~= nil
+		local site: Rooms.Site = {
+			box = b.box,
+			rooms = {},
+			free = function(x: number, z: number): boolean
+				local kind = Layout.floorKind(x, z)
+				return kind ~= nil
+					and kind ~= "grate"
+					and not covered(x, z, b)
+					and not Layout.hit(Layout.wells, x, z, 1)
+			end,
+		}
+		local segments: { Segment } = {}
+		for n, f in faces do
+			if not open[f.name] or recess[f.name] == 0 then
+				continue
+			end
+			local length = f.to - f.from
+			local shops = math.max(1, math.floor(length / 26 + 0.5))
+			local each = length / shops
+			for p = 0, shops - 1 do
+				local edge = corner(b, index) + 0.3
+				local a0 = f.from + p * each + (if p == 0 then edge else 1.1)
+				local a1 = f.from + (p + 1) * each - (if p == shops - 1 then edge else 1.1)
+				local mx, mz = f.point((a0 + a1) / 2, 1)
+				if not covered(mx, mz, b) and a1 - a0 >= 6 then
+					turn += 1
+					-- The doorway needs its height under the fascia.
+					local room = if ground - 2.2 >= DOOR_HIGH + 0.6
+						then Rooms.fit(site, { face = f.name, at = f.at }, a0, a1, taken, avoid)
+						else nil
+					table.insert(segments, {
+						face = f,
+						a0 = a0,
+						a1 = a1,
+						seed = index * 13 + n * 5 + p,
+						turn = turn,
+						room = room,
+					})
+				end
+			end
 		end
-		local wanted: { { face: Lib.Face, score: number } } = {}
+		-- No back door comes out through what stands on a wall: a window on a flat face, a shutter, a pier's foot.
+		local dressed = table.clone(avoid)
 		for _, f in faces do
-			local mx, mz = f.point((f.from + f.to) / 2, 4)
-			local across = if f.way[1] ~= 0 then x1 - x0 else z1 - z0
-			local ok = recess[f.name] > 0
-				and f.to - f.from >= 22
-				and across >= ROOM + 6
-				and (Layout.radius(mx, mz) < 300 or Layout.court(mx, mz) < 150)
-			for _, g in faces do
-				if (g.way[1] == 0) ~= (f.way[1] == 0) and busyFace(g) then
-					ok = false
+			local front = { face = f.name, at = f.at }
+			if open[f.name] and recess[f.name] == 0 then
+				table.insert(dressed, Rooms.rect(front, f.from, f.to, -1, 0))
+			elseif open[f.name] then
+				local length = f.to - f.from
+				local shops = math.max(1, math.floor(length / 26 + 0.5))
+				for p = 0, shops do
+					local a = f.from + p * length / shops
+					table.insert(dressed, Rooms.rect(front, a - 1.3, a + 1.3, -1, 0))
 				end
 			end
-			if ok then
-				table.insert(wanted, {
-					face = f,
-					score = math.min(Layout.radius(mx, mz), 2 * Layout.court(mx, mz)) - (f.to - f.from),
-				})
+		end
+		for _, segment in segments do
+			if not segment.room then
+				local front = { face = segment.face.name, at = segment.face.at }
+				table.insert(dressed, Rooms.rect(front, segment.a0 - 0.3, segment.a1 + 0.3, -1, 0))
 			end
 		end
-		table.sort(wanted, function(a, b)
-			return a.score < b.score
-		end)
-		local hollow: { [string]: boolean } = {}
-		for _, w in wanted do
-			local f = w.face
-			local across = if f.way[1] ~= 0 then x1 - x0 else z1 - z0
-			local ok = true
-			for name in hollow do
-				local alongX = Layout.WAY[name][1] ~= 0
-				if alongX ~= (f.way[1] ~= 0) or across < 2 * ROOM + 4 then
-					ok = false
-				end
-			end
-			if ok then
-				hollow[f.name] = true
+		Rooms.connect(site, taken, dressed)
+		-- A room with only its own front would be a trap: it stays shut.
+		for _, segment in segments do
+			local room = segment.room
+			if room and not room.exit then
+				table.remove(site.rooms, table.find(site.rooms, room) :: number)
+				table.remove(taken, table.find(taken, room) :: number)
+				segment.room = nil
 			end
 		end
-		local function setBack(name: string): number
-			return if hollow[name] then ROOM else recess[name]
+		plans[index] = {
+			open = open,
+			recess = recess,
+			remote = remote,
+			ground = ground,
+			faces = faces,
+			site = site,
+			segments = segments,
+		}
+	end
+	local holes: { Rooms.Rect } = {}
+	for _, room in taken do
+		table.insert(holes, room.rect)
+		for _, p in room.passages do
+			table.insert(holes, p)
 		end
+	end
 
-		-- The solid body: shop floor, then a glass core behind the storeys.
-		local body = box(
-			"UpperBlocks",
-			b.name,
-			x0 + setBack("-x"),
-			UNDER,
-			z0 + setBack("-z"),
-			x1 - setBack("+x"),
-			UP + ground - 2.2 - j,
-			z1 - setBack("+z"),
-			wall,
-			{}
-		)
-		-- Faces with a wall run or a gate stay flat: their relief is painted on.
+	local vents = 0
+	for index, b in Layout.blocks do
+		if b.top <= UP then
+			continue
+		end
+		-- The south half is the north half turned, and comes right after it in the list.
+		local twin = (index - 1) % 2
+		local i = (index + 1) // 2
+		local family = FAMILY[b.look]
+		local wall = family.walls[(i + twin) % 3 + 1]
+		local x0, z0, x1, z1 = b.box[1], b.box[2], b.box[3], b.box[4]
+		local plan = plans[index]
+		local open, recess, remote, ground, faces =
+			plan.open, plan.recess, plan.remote, plan.ground, plan.faces
+		local high = b.top - UP
+		local roof = b.top - 3
+		-- A few hundredths per building, so that neighbours never share a plane.
+		local j = (index * 0.0277) % 0.37
+
+		-- The solid body, then a glass core behind the storeys. Where rooms reach in, the body is split at the pavement:
+		-- whole below, and round the rooms above. A wall that carries paint stays one part.
+		local top = UP + ground - 2.2 - j
+		local function solid(r: Rooms.Rect, y0: number, y1: number): any
+			return box("UpperBlocks", b.name, r[1], y0, r[2], r[3], y1, r[4], wall, {})
+		end
+		local mine: { Rooms.Rect } = {}
+		for _, h in holes do
+			if h[1] < x1 and h[3] > x0 and h[2] < z1 and h[4] > z0 then
+				table.insert(mine, h)
+			end
+		end
+		local painted: { any } = {}
 		for _, f in faces do
 			if open[f.name] and not remote and Layout.busy[f.name .. "/" .. f.at] then
+				table.insert(painted, f)
+			end
+		end
+		if #mine == 0 then
+			local body = solid(b.box, UNDER, top)
+			for _, f in painted do
 				paint(body, f, ground - 2.2 - j)
+			end
+		else
+			solid(b.box, UNDER, UP - 0.2)
+			-- Faces with a wall run or a gate stay flat: their relief is painted on.
+			local whole: { Rooms.Rect } = {}
+			for _, f in painted do
+				local r = { x0, z0, x1, z1 }
+				if f.name == "-x" then
+					r[3] = x0 + 2
+				elseif f.name == "+x" then
+					r[1] = x1 - 2
+				elseif f.name == "-z" then
+					r[4] = z0 + 2
+				else
+					r[2] = z1 - 2
+				end
+				local parts = Rooms.carve(r, whole)
+				for _, part in parts do
+					paint(solid(part, UP - 0.2, top), f, ground - 2.2 - j)
+				end
+				table.insert(whole, r)
+			end
+			for _, h in mine do
+				table.insert(whole, h)
+			end
+			for _, r in Rooms.carve(b.box, whole) do
+				solid(r, UP - 0.2, top)
 			end
 		end
 		box(
@@ -465,7 +594,7 @@ return function(k: Kit.Kit)
 
 		-- Corners.
 		for n, c in { { x0, z0 }, { x1, z0 }, { x0, z1 }, { x1, z1 } } do
-			local s = (if b.look == "glass" then 1.4 else 2.6) + j
+			local s = corner(b, index)
 			local sx, sz = if c[1] == x0 then 1 else -1, if c[2] == z0 then 1 else -1
 			local cx0, cz0 = c[1] - sx * (0.55 + j), c[2] - sz * (0.55 + j)
 			local cx1, cz1 = c[1] + sx * s, c[2] + sz * s
@@ -550,12 +679,14 @@ return function(k: Kit.Kit)
 				end
 			end
 			-- One bay that stands out over two storeys, where the face is wide enough.
+			local oriel = -1
 			if (i + n) % 2 == 0 and bays >= 3 and #storeys >= 3 and b.look ~= "glass" then
 				local a0 = f.from + bay * (1 + (i + n) % (bays - 2)) + family.thick / 2 + 0.3
 				local a1 = a0 + bay - family.thick - 0.6
 				local y0, y1 = storeys[2] - 0.6, math.min(storeys[2] + family.storey * 2, roof - 1)
 				local mx, mz = f.point((a0 + a1) / 2, 1)
 				if not covered(mx, mz, b) and y1 > y0 + 6 then
+					oriel = 1 + (i + n) % (bays - 2)
 					f.box("UpperBlocks", "oriel floor", a0, a1, y0, y0 + 0.9, 0, 1.9, family.trim, Lib.SOFT)
 					f.box("UpperBlocks", "oriel cap", a0, a1, y1 - 0.8, y1, 0, 1.9, family.trim, Lib.SOFT)
 					f.box(
@@ -730,7 +861,7 @@ return function(k: Kit.Kit)
 										Lib.DECOR
 									)
 								end
-							else
+							elseif not (oriel == p and s >= 2) then
 								-- On a post from the balcony floor, and no wider than the bay.
 								local at = math.max(a0 + 0.7, math.min(u, a1 - 2.9))
 								f.box(
@@ -835,7 +966,7 @@ return function(k: Kit.Kit)
 				end
 			end
 			if recess[f.name] > 0 then
-				-- Shops: piers at the building line, their fronts set back between them.
+				-- Shops: a dark foot on the wall between their fronts.
 				local shops = math.max(1, math.floor(length / 26 + 0.5))
 				local each = length / shops
 				for p = 0, shops do
@@ -844,18 +975,6 @@ return function(k: Kit.Kit)
 					local t1 = if p == shops then 0 else 1.1
 					local px, pz = f.point(a + (t0 + t1) / 2, 1)
 					if not covered(px, pz, b) then
-						f.box(
-							"UpperShops",
-							"shop pier",
-							a + t0,
-							a + t1,
-							UP - 0.155 - j,
-							UP + ground - 2.2 - j,
-							if hollow[f.name] then -ROOM else -1.6,
-							0,
-							wall,
-							{}
-						)
 						f.box(
 							"UpperShops",
 							"pier plinth",
@@ -867,22 +986,6 @@ return function(k: Kit.Kit)
 							0.22 + j / 9,
 							PLINTH,
 							Lib.DECOR
-						)
-					end
-				end
-				if hollow[f.name] then
-					for _, a in { f.from + 0.95, f.to - 2.2 } do
-						f.box(
-							"UpperShops",
-							"end wall",
-							a,
-							a + 1.25,
-							UP - 0.17 - j,
-							UP + ground - 2.25 - j,
-							-ROOM,
-							-1.15,
-							wall,
-							{}
 						)
 					end
 				end
@@ -919,7 +1022,7 @@ return function(k: Kit.Kit)
 								"bed foot",
 								a - 5.2,
 								a + 5.2,
-								UP - 0.07,
+								UP - 0.03,
 								UP + 0.9 + j,
 								6,
 								9.2,
@@ -953,22 +1056,33 @@ return function(k: Kit.Kit)
 						end
 					end
 				end
-				for p = 0, shops - 1 do
-					local a0, a1 = f.from + p * each + 1.1, f.from + (p + 1) * each - 1.1
-					local mx, mz = f.point((a0 + a1) / 2, 1)
-					if not covered(mx, mz, b) and a1 - a0 >= 6 then
-						turn += 1
-						Shop(
-							k,
-							f,
-							a0,
-							a1,
-							ground,
-							index * 13 + n * 5 + p,
-							if hollow[f.name] then ROOM else nil,
-							turn
-						)
+				for _, segment in plan.segments do
+					if segment.face.name ~= f.name then
+						continue
 					end
+					local room, seed = segment.room, segment.seed
+					local front = { face = f.name, at = f.at }
+					local look = Shop.look(segment.turn)
+					local from, to = segment.a0, segment.a1
+					if room then
+						from, to = room.a0, room.a1
+						Rooms.build(k, room, {
+							group = "UpperShops",
+							floor = UP,
+							ceiling = top,
+							door = DOOR_HIGH,
+							floorRgb = look.floor,
+							floorMaterial = look.material,
+							lamp = look.lamp,
+							back = look.back,
+							trim = Shop.FRAME,
+							goods = look.goods,
+							counter = Lib.TIMBER,
+						}, seed)
+					else
+						Rooms.shutter(k, "UpperShops", front, from, to, UP, DOOR_HIGH - 0.6, look.shutter)
+					end
+					Shop.front(k, f, from, to, ground, seed, segment.turn, room ~= nil)
 				end
 			elseif not Layout.busy[f.name .. "/" .. f.at] then
 				-- No room to set this front back: windows in frames on the wall, over a dark plinth.

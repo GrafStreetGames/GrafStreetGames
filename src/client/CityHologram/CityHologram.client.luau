@@ -18,7 +18,7 @@ type Item = { part: BasePart, base: Color3, role: string, at: number, level: num
 local items: { Item } = {}
 local index: { [Instance]: number } = {}
 local nextItem, waited = 1, 0
-local centre = Vector3.new(0, 80, 0)
+local centre = Vector3.new(0, 100, 0)
 
 local function add(instance: Instance)
 	local role = instance:GetAttribute("Glow")

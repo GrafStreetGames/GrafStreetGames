@@ -206,7 +206,7 @@ return function(k: Kit.Kit)
 			y,
 			z - 1.6,
 			x + 1.6,
-			y + 0.18,
+			y + 0.25,
 			z + 1.6,
 			Shared.TRIM,
 			{ material = "DiamondPlate", solid = false }

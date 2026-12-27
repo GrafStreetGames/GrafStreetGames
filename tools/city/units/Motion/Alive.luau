@@ -25,7 +25,21 @@ return function(k: Kit.Kit, site: Site.Site)
 	local counts: { [string]: number } = {}
 	local lamps, made = 0, 0
 
+	-- The doorways of the shop rooms and the passages between them stay bare.
+	local openings: { any } = {}
+	for _, item in k.unit.Parent:GetDescendants() do
+		if item:IsA("BasePart") and (item.Name == "shop passage" or item:HasTag("ShopRoom")) then
+			table.insert(openings, item)
+		end
+	end
+
 	local function marked(p: any, out: any): boolean
+		for _, o in openings do
+			local d = p - o.CFrame.Position
+			if abs(d.Y) < 9 and abs(d.X) < o.Size.X / 2 + 4 and abs(d.Z) < o.Size.Z / 2 + 4 then
+				return true
+			end
+		end
 		for _, run in Layout.runs do
 			local axis = if string.sub(run.face, 2) == "x" then p.X else p.Z
 			local along = if string.sub(run.face, 2) == "x" then p.Z else p.X
@@ -200,8 +214,9 @@ return function(k: Kit.Kit, site: Site.Site)
 					range = 200,
 					phase = i * 0.7,
 				})
-				k.part(group, "drop", { 0.3, 0.7, 0.3 }, mouth, { 140, 210, 232 }, {
-					material = "Neon",
+				k.part(group, "drop", { 0.07, 0.95, 0.07 }, mouth, { 142, 172, 194 }, {
+					material = "SmoothPlastic",
+					clear = 0.5,
 					solid = false,
 					shadow = false,
 				})
@@ -227,8 +242,25 @@ return function(k: Kit.Kit, site: Site.Site)
 						"ripple",
 						{ 0.4, 0.04, 0.08 },
 						middle * CF.Angles(0, a, 0) * CF.new(0, 0, 0.55),
-						{ 150, 220, 236 },
-						{ material = "Neon", clear = 0.2, solid = false, shadow = false }
+						{ 112, 146, 164 },
+						{ material = "SmoothPlastic", clear = 0.55, solid = false, shadow = false }
+					)
+				end
+			end
+			-- A few drops jump where it lands, just as the streak gets there.
+			for i = 0, 1 do
+				local group = k.mover("splash", puddle, {
+					{ "chase", Seconds = 1.4, At = 0, For = 0.16, Dim = 0 },
+				}, { range = 120, phase = i * 0.7 })
+				for side = 0, 3 do
+					local a = side * math.pi / 2 + i * 0.7
+					k.part(
+						group,
+						"splash",
+						{ 0.08, 0.2 + i * 0.06, 0.08 },
+						puddle * CF.Angles(0, a, 0) * CF.new(0, 0.2 + i * 0.05, 0.22 + i * 0.12),
+						{ 140, 172, 192 },
+						{ material = "SmoothPlastic", clear = 0.45, solid = false, shadow = false }
 					)
 				end
 			end
