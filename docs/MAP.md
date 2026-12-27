@@ -23,7 +23,7 @@ The rifts have a parapet 3 studs high, lit on top, on every edge of the under la
 - **Working assumptions, not decided:** A and C above with B below, 12 gate pairs, and a glass roof that starts closed (the greybox still has 12 of 60 panes open).
 - **Bases:** north and south ends (z = ±450), two storeys, 15 neutral spawns each, facing the plaza. The match switches them off and makes its own 15 team pads per base (`Config/Maps/CityMatch.luau`).
 - **Ways between levels:** stairs in wells, stairs to the gallery and plaza, two long flights through the open gap, the tunnel ramps, the court openings, open panes in the glass roof and the rifts.
-- **Towers:** four, standing on the plaza's edge, named in the model.
+- **Towers:** four dark monoliths on the plaza's edge, 360 to 410 studs high, with deep fins and closed wall. Each is told apart by its crown (two slants, ring and mast, crane, sails), its colour of light and one picture sign with its name, facing the plaza side. TESSUM carries whole amber window bands towards the plaza. Heights are visual only; `top` in `tools/city/plan.json` is the old value.
 
 ## Contracts for other lanes
 
@@ -60,6 +60,23 @@ The map walls run through the outermost buildings. A shot only meets one high ab
 The movement setup turns the Humanoid state machine off, so the engine's own respawn does not run. On this map the match brings players back (`src/server/Match`); other places use `src/server/Respawn.server.luau`.
 
 The bounds and the kill height are in `src/shared/Config/Maps/City.luau`, outside the model, so a new bake keeps them.
+
+## Shop rooms
+
+Most shop fronts on both levels open into a small room (9 to 14 studs deep, doorway 6 wide, no door) with a second way out: a doorway into the neighbour's room, or a back or side door to open ground. A front with no space for that has a closed shutter. The windows are solid `BreakablePane` glass. The tower bases of the under layer keep their shallow display fronts.
+
+Each room has an invisible part `doorway`, tagged `ShopRoom`, with the attributes `Street`, `Middle`, `Exit` (positions), `Out` (unit vector) and `Level`. `test-city` walks every room in by the door and, with that door shut, out another way. Room code: `tools/city/units/Shops/Rooms.luau`.
+
+## Sky traffic
+
+`src/client/CityMotion/Sky.luau` builds these on each client from `src/shared/Config/SkyTraffic.luau`; nothing is in the baked map. Places come from the server's clock, so everybody sees the same. Nothing collides or can be hit.
+
+- Ten voxel craft on two closed lanes: 4 east and west at y 118, 6 north and south at y 141. Both lanes are the same for the two halves. Anything that swims or hangs over the plaza stays clear of them below y 110, or inside x -75 to 75 and z -65 to 65 at any height.
+- An airship circling 660 studs out at y 300, once in about 9 minutes.
+- Steam from 8 roof vents, four on each half.
+- 12 small lights gliding in the rifts between y -46 and -76.
+
+Reduced motion and low quality show 6 of the 10 craft, without tail streaks or blinking, and less steam. `lune run test-sky` checks the lanes, vents and lights against the baked map (part of `lune run check`): run it after a new bake, a roof or rift that moved makes it fail.
 
 ## Rebuild and test
 
