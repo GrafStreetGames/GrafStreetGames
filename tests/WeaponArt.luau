@@ -42,7 +42,8 @@ local function bounds(body: string): ({ number }, { number })
 		assert(plane == "yz", plane)
 		return { w0, u0, v0 }, { w1, u1, v1 }
 	end
-	local radius, length, cx, cy, cz = body:match("^cyl%(([^,]+),([^,]+),segs=8,axis=x,at=%(([^,]+),([^,]+),([^)]+)%)")
+	local radius, length, cx, cy, cz =
+		body:match("^cyl%(([^,]+),([^,]+),segs=8,axis=x,at=%(([^,]+),([^,]+),([^)]+)%)")
 	assert(cz, body)
 	local r_, half = tonumber(radius) :: number, tonumber(length) :: number / 2
 	cx, cy, cz = tonumber(cx), tonumber(cy), tonumber(cz)
@@ -103,7 +104,10 @@ local function fit(weapon: string, source: string)
 		end
 		for _, b in shapes do
 			local travel = if a.label == "Pump" then 14 else 5.6
-			assert(b.motion ~= "Magazine" or not overlaps(a, b, travel, 0.2), weapon .. " " .. a.label .. " hits " .. b.label)
+			assert(
+				b.motion ~= "Magazine" or not overlaps(a, b, travel, 0.2),
+				weapon .. " " .. a.label .. " hits " .. b.label
+			)
 		end
 	end
 
