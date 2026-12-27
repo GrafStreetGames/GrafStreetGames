@@ -93,8 +93,12 @@ function ZoneRing.new(state: Folder)
 			local progress = child and (child:GetAttribute("Progress") :: number?) or 0
 			local team = if progress > 0 then Config.Teams.North else Config.Teams.South
 			local filled = math.abs(progress) * #ring
+			local live = state:GetAttribute("Phase") == "Live"
 			for index, part in ring do
-				local wanted = if index <= filled + 0.01 then team.ringColor else original[part]
+				local wanted = if index <= filled + 0.01
+					then team.ringColor
+					elseif live then Config.neutralRingColor
+					else original[part]
 				if part.Color ~= wanted then
 					part.Color = wanted
 				end

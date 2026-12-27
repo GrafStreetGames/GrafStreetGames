@@ -38,6 +38,14 @@ function Style.side(player: Player): string
 	return if type(side) == "string" then side else ""
 end
 
+-- The one order of the two scores everywhere: your own team first, North before you have one.
+function Style.order(mine: string): (string, string)
+	if mine == "South" then
+		return "South", "North"
+	end
+	return "North", "South"
+end
+
 -- The same formula as the combat HUD.
 function Style.scale(viewport: Vector2): number
 	return math.min(viewport.X / 370, math.clamp(viewport.Y / 850, 0.82, 1.35))

@@ -67,12 +67,13 @@ return function(Rules: any): { [string]: () -> () }
 		assert(not Rules.inZone(Vector3.new(0, -5, 40), b), "gallery")
 	end
 
-	cases["score per held objective, stopping at the target"] = function()
+	cases["score per held objective, shown only up to the target"] = function()
 		local score = Rules.newScore()
 		for _ = 1, 100 do
-			Rules.stepScore(score, { "North", "North", "South" }, 0.1, { target = 8, every = 2 })
+			Rules.stepScore(score, { "North", "North", "South" }, 0.1, { every = 2 })
 		end
-		assert(score.north == 8 and score.south == 5, `{score.north} {score.south}`)
+		assert(score.north == 10 and score.south == 5, `{score.north} {score.south}`)
+		assert(Rules.shown(score.north, 8) == 8 and Rules.shown(score.south, 8) == 5)
 	end
 
 	cases["winner, both at the target, and draws"] = function()
@@ -82,6 +83,13 @@ return function(Rules: any): { [string]: () -> () }
 		assert(Rules.winner({ north = 4, south = 4 }, 10, true) == "Draw")
 		assert(Rules.winner({ north = 4, south = 3 }, 10, true) == "North")
 		assert(Rules.winner({ north = 4, south = 3 }, 10, false) == nil)
+	end
+
+	cases["both pass the target in one tick: more points win"] = function()
+		local score = { north = 599, south = 599, clock = 0 }
+		Rules.stepScore(score, { "North", "North", "South" }, 2, { every = 2 })
+		assert(Rules.winner(score, 600, false) == "North")
+		assert(Rules.shown(score.north, 600) == 600 and Rules.shown(score.south, 600) == 600)
 	end
 
 	cases["phases"] = function()
@@ -107,7 +115,7 @@ return function(Rules: any): { [string]: () -> () }
 					if Rules.stepObjective(objective, 1, 0, 0.1, capture) == "captured" then
 						captured = at
 					end
-					Rules.stepScore(score, { objective.owner }, 0.1, { target = 600, every = 2 })
+					Rules.stepScore(score, { objective.owner }, 0.1, { every = 2 })
 				end
 			end
 			step(1) -- the hitch

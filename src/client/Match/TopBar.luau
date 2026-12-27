@@ -134,8 +134,7 @@ function TopBar.new(state: Folder, tapped: () -> ())
 		below.Position = UDim2.new(0.5, 0, 0, top + 4 + 58 * size)
 
 		local mySide = Style.side(player)
-		local ours = if mySide == "South" then "South" else "North"
-		local enemy = if ours == "North" then "South" else "North"
+		local ours, enemy = Style.order(mySide)
 		mine.Text = tostring(state:GetAttribute(`Score{ours}`) or 0)
 		theirs.Text = tostring(state:GetAttribute(`Score{enemy}`) or 0)
 		mine.TextColor3 = Style.color(ours)

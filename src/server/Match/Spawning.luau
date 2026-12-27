@@ -24,6 +24,7 @@ type Life = {
 	spawnPosition: Vector3?,
 	shots: number,
 	trips: number,
+	arrived: ((Player) -> ())?, -- runs once, when the body asked for by a reload is there
 }
 
 local Spawning = {}
@@ -180,6 +181,11 @@ local function load(player: Player, life: Life)
 		life.trips = 0
 		player:SetAttribute("RespawnAt", 0)
 		protect(character)
+		local arrived = life.arrived
+		life.arrived = nil
+		if arrived then
+			arrived(player)
+		end
 	end)
 end
 
@@ -252,13 +258,14 @@ function Spawning.step(frozen: boolean, onDeath: (Player, Model, boolean?) -> ()
 end
 
 -- Everyone gets a new character, spread over a moment.
-function Spawning.reloadAll(gap: number)
+function Spawning.reloadAll(gap: number, arrived: ((Player) -> ())?)
 	local now = Workspace:GetServerTimeNow()
 	local index = 0
 	for player, life in lives do
 		life.status = "waiting"
 		life.generation += 1
 		life.tries = 0
+		life.arrived = arrived
 		life.nextTry = now + index * gap
 		player:SetAttribute("RespawnAt", 0)
 		index += 1

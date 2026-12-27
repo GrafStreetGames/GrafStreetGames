@@ -32,8 +32,8 @@ local saved = 0
 local unbalancedFor = 0
 
 local function publishScore()
-	State.set("ScoreNorth", score.north)
-	State.set("ScoreSouth", score.south)
+	State.set("ScoreNorth", MatchRules.shown(score.north, Config.Score.target))
+	State.set("ScoreSouth", MatchRules.shown(score.south, Config.Score.target))
 end
 
 local function publishClock()
@@ -58,13 +58,23 @@ local function clearBoard()
 	State.set("Winner", "")
 end
 
-local function closePortals()
+-- All portals, or only that player's.
+local function closePortals(of: Player?)
 	local container = PortalRegistry.getContainer()
 	if container then
 		for _, part in container:GetChildren() do
-			part:SetAttribute("Placed", false)
+			if not of or part:GetAttribute("OwnerId") == of.UserId then
+				part:SetAttribute("Placed", false)
+			end
 		end
 	end
+end
+
+-- Everyone back to base with no portals. Reloads are spread out, so a player still waiting can place one more;
+-- it closes when their new body arrives.
+local function startOver()
+	closePortals()
+	Spawning.reloadAll(0.05, closePortals)
 end
 
 local function reset()
@@ -74,10 +84,9 @@ local function reset()
 	for _, player in Roster.reset(time()) do
 		State.feed:FireClient(player, { kind = "moved", side = Roster.side(player) })
 	end
-	closePortals()
 	unbalancedFor = 0
 	begin("Warmup", Config.Warmup)
-	Spawning.reloadAll(0.05)
+	startOver()
 end
 
 local function onDeath(player: Player, character: Model, left: boolean?)
@@ -85,9 +94,9 @@ local function onDeath(player: Player, character: Model, left: boolean?)
 	if attacker and phase == "Live" and Config.PointsPerKill > 0 then
 		local side = Roster.side(attacker)
 		if side == "North" then
-			score.north = math.min(Config.Score.target, score.north + Config.PointsPerKill)
+			score.north += Config.PointsPerKill
 		elseif side == "South" then
-			score.south = math.min(Config.Score.target, score.south + Config.PointsPerKill)
+			score.south += Config.PointsPerKill
 		end
 		publishScore()
 	end
@@ -170,8 +179,7 @@ RunService.PostSimulation:Connect(function(dt: number)
 			begin("Live", Config.Live)
 			if Config.ReloadAtLive then
 				-- Warm-up positions and portals give nobody a head start.
-				closePortals()
-				Spawning.reloadAll(0.05)
+				startOver()
 			end
 		elseif next == "End" then
 			State.set("Winner", winner)

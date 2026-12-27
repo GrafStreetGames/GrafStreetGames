@@ -66,7 +66,13 @@ function Scoreboard.new(state: Folder)
 	end
 
 	local function fill()
+		local left = Style.order(Style.side(player))
 		for _, column in columns do
+			local x = if column.side == left then 6 else 14 + COLUMN
+			column.head.frame.Position = UDim2.fromOffset(x, 62)
+			for line, entry in column.rows do
+				entry.frame.Position = UDim2.fromOffset(x, 64 + line * ROW)
+			end
 			local members: { Player } = {}
 			for _, other in Players:GetPlayers() do
 				if Style.side(other) == column.side then
@@ -112,7 +118,8 @@ function Scoreboard.new(state: Folder)
 		scale.Scale = size
 		-- In the middle where there is room.
 		board.Position = UDim2.new(0.5, 0, 1, -math.max(8, (viewport.Y - height * size - lower) / 2))
-		local north, south = state:GetAttribute("ScoreNorth") or 0, state:GetAttribute("ScoreSouth") or 0
+		local ours, enemy = Style.order(Style.side(player))
+		local score = `{state:GetAttribute(`Score{ours}`) or 0}  :  {state:GetAttribute(`Score{enemy}`) or 0}`
 		if ended then
 			local winner = state:GetAttribute("Winner")
 			local mine = Style.side(player)
@@ -122,9 +129,9 @@ function Scoreboard.new(state: Folder)
 			title.TextColor3 = Style.color(winner)
 			local ends = (state:GetAttribute("PhaseEndsAt") :: number?) or 0
 			local left = math.max(0, math.ceil(ends - Workspace:GetServerTimeNow()))
-			under.Text = `{north}  :  {south}      NEXT MATCH IN {left}`
+			under.Text = `{score}      NEXT MATCH IN {left}`
 		else
-			title.Text = `{north}  :  {south}`
+			title.Text = score
 			title.TextColor3 = Style.white
 			under.Text = "SCOREBOARD"
 		end

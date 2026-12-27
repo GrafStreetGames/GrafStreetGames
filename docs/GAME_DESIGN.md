@@ -50,7 +50,7 @@ The [greybox map](MAP.md) uses these. **Nobody has decided them.**
 
 - Two teams, North and South, up to 15 each, assigned automatically. No team damage.
 - Stand in A, B or C to capture it. Both teams inside: contested, nothing moves. More players capture faster, up to four (10 s alone, 5 s with four). An enemy objective goes neutral first.
-- One point per held objective every 2 s, up to 600, with a 15 minute limit. Kills give no points. Draws are possible: a tie when time runs out, or both teams reaching 600 together.
+- One point per held objective every 2 s, up to 600, with a 15 minute limit. Kills give no points. If both teams pass 600 at once, more points win (both show 600). Draws are possible: equal points when time runs out or at 600.
 - When the match starts, portals close and everyone respawns at their base (`ReloadAtLive`).
 - 30 s warm-up, 15 s end screen, then a clean reset: scores, objectives, numbers, portals and characters.
 - Respawn after 5 s at your own base. Protection for 3 s, ending at your first shot, portal trip or 70 studs from the spawn.

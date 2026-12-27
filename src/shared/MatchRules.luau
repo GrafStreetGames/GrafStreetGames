@@ -70,28 +70,28 @@ function MatchRules.newScore(): Score
 	return { north = 0, south = 0, clock = 0 }
 end
 
--- One point per held objective every `every` seconds, up to the target.
-function MatchRules.stepScore(
-	score: Score,
-	owners: { string },
-	dt: number,
-	config: { target: number, every: number }
-)
+-- One point per held objective every `every` seconds. Not capped here, so that the winner is whoever earned more
+-- in the last tick; the published score is capped with `shown`.
+function MatchRules.stepScore(score: Score, owners: { string }, dt: number, config: { every: number })
 	score.clock += dt
 	while score.clock >= config.every - EPSILON do
 		score.clock -= config.every
 		for _, owner in owners do
 			if owner == "North" then
-				score.north = math.min(config.target, score.north + 1)
+				score.north += 1
 			elseif owner == "South" then
-				score.south = math.min(config.target, score.south + 1)
+				score.south += 1
 			end
 		end
 	end
 end
 
--- "North", "South", "Draw", or nil while the match goes on. Both reaching the target together is a draw: scores
--- stop there, so nothing could decide it later.
+function MatchRules.shown(points: number, target: number): number
+	return math.min(target, points)
+end
+
+-- "North", "South", "Draw", or nil while the match goes on. Takes the uncapped points: when both pass the target in
+-- the same tick, more points win, and only equal points are a draw.
 function MatchRules.winner(score: Score, target: number, timeUp: boolean): string?
 	local reached = score.north >= target or score.south >= target
 	if not reached and not timeUp then
