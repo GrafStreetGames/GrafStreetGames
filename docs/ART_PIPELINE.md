@@ -22,8 +22,7 @@ Roblox's hard limit is 20,000 triangles per mesh. The rest are starting targets;
 
 | Asset | Triangles |
 |---|---|
-| First-person weapon | up to 15,000 |
-| Weapon held by others | up to 4,000 |
+| Weapon (first person and held by others share one mesh) | up to 900, long guns 1,100 |
 | Hero prop | up to 5,000 |
 | Small prop | up to 1,000 |
 

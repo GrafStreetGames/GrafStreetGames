@@ -29,4 +29,4 @@ Taken from Roblox's best practices (December 2026). Change one through a PR that
 1. **Seeing through portals.** Roblox has no confirmed way to render a second camera view straight onto a surface. The usual approach is a `ViewportFrame` holding copies of the map, which has limited lighting and costs performance. Find out what looks good at a steady frame rate before designing maps around it. Fallback: a stylised, opaque portal surface.
 2. **Portals and prediction.** Teleporting a predicted player at speed can cause visible corrections. Test it with simulated lag early.
 3. **Shooting through portals.** Shots, sounds and hit direction must all use one shared piece of portal maths in `src/shared`.
-4. **Fair hits under lag.** Other players appear slightly in the past. Decide how the server judges hits before tuning weapons.
+4. **Fair hits under lag.** Other players appear slightly in the past, so the server judges a shot against player bodies where the shooter saw them (`Combat/Rewind.luau`, numbers in `Config/HitRewind.luau`). Walls and everything else are judged as they are now. See [game design](GAME_DESIGN.md#hits-under-lag-working-assumption).

@@ -9,7 +9,7 @@ local function readScene(name)
 	local out = "build/" .. name .. ".glb"
 	local result = process.exec(process.env.SCULTA or "sculta", { "eval", "--scene", "--out", out, source })
 	assert(result.ok, result.stderr .. result.stdout)
-	local pins, colors = {}, {}
+	local pins, colors, bevels = {}, {}, {}
 	for line in fs.readFile(source):gmatch("[^\r\n]+") do
 		local pin, x, y, z = line:match("^# pin (%w+) %(([^,]+),([^,]+),([^)]+)%)")
 		if pin then
@@ -20,6 +20,7 @@ local function readScene(name)
 			local a, b, c = line:match("color%(%s*([%d%.]+),%s*([%d%.]+),%s*([%d%.]+)%)")
 			assert(c and not colors[key], key)
 			colors[key] = r.Color3.new(tonumber(a), tonumber(b), tonumber(c))
+			bevels[key] = tonumber(line:match("bevel%(all,%s*([%d%.]+)"))
 		end
 	end
 	-- Sculta triangulates the bevels, concave profiles and drilled openings.
@@ -85,6 +86,7 @@ local function readScene(name)
 			material = material,
 			color = assert(colors[key], key),
 			native = label == "Grip" or material == "Neon",
+			bevel = bevels[key],
 			positions = positions,
 			normals = normals,
 			indices = accessor(p.indices),
@@ -131,7 +133,8 @@ local function encode(solids)
 			for band = 0, 2 do
 				local function channel(x)
 					if not metal then
-						return x
+						-- Beveled dark and accent shapes get a faint edge, or they read as flat blobs at night.
+						return math.min(0.84, x + (if band == 2 then 0.05 else 0))
 					end
 					return math.min(0.84, x * 1.23 + 0.031 + band * 0.052)
 				end
@@ -145,8 +148,12 @@ local function encode(solids)
 						s.positions[s.indices[i - 2]], s.positions[s.indices[i - 1]], s.positions[j]
 					local n = (b - a):Cross(d - a).Unit
 					local slope = math.max(math.abs(n.X), math.abs(n.Y), math.abs(n.Z))
-					local edge = if slope < 0.96
-							and math.min((a - b).Magnitude, (b - d).Magnitude, (d - a).Magnitude) < 0.024
+					-- A chamfer strip is a sliver: its smallest height is about the bevel width.
+					-- Shapes without a bevel (octagon barrels) get no light edge.
+					local longest = math.max((a - b).Magnitude, (b - d).Magnitude, (d - a).Magnitude)
+					local edge = if s.bevel
+							and slope < 0.96
+							and (b - a):Cross(d - a).Magnitude / longest <= s.bevel * 1.6 / 40
 						then 2
 						else 0
 					table.insert(g.faces, base + math.max(edge, if n.Y > 0.6 then 1 else 0))
@@ -220,6 +227,18 @@ local function build(name, solids, pins, field)
 			chunk.Parent = model
 		end
 	end
+	local parts = 0
+	for _, child in model:GetChildren() do
+		if child:IsA("BasePart") then
+			parts += 1
+		end
+	end
+	local limit = if name == "Vesper" or name == "Breaker" then 1100 else 900
+	if field then
+		assert(parts <= 13, model.Name .. " has too many parts")
+	else
+		assert(triangles <= limit and #solids <= 28, model.Name .. " is over the art budget")
+	end
 	local data = r.serializeModel({ model })
 	local check = r.deserializeModel(data)[1]
 	assert(check.PrimaryPart == check.Grip and check.Grip.CFrame == CF.new())
@@ -236,7 +255,7 @@ local function build(name, solids, pins, field)
 			assert(check["Cell" .. i])
 		end
 	end
-	print(check.Name, triangles, "triangles", #data, "bytes")
+	print(check.Name, triangles, "triangles", if field then parts else #solids, "shapes", #data, "bytes")
 	fs.writeFile("assets/weapons/" .. model.Name .. ".rbxm", data)
 end
 if not fs.isDir("build") then
