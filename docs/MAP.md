@@ -71,7 +71,7 @@ The test range of the combat lane only appears in a place with no parts, so it s
 
 `lune run map-movement` applies `src/shared/Config/MovementConfig.luau` and Roblox's default gravity to the baked parts.
 
-- A jump is 6.4 high and clears about 21 studs at a sprint. The 22-stud gap around the inner ring and the 26-stud rifts need the jetpack (2 s of thrust, about 38 up).
+- A jump is 6.4 high and clears about 21 studs at a sprint. The 22-stud gap around the inner ring and the 26-stud rifts need the jetpack (2 s of thrust, about 38 up by calculation; in Studio a full tank took a character from the street at y 3 to a peak of 48 and onto the promenade, tried at the court opening at (384, 0)).
 - All stairs and ramps are 19 to 33 degrees, under the 48 limit. A slide down any of them reaches the 64 speed limit within about a second, so **stairs launch sliding players**.
 - A wall jump carries about 11.7 studs before falling back to its start height. The wall-run faces have no facing wall within 20 studs, and some none within 40: **chaining wall runs between two walls needs the jetpack or a layout change**.
 - One wall run covers at most 66 studs. The runs of 82 to 148 are longer than that.

@@ -45,7 +45,7 @@ The [greybox map](MAP.md) uses these. **Nobody has decided them.**
 
 ### Proposed interfaces from the map work
 
-Neither is final. The map carries the tags, and no code reads them yet.
+Neither is final. The map carries both tags and no code reads them yet. The portal code reads a tag of its own, `PortalWall`, and only when its marked-walls rule is switched on; gate panels carry it too.
 
 - **For the portals lane:** a portal spot is a flat part tagged `PortalSurface`, with attributes for size, front and clear depth. Spots with `Moving = true` move on a server timetable, so a placed portal has to follow them.
 - **For the movement lane:** `WallRun` is the proposed tag for wall-run faces. The movement now on `main` runs on any upright surface and does not read it.
