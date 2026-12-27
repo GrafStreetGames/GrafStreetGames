@@ -131,6 +131,19 @@ function Health.harm(victim: Player, damage: number, attacker: Player?, directio
 	end
 end
 
+-- A dead body is unseen on every screen, so it must not stop shots or players either. It is held where it
+-- fell, for the camera that follows it; respawning brings a new body.
+local function clearAway(body: Model)
+	for _, part in body:GetDescendants() do
+		if part:IsA("BasePart") then
+			part.Anchored = true
+			part.CanCollide = false
+			part.CanQuery = false
+			part.CanTouch = false
+		end
+	end
+end
+
 function Health.mirror()
 	for _, player in Players:GetPlayers() do
 		local character = player.Character
@@ -143,6 +156,9 @@ function Health.mirror()
 			end
 			if humanoid.Health ~= hp then
 				humanoid.Health = hp
+			end
+			if hp <= 0 then
+				clearAway(character :: Model)
 			end
 		end
 	end

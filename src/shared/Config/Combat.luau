@@ -49,6 +49,8 @@ return {
 	RegenRate = 25,
 	MaxDistanceFromHead = 6,
 	RespawnTime = 3,
+	-- Degrees. Where each player looks is shared in steps of this, for others to see the gun point there.
+	AimStep = 2,
 	FriendlyFire = false,
 
 	-- Degrees added per round, then recovered per second between shots.
@@ -56,6 +58,13 @@ return {
 
 	Effects = {
 		impactTime = 0.14,
+		-- How others are seen holding a gun. `grip` is from the middle of the chest, along the aim (x right,
+		-- y up, -z forward). The elbow points are from the grip and say which way each arm bends.
+		hold = {
+			grip = Vector3.new(0.35, -0.1, -0.85),
+			rightElbow = Vector3.new(1.6, -2, 0.8),
+			leftElbow = Vector3.new(-2, -2, -0.2),
+		},
 		volume = 0.38,
 		pitch = {
 			Relay = 1.65,

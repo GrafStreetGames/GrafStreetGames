@@ -23,6 +23,7 @@ type Shooter = {
 	container: Folder,
 	model: Model?,
 	muzzle: Attachment?,
+	arms: { IKControl },
 	voice: AudioPlayer,
 	shot: number,
 	burst: Folder?,
@@ -106,9 +107,38 @@ local function audioOutput(camera: Camera): AudioDeviceOutput
 	return device
 end
 
+-- Brings one arm of another player onto the gun. Cosmetic and on this screen only: hit boxes on the server
+-- keep the animated pose.
+local function reachFor(humanoid: Humanoid, side: string, target: Attachment, pole: Vector3): IKControl?
+	local character = humanoid.Parent :: Instance
+	local upper = character:FindFirstChild(side .. "UpperArm")
+	local hand = character:FindFirstChild(side .. "Hand")
+	local grip = target.Parent
+	if not upper or not hand or not grip then
+		return nil
+	end
+	local elbow = Instance.new("Attachment")
+	elbow.Name = side .. "Elbow"
+	elbow.Position = pole
+	elbow.Parent = grip
+	local control = Instance.new("IKControl")
+	control.Name = "Hold" .. side
+	control.Type = Enum.IKControlType.Position
+	control.ChainRoot = upper
+	control.EndEffector = hand
+	control.Target = target
+	control.Pole = elbow
+	control.SmoothTime = 0
+	control.Parent = humanoid
+	return control
+end
+
+-- Another player's gun goes inside their character, so that whatever copies or hides the body (the portal
+-- views, the break-up on death) takes the gun with it.
 local function equip(root: BasePart, weapon: Weapon, device: AudioDeviceOutput, remote: boolean): Shooter?
 	local model: Model? = nil
 	local muzzle: Attachment? = nil
+	local arms: { IKControl } = {}
 	if remote then
 		local template = ReplicatedStorage.Assets.weapons:FindFirstChild(weapon.name .. "_Field")
 		if not template or not template:IsA("Model") then
@@ -117,6 +147,8 @@ local function equip(root: BasePart, weapon: Weapon, device: AudioDeviceOutput, 
 		local clone = template:Clone()
 		local detail = ReplicatedStorage.Assets.weapons:FindFirstChild(weapon.name)
 		if detail and detail:IsA("Model") then
+			-- The viewmodel only prepares meshes for this player. Ask here too, or others may keep the proxy.
+			Sculta.prepare(detail)
 			Sculta.attach(detail, clone, nil)
 		end
 		local grip = clone.PrimaryPart
@@ -139,7 +171,27 @@ local function equip(root: BasePart, weapon: Weapon, device: AudioDeviceOutput, 
 	local container = Instance.new("Folder")
 	container.Name = "CombatEffects"
 	if model then
-		model.Parent = container
+		local character = root.Parent :: Instance
+		model.Name = "HeldWeapon"
+		model.Parent = character
+		local humanoid = character:FindFirstChildOfClass("Humanoid")
+		local grip = model.PrimaryPart
+		if humanoid and grip then
+			local hold = Instance.new("Attachment")
+			hold.Name = "Hold"
+			hold.Parent = grip
+			local right = reachFor(humanoid, "Right", hold, tuning.hold.rightElbow)
+			if right then
+				table.insert(arms, right)
+			end
+			local support = grip:FindFirstChild("Support")
+			if support and support:IsA("Attachment") then
+				local left = reachFor(humanoid, "Left", support, tuning.hold.leftElbow)
+				if left then
+					table.insert(arms, left)
+				end
+			end
+		end
 	end
 	local voice = Instance.new("AudioPlayer")
 	voice.Asset = "rbxasset://sounds/impact_explosion_03.mp3"
@@ -161,10 +213,21 @@ local function equip(root: BasePart, weapon: Weapon, device: AudioDeviceOutput, 
 		container = container,
 		model = model,
 		muzzle = muzzle,
+		arms = arms,
 		voice = voice,
 		shot = (weaponAttribute(root, "CombatShot") :: number?) or 0,
 		seen = true,
 	}
+end
+
+local function drop(state: Shooter)
+	for _, control in state.arms do
+		control:Destroy()
+	end
+	if state.model then
+		state.model:Destroy()
+	end
+	state.container:Destroy()
 end
 
 local function makePart(parent: Instance, pose: CFrame, size: Vector3, transparency: number): Part
@@ -455,17 +518,22 @@ local function observe(
 	player: Player,
 	root: BasePart,
 	weapon: Weapon,
-	hand: BasePart?,
+	torso: BasePart?,
 	camera: Camera,
 	device: AudioDeviceOutput,
 	muzzle: Vector3?
 )
 	local state = shooters[player]
-	if not state or state.root ~= root or state.weapon ~= weapon then
+	if
+		not state
+		or state.root ~= root
+		or state.weapon ~= weapon
+		or (state.model ~= nil and state.model.Parent ~= root.Parent)
+	then
 		if state then
-			state.container:Destroy()
+			drop(state)
 		end
-		state = equip(root, weapon, device, hand ~= nil)
+		state = equip(root, weapon, device, torso ~= nil)
 		shooters[player] = state
 	end
 	if not state then
@@ -475,12 +543,13 @@ local function observe(
 	local shot: number = (weaponAttribute(root, "CombatShot") :: number?) or 0
 	local direction: Vector3 = (weaponAttribute(root, "CombatShotDirection") :: Vector3?)
 		or root.CFrame.LookVector
-	if hand and state.model and state.muzzle then
-		-- The shot direction is only replicated on fire. Follow the body between bursts.
-		if shot == state.shot and not (state.burst and state.burst.Parent) then
-			direction = root.CFrame.LookVector
-		end
-		state.model:PivotTo(lookAlong(hand.Position, direction))
+	if torso and state.model and state.muzzle then
+		-- Held at the chest and turned to where they look, whatever the body is doing.
+		local aim = weaponAttribute(root, "CombatAim")
+		local facing = if typeof(aim) == "Vector3" and aim.Magnitude > 0.5
+			then aim
+			else root.CFrame.LookVector
+		state.model:PivotTo(lookAlong(torso.Position, facing) * CFrame.new(tuning.hold.grip))
 		muzzle = state.muzzle.WorldPosition
 	end
 	if shot < state.shot then
@@ -497,9 +566,7 @@ local function observe(
 		return
 	end
 	state.shot = shot
-	local visualStart = if hand and muzzle
-		then muzzle
-		else muzzle or camera.CFrame:PointToWorldSpace(Vector3.new(0.4, -0.35, -1))
+	local visualStart = muzzle or camera.CFrame:PointToWorldSpace(Vector3.new(0.4, -0.35, -1))
 	local character = player.Character
 	if not character then
 		return
@@ -509,7 +576,7 @@ local function observe(
 	local origin = if typeof(replicatedOrigin) == "Vector3"
 		then replicatedOrigin
 		elseif head and head:IsA("BasePart") then head.Position
-		elseif hand then root.Position
+		elseif torso then root.Position
 		else camera.CFrame.Position
 	local ads = weaponAttribute(root, "CombatShotADS") == true
 	local rawBloom = weaponAttribute(root, "CombatShotBloom")
@@ -519,39 +586,42 @@ local function observe(
 		then direction.Unit
 		elseif look.Magnitude > 1e-4 then look.Unit
 		else -Vector3.zAxis
-	fire(state, visualStart, unitDirection, ads and hand == nil)
+	fire(state, visualStart, unitDirection, ads and torso == nil)
 	local projectiles = Ballistics.launch(character, origin, unitDirection, weapon, ads, shot, bloom)
 	for _, projectile in projectiles do
-		spawnTracer(player, root, weapon, projectile, visualStart, shot, ads and hand == nil)
+		spawnTracer(player, root, weapon, projectile, visualStart, shot, ads and torso == nil)
 	end
 end
 
-function Effects.update(root: BasePart, weapon: Weapon, muzzle: Vector3?, dt: number)
+-- `root` and `weapon` are this player's own, and nil while dead: the others are still drawn then.
+function Effects.update(root: BasePart?, weapon: Weapon?, muzzle: Vector3?, dt: number)
 	local camera = workspace.CurrentCamera
 	if not camera then
 		return
 	end
 	local device = audioOutput(camera)
-	observe(Players.LocalPlayer, root, weapon, nil, camera, device, muzzle)
+	if root and weapon then
+		observe(Players.LocalPlayer, root, weapon, nil, camera, device, muzzle)
+	end
 	for _, player in Players:GetPlayers() do
 		local character = player.Character
 		if player == Players.LocalPlayer or not character or not character:IsDescendantOf(workspace) then
 			continue
 		end
 		local other = character:FindFirstChild("HumanoidRootPart")
-		local hand = character:FindFirstChild("RightHand") or character:FindFirstChild("Right Arm")
-		if not other or not other:IsA("BasePart") or not hand or not hand:IsA("BasePart") then
+		local torso = character:FindFirstChild("UpperTorso") or character:FindFirstChild("Torso")
+		if not other or not other:IsA("BasePart") or not torso or not torso:IsA("BasePart") then
 			continue
 		end
 		local equipped = Combat.Weapons[(weaponAttribute(other, "CombatWeapon") :: number?) or 0]
 		if equipped and ((other:GetAttribute("CombatHealth") :: number?) or 0) > 0 then
-			observe(player, other, equipped, hand, camera, device, nil)
+			observe(player, other, equipped, torso, camera, device, nil)
 		end
 	end
 	updateTracers(dt, camera)
 	for player, state in shooters do
 		if not state.seen then
-			state.container:Destroy()
+			drop(state)
 			shooters[player] = nil
 		end
 		state.seen = false
@@ -569,7 +639,7 @@ function Effects.clear()
 		tracerFolder = nil
 	end
 	for _, state in shooters do
-		state.container:Destroy()
+		drop(state)
 	end
 	table.clear(shooters)
 	if listener then
