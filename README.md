@@ -10,6 +10,7 @@ A fast arena shooter with portals, built in Roblox by a team of four. Early setu
 | [WORKFLOW](docs/WORKFLOW.md) | Worktrees, lanes, pull requests, shared files |
 | [GAME_DESIGN](docs/GAME_DESIGN.md) | What we're making, and what's still undecided |
 | [ARCHITECTURE](docs/ARCHITECTURE.md) | Where code goes and the networking model |
+| [ART_DIRECTION](docs/ART_DIRECTION.md) | The look: read before any visual work |
 | [ART_PIPELINE](docs/ART_PIPELINE.md) | Custom models: style, budgets, import steps |
 | [CLAUDE.md](CLAUDE.md) | Rules for Claude Code sessions |
 

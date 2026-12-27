@@ -12,7 +12,7 @@ Each task gets its own folder in `.worktrees/`, with its own branch, place file,
 
 ## Lanes
 
-Claim a lane by putting your GitHub name in the table, in a PR. Owners review changes in their lane; anyone can work anywhere after checking with the owner.
+Claim a lane by putting your GitHub name in the table, in a PR. Anyone can work anywhere after checking with the lane's owner.
 
 | Lane | Covers | Owner |
 |---|---|---|
@@ -40,7 +40,7 @@ Give each lane its own config file (`src/shared/Config/Movement.luau`) and each 
 
 - Aim for under a day of work. Unfinished features can merge if they're switched off.
 - Bring in the latest `origin/main` before asking for review (rebase, or merge if already pushed).
-- CI must pass and one other person must approve. Squash-merge, then delete the branch.
+- The automatic check (CI) must pass. No approval is needed: `gh pr merge --squash --auto` merges once it does. The branch is then deleted.
 - If `main` breaks, fixing or reverting it comes before anything else.
 
 ## Binary files
