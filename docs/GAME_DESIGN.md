@@ -29,6 +29,7 @@ Use these to settle arguments. If a feature doesn't serve one, cut it.
 | Moving shuttles | Shuttles move on fixed routes, with portal spots on the underside | 2026-12-27 |
 | Neon signs | Animated. Breaking any part of a sign switches the whole sign off | 2026-12-27 |
 | Do buildings have interiors? | Buildings that players can reach do | 2026-12-27 |
+| Loadouts | Players have loadouts, modelled on the structure of Voxel Wars (its structure only: our own names, models, sounds and UI) | 2026-12-27 |
 
 These are decisions, not working features. `main` has an [example scene](CITY_EXAMPLE.md) that shows the style. It is not the game's map, which doesn't exist yet.
 
@@ -38,6 +39,18 @@ Neither is final or built.
 
 - **For the portals lane:** a portal spot is a flat part tagged `PortalSurface`, with attributes for size, front and clear depth. Spots with `Moving = true` move on a server timetable, so a placed portal has to follow them.
 - **For the movement lane:** `WallRun` is the proposed tag for wall-run faces.
+
+## Working assumptions: loadouts
+
+Nobody has confirmed these. They are what the code does until the team decides; the numbers are in `src/shared/Config/Loadout.luau`.
+
+- A kit is one primary (Relay, Zip, Breaker, Vesper or Cadence) and one sidearm (Beacon). Portals and jetpack are not part of it: everyone has them.
+- New players spawn with Relay and Beacon, with no forced menu. B (D-pad down on a gamepad) opens the loadout menu.
+- A change applies at the next spawn. It also applies at once within 15 seconds of spawning, within 40 studs of the spawn, before the player has shot, been hurt or used a portal.
+- No unlocks, shop, attachments or streaks: everything is open.
+- Reserve ammo never runs out, because two weapons and no pickups would run dry.
+- The choice lasts until the player leaves. Nothing is saved.
+- A gadget slot is planned and not built. Its list is empty, so the menu hides it.
 
 ## Undecided
 
