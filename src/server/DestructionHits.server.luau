@@ -106,7 +106,8 @@ local function nearest(part: BasePart, point: Vector3): Vector3
 		math.clamp(rel.Y, -half.Y, half.Y),
 		math.clamp(rel.Z, -half.Z, half.Z)
 	)
-	return part.CFrame:PointToWorldSpace(clamped)
+	local world: Vector3 = part.CFrame:PointToWorldSpace(clamped)
+	return world
 end
 
 -- A grenade: a hole in weak parts, wear on normal ones, and points off one reinforced piece in sight.

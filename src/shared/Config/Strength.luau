@@ -7,7 +7,7 @@ local Strength = {
 	bites = {
 		weak = { points = 120, radius = 3, forget = 30 },
 		normal = { points = 600, radius = 2, forget = 60 },
-	},
+	} :: { [string]: { points: number, radius: number, forget: number } },
 	glassPoints = 30, -- glass and signs are always weak, and take less than a weak wall
 
 	-- A reinforced piece is never cut. It has one pool of points that is only refilled by a reset.
