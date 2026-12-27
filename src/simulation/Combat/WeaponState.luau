@@ -2,6 +2,9 @@
 -- All mutable state lives on the predicted root, including button edges.
 local WeaponState = {}
 
+local MAX_SLOTS = 6
+local ALL_SLOTS_MASK = bit32.lshift(1, MAX_SLOTS) - 1
+
 type Attributes = {
 	GetAttribute: (any, string) -> any,
 	SetAttribute: (any, string, any) -> (),
@@ -22,7 +25,8 @@ type Input = {
 	fire: boolean,
 	ads: boolean,
 	reload: boolean,
-	slot: number,
+	read slot: number?,
+	read slotMask: number?,
 	nextWeapon: boolean,
 }
 
@@ -34,17 +38,73 @@ local function edge(root: Attributes, key: string, down: boolean): boolean
 	return down and not wasDown
 end
 
-local function switchTarget(root: Attributes, input: Input, index: number, count: number): number
-	local cycle = edge(root, "CombatNextHeld", input.nextWeapon == true)
-	local slot = input.slot
-	if type(slot) ~= "number" or not (slot >= 1 and slot <= count and slot % 1 == 0) then
-		slot = 0
+local function normalizeSlot(raw: any, count: number): number
+	if type(raw) == "number" and raw >= 1 and raw <= count and raw % 1 == 0 then
+		return raw
 	end
-	if slot ~= (root:GetAttribute("CombatSlotHeld") or 0) then
-		root:SetAttribute("CombatSlotHeld", slot)
-		if slot ~= 0 then
+	return 0
+end
+
+local function sanitizeMask(raw: any): number
+	if type(raw) == "number" and raw >= 0 and raw <= 0xFFFFFFFF and raw % 1 == 0 then
+		return bit32.band(raw, ALL_SLOTS_MASK)
+	end
+	return 0
+end
+
+local function readPrevMask(root: Attributes): number
+	local rawMask = root:GetAttribute("CombatSlotMask")
+	if type(rawMask) == "number" then
+		return sanitizeMask(rawMask)
+	end
+	local legacyHeld = normalizeSlot(root:GetAttribute("CombatSlotHeld"), MAX_SLOTS)
+	return if legacyHeld ~= 0 then bit32.lshift(1, legacyHeld - 1) else 0
+end
+
+local function firstSlot(mask: number, count: number): number
+	local limit = math.min(count, MAX_SLOTS)
+	for slot = 1, limit do
+		if bit32.btest(mask, bit32.lshift(1, slot - 1)) then
 			return slot
 		end
+	end
+	return 0
+end
+
+local function switchTarget(root: Attributes, input: Input, index: number, count: number): number
+	local cycle = edge(root, "CombatNextHeld", input.nextWeapon == true)
+	local prevMask = readPrevMask(root)
+	local mask: number
+	local overflowSlot = 0
+	local rawMask = input.slotMask
+	if type(rawMask) == "number" then
+		mask = sanitizeMask(rawMask)
+		local prevHeld = root:GetAttribute("CombatSlotHeld")
+		if prevHeld ~= nil and prevHeld ~= 0 then
+			root:SetAttribute("CombatSlotHeld", 0)
+		end
+	else
+		local slot = normalizeSlot(input.slot, count)
+		mask = if slot >= 1 and slot <= MAX_SLOTS then bit32.lshift(1, slot - 1) else 0
+		local prevHeld = root:GetAttribute("CombatSlotHeld")
+		local prevHeldSlot = if type(prevHeld) == "number" then prevHeld else 0
+		if slot ~= prevHeldSlot then
+			root:SetAttribute("CombatSlotHeld", slot)
+			if slot > MAX_SLOTS then
+				overflowSlot = slot
+			end
+		end
+	end
+	if mask ~= prevMask or (mask ~= 0 and type(root:GetAttribute("CombatSlotMask")) ~= "number") then
+		root:SetAttribute("CombatSlotMask", mask)
+	end
+	if overflowSlot ~= 0 then
+		return overflowSlot
+	end
+	local rising = bit32.band(mask, bit32.bnot(prevMask))
+	local slotTarget = firstSlot(rising, count)
+	if slotTarget ~= 0 then
+		return slotTarget
 	end
 	return if cycle then index % count + 1 else index
 end

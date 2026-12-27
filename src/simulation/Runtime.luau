@@ -4,11 +4,23 @@ local RunService = game:GetService("RunService")
 
 -- All lanes share one simulation clock and one player-owned action context.
 local groups = { require(script.Parent.Combat) }
+local GAMEPLAY_CONTEXT_PRIORITY = 3000
 local Runtime = {}
 
 local function installInputs(player: Player)
-	local context = player:FindFirstChild("GameplayContext") or Instance.new("InputContext")
-	context.Name = "GameplayContext"
+	local existing = player:FindFirstChild("GameplayContext")
+	local context: InputContext
+	if existing and existing:IsA("InputContext") then
+		context = existing
+	else
+		context = Instance.new("InputContext")
+		context.Name = "GameplayContext"
+		context.Enabled = true
+	end
+	if context.Priority < GAMEPLAY_CONTEXT_PRIORITY then
+		context.Priority = GAMEPLAY_CONTEXT_PRIORITY
+	end
+	context.Sink = true
 	for _, group in groups do
 		for _, spec in group.Actions do
 			if context:FindFirstChild(spec.Name) then

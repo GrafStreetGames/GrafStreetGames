@@ -176,4 +176,21 @@ do
 	assert(step(0.57), "next round respects burst interval")
 end
 
+do
+	local a, input, step = fixture()
+	input.slotMask = 1
+	step(0)
+	input.slotMask = 3
+	step(0.01)
+	assert(a.CombatWeapon == 2, "new slot wins when lower slot remains held")
+	input.slotMask = 1
+	step(0.02)
+	assert(a.CombatWeapon == 2, "release does not reselect the held slot")
+	input.slotMask = 0
+	step(0.03)
+	input.slotMask = 1
+	step(0.04)
+	assert(a.CombatWeapon == 1, "pressing the slot again selects it")
+end
+
 print("WeaponState regression tests passed")

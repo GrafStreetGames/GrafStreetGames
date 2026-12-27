@@ -53,7 +53,7 @@ local function render(dt: number)
 		source:Fire(camera.CFrame.LookVector)
 	end
 	Hud.update(dt, camera, root, weapon, now)
-	Effects.update(root, weapon, muzzle)
+	Effects.update(root, weapon, muzzle, dt)
 end
 
 RunService:BindToRenderStep("CombatPresentation", Enum.RenderPriority.Camera.Value + 1, render)

@@ -10,8 +10,38 @@ export type Hit = {
 	headshot: boolean,
 	direction: Vector3,
 }
+export type Projectile = {
+	position: Vector3,
+	velocity: Vector3,
+	remaining: number,
+	traveled: number,
+	params: RaycastParams,
+	excluded: { Instance },
+}
+
+type BallisticProfile = {
+	speed: number,
+	gravity: number,
+}
+
+local BALLISTICS: { [string]: BallisticProfile } = {
+	Relay = { speed = 950, gravity = 90 },
+	Zip = { speed = 720, gravity = 90 },
+	Breaker = { speed = 590, gravity = 90 },
+	Vesper = { speed = 1300, gravity = 90 },
+	Cadence = { speed = 1050, gravity = 90 },
+	Beacon = { speed = 740, gravity = 90 },
+}
 
 local Ballistics = {}
+
+local function getProfile(weapon: Weapon): BallisticProfile
+	local profile = BALLISTICS[weapon.name]
+	if not profile then
+		error(`Missing ballistics profile for weapon '{weapon.name}'`)
+	end
+	return profile
+end
 
 -- Uniform solid angle within the cone. Stratify shotgun pellets by area
 -- so each shot covers both the inner and outer parts of the pattern.
@@ -57,26 +87,28 @@ local function damageAt(weapon: Weapon, distance: number, headshot: boolean): nu
 	return base * (1 - progress * (1 - weapon.minFactor))
 end
 
-local function castShot(
+-- Shared deterministic projectile launch for both authoritative simulation
+-- and cosmetic prediction.
+function Ballistics.launch(
 	character: Model,
 	origin: Vector3,
 	direction: Vector3,
 	weapon: Weapon,
 	ads: boolean,
 	shot: number,
-	traceOnly: boolean
-): (Vector3, { [BasePart]: Hit }, boolean)
+	bloom: number?
+): { Projectile }
+	local profile = getProfile(weapon)
 	local excluded: { Instance } = { character }
 	local params = RaycastParams.new()
 	params.ExcludeInstances = excluded
 
 	local random = Random.new(shot)
-	local spread = math.rad(if ads then weapon.adsSpread else weapon.spread)
+	local baseSpread = if ads then weapon.adsSpread else weapon.spread
+	local spread = math.rad(math.max(0, baseSpread + (bloom or 0)))
 	local up = if math.abs(direction.Y) > 0.99 then Vector3.xAxis else Vector3.yAxis
 	local aim = CFrame.lookAlong(Vector3.zero, direction, up)
-	local hits: { [BasePart]: Hit } = {}
-	local tracer = origin
-	local hitSurface = false
+	local projectiles: { Projectile } = {}
 
 	for pellet = 1, weapon.pellets do
 		local ray = direction
@@ -89,60 +121,77 @@ local function castShot(
 			ray = sampleCone(aim, spread, area, random:NextNumber() * 2 * math.pi)
 		end
 
-		local part, endpoint, distance, incident = resolvePath(origin, ray, weapon.range, params, excluded)
-		if pellet == 1 then
-			tracer = endpoint
-			hitSurface = part ~= nil
-			if traceOnly then
-				break
-			end
-		end
-		local model = if part then part.Parent else nil
-		if not model or not model:IsA("Model") or not model:FindFirstChildOfClass("Humanoid") then
-			continue
-		end
-		local root = model:FindFirstChild("HumanoidRootPart")
-		if not root or not root:IsA("BasePart") then
-			continue
-		end
-
-		local headshot = part == model:FindFirstChild("Head")
-		local damage = damageAt(weapon, distance, headshot)
-		local hit = hits[root]
-		if hit then
-			hit.damage += damage
-			hit.headshot = hit.headshot or headshot
-		else
-			hits[root] = { damage = damage, headshot = headshot, direction = -incident }
-		end
+		table.insert(projectiles, {
+			position = origin,
+			velocity = ray * profile.speed,
+			remaining = weapon.range,
+			traveled = 0,
+			params = params,
+			excluded = excluded,
+		})
 	end
-	return tracer, hits, hitSurface
+
+	return projectiles
 end
 
--- Called by the server with validated aim and an authoritative shot number.
-function Ballistics.fire(
-	character: Model,
-	origin: Vector3,
-	direction: Vector3,
-	weapon: Weapon,
-	ads: boolean,
-	shot: number
-): (Vector3, { [BasePart]: Hit })
-	local endpoint, hits = castShot(character, origin, direction, weapon, ads, shot, false)
-	return endpoint, hits
-end
+-- Advance a single projectile by dt using exact constant-gravity kinematics.
+-- Returns true once flight ends (with projectile.position set to the final
+-- point), the victim HumanoidRootPart only (or nil for wall/miss), and Hit.
+function Ballistics.advance(projectile: Projectile, weapon: Weapon, dt: number): (boolean, BasePart?, Hit?)
+	if projectile.remaining <= 0 then
+		return true, nil, nil
+	end
+	if dt <= 0 then
+		return false, nil, nil
+	end
 
--- Cosmetic prediction only. Stop after the primary ray, before resolving victims.
-function Ballistics.trace(
-	character: Model,
-	origin: Vector3,
-	direction: Vector3,
-	weapon: Weapon,
-	ads: boolean,
-	shot: number
-): (Vector3, boolean)
-	local endpoint, _, hitSurface = castShot(character, origin, direction, weapon, ads, shot, true)
-	return endpoint, hitSurface
+	local profile = getProfile(weapon)
+	local gravity = Vector3.new(0, -profile.gravity, 0)
+	local velocity = projectile.velocity
+	local displacement = velocity * dt + gravity * (0.5 * dt * dt)
+	local stepDistance = displacement.Magnitude
+	if stepDistance <= 0 then
+		projectile.velocity = velocity + gravity * dt
+		return false, nil, nil
+	end
+
+	local castDistance = math.min(stepDistance, projectile.remaining)
+	local capped = stepDistance >= projectile.remaining
+	local segmentDirection = displacement / stepDistance
+	local part, endpoint, distance, incident = resolvePath(
+		projectile.position,
+		segmentDirection,
+		castDistance,
+		projectile.params,
+		projectile.excluded
+	)
+
+	local travelFraction = distance / stepDistance
+	projectile.position = endpoint
+	projectile.velocity = velocity + gravity * (dt * travelFraction)
+	projectile.traveled += distance
+	projectile.remaining = math.max(0, projectile.remaining - distance)
+
+	if not part then
+		if capped then
+			projectile.remaining = 0
+			return true, nil, nil
+		end
+		return false, nil, nil
+	end
+
+	local model = part.Parent
+	if not model or not model:IsA("Model") or not model:FindFirstChildOfClass("Humanoid") then
+		return true, nil, nil
+	end
+	local root = model:FindFirstChild("HumanoidRootPart")
+	if not root or not root:IsA("BasePart") then
+		return true, nil, nil
+	end
+
+	local headshot = part == model:FindFirstChild("Head")
+	local damage = damageAt(weapon, projectile.traveled, headshot)
+	return true, root, { damage = damage, headshot = headshot, direction = -incident }
 end
 
 return Ballistics

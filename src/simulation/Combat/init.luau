@@ -9,8 +9,22 @@ local Health = require(script.Health)
 local Range = require(script.Range_greybox)
 local WeaponState = require(script.WeaponState)
 
+local BLOOM_INCREMENT = 0.16
+local BLOOM_MAX = 1.1
+local BLOOM_RECOVERY = 2.5
+local SLOT_COUNT = 6
+
 local Combat = {}
 type Action = { Name: string, Type: Enum.InputActionType, Keys: { Enum.KeyCode }, Scriptable: boolean? }
+type Weapon = Config.Weapon
+type ActiveShot = {
+	attacker: Player,
+	character: Model,
+	root: BasePart,
+	weapon: Weapon,
+	projectiles: { Ballistics.Projectile },
+}
+
 local actions: { Action } = {}
 local function button(name: string, ...: Enum.KeyCode)
 	table.insert(actions, { Name = name, Type = Enum.InputActionType.Bool, Keys = { ... } })
@@ -19,18 +33,17 @@ end
 button("CombatShoot", Enum.KeyCode.MouseLeftButton, Enum.KeyCode.ButtonR2)
 button("CombatZoom", Enum.KeyCode.MouseRightButton, Enum.KeyCode.ButtonL2)
 button("CombatReload", Enum.KeyCode.R, Enum.KeyCode.ButtonX)
-button("CombatNext", Enum.KeyCode.ButtonY)
-for index, key in
-	{
-		Enum.KeyCode.One,
-		Enum.KeyCode.Two,
-		Enum.KeyCode.Three,
-		Enum.KeyCode.Four,
-		Enum.KeyCode.Five,
-		Enum.KeyCode.Six,
-	}
-do
-	button("CombatSlot" .. index, key)
+button("CombatNext", Enum.KeyCode.ButtonY, Enum.KeyCode.V)
+local slotKeys: { { Enum.KeyCode } } = {
+	{ Enum.KeyCode.One, Enum.KeyCode.KeypadOne },
+	{ Enum.KeyCode.Two, Enum.KeyCode.KeypadTwo },
+	{ Enum.KeyCode.Three, Enum.KeyCode.KeypadThree },
+	{ Enum.KeyCode.Four, Enum.KeyCode.KeypadFour },
+	{ Enum.KeyCode.Five, Enum.KeyCode.KeypadFive },
+	{ Enum.KeyCode.Six, Enum.KeyCode.KeypadSix },
+}
+for index, keys in slotKeys do
+	button("CombatSlot" .. index, keys[1], keys[2])
 end
 table.insert(
 	actions,
@@ -38,18 +51,22 @@ table.insert(
 )
 Combat.Actions = actions
 
+local activeShots: { ActiveShot } = {}
+local pendingShots: { ActiveShot } = {}
+
 local function read(context: Instance, name: string): any
 	local action = context:FindFirstChild(name)
 	return if action and action:IsA("InputAction") then action:GetState() else nil
 end
 
-local function selectedSlot(context: Instance): number
-	for index = 1, #Config.Weapons do
+local function selectedSlotMask(context: Instance): number
+	local mask = 0
+	for index = 1, SLOT_COUNT do
 		if read(context, "CombatSlot" .. index) == true then
-			return index
+			mask = bit32.bor(mask, bit32.lshift(1, index - 1))
 		end
 	end
-	return 0
+	return mask
 end
 
 local function aim(context: Instance): Vector3?
@@ -58,6 +75,50 @@ local function aim(context: Instance): Vector3?
 		return value.Unit
 	end
 	return nil
+end
+
+local function isShotOwnerActive(shot: ActiveShot): boolean
+	return shot.attacker.Parent == Players
+		and shot.attacker.Character == shot.character
+		and shot.root:IsDescendantOf(shot.character)
+end
+
+local function stepShots(now: number, dt: number)
+	local keepShot = 1
+	for _, shot in activeShots do
+		if not isShotOwnerActive(shot) then
+			continue
+		end
+		local hits: { [BasePart]: Ballistics.Hit } = {}
+		local remaining = 1
+		for _, projectile in shot.projectiles do
+			local finished, victim, hit = Ballistics.advance(projectile, shot.weapon, dt)
+			if victim and hit then
+				local aggregate = hits[victim]
+				if aggregate then
+					aggregate.damage += hit.damage
+					aggregate.headshot = aggregate.headshot or hit.headshot
+				else
+					hits[victim] = hit
+				end
+			end
+			if not finished then
+				shot.projectiles[remaining] = projectile
+				remaining += 1
+			end
+		end
+		while #shot.projectiles >= remaining do
+			table.remove(shot.projectiles)
+		end
+		Health.resolve(shot.attacker, shot.root, hits, now)
+		if remaining > 1 then
+			activeShots[keepShot] = shot
+			keepShot += 1
+		end
+	end
+	while #activeShots >= keepShot do
+		table.remove(activeShots)
+	end
 end
 
 function Combat.SimulatePlayer(
@@ -75,21 +136,38 @@ function Combat.SimulatePlayer(
 	if root:GetAttribute("CombatWeapon") == nil then
 		root:SetAttribute("CombatWeapon", Config.StarterIndex)
 	end
+	local rawBloom = root:GetAttribute("CombatBloom")
+	local bloom = if typeof(rawBloom) == "number" and rawBloom > 0 then rawBloom else 0
+	if bloom > 0 and dt > 0 then
+		bloom = math.max(0, bloom - BLOOM_RECOVERY * dt)
+		root:SetAttribute("CombatBloom", bloom)
+	end
 	local direction = aim(context)
-	local fired, shotADS = WeaponState.step(root, Config.Weapons, {
+	local fired, rawShotADS = WeaponState.step(root, Config.Weapons, {
 		fire = direction ~= nil and read(context, "CombatShoot") == true,
 		ads = read(context, "CombatZoom") == true,
 		reload = read(context, "CombatReload") == true,
-		slot = selectedSlot(context),
+		slot = 0,
+		slotMask = selectedSlotMask(context),
 		nextWeapon = read(context, "CombatNext") == true,
 	}, now)
 	if not fired then
 		return
 	end
+	local shotADS = rawShotADS == true
+	local shotBloom = bloom
 	-- An in-progress burst may finish after the camera binding disappears.
 	local previous = root:GetAttribute("CombatShotDirection")
 	local ray = direction or (if typeof(previous) == "Vector3" then previous else root.CFrame.LookVector)
 	root:SetAttribute("CombatShotDirection", ray)
+	root:SetAttribute("CombatShotADS", shotADS)
+	root:SetAttribute("CombatShotBloom", shotBloom)
+	if
+		Config.Weapons[root:GetAttribute("CombatWeapon") :: number].automatic
+		or Config.Weapons[root:GetAttribute("CombatWeapon") :: number].burst > 1
+	then
+		root:SetAttribute("CombatBloom", math.min(BLOOM_MAX, shotBloom + BLOOM_INCREMENT))
+	end
 	if not RunService:IsServer() then
 		return
 	end
@@ -101,22 +179,42 @@ function Combat.SimulatePlayer(
 	then
 		return
 	end
-	local weapon = Config.Weapons[root:GetAttribute("CombatWeapon") :: number]
-	local endpoint, hits = Ballistics.fire(
-		character,
-		head.Position,
-		ray,
-		weapon,
-		shotADS,
-		root:GetAttribute("CombatShot") :: number
-	)
-	root:SetAttribute("CombatEndpoint", endpoint)
-	Health.resolve(player, root, hits, now)
+	local weaponIndex = root:GetAttribute("CombatWeapon")
+	local shotId = root:GetAttribute("CombatShot")
+	if typeof(weaponIndex) ~= "number" or typeof(shotId) ~= "number" then
+		return
+	end
+	local weapon = Config.Weapons[weaponIndex]
+	if not weapon then
+		return
+	end
+	local projectiles = Ballistics.launch(character, head.Position, ray, weapon, shotADS, shotId, shotBloom)
+	if #projectiles == 0 then
+		return
+	end
+	table.insert(pendingShots, {
+		attacker = player,
+		character = character,
+		root = root,
+		weapon = weapon,
+		projectiles = projectiles,
+	})
 end
 
-function Combat.Simulate(_dt: number)
-	if RunService:IsServer() and RunService:IsStudio() then
-		Range.Simulate(time())
+function Combat.Simulate(dt: number)
+	if not RunService:IsServer() then
+		return
+	end
+	local now = time()
+	if dt > 0 then
+		stepShots(now, dt)
+		for _, shot in pendingShots do
+			table.insert(activeShots, shot)
+		end
+		table.clear(pendingShots)
+	end
+	if RunService:IsStudio() then
+		Range.Simulate(now)
 	end
 end
 

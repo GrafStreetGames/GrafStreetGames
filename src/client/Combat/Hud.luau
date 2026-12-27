@@ -195,7 +195,8 @@ local function updateAim(ui: View, camera: Camera, weapon: Weapon, dt: number)
 	end
 	ui.shot = shot
 	local ads = ui.root:GetAttribute("CombatADS")
-	local spread = if ads then weapon.adsSpread else weapon.spread
+	local bloom = (ui.root:GetAttribute("CombatBloom") :: number?) or 0
+	local spread = (if ads then weapon.adsSpread else weapon.spread) + bloom
 	local focal = camera.ViewportSize.Y / (2 * math.tan(math.rad(camera.FieldOfView / 2)))
 	local radius = math.clamp(focal * math.tan(math.rad(spread)), if ads then 6 else 10, 65)
 		+ math.min(20, focal * math.tan(math.rad(ui.kick)))
