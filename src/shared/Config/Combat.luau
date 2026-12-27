@@ -14,6 +14,7 @@ export type Weapon = {
 	reserve: number,
 	reloadTime: number,
 	automatic: boolean,
+	triggerBuffer: number,
 	pellets: number,
 	spread: number,
 	adsSpread: number,
@@ -44,9 +45,11 @@ return {
 	RespawnTime = 3,
 	FriendlyFire = false,
 
+	-- Degrees added per round, then recovered per second between shots.
+	Bloom = { hip = 0.19, aimed = 0.14, recovery = 1.2, limit = 0.85 },
+
 	Effects = {
 		flashTime = 0.045,
-		tracerTime = 0.085,
 		impactTime = 0.14,
 		volume = 0.38,
 		pitch = {

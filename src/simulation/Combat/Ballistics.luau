@@ -3,6 +3,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Combat = require(ReplicatedStorage.Shared.Config.Combat)
+local Profiles = require(ReplicatedStorage.Shared.Config.Projectile)
 
 type Weapon = Combat.Weapon
 export type Hit = {
@@ -13,35 +14,18 @@ export type Hit = {
 export type Projectile = {
 	position: Vector3,
 	velocity: Vector3,
+	impactNormal: Vector3?,
+	acceleration: Vector3,
 	remaining: number,
 	traveled: number,
 	params: RaycastParams,
 	excluded: { Instance },
 }
 
-type BallisticProfile = {
-	speed: number,
-	gravity: number,
-}
-
-local BALLISTICS: { [string]: BallisticProfile } = {
-	Relay = { speed = 950, gravity = 90 },
-	Zip = { speed = 720, gravity = 90 },
-	Breaker = { speed = 590, gravity = 90 },
-	Vesper = { speed = 1300, gravity = 90 },
-	Cadence = { speed = 1050, gravity = 90 },
-	Beacon = { speed = 740, gravity = 90 },
-}
+-- Match the server's 60 Hz sweep even when a renderer drops frames.
+local MAX_STEP = 1 / 60
 
 local Ballistics = {}
-
-local function getProfile(weapon: Weapon): BallisticProfile
-	local profile = BALLISTICS[weapon.name]
-	if not profile then
-		error(`Missing ballistics profile for weapon '{weapon.name}'`)
-	end
-	return profile
-end
 
 -- Uniform solid angle within the cone. Stratify shotgun pellets by area
 -- so each shot covers both the inner and outer parts of the pattern.
@@ -59,16 +43,16 @@ local function resolvePath(
 	range: number,
 	params: RaycastParams,
 	excluded: { Instance }
-): (BasePart?, Vector3, number, Vector3)
+): (BasePart?, Vector3, number, Vector3, Vector3?)
 	local displacement = direction * range
 	while true do
 		local result = workspace:Raycast(origin, displacement, params)
 		if not result then
-			return nil, origin + displacement, range, direction
+			return nil, origin + displacement, range, direction, nil
 		end
 		local accessory = result.Instance:FindFirstAncestorWhichIsA("Accessory")
 		if not accessory then
-			return result.Instance, result.Position, result.Distance, direction
+			return result.Instance, result.Position, result.Distance, direction, result.Normal
 		end
 
 		-- Recast from the same point so a hat can't obscure an overlapping
@@ -98,7 +82,7 @@ function Ballistics.launch(
 	shot: number,
 	bloom: number?
 ): { Projectile }
-	local profile = getProfile(weapon)
+	local profile = assert(Profiles[weapon.name], `Missing projectile profile for {weapon.name}`)
 	local excluded: { Instance } = { character }
 	local params = RaycastParams.new()
 	params.ExcludeInstances = excluded
@@ -124,6 +108,7 @@ function Ballistics.launch(
 		table.insert(projectiles, {
 			position = origin,
 			velocity = ray * profile.speed,
+			acceleration = Vector3.new(0, -profile.gravity, 0),
 			remaining = weapon.range,
 			traveled = 0,
 			params = params,
@@ -134,19 +119,10 @@ function Ballistics.launch(
 	return projectiles
 end
 
--- Advance a single projectile by dt using exact constant-gravity kinematics.
--- Returns true once flight ends (with projectile.position set to the final
--- point), the victim HumanoidRootPart only (or nil for wall/miss), and Hit.
-function Ballistics.advance(projectile: Projectile, weapon: Weapon, dt: number): (boolean, BasePart?, Hit?)
-	if projectile.remaining <= 0 then
-		return true, nil, nil
-	end
-	if dt <= 0 then
-		return false, nil, nil
-	end
-
-	local profile = getProfile(weapon)
-	local gravity = Vector3.new(0, -profile.gravity, 0)
+-- Sweep just the arc traveled during this tick. Anything entering the path
+-- after launch can still intercept the projectile.
+local function sweep(projectile: Projectile, weapon: Weapon, dt: number): (boolean, BasePart?, Hit?)
+	local gravity = projectile.acceleration
 	local velocity = projectile.velocity
 	local displacement = velocity * dt + gravity * (0.5 * dt * dt)
 	local stepDistance = displacement.Magnitude
@@ -158,7 +134,7 @@ function Ballistics.advance(projectile: Projectile, weapon: Weapon, dt: number):
 	local castDistance = math.min(stepDistance, projectile.remaining)
 	local capped = stepDistance >= projectile.remaining
 	local segmentDirection = displacement / stepDistance
-	local part, endpoint, distance, incident = resolvePath(
+	local part, endpoint, distance, incident, normal = resolvePath(
 		projectile.position,
 		segmentDirection,
 		castDistance,
@@ -180,6 +156,8 @@ function Ballistics.advance(projectile: Projectile, weapon: Weapon, dt: number):
 		return false, nil, nil
 	end
 
+	projectile.impactNormal = normal
+	projectile.remaining = 0
 	local model = part.Parent
 	if not model or not model:IsA("Model") or not model:FindFirstChildOfClass("Humanoid") then
 		return true, nil, nil
@@ -192,6 +170,23 @@ function Ballistics.advance(projectile: Projectile, weapon: Weapon, dt: number):
 	local headshot = part == model:FindFirstChild("Head")
 	local damage = damageAt(weapon, projectile.traveled, headshot)
 	return true, root, { damage = damage, headshot = headshot, direction = -incident }
+end
+
+-- A projectile can end on impact or expire at range. Once consumed, it can
+-- never produce damage twice, even if a renderer keeps displaying the trail.
+function Ballistics.advance(projectile: Projectile, weapon: Weapon, dt: number): (boolean, BasePart?, Hit?)
+	if projectile.remaining <= 0 then
+		return true, nil, nil
+	end
+	while dt > 0 do
+		local step = math.min(dt, MAX_STEP)
+		local finished, victim, hit = sweep(projectile, weapon, step)
+		if finished then
+			return true, victim, hit
+		end
+		dt -= step
+	end
+	return false, nil, nil
 end
 
 return Ballistics

@@ -126,6 +126,8 @@ local function build(playerGui: PlayerGui, root: BasePart)
 		kick = 0,
 		hit = (root:GetAttribute("CombatHitCount") :: number?) or 0,
 		hitUntil = 0,
+		hitDuration = 0,
+		reticleFade = 0,
 		hurt = (root:GetAttribute("CombatHurtCount") :: number?) or 0,
 		hurtUntil = 0,
 	}
@@ -186,6 +188,14 @@ local function positionMark(frame: Frame, radius: number)
 		UDim2.fromOffset(math.round(math.cos(angle) * radius), math.round(math.sin(angle) * radius))
 end
 
+local function fadeMark(arm: Frame, amount: number)
+	arm.BackgroundTransparency = amount
+	local outline = arm:FindFirstChildOfClass("UIStroke")
+	if outline then
+		outline.Transparency = 0.4 + 0.6 * amount
+	end
+end
+
 local function updateAim(ui: View, camera: Camera, weapon: Weapon, dt: number)
 	local shot = (weaponAttribute(ui.root, "CombatShot") :: number?) or 0
 	ui.kick *= math.exp(-Combat.Viewmodel.recovery * dt)
@@ -201,9 +211,14 @@ local function updateAim(ui: View, camera: Camera, weapon: Weapon, dt: number)
 	local focal = camera.ViewportSize.Y / (2 * math.tan(math.rad(camera.FieldOfView / 2)))
 	local radius = math.clamp(focal * math.tan(math.rad(spread)), if ads then 6 else 10, 65)
 		+ math.min(20, focal * math.tan(math.rad(ui.kick)))
+	-- Keep the dot visible through the optic. Clear the sight picture during ADS.
+	local busy = ((weaponAttribute(ui.root, "CombatReloadUntil") :: number?) or 0) > 0
+		or ((weaponAttribute(ui.root, "CombatEquipUntil") :: number?) or 0) > 0
+	local target = if busy then 1 elseif ads then (if weapon.pellets > 1 then 0.55 else 1) else 0
+	ui.reticleFade += (target - ui.reticleFade) * (1 - math.exp(-Combat.Viewmodel.aimSpeed * dt))
 	for _, arm in ui.reticle do
 		positionMark(arm, radius)
-		arm.BackgroundTransparency = if ads then 0.45 else 0
+		fadeMark(arm, ui.reticleFade)
 	end
 end
 
@@ -214,8 +229,9 @@ local function updateFeedback(ui: View, camera: Camera, now: number)
 		local head = root:GetAttribute("CombatHeadshot")
 		local kill = root:GetAttribute("CombatKill")
 		local damage = math.round((root:GetAttribute("CombatHitDamage") :: number?) or 0)
-		ui.hitUntil = now + (if kill then 0.85 else 0.4)
-		ui.result.TextColor3 = if head then amber elseif kill then mint else white
+		ui.hitDuration = if kill then 0.85 else 0.4
+		ui.hitUntil = now + ui.hitDuration
+		ui.result.TextColor3 = if kill then mint elseif head then amber else white
 		ui.result.Text = (if kill then "ELIMINATED  " else "")
 			.. (if head then "HEADSHOT  " else "")
 			.. tostring(damage)
@@ -227,11 +243,14 @@ local function updateFeedback(ui: View, camera: Camera, now: number)
 	ui.result.Visible = left > 0
 	ui.result.TextTransparency = math.clamp(1 - left / 0.14, 0, 1)
 	ui.result.TextStrokeTransparency = math.max(0.45, ui.result.TextTransparency)
+	local age = ui.hitDuration - left
+	ui.result.Position = UDim2.fromOffset(0, 38 + 6 * math.exp(-age * 22))
 	for _, arm in ui.hits do
-		arm.Visible = left > 0
+		arm.Visible = left > 0 and age < 0.24
 		if arm.Visible then
 			arm.BackgroundColor3 = ui.result.TextColor3
-			positionMark(arm, 12 + 16 * math.min(left, 0.4))
+			positionMark(arm, 11 + 10 * math.exp(-age * 31))
+			fadeMark(arm, math.clamp((age - 0.12) / 0.12, 0, 1))
 		end
 	end
 

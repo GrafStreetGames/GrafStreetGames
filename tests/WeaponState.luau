@@ -5,6 +5,7 @@ local WeaponState = require("../src/simulation/Combat/WeaponState")
 local function weapon(automatic: boolean, burst: number)
 	return {
 		automatic = automatic,
+		triggerBuffer = 0.05,
 		burst = burst,
 		burstDelay = 0.08,
 		rpm = if burst == 1 then 750 else 120,
@@ -191,6 +192,27 @@ do
 	input.slotMask = 1
 	step(0.04)
 	assert(a.CombatWeapon == 1, "pressing the slot again selects it")
+end
+
+for _, mode in { "early", "ready", "reload", "switch", "stall" } do
+	local a, input, step = fixture()
+	input.slot = 2
+	step(0)
+	input.fire = true
+	assert(step(0.25))
+	input.fire = false
+	step(0.26)
+	input.fire = true
+	assert(not step(if mode == "early" then 0.27 else 0.30))
+	input.fire = false
+	input.reload = mode == "reload"
+	if mode == "switch" then
+		input.slot = 1
+	end
+	assert(not step(0.31))
+	local fired = step(if mode == "stall" then 0.5 else 0.34)
+	assert(fired == (mode == "ready"), mode)
+	assert(not step(1.5) and a.CombatShot == (if fired then 2 else 1))
 end
 
 print("WeaponState regression tests passed")

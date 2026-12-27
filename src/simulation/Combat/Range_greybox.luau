@@ -61,15 +61,15 @@ local function target(parent: Instance, x: number, distance: number)
 	root:SetAttribute("CombatResetAt", 0)
 
 	local sign = Instance.new("BillboardGui")
-	sign.Size = UDim2.fromOffset(118, 26)
-	sign.StudsOffsetWorldSpace = Vector3.yAxis * 2
+	sign.Size = UDim2.fromOffset(86, 21)
+	sign.StudsOffsetWorldSpace = Vector3.yAxis * math.max(2, distance * 0.085)
 	sign.Parent = head
 	local label = Instance.new("TextLabel")
 	label.Size = UDim2.fromScale(1, 1)
 	label.BackgroundColor3 = steel
 	label.BorderSizePixel = 0
 	label.TextColor3 = white
-	label.TextSize = 14
+	label.TextSize = 12
 	label.Font = Enum.Font.GothamBold
 	label.Parent = sign
 	local bar = Instance.new("Frame")
@@ -81,7 +81,7 @@ local function target(parent: Instance, x: number, distance: number)
 		local hp = root:GetAttribute("CombatHealth") :: number
 		local alive = hp > 0
 		local color = if hp > Config.MaxHealth / 2 then mint else amber
-		label.Text = if alive then `{distance}   /   {math.ceil(hp)} HP` else `{distance}   /   DOWN`
+		label.Text = if alive then `{distance} / {math.ceil(hp)} HP` else `{distance}   /   DOWN`
 		label.TextColor3 = if alive then white else amber
 		bar.Size = UDim2.new(hp / Config.MaxHealth, 0, 0, 4)
 		bar.BackgroundColor3 = color
@@ -122,20 +122,22 @@ function Range.Start()
 
 	local range = Instance.new("Folder")
 	range.Name = "Range_greybox"
-	block(range, "Deck", Vector3.new(0, -1, -66), Vector3.new(90, 2, 164), slate)
-	block(range, "Backstop", Vector3.new(0, 10, -146), Vector3.new(90, 20, 4), steel)
+	block(range, "Deck", Vector3.new(0, -1, -126), Vector3.new(90, 2, 284), slate)
+	block(range, "Backstop", Vector3.new(0, 10, -266), Vector3.new(90, 20, 4), steel)
 	for _, side in { -1, 1 } do
-		block(range, "Rail", Vector3.new(side * 44, 2, -66), Vector3.new(2, 4, 164), steel)
-		trim(range, Vector3.new(side * 44, 4, -66), Vector3.new(0.4, 0.1, 164), mint)
+		block(range, "Rail", Vector3.new(side * 44, 2, -126), Vector3.new(2, 4, 284), steel)
+		trim(range, Vector3.new(side * 44, 4, -126), Vector3.new(0.4, 0.1, 284), mint)
 		block(range, "Cover", Vector3.new(side * 10, 2.75, -10), Vector3.new(8, 5.5, 3), steel)
 		trim(range, Vector3.new(side * 10, 5, -8.48), Vector3.new(8, 0.22, 0.04), amber)
 	end
-	for _, distance in { 24, 65, 130 } do
+	for _, distance in { 24, 65, 130, 240 } do
 		trim(range, Vector3.new(0, 0.01, -distance), Vector3.new(86, 0.02, 0.14), mint)
 	end
 	target(range, 0, 24)
-	target(range, -17, 65)
-	target(range, 34, 130)
+	target(range, -26, 65)
+	target(range, 25, 130)
+	-- A clear long lane for observing drop and time of flight.
+	target(range, -38, 240)
 
 	local pad = Instance.new("SpawnLocation")
 	pad.Anchored = true

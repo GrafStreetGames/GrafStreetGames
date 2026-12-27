@@ -3,6 +3,7 @@
 local storage = game:GetService("ReplicatedStorage")
 local Ballistics = require(storage.Simulation.Combat.Ballistics)
 local Combat = require(storage.Shared.Config.Combat)
+local Profiles = require(storage.Shared.Config.Projectile)
 local fixture = Instance.new("Folder")
 fixture.Parent = workspace
 
@@ -198,6 +199,48 @@ local function check()
 	assert(gravityShot.velocity.Y < initialVelocity.Y, "Gravity decreases vertical velocity")
 	assert(gravityShot.position.Y < origin.Y, "Gravity drops projectile height")
 
+	-- A target crossing the lane AFTER launch can intercept a bullet. The
+	-- same round misses if that target steps aside before it arrives.
+	local across = Vector3.zAxis * 80
+	local start = root.Position
+	root.Position = start + across
+	local entering = Ballistics.launch(shooter, origin, direction, weapon, true, 90)[1]
+	assert(not Ballistics.advance(entering, weapon, DT), "Round airborne before target enters")
+	root.Position = start
+	local enteredDone, enteredTarget = advanceToEnd(entering, weapon)
+	assert(enteredDone and enteredTarget == root, "Target entering the lane intercepts the round")
+	local consumed, repeatTarget, repeatHit = Ballistics.advance(entering, weapon, DT)
+	assert(consumed and not repeatTarget and not repeatHit, "Spent projectile cannot deal damage twice")
+	local leaving = Ballistics.launch(shooter, origin, direction, weapon, true, 91)[1]
+	assert(not Ballistics.advance(leaving, weapon, DT), "Round airborne before target leaves")
+	root.Position = start + across
+	local leftDone, leftTarget = advanceToEnd(leaving, weapon)
+	assert(leftDone and not leftTarget and not leaving.impactNormal, "Target clears the lane before arrival")
+	assert(near(leaving.traveled, weapon.range, 0.01), "Miss expires at maximum range")
+	root.Position = start
+
+	-- A long frame must follow the curved path. A single chord from launch
+	-- to the end of this frame passes below the small suspended plate.
+	local profile = Profiles[weapon.name]
+	local flight = 0.1
+	local plate = part(fixture, "ArcPlate", -initialSpeed * flight, 0.1, 0.12, 1)
+	plate.Position -= Vector3.yAxis * (0.5 * profile.gravity * flight * flight)
+	local arcShot = Ballistics.launch(shooter, origin, backward, gravityWeapon, true, 92)[1]
+	local arcDone = Ballistics.advance(arcShot, gravityWeapon, flight * 2)
+	assert(arcDone and arcShot.impactNormal, "Long frame sweeps the full arc through the small plate")
+	plate:Destroy()
+
+	-- Every production gun needs a matching profile. Verify launch and travel
+	-- with the same seeded cone the observer uses for tracers.
+	for _, gun in Combat.Weapons do
+		local round = Ballistics.launch(shooter, origin, backward, gun, true, 93)[1]
+		local speed = Profiles[gun.name].speed
+		assert(near(round.velocity.Magnitude, speed, 0.01), "Configured launch speed")
+		local predicted = origin + round.velocity * (DT * 3) + round.acceleration * (0.5 * (DT * 3) ^ 2)
+		assert(not Ballistics.advance(round, gun, DT * 3), "Round still airborne after 50 ms")
+		assert((round.position - predicted).Magnitude < 0.005, "Shared trajectory matches free flight")
+	end
+
 	-- Single segment hits narrow wall (no victim).
 	local narrowThickness = math.clamp(initialSpeed * DT * 0.1, 0.05, 0.2)
 	local wall = part(fixture, "Wall", 5, narrowThickness)
@@ -205,6 +248,10 @@ local function check()
 	local wallFinished, wallVictim = stepToNarrowSurface(wallShot, weapon, origin.X + 5, narrowThickness)
 	assert(wallFinished and wallVictim == nil, "Narrow wall blocks shot without victim")
 	assert(near(wallShot.position.X, origin.X + 5, 0.05), "Narrow wall stops projectile at front face")
+	assert(
+		wallShot.impactNormal and wallShot.impactNormal:Dot(-direction) > 0.99,
+		"Impact normal faces shooter"
+	)
 	wall:Destroy()
 
 	-- Single segment hits narrow target.

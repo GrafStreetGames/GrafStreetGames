@@ -9,9 +9,7 @@ local Health = require(script.Health)
 local Range = require(script.Range_greybox)
 local WeaponState = require(script.WeaponState)
 
-local BLOOM_INCREMENT = 0.16
-local BLOOM_MAX = 1.1
-local BLOOM_RECOVERY = 2.5
+local bloomTuning = Config.Bloom
 local SLOT_COUNT = 6
 
 local Combat = {}
@@ -52,6 +50,8 @@ table.insert(
 Combat.Actions = actions
 
 local activeShots: { ActiveShot } = {}
+-- Keep a launch frame even at point-blank range. Newly fired shots first
+-- advance on the next simulation tick, after the world has had time to move.
 local pendingShots: { ActiveShot } = {}
 
 local function read(context: Instance, name: string): any
@@ -133,13 +133,14 @@ function Combat.SimulatePlayer(
 	if not character or humanoid.Health <= 0 or not Health.step(root, now, dt) then
 		return
 	end
-	if humanoid:GetAttribute("CombatWeapon") == nil then
+	local previousSlot = humanoid:GetAttribute("CombatWeapon")
+	if previousSlot == nil then
 		humanoid:SetAttribute("CombatWeapon", Config.StarterIndex)
 	end
 	local rawBloom = humanoid:GetAttribute("CombatBloom")
 	local bloom = if typeof(rawBloom) == "number" and rawBloom > 0 then rawBloom else 0
 	if bloom > 0 and dt > 0 then
-		bloom = math.max(0, bloom - BLOOM_RECOVERY * dt)
+		bloom = math.max(0, bloom - bloomTuning.recovery * dt)
 		humanoid:SetAttribute("CombatBloom", bloom)
 	end
 	local direction = aim(context)
@@ -152,9 +153,17 @@ function Combat.SimulatePlayer(
 		slotMask = selectedSlotMask(context),
 		nextWeapon = read(context, "CombatNext") == true,
 	}, now)
+	-- Heat belongs to the weapon being fired. Switching to a precision
+	-- weapon must never inherit spread from the previous automatic.
+	local index = humanoid:GetAttribute("CombatWeapon") :: number
+	if index ~= previousSlot and bloom > 0 then
+		bloom = 0
+		humanoid:SetAttribute("CombatBloom", 0)
+	end
 	if not fired then
 		return
 	end
+	local weapon = Config.Weapons[index]
 	local shotADS = rawShotADS == true
 	local shotBloom = bloom
 	-- An in-progress burst may finish after the camera binding disappears.
@@ -163,14 +172,11 @@ function Combat.SimulatePlayer(
 	humanoid:SetAttribute("CombatShotDirection", ray)
 	humanoid:SetAttribute("CombatShotADS", shotADS)
 	humanoid:SetAttribute("CombatShotBloom", shotBloom)
-	if
-		Config.Weapons[humanoid:GetAttribute("CombatWeapon") :: number].automatic
-		or Config.Weapons[humanoid:GetAttribute("CombatWeapon") :: number].burst > 1
-	then
-		humanoid:SetAttribute("CombatBloom", math.min(BLOOM_MAX, shotBloom + BLOOM_INCREMENT))
-	end
-	if not RunService:IsServer() then
-		return
+	if weapon.automatic or weapon.burst > 1 then
+		humanoid:SetAttribute(
+			"CombatBloom",
+			math.min(bloomTuning.limit, shotBloom + (if shotADS then bloomTuning.aimed else bloomTuning.hip))
+		)
 	end
 	local head = character:FindFirstChild("Head")
 	if
@@ -180,16 +186,18 @@ function Combat.SimulatePlayer(
 	then
 		return
 	end
-	local weaponIndex = humanoid:GetAttribute("CombatWeapon")
+	-- Capture the launch point once. Observers may receive the shot after
+	-- the shooter has already moved away from this position.
+	local origin = head.Position
+	humanoid:SetAttribute("CombatShotOrigin", origin)
+	if not RunService:IsServer() then
+		return
+	end
 	local shotId = humanoid:GetAttribute("CombatShot")
-	if typeof(weaponIndex) ~= "number" or typeof(shotId) ~= "number" then
+	if typeof(shotId) ~= "number" then
 		return
 	end
-	local weapon = Config.Weapons[weaponIndex]
-	if not weapon then
-		return
-	end
-	local projectiles = Ballistics.launch(character, head.Position, ray, weapon, shotADS, shotId, shotBloom)
+	local projectiles = Ballistics.launch(character, origin, ray, weapon, shotADS, shotId, shotBloom)
 	if #projectiles == 0 then
 		return
 	end

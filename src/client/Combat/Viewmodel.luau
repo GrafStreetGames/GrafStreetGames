@@ -6,6 +6,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Combat = require(ReplicatedStorage.Shared.Config.Combat)
 type Weapon = Combat.Weapon
 
+local Recoil = require(script.Parent.Recoil)
+local handling = require(ReplicatedStorage.Shared.Config.Recoil)
 local Viewmodel = {}
 local tuning = Combat.Viewmodel
 local hip = CFrame.new(tuning.hipX, tuning.hipY, tuning.hipZ) * CFrame.Angles(0, math.rad(tuning.hipYaw), 0)
@@ -23,8 +25,12 @@ type Rig = {
 	pump: boolean,
 	baseFov: number,
 	lastFov: number,
-	shot: number,
-	firedAt: number,
+	recoil: Recoil.State,
+	profile: handling.Profile,
+	original: CFrame?,
+	applied: CFrame?,
+	strafe: number,
+	heave: number,
 	aim: number,
 	stride: number,
 	speed: number,
@@ -33,7 +39,20 @@ type Rig = {
 
 local active: Rig? = nil
 
+-- Restore the input camera before Roblox reads last frame's rotation.
+-- Otherwise every frame would add the whole climb again, even during recovery.
+function Viewmodel.unwind()
+	local rig = active
+	if rig and rig.original then
+		if rig.camera.CFrame == rig.applied then
+			rig.camera.CFrame = rig.original
+		end
+		rig.original, rig.applied = nil, nil
+	end
+end
+
 function Viewmodel.clear()
+	Viewmodel.unwind()
 	local rig = active
 	if rig then
 		if rig.camera.FieldOfView == rig.lastFov then
@@ -96,8 +115,12 @@ local function equip(camera: Camera, root: BasePart, weapon: Weapon): Rig?
 		pump = model:FindFirstChild("Pump") ~= nil,
 		baseFov = camera.FieldOfView,
 		lastFov = camera.FieldOfView,
-		shot = (weaponAttribute(root, "CombatShot") :: number?) or 0,
-		firedAt = -math.huge,
+		recoil = Recoil.new((weaponAttribute(root, "CombatShot") :: number?) or 0),
+		profile = handling.profiles[weapon.name],
+		original = nil,
+		applied = nil,
+		strafe = 0,
+		heave = 0,
 		aim = 0,
 		stride = 0,
 		speed = 0,
@@ -111,7 +134,7 @@ local function ease(start: number, finish: number, t: number): number
 end
 
 local function updateAim(rig: Rig, target: number, zoom: number, dt: number)
-	rig.aim += (target - rig.aim) * (1 - math.exp(-tuning.aimSpeed * dt))
+	rig.aim += (target - rig.aim) * (1 - math.exp(-rig.profile.raiseSpeed * dt))
 	if math.abs(target - rig.aim) < 0.001 then
 		rig.aim = target
 	end
@@ -128,17 +151,24 @@ local function updateAim(rig: Rig, target: number, zoom: number, dt: number)
 end
 
 local function motion(rig: Rig, view: CFrame, dt: number): CFrame
-	local blend = 1 - math.exp(-tuning.swaySpeed * dt)
+	local blend = 1 - math.exp(-tuning.swaySpeed * dt / rig.profile.weight)
 	rig.follow = rig.follow:Lerp(view.Rotation, blend)
 	local lag = view:VectorToObjectSpace(rig.follow.LookVector)
 	local velocity = rig.root.AssemblyLinearVelocity
 	local speed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
-	rig.speed += (math.min(speed / 16, 1) - rig.speed) * blend
-	rig.stride += math.min(speed, 24) * dt * 0.65
+	local pace = handling.walkSpeed
+	local grounded = 1 - math.min(math.abs(velocity.Y) / pace, 1)
+	rig.speed += (math.min(speed / pace, 1) * grounded - rig.speed) * blend
+	rig.strafe += (math.clamp(view.RightVector:Dot(velocity) / pace, -1, 1) - rig.strafe) * blend
+	rig.heave += (math.clamp(-velocity.Y / pace, -1, 1) - rig.heave) * blend
+	rig.stride += math.min(speed, pace * 1.5) * dt * handling.strideRate
 	local bob = tuning.bob * rig.speed
 	local x = math.sin(rig.stride) * bob + math.clamp(lag.X, -0.25, 0.25) * 0.22
 	local y = math.cos(rig.stride * 2) * bob * 0.6 + math.clamp(lag.Y, -0.25, 0.25) * 0.15
-	return CFrame.new(x, y, 0) * CFrame.Angles(y * 0.2, -x * 0.25, -x * 0.5)
+	local roll = math.rad(handling.strafeRoll * rig.strafe)
+	local offset = CFrame.new(x, y + handling.airTravel * rig.heave, 0)
+		* CFrame.Angles(y * 0.2, -x * 0.25, -x * 0.5 - roll)
+	return offset:Lerp(CFrame.identity, rig.aim * (1 - handling.adsSway))
 end
 
 function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: Weapon, now: number): Vector3?
@@ -153,12 +183,16 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 	end
 
 	local shot: number = (weaponAttribute(root, "CombatShot") :: number?) or 0
-	if shot ~= rig.shot then
-		rig.firedAt = if shot > rig.shot then now else -math.huge
-		rig.shot = shot
-	end
-	local age = now - rig.firedAt
-	local kick = weapon.kick * math.exp(-tuning.recovery * age)
+	local ads = weaponAttribute(root, "CombatShotADS") == true
+	local climb, stock = Recoil.step(rig.recoil, rig.profile, shot, weapon.kick, ads, now, dt)
+	local age = now - rig.recoil.firedAt
+	-- Apply before CombatLook samples the camera. Subsequent rounds follow
+	-- the sight and the player can pull down against sustained fire.
+	local base = camera.CFrame
+	local limit = math.max(0, math.rad(handling.maxPitch) - math.asin(math.clamp(base.LookVector.Y, -1, 1)))
+	rig.original = base
+	camera.CFrame = base * CFrame.Angles(math.min(math.rad(climb.X), limit), math.rad(climb.Y), 0)
+	rig.applied = camera.CFrame
 	local reloadEnd: number = (weaponAttribute(root, "CombatReloadUntil") :: number?) or 0
 	local equipEnd: number = (weaponAttribute(root, "CombatEquipUntil") :: number?) or 0
 	local aiming = weaponAttribute(root, "CombatADS") and reloadEnd <= now and equipEnd <= now
@@ -170,11 +204,18 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 	local drop = ease(0.14, 0.4, reload) - ease(0.49, 0.74, reload)
 	local draw = ease(0, 1, (equipEnd - now) / weapon.equipTime)
 	local view = camera:GetRenderCFrame()
-	local pose = (motion(rig, view, dt) * hip):Lerp(rig.aimPose, rig.aim)
+	local pose = motion(rig, view, dt) * hip:Lerp(rig.aimPose, rig.aim)
+	local lift = math.rad(stock.X * rig.profile.lift * (1 - rig.aim * (1 - handling.adsLift)))
+	local twist = math.rad(stock.Y * rig.profile.lift)
+	local travelBack = stock.X * tuning.kickTravel
 	local pivot = view
 		* pose
-		* CFrame.new(-0.18 * tilt, 0.18 * tilt - draw, kick * tuning.kickTravel + 0.2 * draw)
-		* CFrame.Angles(math.rad(kick) + 0.28 * tilt - 0.65 * draw, 0.24 * tilt, -0.65 * tilt + 0.4 * draw)
+		* CFrame.new(-0.18 * tilt, 0.18 * tilt - draw, travelBack + 0.2 * draw)
+		* CFrame.Angles(
+			lift + 0.28 * tilt - 0.65 * draw,
+			twist + 0.24 * tilt,
+			-twist - 0.65 * tilt + 0.4 * draw
+		)
 	rig.model:PivotTo(pivot)
 
 	-- Apply offsets in grip space. Mesh axes can differ between moving pieces.
@@ -187,7 +228,11 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 	local travel = tuning.boltTravel * (1 - ease(0, math.min(0.11, 60 / weapon.rpm), age))
 	if rig.pump then
 		local cycle = age * weapon.rpm / 60
-		travel = tuning.pumpTravel * (ease(0.2, 0.46, cycle) - ease(0.5, 0.78, cycle))
+		travel = tuning.pumpTravel
+			* (
+				ease(handling.pumpStart, handling.pumpBack, cycle)
+				- ease(handling.pumpReturn, handling.pumpEnd, cycle)
+			)
 	end
 	local action = pivot * CFrame.new(0, 0, travel)
 	for part, rest in rig.action do

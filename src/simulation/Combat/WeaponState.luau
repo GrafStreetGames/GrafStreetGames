@@ -1,5 +1,5 @@
 --!strict
--- All mutable state lives on the predicted root, including button edges.
+-- All mutable state lives on the predicted Humanoid, including button edges.
 local WeaponState = {}
 
 local MAX_SLOTS = 6
@@ -19,6 +19,7 @@ type Weapon = {
 	reserve: number,
 	reloadTime: number,
 	equipTime: number,
+	read triggerBuffer: number?,
 }
 
 type Input = {
@@ -149,18 +150,30 @@ function WeaponState.step(
 		reloadUntil, burstLeft, burstAt = 0, 0, 0
 	end
 
+	-- Between bursts, a positive burstAt can hold one early trigger tap.
+	-- Switches clear it above. Do not carry taps through a reload or long stall.
+	local buffer = weapon.triggerBuffer or 0
+	local queued = burstLeft == 0 and burstAt > 0 and now <= burstAt + buffer
+	if burstLeft == 0 and not queued then
+		burstAt = 0
+	end
 	local fired = false
 	local equipped = now >= equipUntil
 	if equipped and reloadUntil == 0 then
 		if reloadPressed and burstLeft == 0 and ammo < weapon.magazine and reserve > 0 then
+			burstAt = 0
 			reloadUntil = now + weapon.reloadTime
 		elseif ammo > 0 then
 			if burstLeft > 0 then
 				fired = now >= burstAt
-			elseif now >= nextFire and (firePressed or (weapon.automatic and input.fire == true)) then
+			elseif firePressed and not weapon.automatic and now < nextFire and nextFire - now <= buffer then
+				burstAt = nextFire
+			elseif
+				now >= nextFire and (queued or firePressed or (weapon.automatic and input.fire == true))
+			then
 				-- Carry fractional ticks across continuous fire. Never bank a missed shot.
 				local period = 60 / weapon.rpm
-				local start = if firePressed or now - nextFire >= period then now else nextFire
+				local start = if queued or firePressed or now - nextFire >= period then now else nextFire
 				nextFire = start + period
 				burstLeft = math.min(weapon.burst, ammo)
 				burstAt = start
@@ -174,6 +187,7 @@ function WeaponState.step(
 			end
 		end
 		if ammo == 0 and reserve > 0 then
+			burstAt = 0
 			reloadUntil = now + weapon.reloadTime
 		end
 	end
