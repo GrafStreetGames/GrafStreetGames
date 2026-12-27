@@ -69,7 +69,6 @@ return {
 	modelRecovery = 19,
 	maxPitch = 85,
 	adsLift = 0.32,
-	adsSway = 0.08,
 	walkSpeed = 16,
 	strafeRoll = 6.5,
 	airTravel = 0.085,

@@ -171,7 +171,12 @@ local function simulatePlayer(
 )
 	local now = time()
 	local character = player.Character
-	if not character or humanoid.Health <= 0 or not Health.step(root, now, dt) then
+	if
+		not character
+		or RunService:GetPredictionStatus(character) == Enum.PredictionStatus.None
+		or humanoid.Health <= 0
+		or not Health.step(root, now, dt)
+	then
 		return
 	end
 	local previousSlot = humanoid:GetAttribute("CombatWeapon")
@@ -193,7 +198,7 @@ local function simulatePlayer(
 		slot = 0,
 		slotMask = selectedSlotMask(context),
 		nextWeapon = read(context, "CombatNext") == true,
-	}, now)
+	}, now, character)
 	-- Heat belongs to the weapon being fired. Switching to a precision
 	-- weapon must never inherit spread from the previous automatic.
 	local index = humanoid:GetAttribute("CombatWeapon") :: number
