@@ -20,8 +20,17 @@ local function block(parent: Instance, name: string, position: Vector3, size: Ve
 end
 
 -- A wall from the floor up, with a mint strip at run height on both faces.
-local function wall(parent: Instance, name: string, x: number, z: number, width: number, depth: number)
-	block(parent, name, Vector3.new(x, 8, z), Vector3.new(width, 16, depth), steel)
+local function wall(
+	parent: Instance,
+	name: string,
+	x: number,
+	z: number,
+	width: number,
+	depth: number,
+	height: number?
+)
+	local tall = height or 16
+	block(parent, name, Vector3.new(x, tall / 2, z), Vector3.new(width, tall, depth), steel)
 	local strip =
 		block(parent, "Strip", Vector3.new(x, 7, z), Vector3.new(width + 0.1, 0.4, depth + 0.1), mint)
 	strip.Material = Enum.Material.Neon
@@ -50,9 +59,10 @@ function Lane.build(parent: Instance)
 
 	-- A gap with a landing. The floor under it is safe, just slow to climb back from.
 	block(lane, "GapStart", Vector3.new(164, 3, -16), Vector3.new(16, 6, 24), slate)
-	block(lane, "Landing", Vector3.new(164, 3, -100), Vector3.new(16, 6, 24), slate)
-	block(lane, "GapMark", Vector3.new(164, 0.05, -58), Vector3.new(16, 0.1, 60), amber)
-	wall(lane, "GapWall", 155, -58, 2, 56)
+	block(lane, "Landing", Vector3.new(164, 3, -84), Vector3.new(16, 6, 24), slate)
+	block(lane, "GapMark", Vector3.new(164, 0.05, -50), Vector3.new(16, 0.1, 44), amber)
+	-- Taller than the others: the run starts from a 6 stud platform and lifts from there.
+	wall(lane, "GapWall", 155, -58, 2, 56, 24)
 	for _, step in { 1, 2 } do
 		block(
 			lane,
