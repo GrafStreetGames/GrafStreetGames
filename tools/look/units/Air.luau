@@ -7,6 +7,7 @@ local Ambient = require("../../../src/shared/Config/Ambient")
 local Kit = require("../kit")
 local Path = require("../../../src/client/Ambient/Path")
 local Plan = require("../plan")
+local Rails = require("../rails")
 local Sky = require("./AirSky")
 local Vehicles = require("./AirVehicles")
 
@@ -69,55 +70,31 @@ local CABLES: { { any } } = {
 	{ "x", -14, 2, 44, 46, -143, 3, 0.2 },
 	{ "x", 28, 66, 66, 72, -165, 5, 0.3 },
 	{ "x", 28, 66, 58, 62, -168, 7, 0.2 },
-	{ "x", -70, -38, 60, 48.5, -132, 3, 0.3 },
-	{ "x", -70, -38, 54, 44, -128, 4, 0.2 },
+	{ "x", -70, -34, 60, 48.5, -132, 3, 0.3 },
+	{ "x", -70, -34, 54, 44, -128, 4, 0.2 },
 	{ "x", 81.5, 114, 39.5, 52, 62, 3, 0.25 },
 	{ "x", 81.5, 114, 39.5, 45, 66, 4, 0.2 },
 	{ "x", 81.5, 126, 39.5, 36, -42, 5, 0.3 },
 	{ "x", 81.5, 126, 39.5, 32, -44, 6, 0.2 },
-	{ "z", -4, 56, 48.5, 58, 128, 6, 0.3 },
-	{ "z", -3, 56, 47, 56, 131, 9, 0.2 },
+	{ "z", -4, 60, 48.5, 58, 128, 6, 0.3 },
+	{ "z", -3, 60, 47, 56, 131, 9, 0.2 },
 	{ "z", -3, 56, 37, 40, 126, 5, 0.25 },
-	{ "z", -162, -105, 72, 67, 73, 4, 0.3 },
-	{ "z", -162, -105, 68, 67, 76, 6, 0.2 },
+	{ "z", -162, -105.65, 72, 67.3, 73, 4, 0.3 },
+	{ "z", -162, -105.65, 68, 67.3, 76, 6, 0.2 },
 }
-
-local CABLE_STEP = 0.5
-
--- A sagging cable in small steps, so that every block touches the next one.
-local function cable(kit: Kit, c: { any })
-	local axis, from, to, high1, high2, side, sag, thick = c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8]
-	local function height(t: number): number
-		return math.round((high1 + (high2 - high1) * t - sag * 4 * t * (1 - t)) / CABLE_STEP) * CABLE_STEP
-	end
-	local long = to - from
-	local at = 0
-	while at < long do
-		local y = height(at / long)
-		local stop = at + 0.5
-		while stop < long and height(stop / long) == y do
-			stop += 0.5
-		end
-		local size = math.min(stop, long) - at
-		-- Reaches up or down to the next step where the cable is steep.
-		local after = if stop < long then height(stop / long) else y
-		local low = math.min(y, after)
-		local tall = math.max(y, after) + thick - low
-		if axis == "x" then
-			kit:box(from + at, low, side, size, tall, thick, "trim", { detail = true, shadow = false })
-		else
-			kit:box(side, low, from + at, thick, tall, size, "trim", { detail = true, shadow = false })
-		end
-		at = stop
-	end
-end
 
 local function cables(kit: Kit)
 	kit:group("Cables")
 	for _, item in CABLES do
-		cable(kit, item)
+		local axis, from, to, high1, high2, side, sag, thick =
+			item[1], item[2], item[3], item[4], item[5], item[6], item[7], item[8]
+		local start = if axis == "x" then { from, high1, side } else { side, high1, from }
+		local stop = if axis == "x" then { to, high2, side } else { side, high2, to }
+		Rails.cable(kit, start, stop, sag, thick, "trim")
 	end
 end
+
+local MAST_FOOT = 14 -- some towers end in a crown that is lower in the middle
 
 -- Red warning lights on masts, on the far towers.
 local function beacons(kit: Kit)
@@ -127,7 +104,7 @@ local function beacons(kit: Kit)
 		local z = block.z + block.d / 2
 		local high = 16 + math.floor(random() * 5) * 4
 		kit:group("Masts")
-		kit:box(x - 1, block.top, z - 1, 2, high * 0.6, 2, "steel", { detail = true })
+		kit:box(x - 1, block.top - MAST_FOOT, z - 1, 2, high * 0.6 + MAST_FOOT, 2, "steel", { detail = true })
 		kit:box(x - 0.5, block.top + high * 0.6, z - 0.5, 1, high * 0.4, 1, "steel", { detail = true })
 		kit:group("Beacons")
 		kit:glow(x - 1, block.top + high, z - 1, 2, 1.5, 2, "red", { detail = true })

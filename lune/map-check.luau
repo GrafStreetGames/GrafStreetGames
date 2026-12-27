@@ -13,12 +13,13 @@ local killHeight = tonumber(fs.readFile("src/shared/Config/Maps/City.luau"):matc
 assert(killHeight, "no KillHeight in the map config")
 
 -- What a whole map holds. The plan has the north half only, and gates and wall runs are on two levels.
-local plan = serde.decode("json", fs.readFile("tools/city/scaffold_plan.json"))
+local plan = serde.decode("json", fs.readFile("tools/city/plan.json"))
 local EXPECTED = {
 	{ name = "gate panels", count = #plan.gates * 2 * 2 },
 	{ name = "shuttle panels", count = 4 },
 	{ name = "wall runs", count = #plan.wallRuns * 2 * 2 },
-	{ name = "enabled spawns", count = 8 },
+	-- One place per player of a team of 15, in both bases.
+	{ name = "enabled spawns", count = 30 },
 }
 
 local solids = Geometry.collect(model, function(p)

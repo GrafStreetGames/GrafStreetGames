@@ -387,6 +387,8 @@ function Dress.lightLine(
 	faces: { Face }
 )
 	local x, z, w, d = rect.x - out, rect.z - out, rect.w + out * 2, rect.d + out * 2
+	-- The ledge that carries it.
+	kit:box(x, y + 0.08, z, w, thick - 0.16, d, "trim", { detail = true, shadow = false })
 	for _, face in faces do
 		local options: Types.BoxOptions = { detail = true }
 		if face == "+z" then

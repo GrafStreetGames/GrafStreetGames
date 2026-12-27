@@ -2,6 +2,7 @@
 -- Building blocks for signs. A mount is a wall seen from outside: u runs right, v up, d out from the wall.
 local Glyphs = require("./Glyphs")
 local Kit = require("../kit")
+local Rails = require("../rails")
 local Types = require("../types")
 
 type Kit = Kit.Kit
@@ -13,6 +14,8 @@ export type Mount = { kit: Kit, face: Wall, x: number, y: number, z: number, wid
 local BOARD = 0.5 -- thickness of a dark board
 local RIM = 0.5
 local TUBE = 0.4
+local INTO = 1.3 -- brackets reach this far into a wall, past its relief
+local PLATE = 0.15
 local SPILL_STEPS = 12
 
 local Parts = {}
@@ -164,14 +167,21 @@ function Parts.board(m: Mount, u: number, v: number, d: number, w: number, h: nu
 	if d > 0.8 then
 		for _, at in { u + w * 0.18, u + w * 0.78 } do
 			for _, up in { v + h * 0.2, v + h * 0.75 } do
-				Parts.solid(m, at, up, 0, 0.6, 0.6, d - 0.2, "steel")
+				Parts.solid(m, at, up, -INTO, 0.6, 0.6, d + INTO, "steel")
 			end
 		end
 	end
 	return d + BOARD
 end
 
--- Glyphs built from glowing tubes, reading right. `foot` recolours the lowest rows.
+-- Brackets that hold a tube or sheet far off a wall that steps back. (u, v) is the lower left end of a level one.
+function Parts.stays(m: Mount, u: number, v: number, w: number, back: number, d: number)
+	for _, at in { 0.1, 0.5, 0.9 } do
+		Parts.solid(m, u + w * at - 0.3, v + 0.1, back, 0.6, 0.6, d - back + 0.1, "steel")
+	end
+end
+
+-- Glyphs built from glowing tubes on one dark plate each, reading right. `foot` recolours the lowest rows.
 function Parts.word(
 	m: Mount,
 	picks: { number },
@@ -181,12 +191,17 @@ function Parts.word(
 	pixel: number,
 	colour: string,
 	foot: string?,
-	mirror: boolean?
+	mirror: boolean?,
+	bare: boolean?
 ): number
 	local step = (Glyphs.WIDE + 1.5) * pixel
 	for index, pick in picks do
 		local panes: { Pane } = {}
 		Glyphs.panes(panes, Glyphs.set[pick], 0, 0, pixel, { 0, 0, 0 })
+		if not bare then
+			local left = u + (index - 1) * step
+			Parts.solid(m, left, v, d - PLATE, Glyphs.WIDE * pixel, Glyphs.HIGH * pixel, PLATE, "black")
+		end
 		for _, pane in panes do
 			local low = pane.v < pixel * 1.5
 			Parts.tube(
@@ -223,8 +238,8 @@ function Parts.blade(
 	Parts.solid(m, u, v, gap, thick, h, reach, "black")
 	Parts.solid(m, u - 0.25, v - 0.5, gap - 0.25, thick + 0.5, 0.5, reach + 0.5, "steel")
 	Parts.solid(m, u - 0.25, v + h, gap - 0.25, thick + 0.5, 0.5, reach + 0.5, "steel")
-	Parts.solid(m, u + 0.2, v + h * 0.16, 0, 0.6, 0.6, gap, "steel")
-	Parts.solid(m, u + 0.2, v + h * 0.82, 0, 0.6, 0.6, gap, "steel")
+	Parts.solid(m, u + 0.2, v + h * 0.16, -INTO, 0.6, 0.6, gap + INTO, "steel")
+	Parts.solid(m, u + 0.2, v + h * 0.82, -INTO, 0.6, 0.6, gap + INTO, "steel")
 	Parts.solid(m, u + 0.2, v + h + 0.5, 0, 0.6, 0.6, gap + reach * 0.7, "steel")
 	if rim then
 		-- Tubes on the narrow outer edge: one long, one short, so it is not a plain frame.
@@ -244,7 +259,7 @@ function Parts.blade(
 	end
 end
 
--- Lattice frame that carries a sign on a roof: two chords, posts and stepped braces.
+-- Lattice frame that carries a sign on a roof: two chords, posts and braces.
 function Parts.truss(m: Mount, u: number, v: number, d: number, w: number, h: number)
 	Parts.solid(m, u, v + h - 0.6, d, w, 0.6, 0.8, "steel")
 	Parts.solid(m, u, v + 0.8, d, w, 0.5, 0.8, "steel")
@@ -254,18 +269,17 @@ function Parts.truss(m: Mount, u: number, v: number, d: number, w: number, h: nu
 		Parts.solid(m, u + (w - 0.7) * bay / bays, v, d - 3, 0.7, 0.7, 3, "steel")
 		if bay < bays and bay % 2 == 0 then
 			local long = w / bays
-			for step = 0, 3 do
-				Parts.solid(
-					m,
-					u + long * (bay + step / 4) + 0.5,
-					v + 1.2 + (h - 2.6) * step / 4,
-					d + 0.2,
-					long / 4,
-					0.5,
-					0.4,
-					"steelRed"
-				)
-			end
+			local x1, y1, z1 = place(m, u + long * bay + 0.4, v + 1, d + 0.4, 0, 0)
+			local x2, y2, z2 = place(m, u + long * (bay + 1), v + h - 0.3, d + 0.4, 0, 0)
+			Rails.bar(
+				m.kit,
+				{ x1, y1, z1 },
+				{ x2, y2, z2 },
+				0.4,
+				0.4,
+				"steelRed",
+				{ name = "Rail", detail = true }
+			)
 		end
 	end
 end
