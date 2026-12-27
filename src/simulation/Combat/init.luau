@@ -1,0 +1,315 @@
+--!strict
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Accuracy = require(ReplicatedStorage.Shared.Config.Accuracy)
+local Ballistics = require(script.Ballistics)
+local Config = require(ReplicatedStorage.Shared.Config.Combat)
+local Health = require(script.Health)
+local Lean = require(script.Lean)
+local Range = require(script.Range_greybox)
+local WeaponState = require(script.WeaponState)
+
+local bloomTuning = Config.Bloom
+local SLOT_COUNT = #Config.Weapons
+local GAMEPLAY_CONTEXT_PRIORITY = 3000
+
+local Combat = {}
+type Action = { Name: string, Type: Enum.InputActionType, Keys: { Enum.KeyCode }, Scriptable: boolean? }
+type Weapon = Config.Weapon
+type ActiveShot = {
+	attacker: Player,
+	character: Model,
+	root: BasePart,
+	weapon: Weapon,
+	projectiles: { Ballistics.Projectile },
+}
+
+local actions: { Action } = {}
+local function button(name: string, ...: Enum.KeyCode)
+	table.insert(actions, { Name = name, Type = Enum.InputActionType.Bool, Keys = { ... } })
+end
+
+button("CombatShoot", Enum.KeyCode.MouseLeftButton, Enum.KeyCode.ButtonR2)
+button("CombatZoom", Enum.KeyCode.MouseRightButton, Enum.KeyCode.ButtonL2)
+button("CombatLeanLeft", Enum.KeyCode.Q)
+button("CombatLeanRight", Enum.KeyCode.E)
+button("CombatReload", Enum.KeyCode.R, Enum.KeyCode.ButtonX)
+button("CombatNext", Enum.KeyCode.ButtonY, Enum.KeyCode.V)
+local slotKeys: { { Enum.KeyCode } } = {
+	{ Enum.KeyCode.One, Enum.KeyCode.KeypadOne },
+	{ Enum.KeyCode.Two, Enum.KeyCode.KeypadTwo },
+	{ Enum.KeyCode.Three, Enum.KeyCode.KeypadThree },
+	{ Enum.KeyCode.Four, Enum.KeyCode.KeypadFour },
+	{ Enum.KeyCode.Five, Enum.KeyCode.KeypadFive },
+	{ Enum.KeyCode.Six, Enum.KeyCode.KeypadSix },
+}
+for index, keys in slotKeys do
+	button("CombatSlot" .. index, keys[1], keys[2])
+end
+table.insert(
+	actions,
+	{ Name = "CombatLook", Type = Enum.InputActionType.Direction3D, Keys = {}, Scriptable = true }
+)
+
+local function installInputs(player: Player)
+	local existing = player:FindFirstChild("GameplayContext")
+	local context: InputContext
+	if existing and existing:IsA("InputContext") then
+		context = existing
+	else
+		context = Instance.new("InputContext")
+		context.Name = "GameplayContext"
+		context.Enabled = true
+	end
+	if context.Priority < GAMEPLAY_CONTEXT_PRIORITY then
+		context.Priority = GAMEPLAY_CONTEXT_PRIORITY
+	end
+	context.Sink = true
+	for _, spec in actions do
+		if context:FindFirstChild(spec.Name) then
+			continue
+		end
+		local action = Instance.new("InputAction")
+		action.Name = spec.Name
+		action.Type = spec.Type
+		for _, key in spec.Keys do
+			local binding = Instance.new("InputBinding")
+			binding.KeyCode = key
+			binding.Parent = action
+		end
+		if spec.Scriptable then
+			local binding = Instance.new("InputBinding")
+			binding.Name = "Source"
+			binding.Type = Enum.InputBindingType.Scriptable
+			binding.Parent = action
+		end
+		action.Parent = context
+	end
+	context.Parent = player
+end
+
+local activeShots: { ActiveShot } = {}
+-- Keep a launch frame even at point-blank range. Newly fired shots first
+-- advance on the next simulation tick, after the world has had time to move.
+local pendingShots: { ActiveShot } = {}
+
+local function read(context: Instance, name: string): any
+	local action = context:FindFirstChild(name)
+	return if action and action:IsA("InputAction") then action:GetState() else nil
+end
+
+local function selectedSlotMask(context: Instance): number
+	local mask = 0
+	for index = 1, SLOT_COUNT do
+		if read(context, "CombatSlot" .. index) == true then
+			mask = bit32.bor(mask, bit32.lshift(1, index - 1))
+		end
+	end
+	return mask
+end
+
+local function aim(context: Instance): Vector3?
+	local value = read(context, "CombatLook")
+	if typeof(value) == "Vector3" and value.Magnitude > 0.98 and value.Magnitude < 1.02 then
+		return value.Unit
+	end
+	return nil
+end
+
+local function isShotOwnerActive(shot: ActiveShot): boolean
+	return shot.attacker.Parent == Players
+		and shot.attacker.Character == shot.character
+		and shot.root:IsDescendantOf(shot.character)
+end
+
+local function stepShots(now: number, dt: number)
+	local keepShot = 1
+	for _, shot in activeShots do
+		if not isShotOwnerActive(shot) then
+			continue
+		end
+		local hits: { [BasePart]: Ballistics.Hit } = {}
+		local remaining = 1
+		for _, projectile in shot.projectiles do
+			local finished, victim, hit = Ballistics.advance(projectile, shot.weapon, dt)
+			if victim and hit then
+				local aggregate = hits[victim]
+				if aggregate then
+					aggregate.damage += hit.damage
+					aggregate.headshot = aggregate.headshot or hit.headshot
+				else
+					hits[victim] = hit
+				end
+			end
+			if not finished then
+				shot.projectiles[remaining] = projectile
+				remaining += 1
+			end
+		end
+		while #shot.projectiles >= remaining do
+			table.remove(shot.projectiles)
+		end
+		Health.resolve(shot.attacker, shot.root, hits, now)
+		if remaining > 1 then
+			activeShots[keepShot] = shot
+			keepShot += 1
+		end
+	end
+	while #activeShots >= keepShot do
+		table.remove(activeShots)
+	end
+end
+
+local function simulatePlayer(
+	player: Player,
+	humanoid: Humanoid,
+	root: BasePart,
+	context: Instance,
+	dt: number
+)
+	local now = time()
+	local character = player.Character
+	if not character or humanoid.Health <= 0 or not Health.step(root, now, dt) then
+		return
+	end
+	local previousSlot = humanoid:GetAttribute("CombatWeapon")
+	if previousSlot == nil then
+		humanoid:SetAttribute("CombatWeapon", Config.StarterIndex)
+	end
+	local rawBloom = humanoid:GetAttribute("CombatBloom")
+	local bloom = if typeof(rawBloom) == "number" and rawBloom > 0 then rawBloom else 0
+	if bloom > 0 and dt > 0 then
+		bloom = math.max(0, bloom - bloomTuning.recovery * dt)
+		humanoid:SetAttribute("CombatBloom", bloom)
+	end
+	local direction = aim(context)
+	-- Separate weapon prediction from the character root's animation and health attributes.
+	local fired, rawShotADS = WeaponState.step(humanoid, Config.Weapons, {
+		fire = direction ~= nil and read(context, "CombatShoot") == true,
+		ads = read(context, "CombatZoom") == true,
+		reload = read(context, "CombatReload") == true,
+		slot = 0,
+		slotMask = selectedSlotMask(context),
+		nextWeapon = read(context, "CombatNext") == true,
+	}, now)
+	-- Heat belongs to the weapon being fired. Switching to a precision
+	-- weapon must never inherit spread from the previous automatic.
+	local index = humanoid:GetAttribute("CombatWeapon") :: number
+	if index ~= previousSlot and bloom > 0 then
+		bloom = 0
+		humanoid:SetAttribute("CombatBloom", 0)
+	end
+	local head = character:FindFirstChild("Head")
+	if
+		not head
+		or not head:IsA("BasePart")
+		or (head.Position - root.Position).Magnitude > Config.MaxDistanceFromHead
+	then
+		return
+	end
+	-- An in-progress burst may finish after the camera binding disappears.
+	local previous = humanoid:GetAttribute("CombatShotDirection")
+	local ray = direction or (if typeof(previous) == "Vector3" then previous else root.CFrame.LookVector)
+	local current = humanoid:GetAttribute("CombatLean")
+	local amount = Lean.step(
+		character,
+		head.Position,
+		ray,
+		if typeof(current) == "number" then current else 0,
+		humanoid:GetAttribute("CombatADS") == true or rawShotADS == true,
+		read(context, "CombatLeanLeft") == true,
+		read(context, "CombatLeanRight") == true,
+		dt
+	)
+	if current ~= amount then
+		humanoid:SetAttribute("CombatLean", amount)
+	end
+	if not fired then
+		return
+	end
+	local weapon = Config.Weapons[index]
+	local shotADS = rawShotADS == true
+	local shotBloom = bloom + Accuracy.movement(root.AssemblyLinearVelocity, shotADS)
+	humanoid:SetAttribute("CombatShotDirection", ray)
+	humanoid:SetAttribute("CombatShotADS", shotADS)
+	humanoid:SetAttribute("CombatShotBloom", shotBloom)
+	if weapon.automatic or weapon.burst > 1 then
+		humanoid:SetAttribute(
+			"CombatBloom",
+			math.min(bloomTuning.limit, bloom + (if shotADS then bloomTuning.aimed else bloomTuning.hip))
+		)
+	end
+	-- Capture the launch point once. Observers may receive the shot after
+	-- the shooter has already moved away from this position.
+	local origin = head.Position + Lean.offset(ray, amount)
+	humanoid:SetAttribute("CombatShotOrigin", origin)
+	if not RunService:IsServer() then
+		return
+	end
+	local shotId = humanoid:GetAttribute("CombatShot")
+	if typeof(shotId) ~= "number" then
+		return
+	end
+	local projectiles = Ballistics.launch(character, origin, ray, weapon, shotADS, shotId, shotBloom)
+	if #projectiles == 0 then
+		return
+	end
+	table.insert(pendingShots, {
+		attacker = player,
+		character = character,
+		root = root,
+		weapon = weapon,
+		projectiles = projectiles,
+	})
+end
+
+function Combat.Step(dt: number)
+	for _, player in Players:GetPlayers() do
+		local character = player.Character
+		local context = player:FindFirstChild("GameplayContext")
+		if not character or not context then
+			continue
+		end
+		local root = character:FindFirstChild("HumanoidRootPart")
+		local humanoid = character:FindFirstChildOfClass("Humanoid")
+		if not root or not root:IsA("BasePart") or not humanoid then
+			continue
+		end
+		if RunService:GetPredictionStatus(root) == Enum.PredictionStatus.None then
+			continue
+		end
+		simulatePlayer(player, humanoid, root, context, dt)
+	end
+	if not RunService:IsServer() then
+		return
+	end
+	local now = time()
+	if dt > 0 then
+		stepShots(now, dt)
+		for _, shot in pendingShots do
+			table.insert(activeShots, shot)
+		end
+		table.clear(pendingShots)
+	end
+	if RunService:IsStudio() then
+		Range.Simulate(now)
+	end
+end
+
+function Combat.Setup()
+	if RunService:IsServer() then
+		Players.PlayerAdded:Connect(installInputs)
+		for _, player in Players:GetPlayers() do
+			installInputs(player)
+		end
+		Players.RespawnTime = Config.RespawnTime
+		RunService.PostSimulation:Connect(Health.mirror)
+		if RunService:IsStudio() then
+			Range.Start()
+		end
+	end
+end
+
+return Combat

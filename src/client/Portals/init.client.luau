@@ -253,7 +253,8 @@ local function updateWindows(portals: { PortalRegistry.PlacedPortal }, deltaTime
 end
 
 RunService:BindToRenderStep("PortalCameraTurn", Enum.RenderPriority.Camera.Value - 1, CameraTurn.update)
-RunService:BindToRenderStep("PortalEye", Enum.RenderPriority.Camera.Value + 1, CameraTurn.carryEye)
+-- After the weapons (Camera + 1), which add recoil, sample the aim and pose the first-person model.
+RunService:BindToRenderStep("PortalEye", Enum.RenderPriority.Camera.Value + 2, CameraTurn.carryEye)
 -- Last, so the view uses the camera's final position for this frame.
 RunService:BindToRenderStep("PortalView", Enum.RenderPriority.Last.Value, function(deltaTime: number)
 	local portals = PortalRegistry.getPlaced()

@@ -16,6 +16,8 @@ Evaluate CCL Classic in milestone 1 per [Architecture](ARCHITECTURE.md). Use its
 
 **Scope limits** — No weapons, stamina, continuous flight, wall running, crouch clearance, portal implementation or launch device decision. A slide lowers the camera only. The collision shape stays fixed. No voxel size or terrain material assumption.
 
+**Note** — Wall running has since been decided for the game (see [Game design](GAME_DESIGN.md)). This spec does not cover it yet.
+
 ## Input and ownership
 
 Use Input Action System. Proposed Studio layout uses WASD for Move, held Left Shift for Sprint, held C for Slide, Space for Jump and E for Burst. Slide starts on press and ends on release. Jump and Burst use rising edges. Holding a key never buys another launch. Separate Burst lets a player save fuel while buffering a landing. Move is camera-yaw relative, normalized to a unit disk with analog magnitude retained. Use a validated planar world wish from the input context so the server never needs CurrentCamera.

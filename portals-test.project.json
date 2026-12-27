@@ -14,7 +14,22 @@
         "$path": "src/client"
       },
       "Assets": {
-        "$path": "assets"
+        "$className": "Folder",
+        "characters": {
+          "$path": "assets/characters"
+        },
+        "props": {
+          "$path": "assets/props"
+        },
+        "ui": {
+          "$path": "assets/ui"
+        },
+        "vfx": {
+          "$path": "assets/vfx"
+        },
+        "weapons": {
+          "$path": "assets/weapons"
+        }
       }
     },
     "ServerScriptService": {

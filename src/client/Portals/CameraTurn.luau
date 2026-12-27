@@ -66,7 +66,7 @@ local function isInOpening(portal: PortalMath.Portal, eye: Vector3): boolean
 	return (at.X / portal.size.X) ^ 2 + (at.Y / portal.size.Y) ^ 2 <= 0.25
 end
 
--- Call every frame after the camera script.
+-- Call every frame after the camera script and anything else that moves the camera or first-person models.
 function CameraTurn.carryEye()
 	local root = getRoot()
 	if not root then
@@ -110,6 +110,13 @@ function CameraTurn.carryEye()
 	if drawn ~= camera.CFrame then
 		own = camera.CFrame
 		camera.CFrame = drawn
+		-- First-person models are posed against the camera every frame, so they come along and need no putting back.
+		local carry = drawn * (own :: CFrame):Inverse()
+		for _, child in camera:GetChildren() do
+			if child:IsA("PVInstance") then
+				child:PivotTo(carry * child:GetPivot())
+			end
+		end
 	end
 end
 

@@ -1,86 +1,343 @@
 # Art direction
 
-The style guide for everything you can see: maps, models, props, weapons, characters, effects and UI. Read it before making any of them. Numbers here are starting values; change them through a PR once we've seen them in game.
+The one style guide for everything you can see: maps, models, props, weapons, characters, effects and UI. Read it before making any of them. If another document disagrees about the look, this one wins. Change it through a PR.
 
-Our main reference is the voxel city of **Cloudpunk**. It is for mood and technique only. We ship original work: never copy its (or any game's) names, buildings, signs, vehicles, characters, logos or UI, and don't commit reference images.
+**How sure are the numbers?** Unless a line says *rule* or *measured*, a number is a **starting value**: nobody has approved it in game yet. Units are studs. A player is about 5 studs tall. Colours are RGB, 0 to 255.
 
-The city map is still being built on the branch `world/terrain` and is not on `main` yet. This page describes what we're aiming for, not what works today.
+**Reference.** The voxel city of **Cloudpunk**, for mood and technique only. We ship original work: never copy its (or any game's) names, buildings, layouts, signs, vehicles, characters, logos or UI, and don't commit reference images.
 
-## The world
+**Example.** [CITY_EXAMPLE](CITY_EXAMPLE.md) shows many of these ideas in one small scene. It is not the final map and its look is not approved. Where the example and this guide differ, follow this guide.
 
-A rainy vertical voxel megacity at night.
+## The look in short
 
-- **Permanent night and rain.** A deep blue sky with visible cloud, dark wet surfaces, thick blue-teal haze between the towers.
-- **Vertical.** Giant towers rise past the play area on all sides. Beyond the edges the city falls away into lit fog, so the map feels like decks high above it.
-- **Voxel buildings.** Big dark masses built up in fine blocky detail. Clusters of detail with calm wall in between.
-- **Readable first.** Night and rain never hide players. You always see who you're fighting.
+A rainy vertical voxel megacity, always at night. Simple blocks, sophisticated light.
 
-## Light and colour
+1. The base is dark and cold. Small, strong, mostly warm lights carry the picture.
+2. Haze separates near from far. Black areas are lifted by haze, never by raising the ambient light.
+3. Solid things are voxel. Light, air and water are smooth.
+4. Detail comes in clusters, with calm wall between them.
+5. You can always see who you're fighting. This beats every other point.
 
-- The base is dark and cool: blue, teal, slate. Warm and bright colours are the accents.
-- Neighbouring buildings differ in height, width and colour: slate, dusty pink, brown, grey.
-- Lamps throw warm pools of light on the street.
-- **Glowing violet belongs to portals.** Use it for nothing else.
+## Light balance: 70 / 20 / 10
+
+*Rule:* about 70% of a picture is dark, 20% softly lit and at most 10% intensely bright.
+
+Brightness here is `0.2126 R + 0.7152 G + 0.0722 B` of the finished picture, 0 to 255.
+
+| Share | Brightness | Accepted range |
+|---|---|---|
+| Dark | below 64 | 60 to 80% |
+| Soft | 64 to 130 | 15 to 35% |
+| Bright | above 130 | 3 to 10% |
+
+Dark is not black: keep pixels below 12 under about 3%.
+
+Measure a screenshot without UI, from a fixed camera (needs `numpy` and `Pillow`):
+
+```
+python3 tools/look/measure.py show capture.png             # the last line is the light rule
+python3 tools/look/measure.py compare plaza capture.png    # against our target numbers for that camera
+```
+
+- **Do** spend brightness on signs, windows, traffic lanes and places players should go.
+- **Don't** fix a dark picture with ambient light or exposure. Add a light pool, or haze behind the dark shape.
+- **Don't** trust the numbers alone. A picture can pass and still look wrong, so look at it too.
+
+## Lighting and post settings
+
+The settings are in `default.project.json`. "Now" is what the example uses. "Try next" has not been compared in game yet: test it side by side, one row at a time.
+
+| Setting | Now | Try next |
+|---|---|---|
+| `LightingStyle` | Realistic | keep |
+| `PrioritizeLightingQuality` | on | keep, then check on weak devices |
+| `ClockTime` | 18.3 | 0.5 |
+| `Brightness` | 1.5 | keep |
+| `ExposureCompensation` | 0 | -0.35 to 0 |
+| `Ambient` | 84, 68, 68 | darker and cooler, about 50, 54, 70 |
+| `OutdoorAmbient` | 104, 90, 94 | darker and cooler, about 64, 72, 96 |
+| `EnvironmentSpecularScale` | 0.5 | up to 1, for wet ground and metal |
+| Distance haze | `FogStart` 0, `FogEnd` 1100, colour 56, 66, 94 | an `Atmosphere`: density 0.32 to 0.38, haze 1.8 to 2.5 |
+| Bloom intensity / size / threshold | 0.35 / 20 / 1.2 | 0.4 to 0.65 / 24 to 32 / 1.2 |
+| Contrast / saturation | 0 / 0.1 | 0.1 to 0.18 / -0.08 to 0.1 |
+
+- Use `Atmosphere` or the old fog settings, not both: Studio hides the fog settings once an `Atmosphere` exists.
+- `Technology` is deprecated. Use `LightingStyle` and `PrioritizeLightingQuality`.
+- **Do** tune in this order: ambient with all lamps off, haze, local lights, bloom, contrast.
+- **Do** aim for light pools 2.5 to 4 times brighter than the gaps between them.
+- **Don't** let bloom wash out a sign. The halo is about as wide as one stroke of the sign.
+
+## Warm light, cold air
+
+Most local light is warm. The air, the sky and the shadows are cold. That contrast is the mood.
+
+| Light | Colour | Range | Brightness |
+|---|---|---|---|
+| Street lamp, stall | 255, 192, 134 | 26 to 40 | 0.65 to 1.3 |
+| Orange accent, fire | 255, 110, 50 | 22 to 36 | 0.5 to 1.8 |
+| Cyan or blue sign | 70, 220, 230 / 70, 120, 255 | 22 to 52 | 0.6 to 1 |
+| White work light | 220, 230, 255 | 22 to 30 | 0.5 to 0.6 |
+
+- **Do** aim for roughly two warm lights for each cold one at street level.
+- **Do** give each strong light something to land on: a wall, ledge or wet floor within about 6 studs.
+- **Don't** put a real light behind every window. Most glow is a painted surface, and only a few real lights cast shadows.
+
+## Palette
+
+The shared list is `tools/look/palette.luau`. Add a colour there instead of typing a new one into a model.
+
+**Walls and ground** are dark, because haze and lamps lift them.
+
+| Name | Colour |
+|---|---|
+| `wallSlate` | 50, 52, 64 |
+| `wallBlue` | 40, 46, 66 |
+| `wallWarm` | 64, 54, 52 |
+| `wallBrown` | 72, 54, 46 |
+| `wallRust` | 78, 46, 42 |
+| `wallGrey` | 66, 64, 68 |
+| `trim`, `steel` | 34, 30, 34 / 46, 42, 46 |
+| `ground` | 54, 48, 53 |
+
+**Lit surfaces**, as they should look on screen:
+
+| Name | Colour | Main use |
+|---|---|---|
+| `amber`, `amberPale` | 253, 181, 61 / 255, 214, 130 | Most windows |
+| `orange`, `coral` | 255, 118, 48 / 255, 128, 112 | Windows, shops |
+| `cream`, `white` | 255, 240, 205 / 236, 240, 244 | Crowns, light rails |
+| `cyan`, `mint` | 70, 226, 232 / 84, 236, 200 | Offices, signs |
+| `blue`, `pink`, `red`, `lime` | 48, 120, 255 / 255, 66, 140 / 236, 62, 44 / 206, 232, 70 | Accents and signs |
+
+- **Neon parts look brighter than their `Part.Color`** and shift in hue. Use the calibrated `neon` colours in the palette, not the list above.
+- **Do** give a building one wall hue plus trim, and its neighbour another.
+- **Do** let two light colours lead a district, about 70 to 30, with a third in a few spots.
+- **Don't** use pure black or mid grey for walls.
+- ***Rule:* glowing violet is for portals only.** No other light, sign, cloud or glow has a hue from 245 to 310 degrees. Watch for pink light mixing with blue haze.
+
+## Voxel or smooth?
+
+*Rule:* solid things are voxel. Light and air are not.
+
+| Voxel | Smooth and soft |
+|---|---|
+| Buildings, props, vehicles, sign frames, trees | Light, glow, bloom, light cones |
+| Pictures and patterns on signs | Haze, clouds, steam |
+| Rubble and broken pieces | Rain, ripples, trails |
+| | Reflections, and the shape of the ground |
+
+| Thing | Block size |
+|---|---|
+| Building structure, and anything meant to break | 1 |
+| Vehicles, foliage, large sign patterns | 0.5 |
+| Fine relief and small props | 0.25, or off the grid |
+| Far towers | 2 to 4 |
+
+These sizes are for scenery. The game's voxel size, and whether weapons and characters are voxel, are still [undecided](GAME_DESIGN.md): ask.
+
+- **Do** merge blocks of one colour into bigger boxes.
+- **Don't** pixelate fog, light or rain to match the blocks.
+
+## Facades and storeys
+
+A flat box with windows on it is not a building. Depth below is measured from the wall: plus is towards the street.
+
+| Layer | Depth |
+|---|---|
+| Glass | -1 |
+| Wall | 0 |
+| Window frame, sill, hood | +0.15 to +1 |
+| Pipes, cooling units | +0.7 to +1.5 |
+| Ledges, balconies | +1.3 to +2.6 |
+| Signs | +3 or more, so ledges fit behind them |
+
+- A storey is 7 to 10 high. The ground floor is different: shop window, shutter or recessed door.
+- **Do** show at least four depths in every 24 studs of facade, with a shadow line at each storey.
+- **Do** leave two calm bays for each busy one.
+- **Do** break the outline: setbacks, one lopsided mass, roof clutter in two clusters, thin aerials. Neighbours differ in height by 20 or more.
+- **Do** try the grey test: one grey material, all lights off. If the facade looks flat, add depth before light.
+- **Don't** spread detail evenly, or repeat one facade next door.
 
 ## Windows
 
-Windows carry the picture.
+Hundreds of small, flat, sharp windows carry the picture.
 
-- Hundreds of small warm yellow-orange windows, in clusters, on dark walls.
-- About a third are lit. A few are cyan or pink.
+| Building | Lit | Colour |
+|---|---|---|
+| Ordinary | 20 to 40% | Mostly amber or orange |
+| Quiet | 8 to 20% | One colour |
+| Office | 30 to 50% | Cyan or mint, in long strips |
+| Landmark, one per district | 60 to 90% | Pale amber, in a full grid |
+
+- Overall about a third are lit. Panes are about 1 to 2 wide and 2 to 4 tall; on far towers they are larger.
+- **Do** light them in runs and patches, and leave whole dark areas. One colour and one pattern per building.
+- **Do** vary the brightness and put blinds, bars or dark shapes in some panes.
+- **Don't** scatter lit panes like noise, light them all, or blur them. A window is a crisp rectangle.
+- In the generator, `bright = 1` shows the exact colour without bloom, and 1.6 to 2.5 blooms.
 
 ## Signs
 
-Few but strong.
+Few but strong. Four kinds: shop sign, blade, billboard, and signs on a lattice gantry over a street.
 
-- Three scales: door, blade and billboard.
-- Cyan, pink, red, mint, yellow and white.
-- Abstract pixel patterns. No words.
-- Every sign colours the wall and ground near it.
-- Lattice gantries carry signs over the streets.
+| Kind | Size (wide x high) | Lowest edge above ground |
+|---|---|---|
+| Shop sign | 6 to 10 x 2 to 3 | 9 |
+| Blade | 3 to 4 x 12 to 18 | 12 |
+| Billboard | 16 x 12 and up | 18 |
 
-## Facades
+**Shape**
 
-Walls have depth: recessed balconies, railings, cooling units with fans, shutters, awnings, ducts, ledges and roof clutter. A flat box with a texture is not a building.
+- **Do** build it from a dark board, thin bright strokes in front, a rim and visible brackets. Strokes cover 25 to 40% of the face.
+- **Do** use original abstract patterns and simple pictures. No real words, brands or known symbols. Sector letters for finding your way are allowed.
+- **Do** let it colour the wall and ground near it.
+- **Don't** use plain glowing slabs, or give two neighbours the same colour.
 
-## Decks and street life
+**Movement**
 
-Stairs, bridges, lifts, shop fronts, stalls with coloured goods, benches, crates, barrel fires, lamps and puddles. A street should look used.
+- Signs move: strokes light up in sequence, light runs around a rim, a tube buzzes, a screen changes its picture. Each one is different and a few stay calm.
+- *Rule:* never a strobe. Stay below three flashes a second and respect the player's reduced motion setting.
 
-## Movement
+**One electrical unit**
 
-The city is never still: hover traffic in lanes above and below, a maglev, flickering signs, spinning fans, blinking beacons, steam, rain and ripples.
+- *Rule:* when any part of a sign is broken, the **whole sign** goes dark: every tube, panel, real light, and the glow on the wall and ground.
+- It dies believably: sparks at the hit, a short stutter, then dead grey glass. Pieces may fall. It stays dead until the round resets.
+- The same goes for lamps, screens, shop fronts and lit windows. Nothing glows on a piece that fell off.
+- So group everything that belongs to one sign in one folder. The server decides what is broken, and clients play the show.
+- This behaviour is **not built yet**. In the example, signs only flicker.
 
-This is scenery. Whether players get vehicles is undecided (see [game design](GAME_DESIGN.md)).
+## Streets, lamps and light rails
 
-## Ground
+A street should look used: stalls with coloured goods, crates, benches, planters, cables, vents, worn paint.
 
-The ground is **smooth and rolling**, on purpose the one thing that isn't blocky: dark wet soil, planted terraces and small parks, not bright grass hills. Blocky buildings sit on it.
+- **Lamps:** about 12 to 14 high, one every 40 or so, on alternating sides. Each makes a warm pool with a darker gap after it.
+- **Light rails:** long unbroken pale yellow lines along roads and decks, with soft bloom. They lead the eye and show edges you can fall from.
+- **Overhead:** cables, a bridge or a gantry in front of the sky.
+- **Clutter:** clusters of 3 to 6 against walls. Keep a clear lane at least 10 wide.
+- **Don't** let clutter create cover or block a sightline that the map layout didn't plan.
+
+## Atmosphere and depth
+
+Thick blue-teal haze swallows distant towers until only their windows show.
+
+| Distance | Look |
+|---|---|
+| 0 to 120, fighting range | Clear. Only thin mist near the ground |
+| 120 to 300 | Contrast drops and colours turn to blue |
+| Beyond 300 | Dark blue outlines with lit windows |
+
+- **Do** build three rows: near with full relief, middle with outline and ledges, far with outline and windows.
+- **Do** put local haze where light is: under lamps, around signs, in canyons. Soft, slow puffs.
+- **Do** put thin dark things in front: poles, rails, cables.
+- **Do** let the city fall away below the decks into lit haze. No visible bottom, no visible edge of the world.
+- **Do** keep real lumpy cloud in the sky, in at least two tones.
+- **Rain** is fine and slanted, faint when close, and never falls under a roof.
+- **Don't** let the far distance turn black, or let haze or rain cover a player in fighting range.
+
+## Wet ground
+
+The ground is **smooth**, on purpose: rolling dark soil, small parks, and wet streets. Buildings sit on it as blocks.
+
+- *Rule:* only reflections that the engine really renders. **No mirrored copies** of lights, signs or buildings under the floor.
+- **Do** make wet patches smoother and darker than the dry stone around them, uneven, and close to lights so that highlights land on them.
+- **Do** add soft ripples where rain falls.
+- **Don't** promise mirror images. How close the engine gets to a wet neon street is still being tested, and the result will be recorded here.
+- For PBR maps (roughness, metalness, emission) use `SurfaceAppearance` on a `MeshPart`.
+
+## Vehicles
+
+Our own hover vehicles, in 0.5 blocks: a dark body with a broken outline, a coloured glow underneath, pale lights in front and red ones behind.
+
+- Trails are thin, soft and smooth. They fade out.
+- Far traffic can be a few boxes with a trail.
+- **Do** use several lanes at different heights, above and below the player.
+- **Don't** fly through fighting space or shine into it like a muzzle flash.
+- This is scenery. Whether players can drive is [undecided](GAME_DESIGN.md).
 
 ## Portal spots
 
-Portals go only on designed spots, so each spot should look built for it.
+A portal spot is a **place on a wall where a player may put a portal**. It is not a portal, so an unused spot doesn't glow violet.
 
-- **A liquid energy wave** rolls across the whole sheet, edge to edge. Nothing centred: no swirl, vortex, radial pulse or centre glow, including while opening and closing.
-- **Not flat.** A bay steps inward in thin layers with trims, bolts and an inset light line. The energy has layers with parallax and real wave relief.
-- **No chunky frames.**
-- Violet light spills on the steps and floor.
+- Leave a clear flat wall, about 14 wide and 12 high, and 12 studs of free ground in front. No pipes, ledges, signs or cables. The `portals` lane decides the final size and makes the surface.
+- Mark it by its build: thin inward steps, trims, bolts, and a thin pale light line. It should look made for its wall.
+- An **open** portal is a liquid energy wave that rolls across the whole sheet, edge to edge, with layers, parallax and real relief. Violet light spills on the steps and floor.
+- **Don't** centre anything: no swirl, vortex, radial pulse or centre glow, including while opening and closing.
+- **Don't** use chunky frames.
 
-## Effects and fidelity
+## Interiors
 
-The blocks are simple; the rendering isn't. Use shadows, PBR materials (colour, normal and roughness maps), particles and haze. Surfaces should look wet where rain reaches.
+- Warm and brighter than the street, so a doorway reads as a destination from outside.
+- One main light per room, plus small accents. No rain, less haze.
+- Same rules for players: the wall behind a fighter is lit, or the fighter has a light rim.
+- Doors and ceilings leave room to jump and fight. Furniture sits against walls.
+- **Don't** make a flat glowing window look like an opening you can shoot through.
 
-## Making something new? Check this
+## Seeing enemies: pass or fail
 
-- [ ] Original: nothing copied from Cloudpunk or any other game.
-- [ ] Looks right at night, in rain and haze, next to warm windows and coloured signs.
-- [ ] No glowing violet, unless it's a portal.
-- [ ] Emissive colour is used in a few clear places, not all over.
-- [ ] **Models and buildings:** depth and layers, not flat boxes. Detail in clusters with calm areas between.
-- [ ] **Props:** belong on a used, wet street, and have PBR materials.
-- [ ] **Weapons and characters:** stand out from a dark background without using violet. Whether they're voxel is undecided, so ask.
-- [ ] **Effects:** particles and light that don't hide players. Nothing that looks like a portal unless it is one.
-- [ ] **UI:** our own design, readable over both dark streets and bright signs.
-- [ ] Seen in game, not only in the modelling tool.
+*Rule:* a scene that fails this test is not finished, however good it looks.
 
-Budgets and import steps are in [the art pipeline](ART_PIPELINE.md).
+Put a standing player in **dark clothes** at **20, 60 and 120 studs**, with rain on. Check each of these places, standing still and moving:
+
+- [ ] on the street, between two lamps
+- [ ] on a deck
+- [ ] in an alley or the darkest gap
+- [ ] against the haze
+
+It passes when someone who doesn't know where to look finds the player right away, in every place and at every distance. As a check on that, the player and the area directly behind should differ by about 35 in brightness:
+
+```
+python3 tools/look/measure.py patch capture.png x y w h    # once on the player, once on the background
+```
+
+Test at low, middle and high graphics quality too, because light and haze change with it.
+
+- **Do** fix a failure with a light pool, bright wet ground or haze **behind** the player, a rim light, or a subtle outline.
+- **Don't** fix it with ambient light until the picture turns grey.
+- An outline must not show players through walls. Whether we use one is a design decision: ask.
+
+The example scene has **not** been through this test.
+
+## Budgets
+
+Starting limits for a scene the size of the example (about 220 x 220 studs plus skyline). The generator stops if a scene is over the first three.
+
+| Item | Limit |
+|---|---|
+| Parts | 20,000 |
+| Real lights | 60 |
+| Lights with shadows | 8 |
+
+- No frame rate has been measured yet, on any device. A full map needs its own budget.
+- Merge boxes, and turn off shadows and collision on fine relief.
+- Triangle budgets are in [the art pipeline](ART_PIPELINE.md).
+
+## Building rules
+
+- *Rule:* **no two visible faces in one plane.** They flicker. Put an overlay at least 0.15 above the surface, or cut the surface away below it.
+- *Rule:* **map parts are `Locked` and `Anchored`**, so nobody drags them by accident.
+- Decoration has no collision, touch or query. Players and shots never catch on it.
+- Structure sits on the 1-stud grid, in pieces that can later break into solid chunks.
+- Tuning numbers for moving things go in `src/shared/Config`.
+
+## Weapons, characters, effects and UI
+
+- **Weapons and characters** stand out from a dark background without violet. Whether they're voxel is undecided, so ask.
+- **Effects** never hide a player, and nothing looks like a portal unless it is one.
+- **UI** is our own design, readable over both dark streets and bright signs.
+
+## Checklist for reviewers
+
+Ask for screenshots from fixed cameras, without UI. The reviewer isn't the person who built it.
+
+- [ ] **Players:** passes the test above. This one is never waived.
+- [ ] **Original:** nothing copied from Cloudpunk or any other game, layouts included. No real words or brands.
+- [ ] **Light:** `measure.py` output is in the PR, with a reason for anything outside the range.
+- [ ] **Colour:** warm lights, cold air, quiet walls. No violet except for portals.
+- [ ] **Depth:** four depths per facade, broken outlines, three rows in the distance.
+- [ ] **Windows and signs:** crisp, in runs, no two neighbours alike. Nothing strobes.
+- [ ] **Smooth things are smooth:** haze, rain, clouds, trails, glow.
+- [ ] **Ground:** no mirrored copies below it.
+- [ ] **Portal spots:** flat, clear and recognisable, without violet.
+- [ ] **Build:** no flickering faces, parts locked, decoration without collision, within budget.
+- [ ] **Honest:** seen in game, not only in the tool. The PR says what wasn't tested, and placeholders are labelled.
+
+Import steps are in [the art pipeline](ART_PIPELINE.md).
