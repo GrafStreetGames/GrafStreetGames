@@ -327,10 +327,10 @@ function Fittings.roofUnit(
 	)
 	kit:box(
 		x + 1,
-		y + h + 1.25,
+		y + h + 1.1,
 		z + 0.7 + size / 2,
 		size,
-		0.2,
+		0.3,
 		0.6,
 		tone.pale,
 		{ detail = true, shadow = false }

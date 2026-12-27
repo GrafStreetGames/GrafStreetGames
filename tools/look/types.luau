@@ -13,6 +13,12 @@ export type BoxOptions = {
 	transparency: number?,
 	reflectance: number?,
 	shadow: boolean?,
+	-- false lets raycasts (shots, cameras) through a part that still stops players.
+	query: boolean?,
+	-- Name of the baked part ("Solid" if left out). test-connected checks that both ends of a "Rail" or "Cable" are held.
+	name: string?,
+	-- Turned around its middle, in radians: yaw around y, then pitch around its own x. For thin metal, see Rails.bar.
+	turn: { yaw: number, pitch: number }?,
 }
 
 export type Box = {

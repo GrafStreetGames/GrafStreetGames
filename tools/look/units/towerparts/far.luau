@@ -559,6 +559,7 @@ local function accents(context: Context, block: Plan.Block)
 				{ 53, tall - 150, 3, 16 },
 			}
 		do
+			front:box(hook[1], hook[2], hook[3], hook[4], -6, 2.5, "trim")
 			front:pane(2.6, hook[1], hook[2], hook[3], hook[4], GUI.amber, nil, GLOW)
 		end
 	elseif block.name == "T08" then
@@ -611,7 +612,7 @@ function Far.tower(kit: Kit, block: Plan.Block, seed: number)
 			{ detail = true }
 		)
 		for z = block.z + 6, block.z + block.d - 6, 10 do
-			kit:glow(road.x + 3, low - 0.6, z, road.w - 6, 0.5, 1, "lampSoft", { detail = true })
+			kit:glow(road.x + 3, low - 0.4, z, road.w - 6, 0.5, 1, "lampSoft", { detail = true })
 		end
 	end
 	Shape[look.shape](context, rect, low, block.top)
@@ -663,7 +664,7 @@ function Far.roof(kit: Kit, block: Plan.Block, seed: number)
 		rect.w = road.x + road.w + 5 - block.x
 		kit:glow(
 			road.x + 2,
-			low - 0.5,
+			low - 0.4,
 			block.z + block.d - 3,
 			road.w - 4,
 			0.4,

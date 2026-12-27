@@ -3,6 +3,7 @@
 local Kit = require("../../kit")
 local Palette = require("../../palette")
 local Plan = require("../../plan")
+local Rails = require("../../rails")
 local Shapes = require("./Shapes")
 
 type Kit = Kit.Kit
@@ -105,6 +106,10 @@ local function monument(kit: Kit)
 		kit:box(m.x - 4.6, y, m.z - 4, 0.6, 0.6, 8, "steel", detail)
 		kit:box(m.x + 4, y, m.z - 4, 0.6, 0.6, 8, "steel", detail)
 	end
+	-- Ties from the core out to both rings.
+	for _, y in { 11.1, 19.1 } do
+		kit:box(m.x - 4.3, y, m.z - 0.2, 8.6, 0.4, 0.4, "steel", detail)
+	end
 	for _, side in { -1.3, 1.05 } do
 		kit:glow(m.x + side, 6, m.z + 1, 0.25, 21, 0.25, "blue", { detail = true, mirror = true })
 	end
@@ -190,19 +195,19 @@ local function stall(kit: Kit)
 	end
 	kit:box(x - 1.8, 10.6, z + 8.5, wide + 3.6, 0.5, 0.4, "trimLight", detail)
 	kit:glow(x - 1.3, 10.4, z + 8.4, wide + 2.6, 0.2, 0.3, "lampSoft", { detail = true, mirror = true })
-	kit:glow(x + 3.5, 9.15, z + 2, 6, 0.25, 2, "amberHot", { detail = true, mirror = true })
+	kit:glow(x + 3.5, 9.5, z + 2, 6, 0.25, 2, "amberHot", { detail = true, mirror = true })
 	-- Chimney with a cap, crooked by one step.
 	kit:box(x + 2, 9.8, z + 1.4, 1.2, 3, 1.2, "steel", detail)
 	kit:box(x + 2.4, 12.8, z + 1.4, 1.2, 2, 1.2, "steel", detail)
 	kit:box(x + 2, 14.8, z + 1, 2, 0.4, 2, "trimLight", detail)
 	-- String lights from the canopy to the lamp post.
-	local from, to = { x + wide + 1, 10, z + 7 }, { -24, 9, 23.5 }
-	Shapes.string(kit, from, to, 2.4)
+	local from, to = { x + wide + 1, 10.9, z + 7 }, { -24, 9, 23.5 }
+	Rails.cable(kit, from, to, 2.4, 0.2, "black")
 	for bulb = 1, 6 do
 		local a = bulb / 7
 		kit:glow(
 			from[1] + (to[1] - from[1]) * a - 0.25,
-			from[2] + (to[2] - from[2]) * a - 2.4 * 4 * a * (1 - a) - 0.7,
+			from[2] + (to[2] - from[2]) * a - 2.4 * 4 * a * (1 - a) - 0.55,
 			from[3] + (to[3] - from[3]) * a - 0.25,
 			0.5,
 			0.6,
@@ -286,8 +291,9 @@ local function vehicle(kit: Kit)
 	for _, z in { 0.8, 5.7 } do
 		kit:glow(x0 - 0.15, y0 + 1.6, z0 + z, 0.2, 0.6, 1.5, "lampSoft", { detail = true })
 	end
-	kit:glow(x0 + 9, y0 + 6.05, z0 + 5.2, 1.5, 0.25, 0.8, "amber", { detail = true })
-	kit:box(x0 + 11.5, y0 + 5.6, z0 + 1.6, 0.25, 3, 0.25, "steel", soft)
+	kit:box(x0 + 9.2, y0 + 4.6, z0 + 5.3, 1.1, 1.4, 0.6, "trim", soft)
+	kit:glow(x0 + 9, y0 + 6, z0 + 5.2, 1.5, 0.25, 0.8, "amber", { detail = true })
+	kit:box(x0 + 11.5, y0 + 4.8, z0 + 1.6, 0.25, 3.8, 0.25, "steel", soft)
 	kit:box(x0 + 13, y0 + 5, z0 + 2.5, 3, 0.8, 3, "wood", detail)
 	for _, x in { 2, 14 } do
 		kit:box(x0 + x, 0, z0 + 1.5, 1.5, 0.9, 1, "steel", detail)
@@ -473,7 +479,7 @@ local function clutter(kit: Kit)
 			{ 0.9, 3.1, 0.7, 0.8, 0.9, "orange" },
 			{ 0.7, 3.7, 0.9, 0.5, 0.6, "amberHot" },
 			{ 1.2, 4.3, 0.9, 0.35, 0.5, "orange" },
-			{ 0.6, 5.1, 1.2, 0.25, 0.25, "orange" },
+			{ 1.3, 4.75, 1.1, 0.25, 0.3, "orange" },
 		}
 	do
 		kit:glow(
@@ -548,12 +554,20 @@ local function edges(kit: Kit)
 		if index % 2 == 1 then
 			kit:glow(east - 1.7, 3.6, z - 0.1, 1.8, 0.3, 1.8, "amber", { detail = true })
 		end
-		Shapes.rail(kit, "z", east - 1.2, 0, z + 1.6, long - 1.6, 6, true)
+		-- From one stone post into the next.
+		local open = if index == 5 then "post" else "wall"
+		Rails.run(kit, {
+			{ east - 0.8, 0, z + 1.4 },
+			{ east - 0.8, 0, if index == 5 then south - Rails.edge else z + long + 0.2 },
+		}, { gap = 6, from = "wall", to = open })
 		z += long
 	end
-	Shapes.rail(kit, "z", east - 0.8, 0, z, south - z, 6, true)
-	Shapes.rail(kit, "x", Plan.podium.x, 0, south - 0.8, Plan.podium.w, 8)
-	Shapes.rail(kit, "z", Plan.podium.x, 0, 28, south - 29, 8)
+	local west = Plan.podium.x + Rails.edge
+	Rails.run(
+		kit,
+		{ { east - 0.8, 0, south - Rails.edge }, { west, 0, south - Rails.edge }, { west, 0, 28 } },
+		{ gap = 8, from = "joined" }
+	)
 	-- Low lit kerb along the drop.
 	kit:box(east - 3.2, 0, plaza.z, 0.6, 0.4, 136, "kerb")
 end
