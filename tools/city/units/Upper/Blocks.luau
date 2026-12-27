@@ -1395,6 +1395,8 @@ return function(k: Kit.Kit)
 		if b.name == "Office north" or b.name == "Hotel" then
 			local f = faces[if (x0 + x1) > 0 then 2 else 1]
 			local a = f.from + 8 + i % 3
+			-- At the north-west one a lower wing stands against the foot of the lift: it starts above that roof.
+			local low = if x0 + x1 < 0 and z0 + z1 < 0 then 33 else 19
 			if open[f.name] then
 				for _, side in { -3, 2.6 } do
 					f.box(
@@ -1402,7 +1404,7 @@ return function(k: Kit.Kit)
 						"lift guide",
 						a + side,
 						a + side + 0.4,
-						UP + 18,
+						UP + low - 1,
 						roof,
 						0,
 						2.6,
@@ -1413,13 +1415,13 @@ return function(k: Kit.Kit)
 				local px, pz = f.point(a, 1.6)
 				local group = k.mover(
 					"glass lift",
-					k.CF.new(px, UP + 19, pz),
-					{ { "lift", Studs = roof - UP - 29, Seconds = 9 + index % 3, Wait = 3 } },
+					k.CF.new(px, UP + low, pz),
+					{ { "lift", Studs = roof - UP - 7 - low, Seconds = 9 + index % 3, Wait = 3 } },
 					{ range = 450, phase = index * 3 }
 				)
 				local alongZ = f.way[1] ~= 0
 				local function cab(name, up, h, deep, wide, rgb, o)
-					local cf = k.CF.new(px, UP + 19 + up + h / 2, pz)
+					local cf = k.CF.new(px, UP + low + up + h / 2, pz)
 					k.part(group, name, if alongZ then { deep, h, wide } else { wide, h, deep }, cf, rgb, o)
 				end
 				cab("lift floor", 0, 0.6, 2.6, 5.2, Lib.EDGE, { solid = false })
