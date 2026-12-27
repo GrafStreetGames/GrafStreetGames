@@ -6,10 +6,13 @@ local Kit = require("../../kit")
 local Layout = require("../../layout")
 local Palette = require("../../palette")
 local Rails = require("../../../look/rails")
+local Under = require("../Under/shared")
 
 local INLAY = { 112, 112, 124 }
 local SLAT = { 176, 112, 64 }
-local COOL = { 46, 146, 158 }
+local COOL = { 40, 146, 164 }
+local WARM_WAY = { 196, 108, 40 }
+local DARK = { 60, 64, 82 }
 
 return function(k: Kit.Kit)
 	local cos, sin, rad = math.cos, math.sin, math.rad
@@ -32,31 +35,132 @@ return function(k: Kit.Kit)
 		p:SetAttribute("At", at % 1)
 	end
 
-	-- Inlays: two bands of wet dark stone round the column, spokes of pale stone, and a cool line round B that runs.
+	-- Inlays: two bands of dark stone round the column, and darker stone under the glass, so that the plaza reads as
+	-- the night layer from the bright rim. Stepped stone frames the pools that stand on it, a groove holds the ring
+	-- of B, and one set of lines shows the ways: cool to the gates and the tunnels, warm to the stairs.
 	curve("PlazaFloor", "inlay", 17, 22, PLAZA - 0.2, PLAZA + 0.12, 0, 360, 11.25, { 34, 36, 46 }, flat, nil)
 	curve("PlazaFloor", "inlay edge", 22, 23, PLAZA - 0.2, PLAZA + 0.22, 0, 360, 7.5, INLAY, flat, nil)
-	for i = 0, 7 do
-		local a = i * 45 + 22.5
-		part("PlazaFloor", "spoke", { 46, 0.3, 1.2 }, polar(46.5, a, PLAZA + 0.02), INLAY, flat)
-		for _, e in { -1, 1 } do
+	-- The basins that Under/Ground cuts into the plaza floor for its puddles: the same places and the same three
+	-- ellipses there, or the dark stone here would lie over the water.
+	local blobs: { { number } } = {}
+	for i = 0, 6, 2 do
+		local turn = rad(i * 45 + 11) + 0.35
+		local x, z = math.floor(46 * cos(turn) / 2 + 0.5) * 2, math.floor(46 * sin(turn) / 2 + 0.5) * 2
+		local h, g = Under.hash(x, z), Under.hash(z, x)
+		table.insert(blobs, { x, z, 3.5 + h * 2, 3 + g * 2 })
+		table.insert(blobs, { x + (h - 0.5) * 7, z + 3 + g * 2, 2.5 + g * 1.5, 2.2 + h })
+		table.insert(blobs, { x - (g - 0.5) * 7, z - 3 - h * 2, 2 + h, 2.5 + g })
+	end
+	local function basin(x: number, z: number): boolean
+		for _, o in blobs do
+			if ((x - o[1]) / o[3]) ^ 2 + ((z - o[2]) / o[4]) ^ 2 < 1 then
+				return true
+			end
+		end
+		return false
+	end
+	-- Whether the 2-stud floor step at this place is cut away.
+	local function cut(x: number, z: number): boolean
+		return basin(math.floor(x / 2) * 2 + 1, math.floor(z / 2) * 2 + 1)
+	end
+	k.cells(2, -48, -48, 48, 48, function(x, z)
+		local d = Layout.radius(x, z)
+		return d > 22.6 and d < 47.6 and not cut(x, z) and "dark"
+	end, function(_, x0, z0, x1, z1)
+		k.box("PlazaFloor", "dark stone", x0, PLAZA, z0, x1, PLAZA + 0.05, z1, DARK, flat)
+	end)
+	-- A stepped stone edge round every basin, one stone along each open step.
+	for x = -59, 59, 2 do
+		for z = -59, 59, 2 do
+			if not cut(x, z) then
+				continue
+			end
+			for n, way in { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } } do
+				local dx, dz = way[1], way[2]
+				local mx, mz = x + dx * 1.15, z + dz * 1.15
+				if cut(x + dx * 2, z + dz * 2) or math.abs(Layout.radius(mx, mz) - 48) < 2 then
+					continue
+				end
+				part(
+					"PlazaFloor",
+					"pool kerb",
+					{ if dz == 0 then 0.5 else 2.3, 0.5, if dz == 0 then 2.3 else 0.5 },
+					CF.new(mx, PLAZA + 0.02 + n * 0.025, mz),
+					INLAY,
+					flat
+				)
+			end
+		end
+	end
+	-- The groove of the capture ring (units/Play/Objectives): a dark bed between two stone lips. Where it meets a basin
+	-- it runs on as a low causeway over the water.
+	local function groove(name: string, r: number, wide: number, top: number, rgb: { number })
+		curve(
+			"PlazaFloor",
+			name,
+			r - wide / 2,
+			r + wide / 2,
+			PLAZA - 0.2,
+			PLAZA + top,
+			0,
+			360,
+			5,
+			rgb,
+			flat,
+			nil
+		)
+	end
+	groove("ring bed", 48, 2.6, 0.1, { 24, 26, 34 })
+	groove("ring lip", 47.25, 0.56, 0.28, DARK)
+	groove("ring lip", 48.75, 0.56, 0.28, DARK)
+	local function out(deg: number): any
+		return V.new(cos(rad(deg)), 0, sin(rad(deg)))
+	end
+	-- An arrow head on the floor, its tip `d` studs from the middle, pointing out (1) or in (-1).
+	local function arrow(deg: number, d: number, way: number, size: number, rgb: { number })
+		local forward = out(deg) * way
+		local side = V.new(-forward.Z, 0, forward.X)
+		local tip = out(deg) * d + V.new(0, PLAZA + 0.24, 0)
+		for n, s in { -1, 1 } do
+			local run = (forward + side * s).Unit
 			part(
 				"PlazaFloor",
-				"chevron",
-				{ 5, 0.3, 0.8 },
-				polar(43, a + e * 2.6, PLAZA + 0.06) * CF.Angles(0, rad(e * 35), 0),
-				{ 190, 150, 80 },
-				flat
+				"arrow",
+				{ 0.4, 0.2, size },
+				CF.lookAlong(tip - run * (size / 2 - 0.2) + V.new(0, (n - 1) * 0.03, 0), run),
+				rgb,
+				Palette.GLOW
 			)
 		end
 	end
-	for i = 0, 47 do
-		local a = i * 7.5 + 3.75
-		if i % 3 ~= 2 then
+	-- Cool: from the gates of the column (north and south) and out to the tunnels (east and west).
+	for _, deg in { 0, 90, 180, 270 } do
+		local gate = deg % 180 == 90
+		local from = if gate then 16 else 23.4
+		local side = V.new(-out(deg).Z, 0, out(deg).X)
+		for _, s in { -1, 1 } do
+			local mid = out(deg) * ((from + 45.8) / 2) + side * (s * 2.4) + V.new(0, PLAZA + 0.2, 0)
 			lit(
-				part("Glow", "plaza line", { 0.4, 0.2, 4.4 }, polar(37, a, PLAZA + 0.16), COOL, Palette.GLOW),
+				part(
+					"Glow",
+					"way line",
+					{ 0.3, 0.24, 45.8 - from },
+					CF.lookAlong(mid, out(deg)),
+					COOL,
+					Palette.GLOW
+				),
 				"line",
-				a / 360
+				deg / 360
 			)
+		end
+		for n = 0, 2 do
+			arrow(deg, if gate then 17 + n * 3 else 42 + n * 1.8, if gate then -1 else 1, 2.6, COOL)
+		end
+	end
+	-- Warm: to the foot of each plaza stair.
+	for _, deg in DIAGONALS do
+		for n = 0, 2 do
+			arrow(deg, 24.4 + n * 1.7, 1, 3.4, WARM_WAY)
 		end
 	end
 	-- Warm slats on the arcade wall, in bays of three: the lit wall behind whoever stands on the plaza.
@@ -91,21 +195,22 @@ return function(k: Kit.Kit)
 			)
 		end
 	end
-	-- Lamps hung under the gallery edge light the floor between the stairs.
+	-- Lamps hung under the gallery edge throw warm and cool pools between the stairs.
 	for i = 0, 5 do
 		local a = i * 60 + 75
 		if near(a, DIAGONALS, 9) then
 			a += 12
 		end
+		local rgb = if i % 2 == 0 then { 255, 158, 92 } else { 66, 220, 236 }
 		local lamp = part(
 			"Glow",
 			"gallery lamp",
 			{ 0.8, 0.5, 3 },
 			polar(R_GALLERY + 3.4, a, GALLERY - 2.4),
-			Palette.WARM,
+			{ math.floor(rgb[1] * 0.8), math.floor(rgb[2] * 0.8), math.floor(rgb[3] * 0.8) },
 			Palette.GLOW
 		)
-		k.light(lamp, Palette.WARM, 44, 1.3, i == 0 or i == 3)
+		k.light(lamp, rgb, 40, if i % 2 == 0 then 1.4 else 1.8, i == 0 or i == 3)
 	end
 
 	-- The plaza stairs are solid: panel ribs and a low light line break up their tall sides.

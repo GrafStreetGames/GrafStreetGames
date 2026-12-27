@@ -59,7 +59,7 @@ return function(k: Kit.Kit)
 		360,
 		7.5,
 		Shared.BRICK,
-		{ material = "Brick" },
+		{ material = "Concrete" },
 		function(mid)
 			return near(mid, { 0, 180 }, 11)
 		end
@@ -105,11 +105,26 @@ return function(k: Kit.Kit)
 		on("UnderWalls", "arcade sill", front, mid, 0, GALLERY - 4.2, GALLERY - 3.5, 0, 1.1, 9.4, Shared.TRIM)
 		local kind = math.floor(hash(i, 4) * 4)
 		if kind == 0 then
-			-- A lit hatch: warm room, two bars, a shelf of goods.
-			on("Glow", "shop window", front, mid, 0, PLAZA + 3, PLAZA + 7.6, 0, 0.2, 6.4, Shared.ORANGE, GLOW)
-			for _, s in { -1.1, 1.1 } do
-				on("UnderWalls", "bar", front, mid, s, PLAZA + 3, PLAZA + 7.6, 0.2, 0.2, 0.3, Shared.TRIM)
+			-- A lit stall with depth: jambs, shelves of goods, a keeper, a lamp and a counter under an awning.
+			local cloth = Shared.CLOTH[i % 4 + 1]
+			on(
+				"Glow",
+				"shop window",
+				front,
+				mid,
+				0,
+				PLAZA + 3,
+				PLAZA + 7.8,
+				0,
+				0.2,
+				6.8,
+				Shared.BACKLIT[2],
+				GLOW
+			)
+			for _, s in { -3.7, 3.7 } do
+				on("UnderWalls", "jamb", front, mid, s, PLAZA, PLAZA + 7.8, 0, 1.7, 0.6, Shared.TRIM)
 			end
+			on("UnderWalls", "head", front, mid, 0, PLAZA + 7.8, PLAZA + 8.5, 0, 1.9, 8.2, Shared.FOOT)
 			on(
 				"UnderWalls",
 				"counter",
@@ -117,54 +132,100 @@ return function(k: Kit.Kit)
 				mid,
 				0,
 				PLAZA,
-				PLAZA + 3,
+				PLAZA + 2.7,
 				0,
-				1.2,
-				7,
+				1.6,
+				6.8,
 				Shared.RUST,
 				{ material = "CorrodedMetal", solid = false }
 			)
 			on(
 				"UnderWalls",
-				"awning",
+				"counter top",
 				front,
 				mid,
 				0,
-				PLAZA + 8,
-				PLAZA + 8.4,
+				PLAZA + 2.7,
+				PLAZA + 3.05,
 				0,
-				2.2,
-				8,
-				Shared.CLOTH[i % 4 + 1]
+				1.85,
+				6.8,
+				Shared.TRIM
 			)
-			on(
-				"UnderWalls",
-				"awning flap",
-				front,
-				mid,
-				0,
-				PLAZA + 7.4,
-				PLAZA + 8,
-				2.0,
-				0.2,
-				7.8,
-				Shared.CLOTH[i % 4 + 1]
-			)
+			on("UnderWalls", "shelf", front, mid, 0, PLAZA + 5.4, PLAZA + 5.65, 0.2, 0.5, 6.8, Shared.TRIM)
 			for g = -1, 1 do
+				local high = 0.7 + hash(i, g) * 0.8
+				local patch = Shared.CLOTH[(i + g) % 4 + 1]
 				on(
 					"UnderWalls",
 					"goods",
 					front,
 					mid,
-					g * 2.1,
-					PLAZA + 3,
-					PLAZA + 3.6 + hash(i, g) * 0.7,
+					g * 2.2,
+					PLAZA + 5.65,
+					PLAZA + 5.65 + high,
+					0.2,
 					0.45,
-					0.6,
-					1.2,
-					Shared.PATCH[(i + g) % 4 + 1]
+					1.1,
+					patch
 				)
 			end
+			on(
+				"UnderWalls",
+				"keeper",
+				front,
+				mid,
+				-1.3,
+				PLAZA + 2.7,
+				PLAZA + 4.8,
+				0.7,
+				0.7,
+				1.4,
+				{ 96, 118, 100 }
+			)
+			on(
+				"UnderWalls",
+				"keeper head",
+				front,
+				mid,
+				-1.3,
+				PLAZA + 4.8,
+				PLAZA + 5.7,
+				0.75,
+				0.55,
+				0.9,
+				{ 172, 128, 100 }
+			)
+			on(
+				"UnderWalls",
+				"lamp cord",
+				front,
+				mid,
+				1.9,
+				PLAZA + 7,
+				PLAZA + 7.8,
+				1.1,
+				0.15,
+				0.15,
+				Shared.TRIM
+			)
+			on(
+				"Glow",
+				"hanging lamp",
+				front,
+				mid,
+				1.9,
+				PLAZA + 6.4,
+				PLAZA + 7,
+				0.75,
+				0.85,
+				0.85,
+				Shared.PALE,
+				GLOW
+			)
+			on("UnderWalls", "half blind", front, mid, 1.8, PLAZA + 6.9, PLAZA + 7.8, 1.45, 0.15, 3, cloth)
+			on("UnderWalls", "awning", front, mid, 0, PLAZA + 8.6, PLAZA + 9, 0, 2.4, 8.4, cloth)
+			on("UnderWalls", "awning flap", front, mid, 0, PLAZA + 8, PLAZA + 8.6, 2.2, 0.2, 8.2, cloth)
 		elseif kind == 1 then
 			on(
 				"UnderWalls",

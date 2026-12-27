@@ -4,6 +4,7 @@ local Common = require("./common")
 local Family = require("./family")
 local Kit = require("../../kit")
 local Layout = require("../../layout")
+local Marks = require("./marks")
 local Palette = require("../../palette")
 
 local STEEL = { 98, 100, 112 }
@@ -19,15 +20,7 @@ return function(k: Kit.Kit, t: Layout.Tower)
 	local cx, cz = (b[1] + b[3]) / 2, (b[2] + b[4]) / 2
 	local g0, g1 = cx - 10, cx + 10
 	local FAR = Common.FAR_METAL
-	local MARK = {
-		"##......",
-		"###.....",
-		"###.....",
-		"###...##",
-		"###..###",
-		"###..###",
-		"###..###",
-	}
+	local MARK = Marks.TESSUM
 	Family.build(k, t, c.glow, MARK)
 	local rect = Family.shaftRect(t)
 	local corner = { -1, 1 }

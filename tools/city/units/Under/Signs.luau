@@ -1,77 +1,105 @@
---!strict
--- Neon signs of the old street: a picture in voxels on a dark board held by brackets. One group per sign, so that a
--- sign stays one electrical unit; some pictures breathe slowly. The nearest signs also light the ground below them.
+-- Neon signs of the old street, all living signs (tools/city/parts/LiveSigns): each is one electrical unit that
+-- goes dark when any part of it is hit. The signs of the plan hang flat on their walls; blades stand out along the
+-- streets, so that they are seen down the whole view.
 local Kit = require("../../kit")
 local Layout = require("../../layout")
+local LiveSigns = require("../../parts/LiveSigns")
 local Shared = require("./shared")
 
-local PICTURES = { "bowl", "fish", "cup", "bolt", "eye", "drop", "key", "moon", "house", "arrow" }
-local LIT = 8
+local LIT = 8 -- the nearest signs carry a real light, which dies with them
+local FLAT = { "screen", "arrow", "tube", "shop" }
+local SHOPS = { "RAMU", "UDO", "MOKA", "VOLT" }
+local BLADES = { "UDO", "KAI", "VOX", "ZIM", "ART", "DOM", "OKA", "LUM", "TEA" }
+local COLOURS = { "orange", "cyanHot", "amber", "lime", "pink" }
+local MOST = 22 -- blades
+
+local function face(n: { number }): any
+	return if n[1] > 0 then "+x" elseif n[1] < 0 then "-x" elseif n[2] > 0 then "+z" else "-z"
+end
 
 return function(k: Kit.Kit)
-	local abs = math.abs
 	local signs, WAY = Layout.signs, Layout.WAY
-	local GLOW, DECOR = Shared.GLOW, Shared.DECOR
-	local part, CF = k.part, k.CF
 	local order = {}
 	for i, s in signs do
 		table.insert(order, { i = i, s = s, d = Layout.radius(s.at[1], s.at[2]) })
 	end
 	table.sort(order, function(a, b)
-		return a.d < b.d
+		if a.d ~= b.d then
+			return a.d < b.d
+		end
+		return a.i < b.i
 	end)
 	for rank, entry in order do
 		local i, s = entry.i, entry.s
-		local n = WAY[s.face]
-		local mid = 14.5
-		local group = `Sign {i}`
-		local rgb = { s.rgb[1], s.rgb[2], s.rgb[3] }
-		local function piece(
-			where: string,
-			name: string,
-			along: number,
-			y: number,
-			d0: number,
-			d1: number,
-			w: number,
-			h: number,
-			colour,
-			options
-		)
-			local size = if n[1] ~= 0 then { d1 - d0, h, w } else { w, h, d1 - d0 }
-			local d = (d0 + d1) / 2
-			local at =
-				CF.new(s.at[1] + n[1] * d + abs(n[2]) * along, y, s.at[2] + n[2] * d + abs(n[1]) * along)
-			return part(where, name, size, at, colour, options)
+		local kind = FLAT[(i - 1) % #FLAT + 1]
+		local circuit = LiveSigns.place(k, kind :: any, {
+			face = face(WAY[s.face]),
+			x = s.at[1] + WAY[s.face][1] * 0.03,
+			y = 14.47,
+			z = s.at[2] + WAY[s.face][2] * 0.03,
+		}, {
+			colour = COLOURS[i % #COLOURS + 1],
+			name = if kind == "shop" then SHOPS[i % #SHOPS + 1] else nil,
+			light = rank <= LIT,
+		})
+		-- Short, so that no light comes through the floor of the upper city.
+		for _, item in circuit:GetDescendants() do
+			if item:IsA("PointLight") then
+				item.Range = 12
+			end
 		end
-		-- Along the wall, "left" of the reader is the other way on two of the four faces.
-		local flip = if n[1] > 0 or n[2] < 0 then -1 else 1
-		local board = piece(group, "board", 0, mid, 1.4, 2.1, 12.6, 10, { 16, 15, 22 }, DECOR)
-		for _, e in { -1, 1 } do
-			piece(group, "bracket", e * 5, mid + 3.4, 0, 1.4, 0.4, 0.4, Shared.STEEL, DECOR)
-			piece(group, "bracket", e * 5, mid - 3.4, 0, 1.4, 0.4, 0.4, Shared.STEEL, DECOR)
-			piece(group, "frame", 0, mid + e * 5.2, 1.5, 2.3, 13.2, 0.4, Shared.STEEL, DECOR)
-			piece(group, "frame", e * 6.45, mid, 1.5, 2.3, 0.3, 10, Shared.STEEL, DECOR)
+	end
+
+	local _, long = Shared.walls()
+	local taken: { { number } } = {}
+	for _, sign in signs do
+		table.insert(taken, { sign.at[1], sign.at[2] })
+	end
+	local blades = 0
+	-- Walls in the courts and along the judged streets get their signs first.
+	local hot = { { -384, 0 }, { 384, 0 }, { -94, -200 }, { -80, -150 }, { 250, -110 }, { 0, -300 } }
+	local function far(run): number
+		local least = math.huge
+		for _, p in hot do
+			least = math.min(least, (run.x - p[1]) ^ 2 + (run.z - p[2]) ^ 2)
 		end
-		local where = if rank <= 16
-			then k.mover(
-				`Sign {i} picture`,
-				CF.new(s.at[1], mid, s.at[2]),
-				{ { "pulse", Dim = 0.45, Seconds = 3 + i % 4 * 0.7 } },
-				{ phase = i, range = 300 }
-			)
-			else group
-		local art = Shared.ART[PICTURES[(i - 1) % #PICTURES + 1]]
-		Shared.pixels(art, 1.2, function(along, up, wide)
-			piece(where, "picture", along * flip, mid + up, 2.1, 2.45, wide, 1.2, rgb, GLOW)
-		end)
-		if rank <= LIT then
-			local tint = {
-				math.min(255, rgb[1] * 1.5),
-				math.min(255, rgb[2] * 1.5),
-				math.min(255, rgb[3] * 1.5),
-			}
-			Shared.down(k, board, tint, 30, 2, 150)
+		return least
+	end
+	local order2 = table.clone(long)
+	table.sort(order2, function(a, b)
+		if far(a) ~= far(b) then
+			return far(a) < far(b)
+		end
+		return a.x * 1000 + a.z < b.x * 1000 + b.z
+	end)
+	for _, run in order2 do
+		if run.flush or run.tower then
+			continue
+		end
+		for at = run.at - run.wide / 2 + 5, run.at + run.wide / 2 - 5, 9 do
+			if blades >= MOST then
+				break
+			end
+			local n = WAY[run.face]
+			local x = if n[1] ~= 0 then run.plane else at
+			local z = if n[1] ~= 0 then at else run.plane
+			local free = Layout.radius(x, z) < 360
+			for _, t in taken do
+				free = free and (t[1] - x) ^ 2 + (t[2] - z) ^ 2 > 34 * 34
+			end
+			if not free then
+				continue
+			end
+			blades += 1
+			table.insert(taken, { x, z })
+			-- A little off the round numbers: no face of a bracket in one plane with a pipe or a window behind it.
+			local bx = x + if n[1] ~= 0 then n[1] * 0.03 else 0.03
+			local bz = z + if n[1] ~= 0 then 0.03 else n[2] * 0.03
+			LiveSigns.place(k, "blade", { face = face(n), x = bx, y = 15.73, z = bz }, {
+				colour = COLOURS[blades % #COLOURS + 1],
+				name = BLADES[blades % #BLADES + 1],
+				pattern = if blades % 3 == 0 then "chase" else "steady",
+			})
 		end
 	end
 end

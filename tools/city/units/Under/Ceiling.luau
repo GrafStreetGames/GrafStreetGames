@@ -93,6 +93,32 @@ return function(k: Kit.Kit)
 			end
 		end)
 	end
+	-- Cable trays and pipe bundles along the long streets, just under the slab.
+	for n, line in { -94, 0, 94, -250, 250, -300, 300, -360, 360, -402, 402 } do
+		for j, offset in { -4.2, 4.6 } do
+			local x = line + offset
+			local y = if j == 2 then UNDER - 2.3 else UNDER - 2
+			local thick = if j == 2 then 0.9 else 0.45
+			cells(2, x - 1, Z0, 1, NZ, function(_, z)
+				return under(x, z) and "run"
+			end, function(_, _, z0, _, z1)
+				if z1 - z0 > 6 then
+					box(
+						"UnderCeiling",
+						"cable run",
+						x - thick / 2,
+						y,
+						z0 + 0.3,
+						x + thick / 2,
+						y + thick,
+						z1 - 0.3,
+						if j == 2 then (if n % 2 == 0 then Shared.PIPE2 else Shared.PIPE) else { 12, 12, 16 },
+						{ material = "Metal", solid = false, shadow = false }
+					)
+				end
+			end)
+		end
+	end
 	-- Square ducts with flanges, each piece hung from two straps.
 	local ducts = 0
 	for _, x in { -173, -131, -47, 47, 131, 173 } do
@@ -150,7 +176,7 @@ return function(k: Kit.Kit)
 		if floorKind(x, z) ~= GRATE or hit(Layout.solidLow, x, z, 0) then
 			return nil
 		end
-		return math.floor(z) % 6 == 0 and "bar"
+		return math.floor(z) % 11 == 0 and "bar"
 	end, function(_, x0, z0, x1, z1)
 		box(
 			"UnderCeiling",

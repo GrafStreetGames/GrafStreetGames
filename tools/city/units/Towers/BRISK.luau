@@ -5,6 +5,7 @@ local Common = require("./common")
 local Family = require("./family")
 local Kit = require("../../kit")
 local Layout = require("../../layout")
+local Marks = require("./marks")
 local Palette = require("../../palette")
 local STONE2 = { 180, 158, 124 }
 local CAP = { 238, 228, 206 }
@@ -17,16 +18,7 @@ return function(k: Kit.Kit, t: Layout.Tower)
 	local CF, rad = k.CF, math.rad
 	local cx, cz = (t.box[1] + t.box[3]) / 2, (t.box[2] + t.box[4]) / 2
 	local FAR = Common.FAR_STONE
-	local MARK = {
-		"....#....",
-		"...##....",
-		"..###.#..",
-		"..###.#..",
-		".####.##.",
-		"#####.###",
-		".........",
-		".#######.",
-	}
+	local MARK = Marks.BRISK
 	Family.build(k, t, c.glow, MARK)
 	local core = Family.shaftRect(t)
 	Family.stack(k, t, core, {

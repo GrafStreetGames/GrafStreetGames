@@ -145,8 +145,8 @@ local function servers(k: Kit.Kit, glow: Rgb, y: number, cx: number, cz: number)
 				DARK,
 				{ material = "Metal" }
 			)
-			for row = 0, 2 do
-				local at = y + 2 + row * 2.3
+			for row = 0, 1 do
+				local at = y + 2.6 + row * 3.4
 				local lit = if (i + row) % 4 == 0 then { 120, 220, 150 } else glow
 				local from = u + 0.8 + ((i * 3 + row) % 3) * 0.6
 				put("Inside", "rack light", from, from + 1.6, at, at + 0.25, 3, 3.1, lit, LINE)
@@ -176,8 +176,8 @@ local function canteen(k: Kit.Kit, glow: Rgb, y: number, cx: number, cz: number)
 				{ 255, 214, 150 },
 				LINE
 			)
-			for i = 0, 8 do
-				local u = a + 2 + i * 3.2
+			for i = 0, 3 do
+				local u = a + 2 + i * 7.6
 				put(
 					"Inside",
 					"jar",
@@ -239,6 +239,8 @@ function Interior.build(
 )
 	if level == 1 then
 		reception(k, rows, glow, y, cx, cz)
+		-- The lobby is open to north and south: no wall there for a screen.
+		return
 	elseif level == 2 then
 		offices(k, glow, y, cx, cz)
 	elseif level == 3 then
@@ -249,9 +251,9 @@ function Interior.build(
 	-- North wall of the room: door at x +6..+18. South wall: door at -18..-6.
 	local north = k.CF.new(cx - 12, 0, cz - 31) * Common.yaw(k, "+z")
 	local south = k.CF.new(cx + 12, 0, cz + 31) * Common.yaw(k, "-z")
-	local frame, other = north, south
+	local frame = north
 	if level % 2 == 0 then
-		frame, other = south, north
+		frame = south
 	end
 	local put = Common.put(k, frame)
 	put("Inside", "screen frame", -9, 9, y + 3.4, y + 10.6, 0, 0.2, DARK, DECOR)
@@ -269,7 +271,6 @@ function Interior.build(
 		{ glow, { 222, 236, 240 }, { 92, 140, 170 } },
 		0.05
 	)
-	mark(k, other, y + 6.6, 0.75, rows, glow)
 end
 
 return Interior

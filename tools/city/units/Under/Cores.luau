@@ -30,7 +30,7 @@ return function(k: Kit.Kit)
 				a + 16,
 				4,
 				Shared.BRICK,
-				{ material = "Brick" },
+				{ material = "Concrete" },
 				nil
 			)
 		end

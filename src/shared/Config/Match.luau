@@ -52,7 +52,7 @@ return {
 	},
 
 	-- Objective ring segments nobody has filled, while the match runs: pale, so they do not read as a team.
-	neutralRingColor = Color3.fromRGB(150, 164, 178),
+	neutralRingColor = Color3.fromRGB(72, 88, 112), -- dim: the ring lights up only as a team takes it
 
 	-- Open question to the user: an outline on enemies you can see. Off until decided.
 	EnemyOutline = false,

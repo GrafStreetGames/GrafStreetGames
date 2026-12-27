@@ -9,16 +9,15 @@ CityHologram.cycle = "hologram" -- 1 city, 2 atlas, 3 night, 4 signal
 
 -- How bright each role is in the four states: 1 is the baked colour, below it darker, above it whiter.
 CityHologram.roles = {
-	upper = { 1, 0.75, 0.62, 1.1 },
-	upperEdge = { 1, 0.9, 0.85, 1.2 },
-	tower = { 1, 1, 0.7, 1.25 },
-	under = { 1, 0.6, 1.18, 0.9 },
-	underEdge = { 1, 0.75, 1.3, 1 },
-	street = { 1, 0.6, 1.25, 1.3 },
-	lamp = { 1, 0.8, 1.45, 1 },
+	-- The bodies of the two cities never fall below 0.85: a projection that goes dark reads as a black block.
+	upper = { 1, 0.92, 0.85, 1.12 },
+	upperEdge = { 1, 0.92, 0.88, 1.2 },
+	tower = { 1, 1, 0.88, 1.25 },
+	under = { 1, 0.85, 1.12, 0.92 },
+	underEdge = { 1, 0.85, 1.22, 1 },
+	street = { 1, 0.8, 1.25, 1.3 },
+	lamp = { 1, 0.85, 1.45, 1 },
 	beacon = { 1, 1, 1.2, 1.5 },
-	rim = { 1, 1, 0.5, 1.2 },
-	rimUnder = { 1, 0.8, 1.2, 1 },
 	-- The column, the roof and the floor below share the clock of the hologram.
 	band = { 0.55, 0.55, 0.5, 0.8 },
 	iris = { 1, 1, 0.8, 1.45 },
@@ -35,8 +34,6 @@ CityHologram.waves = {
 	lamp = { laps = 0.45, width = 0.18, gain = 0.5 },
 	band = { laps = 0.4, width = 0.2, gain = 0.9 },
 	line = { laps = 0.16, width = 0.2, gain = 0.5 },
-	rim = { laps = 0.2, width = 0.1, gain = 0.5 },
-	rimUnder = { laps = 0.2, width = 0.1, gain = 0.4 },
 } :: { [string]: { laps: number, width: number, gain: number } }
 
 CityHologram.fade = 1.6 -- seconds from one state into the next

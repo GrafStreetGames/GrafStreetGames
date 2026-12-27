@@ -10,6 +10,7 @@ local Shop = require("./Shop")
 type Rgb = Lib.Rgb
 
 local UP, UNDER = Layout.UP, Layout.UNDER
+local ROOM = 10 -- how deep a shop with a real room reaches into its building
 local PLINTH: Rgb = { 96, 94, 100 }
 
 type Family = {
@@ -204,24 +205,55 @@ return function(k: Kit.Kit)
 			})
 		end
 		local dark: Rgb = { 46, 52, 62 }
+		local kind = seed % 4
 		-- Shade under the head and on the floor inside.
 		frame(0, 0, 1, 0.16, { 90, 70, 56 }, 0.45)
 		frame(0, 0.86, 1, 0.14, { 90, 70, 56 }, 0.3)
-		for row = 0, 1 do
-			local y = 0.46 + row * 0.24
-			frame(0.04, y, 0.92, 0.022, dark, 0.2)
-			for n = 0, 6 do
-				local roll = Lib.noise(seed + n * 3, row)
-				if roll > 0.3 then
-					local h = 0.05 + roll * 0.13
-					frame(
-						0.07 + n * 0.13,
-						y - h,
-						0.055 + roll * 0.035,
-						h,
-						AWNINGS[(seed + n + row) % #AWNINGS + 1]
-					)
+		local function colour(n: number): Rgb
+			return AWNINGS[(seed + n) % #AWNINGS + 1]
+		end
+		if kind == 0 then
+			-- Shelves with goods.
+			for row = 0, 1 do
+				local y = 0.46 + row * 0.24
+				frame(0.04, y, 0.92, 0.022, dark, 0.2)
+				for n = 0, 6 do
+					local roll = Lib.noise(seed + n * 3, row)
+					if roll > 0.3 then
+						local h = 0.05 + roll * 0.13
+						frame(0.07 + n * 0.13, y - h, 0.055 + roll * 0.035, h, colour(n + row))
+					end
 				end
+			end
+		elseif kind == 1 then
+			-- Clothes on a rail.
+			frame(0.06, 0.3, 0.88, 0.022, dark)
+			for n = 0, 7 do
+				local x = 0.08 + n * 0.11
+				frame(x + 0.028, 0.32, 0.015, 0.06, dark)
+				frame(x, 0.37, 0.07, 0.24 + Lib.noise(seed, n) * 0.26, colour(n))
+			end
+			frame(0.1, 0.8, 0.8, 0.06, { 236, 228, 214 })
+		elseif kind == 2 then
+			-- A counter under hanging lamps.
+			for n = 0, 3 do
+				local x = 0.14 + n * 0.23
+				frame(x + 0.025, 0.04, 0.008, 0.2, dark)
+				frame(x, 0.24, 0.06, 0.09, { 255, 208, 132 })
+			end
+			frame(0.05, 0.62, 0.9, 0.05, { 236, 228, 210 })
+			frame(0.07, 0.67, 0.86, 0.22, { 122, 78, 56 })
+			for n = 0, 4 do
+				frame(0.13 + n * 0.17, 0.52, 0.04, 0.1, colour(n))
+			end
+		else
+			-- A wall of screens.
+			local panels: { Rgb } = { { 52, 138, 162 }, { 66, 100, 170 }, { 70, 148, 120 } }
+			for n = 0, 5 do
+				local x, y = 0.07 + n % 3 * 0.3, 0.26 + n // 3 * 0.29
+				frame(x, y, 0.26, 0.24, dark)
+				frame(x + 0.014, y + 0.02, 0.232, 0.2, panels[(seed + n) % 3 + 1])
+				frame(x + 0.04, y + 0.15, 0.12, 0.025, { 214, 238, 244 }, 0.2)
 			end
 		end
 		local panes = math.max(2, math.floor(wide / 3.6 + 0.5))
@@ -254,7 +286,9 @@ return function(k: Kit.Kit)
 				BorderSizePixel = 0,
 			})
 		end
-		band(0, 0, wide, 5.4, { 92, 90, 96 })
+		band(0, 0, wide, 5.4, { 164, 152, 136 })
+		band(0, 0, wide, 1.2, { 108, 100, 92 })
+		band(0, 3, wide, 0.2, { 134, 124, 110 })
 		band(0, 5.4, wide, 0.35, { 236, 228, 210 })
 		local bays = math.max(1, math.floor(wide / 12 + 0.5))
 		local bay = wide / bays
@@ -263,11 +297,11 @@ return function(k: Kit.Kit)
 			band(n * bay + 1.4, 6.6 + (high - 7.6) * 0.62, bay - 2.8, 0.3, { 52, 58, 70 })
 			band(n * bay + bay / 2 - 0.15, 6.6, 0.3, high - 7.6, { 52, 58, 70 })
 			band(n * bay + 2, 7.2, bay - 4, 0.9, { 246, 208, 140 })
-			band(n * bay, 0, 0.3, 5.4, { 64, 62, 70 })
+			band(n * bay, 0, 0.3, 5.4, { 120, 110, 98 })
 		end
 	end
 
-	local vents = 0
+	local vents, turn = 0, 0
 	for index, b in Layout.blocks do
 		if b.top <= UP then
 			continue
@@ -312,16 +346,63 @@ return function(k: Kit.Kit)
 				else 0
 		end
 
+		-- Shops on the plaza and on the ways to A and C get real rooms. Never on two faces that meet at a corner,
+		-- and never next to a wall that must stay whole (a wall run or a gate).
+		local function busyFace(f: Lib.Face): boolean
+			return Layout.busy[f.name .. "/" .. f.at] ~= nil
+		end
+		local wanted: { { face: Lib.Face, score: number } } = {}
+		for _, f in faces do
+			local mx, mz = f.point((f.from + f.to) / 2, 4)
+			local across = if f.way[1] ~= 0 then x1 - x0 else z1 - z0
+			local ok = recess[f.name] > 0
+				and f.to - f.from >= 22
+				and across >= ROOM + 6
+				and (Layout.radius(mx, mz) < 300 or Layout.court(mx, mz) < 150)
+			for _, g in faces do
+				if (g.way[1] == 0) ~= (f.way[1] == 0) and busyFace(g) then
+					ok = false
+				end
+			end
+			if ok then
+				table.insert(wanted, {
+					face = f,
+					score = math.min(Layout.radius(mx, mz), 2 * Layout.court(mx, mz)) - (f.to - f.from),
+				})
+			end
+		end
+		table.sort(wanted, function(a, b)
+			return a.score < b.score
+		end)
+		local hollow: { [string]: boolean } = {}
+		for _, w in wanted do
+			local f = w.face
+			local across = if f.way[1] ~= 0 then x1 - x0 else z1 - z0
+			local ok = true
+			for name in hollow do
+				local alongX = Layout.WAY[name][1] ~= 0
+				if alongX ~= (f.way[1] ~= 0) or across < 2 * ROOM + 4 then
+					ok = false
+				end
+			end
+			if ok then
+				hollow[f.name] = true
+			end
+		end
+		local function setBack(name: string): number
+			return if hollow[name] then ROOM else recess[name]
+		end
+
 		-- The solid body: shop floor, then a glass core behind the storeys.
 		local body = box(
 			"UpperBlocks",
 			b.name,
-			x0 + recess["-x"],
+			x0 + setBack("-x"),
 			UNDER,
-			z0 + recess["-z"],
-			x1 - recess["+x"],
+			z0 + setBack("-z"),
+			x1 - setBack("+x"),
 			UP + ground - 2.2 - j,
-			z1 - recess["+z"],
+			z1 - setBack("+z"),
 			wall,
 			{}
 		)
@@ -658,9 +739,9 @@ return function(k: Kit.Kit)
 							"shop pier",
 							a + t0,
 							a + t1,
-							UP - 0.13 - j,
+							UP - 0.155 - j,
 							UP + ground - 2.2 - j,
-							-1.6,
+							if hollow[f.name] then -ROOM else -1.6,
 							0,
 							wall,
 							{}
@@ -676,6 +757,22 @@ return function(k: Kit.Kit)
 							0.22 + j / 9,
 							PLINTH,
 							Lib.DECOR
+						)
+					end
+				end
+				if hollow[f.name] then
+					for _, a in { f.from + 0.95, f.to - 2.2 } do
+						f.box(
+							"UpperShops",
+							"end wall",
+							a,
+							a + 1.25,
+							UP - 0.17 - j,
+							UP + ground - 2.25 - j,
+							-ROOM,
+							-1.15,
+							wall,
+							{}
 						)
 					end
 				end
@@ -738,7 +835,17 @@ return function(k: Kit.Kit)
 					local a0, a1 = f.from + p * each + 1.1, f.from + (p + 1) * each - 1.1
 					local mx, mz = f.point((a0 + a1) / 2, 1)
 					if not covered(mx, mz, b) and a1 - a0 >= 6 then
-						Shop(k, f, a0, a1, ground, index * 13 + n * 5 + p)
+						turn += 1
+						Shop(
+							k,
+							f,
+							a0,
+							a1,
+							ground,
+							index * 13 + n * 5 + p,
+							if hollow[f.name] then ROOM else nil,
+							turn
+						)
 					end
 				end
 			elseif not Layout.busy[f.name .. "/" .. f.at] then
@@ -1059,6 +1166,40 @@ return function(k: Kit.Kit)
 					index
 				)
 			end
+		end
+
+		-- A billboard on steel legs above the block that looks straight down the plaza from each side.
+		if b.name == "Office south" then
+			local f = Lib.faces(k, { x0, z0 + 2.5, x1, z1 - 2.5 })[if (z0 + z1) > 0 then 4 else 3]
+			local wide = 32
+			local a = (f.from + f.to - wide) / 2
+			screen(f, a, roof + 11, wide, 15, index + 1)
+			for _, at in { a + 2, a + wide - 3 } do
+				f.box(
+					"UpperRoofs",
+					"billboard leg",
+					at + 0.07,
+					at + 1.07,
+					roof + 1.6,
+					roof + 11,
+					-0.4,
+					0.6,
+					Lib.STEEL,
+					Lib.METAL
+				)
+			end
+			f.box(
+				"Glow",
+				"billboard rim",
+				a - 1,
+				a + wide + 1,
+				roof + 26.8,
+				roof + 27.2,
+				0.3,
+				1.1,
+				{ 48, 170, 190 },
+				Lib.GLOW
+			)
 		end
 
 		-- A glass lift outside two buildings on each side.

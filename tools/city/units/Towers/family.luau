@@ -16,14 +16,25 @@ local Family = {}
 
 local BODY, PIER, BAND = { 62, 72, 92 }, { 126, 136, 152 }, { 214, 210, 200 }
 -- Indoors no sky light arrives: walls and floors are light, so that a player stands out against whatever is behind.
-local INBODY, FLOOR, INNER = { 176, 176, 182 }, { 168, 164, 156 }, { 186, 184, 180 }
-local WARMWALL, CEILING = { 196, 142, 102 }, { 150, 152, 162 }
+local INBODY, FLOOR, INNER = { 180, 182, 190 }, { 164, 162, 156 }, { 172, 178, 188 }
+local WARMWALL, CEILING = { 178, 132, 94 }, { 184, 186, 194 }
+-- Skirting, ribs and floor joints: darker than the wall and the floor, so that the rooms have a grain.
+local RIB, JOINT = { 116, 126, 146 }, { 120, 120, 124 }
+-- The floor of the core room says what the storey is for: lobby, offices, servers, canteen.
+local ZONE = {
+	{ rgb = { 180, 174, 164 }, material = "Marble" },
+	{ rgb = { 116, 136, 166 }, material = "Fabric" },
+	{ rgb = { 132, 140, 152 }, material = "DiamondPlate" },
+	{ rgb = { 188, 144, 104 }, material = "WoodPlanks" },
+}
 local GLASS, BOARD = { 70, 112, 138 }, { 18, 20, 26 }
 -- Lit windows in three strengths of pale amber, never white.
 local AMBER = { { 232, 184, 112 }, { 188, 142, 90 }, { 148, 122, 96 } }
 local STEP, FLANK, BACKLIT = { 196, 190, 180 }, { 160, 164, 176 }, { 112, 98, 86 }
-local WARMLIGHT, SOFTLIGHT = { 255, 222, 182 }, { 196, 176, 148 }
+local WARMLIGHT, SOFTLIGHT = { 255, 222, 182 }, { 232, 212, 180 }
 local SMOOTH = { material = "SmoothPlastic" } :: Kit.Options
+local WALLING = { material = "Concrete" } :: Kit.Options
+local TRIM = { material = "Metal", solid = false, shadow = false } :: Kit.Options
 
 Family.ROOF = 86 -- top of the terrace that the shaft stands on
 Family.INSET = 14 -- how far the shaft stands back from the footprint
@@ -235,7 +246,7 @@ local function inside(k: Kit.Kit, t: Layout.Tower, glow: Rgb, mark: { string })
 				y1 + 3.4,
 				edge + 0.5,
 				INBODY,
-				SMOOTH
+				WALLING
 			)
 			-- Hand rails on posts along both flanks, and a line in the tower's colour that climbs with the stair.
 			local a, b = V.new(low, y0, z), V.new(low + way * 28, y1, z)
@@ -246,8 +257,8 @@ local function inside(k: Kit.Kit, t: Layout.Tower, glow: Rgb, mark: { string })
 					k.part("Inside", name, size, slope * offset, rgb, options)
 				end
 				along("hand rail", { 0.5, 0.4, long }, CF.new(e * 5.5, 4.9, 0), BAND, Common.METAL)
-				for i = 0, 2 do
-					local u = -long / 2 + 1.5 + i * (long - 3) / 2
+				for i = 0, 1 do
+					local u = -long / 2 + 1.5 + i * (long - 3)
 					along("rail post", { 0.35, 1.5, 0.35 }, CF.new(e * 5.5, 3.96, u), PIER, Common.METAL)
 				end
 				along("flank line", { 0.12, 0.35, long - 2 }, CF.new(e * 6.06, 2.2, 0), glow, Common.LINE)
@@ -259,7 +270,7 @@ local function inside(k: Kit.Kit, t: Layout.Tower, glow: Rgb, mark: { string })
 					"guide line",
 					{ math.min(from, to), z - cz + e * 4.6 - 0.2, math.max(from, to), z - cz + e * 4.6 + 0.2 },
 					y0,
-					y0 + 0.07,
+					y0 + 0.22,
 					glow,
 					Common.LINE,
 					holes[flight]
@@ -269,17 +280,51 @@ local function inside(k: Kit.Kit, t: Layout.Tower, glow: Rgb, mark: { string })
 	end
 	for _, p in k.unit:GetDescendants() do
 		if p.Name == "tower stair" or p.Name == "tower stair side" then
-			p.Material = k.r.Enum.Material.SmoothPlastic
+			p.Material = k.r.Enum.Material.Slate
 		end
 	end
+	-- The floor in two parts: a ring of stone slabs along the windows, and the core room in its own surface.
+	local room = { cx - 30.13, cz - 33, cx + 30.13, cz + 33 }
 	for level = 2, #LEVELS do
 		local y = LEVELS[level]
 		local thick = if level == 3 or level == 5 then 2 else 1
 		local inset = if level == 5 then 0.1 else WALL
 		local whole = { x0 + inset, z0 + inset, x1 - inset, z1 - inset }
-		for _, r in rest(whole, holes[level]) do
-			k.box("Inside", "floor", r[1], y - thick, r[2], r[3], y, r[4], FLOOR, SMOOTH)
+		local zone = ZONE[level]
+		local without = table.clone(holes[level])
+		if zone then
+			table.insert(without, room)
 		end
+		for _, r in rest(whole, without) do
+			k.box("Inside", "floor", r[1], y - thick, r[2], r[3], y, r[4], FLOOR, WALLING)
+		end
+		if zone then
+			for _, r in rest(room, holes[level]) do
+				-- The surface is a thin layer on the slab, so that the ceiling below stays pale.
+				local skin = y - 0.1
+				k.box("Inside", "floor", r[1], y - thick, r[2], r[3], skin, r[4], CEILING, WALLING)
+				k.box(
+					"Inside",
+					"floor",
+					r[1],
+					skin,
+					r[2],
+					r[3],
+					y,
+					r[4],
+					zone.rgb,
+					{ material = zone.material }
+				)
+			end
+		end
+	end
+	-- The lobby lies on the promenade: its stone is laid on top of it.
+	for _, r in rest(room, holes[1]) do
+		local y = LEVELS[1]
+		k.box("Inside", "floor zone", r[1], y, r[2], r[3], y + 0.15, r[4], ZONE[1].rgb, {
+			material = ZONE[1].material,
+			solid = false,
+		})
 	end
 	for level = 1, #LEVELS - 1 do
 		local y, top = LEVELS[level], LEVELS[level + 1]
@@ -288,54 +333,59 @@ local function inside(k: Kit.Kit, t: Layout.Tower, glow: Rgb, mark: { string })
 		for _, sx in { -1, 1 } do
 			for _, sz in { -1, 1 } do
 				local x, z = cx + sx * 22, cz + sz * 18
-				k.box("Inside", "column", x - 2, y, z - 2, x + 2, ceiling + 0.3, z + 2, INBODY, SMOOTH)
+				k.box("Inside", "column", x - 1.7, y, z - 1.7, x + 1.7, ceiling + 0.3, z + 1.7, INBODY, {
+					material = "Marble",
+				})
 				k.box(
 					"Inside",
-					"column light",
-					x - 2.15,
-					y + 8,
-					z - 2.15,
-					x + 2.15,
-					y + 8.5,
-					z + 2.15,
+					"column base",
+					x - 2.3,
+					y - 0.08,
+					z - 2.3,
+					x + 2.3,
+					y + 1.4,
+					z + 2.3,
+					RIB,
+					TRIM
+				)
+				local high = ceiling - 1.6
+				k.box(
+					"Inside",
+					"column cap",
+					x - 2.3,
+					high,
+					z - 2.3,
+					x + 2.3,
+					high + 0.6,
+					z + 2.3,
 					glow,
 					Common.LINE
 				)
 			end
 		end
 		do
-			-- The core of every floor: a room with a door in every side, never two in one line. One wall is warm.
-			local function piece(x0_, z0_, x1_, z1_, rgb)
-				k.box("Inside", "core wall", x0_, y, z0_, x1_, top - 1.2, z1_, rgb, SMOOTH)
-				k.box(
-					"Inside",
-					"core light",
-					x0_ - 0.15,
-					y + 9,
-					z0_ - 0.15,
-					x1_ + 0.15,
-					y + 9.4,
-					z1_ + 0.15,
-					glow,
-					Common.LINE
-				)
+			-- The core of every floor: a room with a door in every side, never two in one line. One wall is warm. A dark
+			-- skirting and upright ribs on the corridor side break the walls up.
+			local function piece(x0_, z0_, x1_, z1_, rgb, material: string)
+				k.box("Inside", "core wall", x0_, y, z0_, x1_, top - 1.2, z1_, rgb, { material = material })
+				k.box("Inside", "skirting", x0_ - 0.2, y, z0_ - 0.2, x1_ + 0.2, y + 2.3, z1_ + 0.2, RIB, TRIM)
+			end
+			local function rib(x: number, z: number, alongX: boolean)
+				local hx, hz = if alongX then 0.45 else 0.3, if alongX then 0.3 else 0.45
+				k.box("Inside", "rib", x - hx, y + 2.3, z - hz, x + hx, ceiling - 0.6, z + hz, RIB, TRIM)
 			end
 			for _, e in { -1, 1 } do
 				local x = cx + e * 29.13
-				piece(x - 1, cz - 31, x + 1, cz + e * 14 - 6, INNER)
-				piece(x - 1, cz + e * 14 + 6, x + 1, cz + 31, INNER)
-				local z = cz + e * 32
-				local rgb = if e < 0 then WARMWALL else INNER
-				piece(cx - 30.13, z - 1, cx - e * 12 - 6, z + 1, rgb)
-				piece(cx - e * 12 + 6, z - 1, cx + 30.13, z + 1, rgb)
-				-- Lit display walls towards the corridor, so that whoever stands there is seen against light.
+				piece(x - 1, cz - 31, x + 1, cz + e * 14 - 6, INNER, "Concrete")
+				piece(x - 1, cz + e * 14 + 6, x + 1, cz + 31, INNER, "Concrete")
 				local out = cx + e * 30.13
 				local dz = if e < 0 then 12 else -15
+				-- A lit display wall towards the corridor, so that whoever stands there is seen against light.
 				k.box(
 					"Inside",
 					"lit panel",
 					out,
-					y + 2.5,
+					y + 2.6,
 					cz + dz - 6,
 					out + e * 0.15,
 					y + 7.5,
@@ -343,12 +393,73 @@ local function inside(k: Kit.Kit, t: Layout.Tower, glow: Rgb, mark: { string })
 					BACKLIT,
 					Common.LINE
 				)
+				k.box(
+					"Inside",
+					"panel bar",
+					out,
+					y + 2.5,
+					cz + dz - 0.2,
+					out + e * 0.3,
+					y + 7.7,
+					cz + dz + 0.2,
+					RIB,
+					TRIM
+				)
+				for _, at in { -26, -10, 6, 22 } do
+					if math.abs(at - e * 14) >= 7 and math.abs(at - dz) >= 6.5 then
+						rib(out + e * 0.3, cz + at, false)
+					end
+				end
+				for _, at in { dz - 6.4, dz + 6.4 } do
+					if math.abs(at - e * 14) > 6.5 then
+						rib(out + e * 0.3, cz + at, false)
+					end
+				end
+				local z = cz + e * 32
+				if level == 1 then
+					-- The lobby stays open to north and south: piers where the walls of the storeys stand.
+					for _, at in { -23, 23 } do
+						k.box(
+							"Inside",
+							"lobby pier",
+							cx + at - 1.2,
+							y - 0.04,
+							z - 1.2,
+							cx + at + 1.2,
+							top - 1.3,
+							z + 1.2,
+							INBODY,
+							{
+								material = "Marble",
+							}
+						)
+						k.box(
+							"Inside",
+							"column base",
+							cx + at - 1.6,
+							y - 0.08,
+							z - 1.6,
+							cx + at + 1.6,
+							y + 1.4,
+							z + 1.6,
+							RIB,
+							TRIM
+						)
+					end
+					continue
+				end
+				local rgb, material = INNER, "Concrete"
+				if e < 0 then
+					rgb, material = WARMWALL, "WoodPlanks"
+				end
+				piece(cx - 30.13, z - 1, cx - e * 12 - 6, z + 1, rgb, material)
+				piece(cx - e * 12 + 6, z - 1, cx + 30.13, z + 1, rgb, material)
 				local face, mid = z + e, cx + e * 13
 				k.box(
 					"Inside",
 					"lit panel",
 					mid - 9,
-					y + 2.5,
+					y + 2.6,
 					face,
 					mid + 9,
 					y + 7.5,
@@ -356,6 +467,26 @@ local function inside(k: Kit.Kit, t: Layout.Tower, glow: Rgb, mark: { string })
 					BACKLIT,
 					Common.LINE
 				)
+				k.box(
+					"Inside",
+					"panel bar",
+					mid - 0.2,
+					y + 2.5,
+					face,
+					mid + 0.2,
+					y + 7.7,
+					face + e * 0.3,
+					RIB,
+					TRIM
+				)
+				for _, at in { -26, -10, 6, 22 } do
+					if math.abs(at + e * 12) >= 7 and math.abs(at - e * 13) >= 9.5 then
+						rib(cx + at, face + e * 0.3, true)
+					end
+				end
+				for _, at in { e * 13 - 9.4, e * 13 + 9.4 } do
+					rib(cx + at, face + e * 0.3, true)
+				end
 			end
 		end
 		if level == 1 then
@@ -363,16 +494,29 @@ local function inside(k: Kit.Kit, t: Layout.Tower, glow: Rgb, mark: { string })
 				"Inside",
 				"lobby spine",
 				cx - 15,
-				y,
+				y - 0.06,
 				cz - 2.5,
 				cx + 15,
 				top - 1.2,
 				cz + 2.5,
 				WARMWALL,
-				SMOOTH
+				{ material = "WoodPlanks" }
 			)
 		end
-		Interior.build(k, t.name, mark, glow, level, y, cx, cz)
+		-- Joints in the floor of the ring, and a border round the core room.
+		local function joint(rect: Rect, high: number)
+			flat("floor joint", rect, y, y + high, JOINT, Common.SMOOTH, holes[level])
+		end
+		for _, sx in if level == 1 then {} else { -1, 1 } do
+			joint({ sx * 36 - 0.2, -44, sx * 36 + 0.2, 44 }, 0.15)
+			for _, at in { -18, 18 } do
+				joint(
+					{ math.min(sx * 31.7, sx * 44), at - 0.2, math.max(sx * 31.7, sx * 44), at + 0.2 },
+					0.16
+				)
+			end
+			joint({ -31.7, sx * 34 - 0.5, 31.7, sx * 34 + 0.5 }, 0.17)
+		end
 		-- The ceiling: dark beams in two heights, so that they never share a plane, and soft panels of light.
 		for _, x in { -38, -17, 17, 38 } do
 			flat(
@@ -406,37 +550,20 @@ local function inside(k: Kit.Kit, t: Layout.Tower, glow: Rgb, mark: { string })
 				panel({ sx * 33 - 2, sz * 17 - 7, sx * 33 + 2, sz * 17 + 7 })
 			end
 			panel({ -13, sx * 41 - 0.7, 13, sx * 41 + 0.7 })
-			-- Lines on the floor from the doors of the room out to the windows.
-			flat(
-				"guide line",
-				{ math.min(sx * 30.5, sx * 42), sx * 14 - 0.25, math.max(sx * 30.5, sx * 42), sx * 14 + 0.25 },
-				y,
-				y + 0.07,
-				glow,
-				Common.LINE,
-				cut
-			)
-			flat("guide line", {
-				-sx * 12 - 0.25,
-				math.min(sx * 33.5, sx * 43),
-				-sx * 12 + 0.25,
-				math.max(sx * 33.5, sx * 43),
-			}, y, y + 0.07, glow, Common.LINE, cut)
+			-- Over the core room, where the storey is used.
+			panel({ sx * 21 - 6, -5, sx * 21 + 6, -3.4 })
 		end
 	end
-	-- Six warm lamps, all the light a tower may have: two under the ceiling of the second, third and fourth floor, in
-	-- opposite corners of the corridor round the core room, so that both faces of its walls get light. They cast no
-	-- shadow, so each pair also lights the floor beneath. The lowest pair reaches less far, so that little falls into
-	-- the under layer.
+	-- Six warm lamps, all the light a tower may have: two under the ceiling of the second, third and fourth floor, over
+	-- opposite halves of the core room, so that it is bright and both faces of its walls get light. They cast no shadow,
+	-- so each pair also lights the floor beneath and the corridor. The lowest pair reaches less far, so that little
+	-- falls into the under layer.
 	for index, y in { 53.4, 68.05, 83.4 } do
 		for _, side in { -1, 1 } do
-			local x, z = cx + side * 37, cz + side * (if index % 2 == 1 then 38 else -38)
-			if t.notch and Layout.inside(t.notch, x, z, 3) then
-				x, z = cx + side * 27, cz + side * (if index % 2 == 1 then 27 else -27)
-			end
+			local x, z = cx + side * 21, cz + side * (if index % 2 == 1 then 27 else -27)
 			local lamp =
 				k.box("Inside", "lamp", x - 2, y, z - 2, x + 2, y + 0.4, z + 2, WARMLIGHT, Common.LINE)
-			k.light(lamp, WARMLIGHT, if index == 1 then 52 else 60, 1.4)
+			k.light(lamp, WARMLIGHT, if index == 1 then 52 else 60, if index == 1 then 0.9 else 1.15)
 		end
 	end
 end
@@ -532,7 +659,7 @@ local function walls(k: Kit.Kit, t: Layout.Tower, glow: Rgb)
 					put("Walls", "sill", u0, u1, y, y + 3.4, -WALL + 0.3, -0.2, INNER, { material = "Metal" })
 				elseif not open then
 					-- A closed bay: a pale wall inside, tinted glazing with a frame outside.
-					put("Walls", "liner", u0, u1, y, y + 10, -WALL + 0.3, -1.1, INNER, SMOOTH)
+					put("Walls", "liner", u0, u1, y, y + 10, -WALL + 0.3, -1.1, INNER, WALLING)
 					put(
 						"Walls",
 						"glazing",
@@ -545,29 +672,13 @@ local function walls(k: Kit.Kit, t: Layout.Tower, glow: Rgb)
 						GLASS,
 						{ material = "Glass", shine = 0.15 }
 					)
-					local mid_ = (u0 + u1) / 2
-					put("Walls", "mullion", mid_ - 0.2, mid_ + 0.2, y, y + 10, -0.5, -0.3, PIER, Common.METAL)
 				end
 				if kind == 1 or kind == 3 or open then
-					-- An opening that can be used: a frame in the tower's colour round it.
-					for _, at in { u0, u1 - 0.3 } do
-						put("Balconies", "open frame", at, at + 0.3, y, y + 10, 0, 0.35, glow, Common.SMOOTH)
-					end
-					put(
-						"Balconies",
-						"open head",
-						u0 + 0.3,
-						u1 - 0.3,
-						y + 9.5,
-						y + 9.9,
-						0,
-						0.35,
-						glow,
-						Common.SMOOTH
-					)
+					-- An opening that can be used: a lit head in the tower's colour over it.
+					put("Balconies", "open head", u0, u1, y + 9.3, y + 9.9, 0, 0.35, glow, Common.SMOOTH)
 				end
 				if kind == 1 and not open then
-					for u = u0, u1 - 0.3, (u1 - u0 - 0.3) / 3 do
+					for u = u0, u1 - 0.3, u1 - u0 - 0.3 do
 						put(
 							"Balconies",
 							"rail post",
@@ -585,7 +696,7 @@ local function walls(k: Kit.Kit, t: Layout.Tower, glow: Rgb)
 			end
 		end
 		-- Air plant on the roof terrace: it breaks the view along the ledge.
-		for n_ = -1, 1 do
+		for _, n_ in { -1, 1 } do
 			local u = n_ * long / 4 + 9
 			put("Walls", "air plant", u - 3, u + 3, 86, 93.5, -11, -4, BODY, Common.FAR_METAL)
 			put("Walls", "plant slot", u - 2, u + 2, 90, 90.6, -4, -3.8, glow, Common.LINE)
@@ -770,8 +881,8 @@ function Family.shaft(k: Kit.Kit, rect: Rect, from: number, y1: number, glow: Rg
 			end
 		end
 		-- Pale fins above the roof edge: the top of the stretch reads as built, not as cut off.
-		for i = 0, 1 do
-			local u = u0 + 1 + i * (u1 - u0 - 3)
+		do
+			local u = u0 + 1 + (face % 2) * (u1 - u0 - 3)
 			put("Shaft", "fin", u, u + 1, y1 + 0.4, y1 + 5, -1.2, -0.2, BAND, Common.FAR_STONE)
 		end
 	end

@@ -10,9 +10,9 @@ local Lib = {}
 
 Lib.STONE = { 216, 209, 194 }
 Lib.STONE_WARM = { 222, 205, 180 }
-Lib.PAVE = { 188, 189, 188 }
-Lib.PAVE_DARK = { 168, 170, 174 }
-Lib.INLAY = { 132, 134, 142 }
+Lib.PAVE = { 196, 188, 172 }
+Lib.PAVE_DARK = { 170, 156, 136 }
+Lib.INLAY = { 142, 124, 100 }
 Lib.EDGE = { 236, 232, 222 }
 Lib.PLINTH = { 120, 118, 118 }
 Lib.STEEL = { 58, 63, 72 }

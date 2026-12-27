@@ -13,12 +13,14 @@ return function(k: Kit.Kit)
 	for name, o in { A = { -384, UP, 28 }, B = { 0, PLAZA, 48 }, C = { 384, UP, 28 } } do
 		for i = 0, 47 do
 			local a = rad(i * 7.5)
+			-- B lies in a groove of the plaza floor (units/Centre/Plaza): narrow, so it does not hide legs.
+			local sunk = name == "B"
 			part(
 				"Objectives",
 				name,
-				{ 0.8, 0.4, o[3] * 0.1 },
+				if sunk then { 0.4, 0.14, o[3] * 0.1 } else { 0.8, 0.4, o[3] * 0.1 },
 				CF.new(o[1] + o[3] * cos(a), o[2] + 0.2, o[3] * sin(a)) * CF.Angles(0, -a, 0),
-				MARK,
+				if sunk then { 150, 112, 30 } else MARK,
 				GLOW
 			)
 		end
