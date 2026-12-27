@@ -20,6 +20,8 @@ return {
 			"Lights",
 			"Pipes",
 			"Signs",
+			-- After Signs: it keeps clear of their places.
+			"Streets",
 		},
 	},
 	-- Last: it also hangs what the others built into the wind.

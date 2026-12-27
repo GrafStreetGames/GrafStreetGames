@@ -424,7 +424,7 @@ for relights = 0, 2 do
 end
 
 -- Costs ----------------------------------------------------------------------------------------------------------
-for _, kind in { "shop", "blade", "screen", "arrow", "tube" } do
+for _, kind in { "shop", "blade", "screen", "arrow", "tube", "panel" } do
 	local kit = StubKit("Cost", roblox.Instance.new("Model"))
 	local circuit = LiveSigns.place(kit, kind, { face = "+x", x = 0, y = 20, z = 0 })
 	local gui = 0
