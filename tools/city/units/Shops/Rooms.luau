@@ -358,6 +358,15 @@ function Rooms.build(k: Kit.Kit, room: Room, look: Look, seed: number)
 	)
 	if not cut("back") then
 		box("lit wall", a0 + 1, a1 - 1, y + 1, y + 7.4, -deep, -deep + 0.1 + j, look.back, GLOW)
+		-- Shelves of goods (one row under the city, where parts are short) across it, so that it reads as a stocked wall and not as a flat rectangle.
+		for row = 0, if y < 16 then 0 else 1 do
+			local at = y + 2.6 + row * 2.3 + j
+			local face = -deep + 0.1 + j
+			box("back shelf", a0 + 1.2, a1 - 1.2, at, at + 0.22, face, face + 0.5, look.trim, DECOR)
+			local from = a0 + 1.6 + (seed + row * 2) % 3 * 1.1
+			local c = look.goods[(seed + row) % #look.goods + 1]
+			box("back goods", from, from + 1.8, at + 0.22, at + 1.3, face + 0.05, face + 0.45, c, DECOR)
+		end
 	end
 	local sides: { { at: number, way: number } } = {}
 	if not cut("low") then
