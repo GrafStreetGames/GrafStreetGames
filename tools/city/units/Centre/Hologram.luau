@@ -6,17 +6,17 @@
 -- src/client/CityHologram.
 local Kit = require("../../kit")
 
-local Y = 126 -- the plate between the two cities; all of it stays within y 92 to 172 and radius 46
+local Y = 148 -- the plate between the two cities; all of it stays within y 112 to 194 and radius 46
 local BODY = 12
 local PLATE = 28
 
 -- Body colours: never dark, so that no phase shows a black block against the sky. The warm ones are lower, or the
 -- undersides burn out into one plain face.
-local UP, UP2, UPEDGE = { 14, 96, 124 }, { 26, 122, 148 }, { 132, 224, 240 }
+local UP, UP2, UPEDGE = { 10, 84, 120 }, { 20, 112, 150 }, { 150, 236, 250 }
 local DOWN, DOWN2, DOWNEDGE = { 112, 46, 6 }, { 134, 64, 10 }, { 226, 150, 62 }
 local WIDE = 1.18 -- the little world and its blocks are this much wider than their plan figures
 -- How see-through each body is.
-local CLEAR_UP, CLEAR_DOWN, CLEAR_TOWER = 0.5, 0.55, 0.3
+local CLEAR_UP, CLEAR_DOWN, CLEAR_TOWER = 0.22, 0.34, 0.12
 local LINE = 0.14 -- width of the edges of a block
 
 return function(k: Kit.Kit)
@@ -131,8 +131,8 @@ return function(k: Kit.Kit)
 			{ material = "Neon", clear = 0.72, shape = "Cylinder", solid = false, shadow = false, far = true }
 		)
 	end
-	arc("Hologram", CF.new(0, Y + 0.5, 0), (PLATE + 0.2) * WIDE, UPEDGE, 0.6, 0)
-	arc("Hologram", CF.new(0, Y - 0.5, 0), (PLATE + 0.2) * WIDE, DOWNEDGE, 0.6, 0.05)
+	arc("Hologram", CF.new(0, Y + 0.5, 0), (PLATE + 0.2) * WIDE, UPEDGE, 1.1, 0)
+	arc("Hologram", CF.new(0, Y - 0.5, 0), (PLATE + 0.2) * WIDE, DOWNEDGE, 1.1, 0.02)
 
 	-- The upper city: two rings of districts round four towers. Avenues run along the axes, lanes between the blocks.
 	local upper = k.mover("Upper city", centre, { { "spin", Seconds = 70 } }, seen)
@@ -347,7 +347,7 @@ return function(k: Kit.Kit)
 		local frame = centre * CF.Angles(rad(tilt), 0, rad(tilt / 2))
 		local lane = k.mover(`Road {ring}`, frame, { { "spin", Seconds = seconds * 5 } }, seen)
 		for i = 0, 2 do -- three arcs, so that the turning shows
-			arc(lane, frame, radius, hue, 0.45, 0.1, i * 120, i * 120 + 102)
+			arc(lane, frame, radius, hue, 0.8, 0.05, i * 120, i * 120 + 102)
 		end
 		local cars = k.mover(`Cars {ring}`, frame, { { "spin", Seconds = seconds } }, seen)
 		for i = 0, 5 do
@@ -369,6 +369,59 @@ return function(k: Kit.Kit)
 	local low = CF.new(0, Y - 29, 0)
 	local scan = k.mover("Scan", low, { { "lift", Studs = 58, Seconds = 7, Wait = 1.5 } }, seen)
 	arc(scan, low, 34, UPEDGE, 0.5, 0.15)
+
+	-- The face it shows to the plaza below: a bright heart under the spire and a dial of rings and spokes that reaches
+	-- well past the column, turning slowly.
+	local dial = k.mover("Dial", centre, { { "spin", Seconds = 48 } }, seen)
+	local face = Y - 30
+	arc(dial, CF.new(0, face, 0), 21, DOWNEDGE, 1.3, 0.15)
+	arc(dial, CF.new(0, face + 0.3, 0), 33, UPEDGE, 0.5, 0.3)
+	for i = 0, 3 do
+		arc(dial, CF.new(0, face + 0.6, 0), 45, DOWNEDGE, 1.7, 0.2, i * 90 + 6, i * 90 + 78)
+	end
+	for i = 0, 11 do
+		local a = i * 30
+		glow(
+			part(
+				dial,
+				"spoke",
+				{ 12, 0.3, 0.7 },
+				polar(27, a, face),
+				if i % 3 == 0 then UPEDGE else DOWNEDGE,
+				moving
+			),
+			"street",
+			a / 360
+		)
+	end
+	for i = 0, 3 do
+		glow(
+			part(dial, "tick", { 2.4, 0.8, 5 }, polar(39, i * 90 + 42, face + 0.45), UPEDGE, moving),
+			"lamp",
+			i / 4
+		)
+	end
+	for i, disc in { { 13, 0.55, { 40, 160, 190 } }, { 6.5, 0.05, { 214, 250, 255 } } } do
+		glow(
+			part(
+				"Hologram",
+				"eye",
+				{ 0.4, disc[1], disc[1] },
+				CF.new(0, Y - 32 - i * 0.5, 0) * CF.Angles(0, 0, rad(90)),
+				disc[3],
+				{
+					material = "Neon",
+					clear = disc[2],
+					shape = "Cylinder",
+					solid = false,
+					shadow = false,
+					far = true,
+				}
+			),
+			"beacon",
+			0
+		)
+	end
 
 	-- State 2, the atlas: meridians like a map.
 	local atlas = k.mover(
@@ -437,13 +490,31 @@ return function(k: Kit.Kit)
 		})
 		k.effect(p, "ParticleEmitter", values)
 	end
-	cloud("specks", 76, 12, 6, {
+	-- A soft dusk behind the picture, so that its cyan stands out against the bright sky: the particles sit on the
+	-- centre and are pushed away from whoever looks.
+	cloud("haze", Y + 4, 2, 2, {
+		Texture = "rbxasset://textures/particles/smoke_main.dds",
+		Color = colour({ 14, 30, 66 }),
+		LightEmission = 0,
+		LightInfluence = 0,
+		Brightness = 1,
+		Rate = 1.2,
+		Lifetime = r.NumberRange.new(10, 10),
+		Speed = r.NumberRange.new(0, 0),
+		Rotation = r.NumberRange.new(0, 360),
+		RotSpeed = r.NumberRange.new(-4, 4),
+		Size = r.NumberSequence.new(84),
+		Transparency = fade(0.83),
+		ZOffset = -40,
+		LockedToPart = true,
+	})
+	cloud("specks", 98, 12, 6, {
 		Color = colour(UPEDGE),
 		LightEmission = 1,
 		LightInfluence = 0,
 		Rate = 14,
 		Lifetime = r.NumberRange.new(3, 5),
-		Speed = r.NumberRange.new(4, 7),
+		Speed = r.NumberRange.new(6, 9),
 		Size = r.NumberSequence.new(0.45),
 		Transparency = fade(0.2),
 	})
