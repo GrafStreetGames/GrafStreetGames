@@ -78,8 +78,9 @@ return function(k: Kit.Kit)
 			w.r1 + 0.5,
 			UP + w.high - 0.6,
 			UP + w.high + 0.3,
-			w.from,
-			w.to,
+			-- Its ends stand a hair past the bed's, so that the two do not share a plane.
+			w.from - 0.04,
+			w.to + 0.04,
 			step,
 			Lib.EDGE,
 			Lib.SOFT

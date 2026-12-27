@@ -279,7 +279,8 @@ function Kit.new(unitName: string, root: any)
 			part(
 				"Stairs",
 				name .. " side",
-				{ 1, 6, long },
+				-- A hair wider than a stud, so that its faces are not in the planes of the well's ceiling slabs.
+				{ if name == "tower stair" then 1 else 1.08, 6, long },
 				cf * CF.new(s * (wide / 2 - 0.5), 0.4, 0),
 				side,
 				{}
