@@ -59,8 +59,8 @@ function Lane.build(parent: Instance)
 
 	-- A gap with a landing. The floor under it is safe, just slow to climb back from.
 	block(lane, "GapStart", Vector3.new(164, 3, -16), Vector3.new(16, 6, 24), slate)
-	block(lane, "Landing", Vector3.new(164, 3, -84), Vector3.new(16, 6, 24), slate)
-	block(lane, "GapMark", Vector3.new(164, 0.05, -50), Vector3.new(16, 0.1, 44), amber)
+	block(lane, "Landing", Vector3.new(164, 3, -96), Vector3.new(16, 6, 40), slate)
+	block(lane, "GapMark", Vector3.new(164, 0.05, -52), Vector3.new(16, 0.1, 48), amber)
 	-- Taller than the others: the run starts from a 6 stud platform and lifts from there.
 	wall(lane, "GapWall", 155, -58, 2, 56, 24)
 	for _, step in { 1, 2 } do
