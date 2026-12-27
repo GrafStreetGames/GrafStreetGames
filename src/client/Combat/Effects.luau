@@ -10,6 +10,7 @@ local Ballistics = require(ReplicatedStorage.Simulation.Combat.Ballistics)
 local Combat = require(ReplicatedStorage.Shared.Config.Combat)
 type Weapon = Combat.Weapon
 type Projectile = Ballistics.Projectile
+local Sculta = require(script.Parent.Sculta)
 local TracerPath = require(script.Parent.TracerPath)
 local style = require(ReplicatedStorage.Shared.Config.Tracers)
 local tuning = Combat.Effects
@@ -114,6 +115,10 @@ local function equip(root: BasePart, weapon: Weapon, device: AudioDeviceOutput, 
 			return nil
 		end
 		local clone = template:Clone()
+		local detail = ReplicatedStorage.Assets.weapons:FindFirstChild(weapon.name)
+		if detail and detail:IsA("Model") then
+			Sculta.attach(detail, clone, nil)
+		end
 		local grip = clone.PrimaryPart
 		local tip = grip and grip:FindFirstChild("Muzzle")
 		if not tip or not tip:IsA("Attachment") then

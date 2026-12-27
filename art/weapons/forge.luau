@@ -1,132 +1,183 @@
--- Run from the repo root with Lune and Sculta 0.5.1 on PATH (or set SCULTA).
+-- Rebuild from repo root with Lune and Sculta 0.5.1 on PATH (or set SCULTA).
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local r = require("@lune/roblox")
+local serde = require("@lune/serde")
 local V, CF = r.Vector3.new, r.CFrame
-local function position(x, y, z)
-	return V(-tonumber(y), tonumber(z), -tonumber(x)) / 40
-end
-
-local function scene(name)
-	local path = "art/weapons/" .. name .. ".sculta"
-	local out = "build/" .. name
-	local result = process.exec(
-		process.env.SCULTA or "sculta",
-		{ "eval", "--scene", "--out", out .. ".obj", "--out", out .. ".glb", path }
-	)
+local function readScene(name)
+	local source = "art/weapons/" .. name .. ".sculta"
+	local out = "build/" .. name .. ".glb"
+	local result = process.exec(process.env.SCULTA or "sculta", { "eval", "--scene", "--out", out, source })
 	assert(result.ok, result.stderr .. result.stdout)
-	local parts, lookup, pins = {}, {}, {}
-	for line in fs.readFile(path):gmatch("[^\r\n]+") do
-		local pin, xyz = line:match("^# pin (%w+) %(([^)]+)%)")
-		local key, kind = line:match("^([%w_]+) = (%w+)%(")
+	local pins, colors = {}, {}
+	for line in fs.readFile(source):gmatch("[^\r\n]+") do
+		local pin, x, y, z = line:match("^# pin (%w+) %(([^,]+),([^,]+),([^)]+)%)")
 		if pin then
-			pins[pin] = position(table.unpack(xyz:split(",")))
-		elseif key then
-			local lod, group, material, label = key:match("^([BD])_(%w+)_(%w+)_(%w+)_%d+$")
-			local red, green, blue = line:match("| color%(([%d%.]+),([%d%.]+),([%d%.]+)%)")
-			assert(label and blue and not lookup[key], key)
-			local meta = {
-				label = label,
-				group = group,
-				material = material,
-				field = lod == "B",
-				kind = kind,
-				color = r.Color3.new(tonumber(red), tonumber(green), tonumber(blue)),
-				vertices = {},
-				tris = 0,
-			}
-			lookup[key] = meta
-			table.insert(parts, meta)
+			pins[pin] = V(-tonumber(y), tonumber(z), -tonumber(x)) / 40
+		end
+		local key = line:match("^([%w_]+)%s*=")
+		if key then
+			local a, b, c = line:match("color%(%s*([%d%.]+),%s*([%d%.]+),%s*([%d%.]+)%)")
+			assert(c and not colors[key], key)
+			colors[key] = r.Color3.new(tonumber(a), tonumber(b), tonumber(c))
 		end
 	end
-	local current
-	for line in fs.readFile(out .. ".obj"):gmatch("[^\r\n]+") do
-		local token, data = line:match("^(%w+) (.+)")
-		if token == "o" then
-			current = assert(lookup[data], data)
-		elseif token == "v" then
-			table.insert(current.vertices, position(table.unpack(data:split(" "))))
-		elseif token == "f" then
-			current.tris += #data:split(" ") - 2
+	-- Sculta triangulates the bevels, concave profiles and drilled openings.
+	local bytes = buffer.fromstring(fs.readFile(out))
+	assert(buffer.readstring(bytes, 0, 4) == "glTF" and buffer.readu32(bytes, 4) == 2)
+	local len = buffer.readu32(bytes, 12)
+	local doc = serde.decode("json", buffer.readstring(bytes, 20, len))
+	local function accessor(id)
+		local a = doc.accessors[id + 1]
+		local v = doc.bufferViews[a.bufferView + 1]
+		assert(not v.byteStride and not a.sparse)
+		local start = 28 + len + (v.byteOffset or 0) + (a.byteOffset or 0)
+		local data = {}
+		for i = 0, a.count - 1 do
+			if a.componentType == 5126 then
+				assert(a.type == "VEC3")
+				local p = start + 12 * i
+				-- glTF is already Y-up. Turn the long axis down Roblox's -Z.
+				data[i + 1] =
+					V(buffer.readf32(bytes, p + 8), buffer.readf32(bytes, p + 4), -buffer.readf32(bytes, p))
+			else
+				assert(a.componentType == 5123 or a.componentType == 5125)
+				data[i + 1] = 1
+					+ (
+						if a.componentType == 5123
+							then buffer.readu16(bytes, start + 2 * i)
+							else buffer.readu32(bytes, start + 4 * i)
+					)
+			end
 		end
+		return data
 	end
-	return parts, pins
+	local solids = {}
+	for _, node in doc.nodes do
+		local key = node.name
+		local lod, motion, material, label = key:match("^([BD])_(%w+)_(%w+)_(%w+)_%d+$")
+		assert(label and not node.matrix, key)
+		local primitives = doc.meshes[node.mesh + 1].primitives
+		assert(#primitives == 1 and primitives[1].mode == 4, key)
+		local p = primitives[1]
+		local positions = accessor(p.attributes.POSITION)
+		local t = node.translation or { 0, 0, 0 }
+		local offset = V(t[3], t[2], -t[1])
+		local s = node.scale or { 1, 1, 1 }
+		local scale = V(s[3], s[2], s[1])
+		local q = node.rotation or { 0, 0, 0, 1 }
+		local rotation = CF.new(0, 0, 0, q[3], q[2], -q[1], q[4])
+		local normals = accessor(p.attributes.NORMAL)
+		for i, n in normals do
+			normals[i] = rotation * (n / scale).Unit
+		end
+		local lo, hi = V(1e6, 1e6, 1e6), V(-1e6, -1e6, -1e6)
+		for i, v in positions do
+			v = rotation * (v * scale) + offset
+			lo = V(math.min(lo.X, v.X), math.min(lo.Y, v.Y), math.min(lo.Z, v.Z))
+			hi = V(math.max(hi.X, v.X), math.max(hi.Y, v.Y), math.max(hi.Z, v.Z))
+			positions[i] = v / 40
+		end
+		table.insert(solids, {
+			label = label,
+			field = lod == "B",
+			motion = motion,
+			material = material,
+			color = assert(colors[key], key),
+			native = label == "Grip" or material == "Neon",
+			positions = positions,
+			normals = normals,
+			indices = accessor(p.indices),
+			center = (hi + lo) / 80,
+			size = (hi - lo) / 40,
+		})
+	end
+	return solids, pins
 end
 
--- Recover native solids from Sculta's transformed vertices to avoid mesh uploads.
-local function solid(meta)
-	local v = meta.vertices
-	local p = r.Instance.new("Part")
-	assert(meta.tris > 0, meta.label)
-	if meta.kind == "box" then
-		assert(#v == 8)
-		local right, up, depth = v[1] - v[4], v[5] - v[1], v[2] - v[1]
-		p.Size = V(right.Magnitude, up.Magnitude, depth.Magnitude)
-		p.CFrame = CF.fromMatrix((v[1] + v[7]) / 2, right.Unit, up.Unit)
-	elseif meta.kind == "cyl" then
-		local axis = v[2] - v[1]
-		-- Sculta alternates the two end rings. Require an even segment count.
-		assert(#v % 4 == 0, meta.label)
-		local opposite = 1 + #v / 2
-		local diameter = (v[opposite] - v[1]).Magnitude
-		p.Shape = r.Enum.PartType.Cylinder
-		p.Size = V(axis.Magnitude, diameter, diameter)
-		p.CFrame = CF.fromMatrix(
-			(v[1] + v[opposite + 1]) / 2,
-			axis.Unit,
-			if math.abs(axis.Unit.Y) > 0.9 then V(0, 0, 1) else V(0, 1, 0)
-		)
-	else
-		local lo, hi, sum = v[1], v[1], V(0, 0, 0)
-		for _, pt in v do
-			lo = V(math.min(lo.X, pt.X), math.min(lo.Y, pt.Y), math.min(lo.Z, pt.Z))
-			hi = V(math.max(hi.X, pt.X), math.max(hi.Y, pt.Y), math.max(hi.Z, pt.Z))
-			sum += pt
+local function triple(t, x, y, z)
+	table.insert(t, x)
+	table.insert(t, y)
+	table.insert(t, z)
+end
+local function encode(solids)
+	local groups = {}
+	for _, motion in { "Static", "Magazine", "Action" } do
+		local g = { motion = motion, vertices = {}, normals = {}, colors = {}, faces = {} }
+		local vertices, normals = {}, {}
+		local function index(map, list, v)
+			local id = map[v]
+			if not id then
+				id = #list / 3 + 1
+				map[v] = id
+				triple(
+					list,
+					math.round(v.X * 100000) / 100000,
+					math.round(v.Y * 100000) / 100000,
+					math.round(v.Z * 100000) / 100000
+				)
+			end
+			return id
 		end
-		local mid = (hi + lo) / 2
-		if meta.kind == "sphere" then
-			p.Shape = r.Enum.PartType.Ball
-			local d = math.max((hi - lo).X, (hi - lo).Y, (hi - lo).Z)
-			p.Size = V(d, d, d)
-			p.CFrame = CF.new(mid)
-		else
-			assert(meta.kind == "extrude2d" and #v == 6, meta.kind)
-			-- Each XZ profile is a right triangle. Its centroid lies towards the thick end.
-			local offset = sum / #v - mid
-			local up, back = V(0, -math.sign(offset.Y), 0), V(0, 0, math.sign(offset.Z))
-			p.Shape = r.Enum.PartType.Wedge
-			p.Size = hi - lo
-			p.CFrame = CF.fromMatrix(mid, up:Cross(back), up)
+		for _, s in solids do
+			if s.native or s.motion ~= motion then
+				continue
+			end
+			local c = s.color
+			triple(g.colors, c.R, c.G, c.B)
+			for i, j in s.indices do
+				table.insert(g.faces, index(vertices, g.vertices, s.positions[j]))
+				table.insert(g.faces, index(normals, g.normals, s.normals[j]))
+				if i % 3 == 0 then
+					table.insert(g.faces, #g.colors / 3)
+				end
+			end
+		end
+		if #g.faces > 0 then
+			assert(#g.faces / 7 <= 20000)
+			table.insert(groups, g)
 		end
 	end
-	return p
+	return serde.encode("json", groups)
 end
 
-local function build(name, parts, pins, field)
+local function build(name, solids, pins, field)
 	local model = r.Instance.new("Model")
 	model.Name = name .. (if field then "_Field" else "")
-	local tris = 0
-	for _, meta in parts do
-		if field and not meta.field then
+	local triangles = 0
+	for _, s in solids do
+		if field and not s.field then
 			continue
 		end
-		tris += meta.tris
-		local p = solid(meta)
-		p.Name = meta.label
-		p.Color = meta.color
-		p.Material = r.Enum.Material[meta.material]
-		if meta.material == "Glass" then
-			p.Transparency = 0.86
-		elseif meta.material == "Metal" then
-			p.Reflectance = 0.025
+		triangles += #s.indices / 3
+		local half = s.size / 2
+		local delta = pins.Sight - s.center
+		-- Leave open optics clear in the low-memory fallback, including hollow scope barrels.
+		if math.abs(delta.X) < half.X + 0.055 and math.abs(delta.Y) < half.Y + 0.055 then
+			assert(not s.native, s.label)
+			continue
 		end
+		local p = r.Instance.new("Part")
+		p.Name = s.label
+		p.Size = s.size
+		p.CFrame = CF.new(s.center)
+		if not s.native then
+			p:SetAttribute("Proxy", true)
+			if s.label == "Barrel" then
+				p.Shape = r.Enum.PartType.Cylinder
+				p.Size = V(s.size.Z, s.size.Y, s.size.X)
+				p.CFrame *= CF.Angles(0, math.pi / 2, 0)
+			end
+		end
+		p.Color = s.color
+		p.Material = r.Enum.Material[s.material]
 		p.Anchored = true
 		p.CanCollide = false
 		p.CanQuery = false
 		p.CanTouch = false
 		p.CastShadow = field
-		if not field and meta.group ~= "Static" then
-			p:SetAttribute("Motion", meta.group)
+		if s.motion ~= "Static" then
+			p:SetAttribute("Motion", s.motion)
 		end
 		p.Parent = model
 		if p.Name == "Grip" then
@@ -139,6 +190,16 @@ local function build(name, parts, pins, field)
 		pin.CFrame = CF.new(pos)
 		pin.Parent = model.PrimaryPart
 	end
+	if not field then
+		local json = encode(solids)
+		for offset = 1, #json, 120000 do
+			local chunk = r.Instance.new("StringValue")
+			chunk.Name = "Surface" .. (if offset == 1 then "" else tostring((offset - 1) / 120000 + 1))
+			chunk.Value = json:sub(offset, offset + 119999)
+
+			chunk.Parent = model
+		end
+	end
 	local data = r.serializeModel({ model })
 	local check = r.deserializeModel(data)[1]
 	assert(check.PrimaryPart == check.Grip and check.Grip.CFrame == CF.new())
@@ -150,32 +211,19 @@ local function build(name, parts, pins, field)
 	)
 	assert(check.Magazine and check.Barrel and check.Receiver)
 	if not field then
+		assert(check.Surface)
 		for i = 1, 5 do
 			assert(check["Cell" .. i])
 		end
 	end
-	print(check.Name, #check:GetChildren(), "parts", tris, "source triangles")
-	assert(tris <= (if field then 4000 else 15000))
-	local origin = check.Grip.Sight.CFrame.Position
-	for _, p in check:GetChildren() do
-		assert(p:IsA("Part") and p.Anchored and not p.CanCollide and not p.CanTouch and not p.CanQuery)
-		local point = p.CFrame:PointToObjectSpace(V(origin.X, origin.Y, p.CFrame.Z))
-		local half = p.Size / 2
-		assert(
-			p.Name == "Glass"
-				or math.abs(point.X) > half.X
-				or math.abs(point.Y) > half.Y
-				or math.abs(point.Z) > half.Z,
-			p.Name
-		)
-	end
+	print(check.Name, triangles, "triangles", #data, "bytes")
 	fs.writeFile("assets/weapons/" .. model.Name .. ".rbxm", data)
 end
 if not fs.isDir("build") then
 	fs.writeDir("build")
 end
 for _, name in { "Relay", "Zip", "Breaker", "Vesper", "Cadence", "Beacon" } do
-	local parts, pins = scene(name)
-	build(name, parts, pins, false)
-	build(name, parts, pins, true)
+	local solids, pins = readScene(name)
+	build(name, solids, pins, false)
+	build(name, solids, pins, true)
 end

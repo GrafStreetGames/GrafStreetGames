@@ -61,6 +61,8 @@ return {
 		} :: { [string]: number },
 	},
 
+	MouseSensitivity = { hip = 0.75, aimed = 0.55, referenceZoom = 0.64 },
+
 	Viewmodel = {
 		hipX = 0.685,
 		hipY = -1.31,

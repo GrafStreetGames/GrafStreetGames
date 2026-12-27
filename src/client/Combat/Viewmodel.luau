@@ -2,10 +2,18 @@
 local weaponAttribute = require(script.Parent.WeaponAttributes)
 -- Local presentation only. Shots and their direction belong to the simulation.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
 
 local Combat = require(ReplicatedStorage.Shared.Config.Combat)
 type Weapon = Combat.Weapon
 
+local Sculta = require(script.Parent.Sculta)
+for _, weapon in Combat.Weapons do
+	local template = ReplicatedStorage.Assets.weapons:FindFirstChild(weapon.name)
+	if template and template:IsA("Model") then
+		Sculta.prepare(template)
+	end
+end
 local Arms = require(script.Parent.Arms)
 local Lean = require(ReplicatedStorage.Simulation.Combat.Lean)
 local Recoil = require(script.Parent.Recoil)
@@ -33,6 +41,8 @@ type Rig = {
 	pump: boolean,
 	baseFov: number,
 	lastFov: number,
+	baseSensitivity: number,
+	lastSensitivity: number,
 	recoil: Recoil.State,
 	profile: handling.Profile,
 	original: CFrame?,
@@ -64,6 +74,9 @@ function Viewmodel.clear()
 		if rig.camera.FieldOfView == rig.lastFov then
 			rig.camera.FieldOfView = rig.baseFov
 		end
+		if UserInputService.MouseDeltaSensitivity == rig.lastSensitivity then
+			UserInputService.MouseDeltaSensitivity = rig.baseSensitivity
+		end
 		rig.model:Destroy()
 		active = nil
 	end
@@ -86,6 +99,28 @@ local function equip(camera: Camera, root: BasePart, weapon: Weapon): Rig?
 	local magazine: Parts = {}
 	local action: Parts = {}
 	local cells: { BasePart } = {}
+	local pump = model:FindFirstChild("Pump") ~= nil
+	Sculta.attach(template, model, function()
+		-- If the initial equip preceded mesh creation, retain the current aim and recoil.
+		for _, group in { magazine, action } do
+			for part in group do
+				if not part.Parent then
+					group[part] = nil
+				end
+			end
+		end
+		for _, part in model:GetChildren() do
+			if part:IsA("MeshPart") then
+				local motion = part:GetAttribute("Motion")
+				local rest = model:GetPivot():ToObjectSpace(part.CFrame)
+				if motion == "Magazine" then
+					magazine[part] = rest
+				elseif motion == "Action" then
+					action[part] = rest
+				end
+			end
+		end
+	end)
 	for _, part in model:GetDescendants() do
 		if not part:IsA("BasePart") then
 			continue
@@ -120,9 +155,11 @@ local function equip(camera: Camera, root: BasePart, weapon: Weapon): Rig?
 		cells = cells,
 		charge = -1,
 		lamp = cells[1].Color,
-		pump = model:FindFirstChild("Pump") ~= nil,
+		pump = pump,
 		baseFov = camera.FieldOfView,
 		lastFov = camera.FieldOfView,
+		baseSensitivity = UserInputService.MouseDeltaSensitivity,
+		lastSensitivity = UserInputService.MouseDeltaSensitivity,
 		recoil = Recoil.new((weaponAttribute(root, "CombatShot") :: number?) or 0),
 		profile = handling.profiles[weapon.name],
 		original = nil,
@@ -154,6 +191,16 @@ local function updateAim(rig: Rig, target: number, zoom: number, dt: number)
 		camera.FieldOfView = fov
 	end
 	rig.lastFov = camera.FieldOfView
+
+	-- Preserve the client multiplier and slow down further for high magnification.
+	local sensitivity = Combat.MouseSensitivity
+	if UserInputService.MouseDeltaSensitivity ~= rig.lastSensitivity then
+		rig.baseSensitivity = UserInputService.MouseDeltaSensitivity
+	end
+	local aimed = sensitivity.aimed * math.min(1, zoom / sensitivity.referenceZoom)
+	local scale = sensitivity.hip + (aimed - sensitivity.hip) * rig.aim
+	UserInputService.MouseDeltaSensitivity = rig.baseSensitivity * scale
+	rig.lastSensitivity = UserInputService.MouseDeltaSensitivity
 end
 
 local function motion(rig: Rig, view: CFrame, dt: number): CFrame

@@ -94,25 +94,40 @@ local function build(playerGui: PlayerGui, root: BasePart)
 
 	local pivot = box(gui, "Aim", 0, 0, ink)
 	pivot.Position = UDim2.fromScale(0.5, 0.5)
-	mark(pivot, "Dot", 3, 3, 0)
+	local dot = mark(pivot, "Dot", 3, 3, 0)
 	local optic = box(pivot, "Scope", 0, 0, ink)
 	local opticalScale = Instance.new("UIScale")
 	opticalScale.Parent = optic
+	local reticle: { { side: number, bracket: Frame, tips: { Frame } } } = {}
 	for _, side in { -1, 1 } do
-		local horizontal = box(optic, "Hair", 68, 1, ink)
-		horizontal.Position = UDim2.fromOffset(if side < 0 then -77 else 9, 0)
-		local vertical = box(optic, "Hair", 1, 68, ink)
-		vertical.Position = UDim2.fromOffset(0, if side < 0 then -77 else 9)
-		for tick = 1, 4 do
-			local w = if tick % 2 == 0 then 10 else 6
-			box(optic, "Windage", 1, w, ink).Position = UDim2.fromOffset(side * 15 * tick, -w / 2)
-			box(optic, "Elevation", w, 1, ink).Position = UDim2.fromOffset(-w / 2, side * 15 * tick)
+		local hair = mark(optic, "Hair", 56, 1, 0)
+		hair.Position = UDim2.fromOffset(side * 40, 0)
+		hair.BackgroundColor3 = muted
+		for tick = 1, 3 do
+			local index = mark(optic, "Windage", 1, if tick == 2 then 7 else 4, 0)
+			index.Position = UDim2.fromOffset(side * (12 + 16 * tick), 0)
+			index.BackgroundColor3 = mint
 		end
+
+		local bracket = mark(pivot, "Spread", 2, 12, 0)
+		bracket.BackgroundColor3 = mint
+		local tips: { Frame } = {}
+		for _, edge in { -1, 1 } do
+			local tip = mark(bracket, "Tip", 4, 2, 0)
+			tip.Position = UDim2.fromOffset(1 - side * 3, 6 + edge * 5)
+			tip.BackgroundColor3 = mint
+			table.insert(tips, tip)
+		end
+		table.insert(reticle, { side = side, bracket = bracket, tips = tips })
 	end
-	local reticle: { Frame } = {}
+	local elevation = box(optic, "Holdover", 0, 0, ink)
+	for tick = 1, 3 do
+		local bar = mark(elevation, "Elevation", 12 - tick * 2, 1, 0)
+		bar.Position = UDim2.fromOffset(0, tick * 14)
+		bar.BackgroundColor3 = mint
+	end
 	local hits: { Frame } = {}
 	for i = 1, 4 do
-		reticle[i] = mark(pivot, "Spread", 8, 2, i * 90)
 		hits[i] = mark(pivot, "Hit", 10, 3, i * 90 + 45)
 	end
 	local result = label(pivot, "Result", 0, 41, 210, 15)
@@ -133,8 +148,10 @@ local function build(playerGui: PlayerGui, root: BasePart)
 		reserve = reserve,
 		ammoBar = ammoBar,
 		status = status,
+		dot = dot,
 		reticle = reticle,
 		optic = optic,
+		elevation = elevation,
 		opticalScale = opticalScale,
 		hits = hits,
 		result = result,
@@ -232,14 +249,21 @@ local function updateAim(ui: View, camera: Camera, weapon: Weapon, dt: number)
 	local focal = camera.ViewportSize.Y / (2 * math.tan(math.rad(camera.FieldOfView / 2)))
 	local radius = math.clamp(focal * math.tan(math.rad(spread)), if ads then 6 else 10, 65)
 		+ math.min(20, focal * math.tan(math.rad(ui.kick)))
-	-- Keep the dot visible through the optic. Clear the sight picture during ADS.
 	local busy = ((weaponAttribute(ui.root, "CombatReloadUntil") :: number?) or 0) > 0
 		or ((weaponAttribute(ui.root, "CombatEquipUntil") :: number?) or 0) > 0
-	local target = if busy then 1 elseif ads then (if weapon.pellets > 1 then 0.55 else 1) else 0
+	local compact = ads and weapon.pellets == 1
+	local target = if busy or ui.optic.Visible then 1 elseif ads then 0.4 else 0
 	ui.reticleFade += (target - ui.reticleFade) * (1 - math.exp(-Combat.Viewmodel.aimSpeed * dt))
+	ui.dot.BackgroundColor3 = if ads then mint else white
+	ui.dot.Size = if ads then UDim2.fromOffset(2, 2) else UDim2.fromOffset(3, 3)
 	for _, arm in ui.reticle do
-		positionMark(arm, radius)
-		fadeMark(arm, ui.reticleFade)
+		arm.bracket.Position = UDim2.fromOffset(arm.side * math.round(radius), 0)
+		arm.bracket.Size = if compact then UDim2.fromOffset(5, 2) else UDim2.fromOffset(2, 12)
+		fadeMark(arm.bracket, ui.reticleFade)
+		for _, tip in arm.tips do
+			tip.Visible = not compact
+			fadeMark(tip, ui.reticleFade)
+		end
 	end
 end
 
@@ -262,6 +286,7 @@ local function updateFeedback(ui: View, camera: Camera, now: number)
 	ui.hit = hit
 	local left = ui.hitUntil - now
 	ui.result.Visible = left > 0
+	ui.elevation.Visible = left <= 0
 	ui.result.TextTransparency = math.clamp(1 - left / 0.14, 0, 1)
 	ui.result.TextStrokeTransparency = math.max(0.45, ui.result.TextTransparency)
 	local age = ui.hitDuration - left
