@@ -136,7 +136,7 @@ return function(
 			a0 + 1.2,
 			a1 - 1.2,
 			ceiling - 0.42 - j,
-			ceiling - 0.2 - j,
+			ceiling - 0.1 - j,
 			back / 2 - 0.4,
 			back / 2 + 0.4,
 			room.lamp
@@ -235,7 +235,19 @@ return function(
 		elseif kind == "clothes" then
 			local cloth: { Rgb } =
 				{ { 224, 104, 72 }, { 58, 142, 132 }, { 240, 232, 208 }, { 228, 178, 60 }, { 88, 112, 150 } }
-			thing("rail", 0.5, span - 1, 6.5 + j, 6.7 + j, off(2.4, 0.4), 0.2, Lib.STEEL, METAL)
+			-- The rail runs into the piers that hold it.
+			local rail = back + 0.12 + off(2.4, 0.4)
+			box(
+				"rail",
+				w0 - 0.4,
+				w0 + span + 0.4,
+				UP + 6.5 + j,
+				UP + 6.7 + j,
+				rail,
+				rail + 0.2,
+				Lib.STEEL,
+				METAL
+			)
 			for i = 0, upTo(4, 2) do
 				thing(
 					"garment",
@@ -326,7 +338,21 @@ return function(
 			for i = 0, upTo(2, 1) do
 				local at = 0.12 + i * upTo(38, 70) / 100
 				local from = w0 + 0.2 + at * math.max(0, span - 1.4)
-				glow("lantern", from, from + 1, UP + 6.9 + j, UP + 8.3 + j, -2.4, -1.4, { 176, 62, 36 })
+				-- In front of the back wall, which is near in a shallow window.
+				local d = math.max(-2.4, back + 0.2)
+				local deepest = math.min(d + 1, -0.6)
+				glow("lantern", from, from + 1, UP + 6.9 + j, UP + 8.3 + j, d, deepest, { 176, 62, 36 })
+				box(
+					"cord",
+					from + 0.45,
+					from + 0.55,
+					UP + 8.3 + j,
+					ceiling,
+					d + 0.3,
+					d + 0.4,
+					Lib.STEEL,
+					METAL
+				)
 				if deep then
 					thing("stool", at, 1.1, 0, 1.9, -back - 4.6, 1.1, { 176, 70, 48 })
 				end

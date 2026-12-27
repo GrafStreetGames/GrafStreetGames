@@ -958,7 +958,7 @@ function Clip.moving(static: { P }, groups: { Group }): ({ Finding }, { string }
 							and not done[q]
 							and q.look ~= p.look
 							and touches(p, q, DEEP)
-							and not Allow.sweep(p, q)
+							and not Allow.sweep(q, group.root)
 						then
 							done[q] = true
 							report(p, q, group.root, { p.x, p.y, p.z })

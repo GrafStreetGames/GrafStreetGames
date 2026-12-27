@@ -276,7 +276,7 @@ return function(k: Kit.Kit, site: Site.Site)
 			end
 		else
 			-- A lamp on a long arm, swinging in the draught: the pool of light moves with it.
-			still("lamp arm", 0, 5, 1.3, 0.3, 0.3, 2.6, STEEL)
+			still("lamp arm", 0, 5, 1.05, 0.3, 0.3, 3.1, STEEL)
 			local top = at * CF.new(0, 4.9, -2.5)
 			local group = k.mover("swing lamp", top, { { "sway", Degrees = 11, Seconds = 3.2 } }, range)
 			part(group, "lamp cord", 0, 3.3, 2.5, 0.14, 3.2, 0.14, DARK)

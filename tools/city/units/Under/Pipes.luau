@@ -30,8 +30,8 @@ return function(k: Kit.Kit)
 			a1,
 			20.2 + i % 7 * 0.07,
 			21.6 + i % 7 * 0.07,
-			0.25,
-			1.65,
+			0, -- against the wall: most runs have no clamps to hold them off it
+			1.4,
 			rgb,
 			metal
 		)

@@ -16,6 +16,12 @@ function Allow.joint(kind: string, p: any, q: any, other: string?): boolean
 	if other == kind and (kind == "person" or p.unit == q.unit) then
 		return true
 	end
+	-- A bracket, leg or post is a fixing: its end runs into what holds it.
+	for _, word in { "bracket$", "leg$", "post$" } do
+		if string.find(p.name, word) then
+			return true
+		end
+	end
 	-- Leaves, water and light are soft.
 	return q.name == "leaves"
 		or q.name == "leaf"
@@ -62,8 +68,18 @@ function Allow.gap(x: number, level: number, z: number): boolean
 	return false
 end
 
--- Moving parts that may pass into what holds them.
-function Allow.sweep(_p: any, q: any): boolean
+-- What goes into its own housing, or ends at the ground: moving part = what it may enter.
+local SWEEPS = {
+	["shutter"] = "hatch box", -- a shutter rolls up into its box
+	["belt goods"] = "belt mouth", -- goods on a belt go into the opening at its end
+	["drip"] = "road", -- a drop lands
+	["ripple"] = "base", -- a ring of water spreads under the rim of its basin
+}
+function Allow.sweep(q: any, root: string): boolean
+	local moving = string.match(root, "[^/]*$") :: string
+	if SWEEPS[moving] == q.name then
+		return true
+	end
 	return q.name == "leaves" or string.find(q.name, "water") ~= nil
 end
 

@@ -97,7 +97,7 @@ return function(k: Kit.Kit)
 			a + wide + 0.8,
 			y - 0.8,
 			y + high + 0.8,
-			0.2,
+			0,
 			1,
 			Lib.STEEL,
 			Lib.METAL
@@ -1321,7 +1321,7 @@ return function(k: Kit.Kit)
 				local group = k.mover(
 					"glass lift",
 					k.CF.new(px, UP + 19, pz),
-					{ { "lift", Studs = roof - UP - 26, Seconds = 9 + index % 3, Wait = 3 } },
+					{ { "lift", Studs = roof - UP - 29, Seconds = 9 + index % 3, Wait = 3 } },
 					{ range = 450, phase = index * 3 }
 				)
 				local alongZ = f.way[1] ~= 0
