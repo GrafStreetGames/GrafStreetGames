@@ -13,5 +13,5 @@ return table.freeze({
 	SlideRoll = 19,
 	ImpactDecay = 11,
 	LandingSpeed = 65,
-	WallRoll = 8,
+	WallRoll = 9,
 })

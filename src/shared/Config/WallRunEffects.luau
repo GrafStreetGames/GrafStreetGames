@@ -1,0 +1,52 @@
+--!strict
+-- What a wall run looks and sounds like. Client only: nothing here changes gameplay.
+return table.freeze({
+	-- Camera. Degrees of field of view, studs, seconds.
+	Fov = 7,
+	FovPerChain = 1,
+	FovMax = 10,
+	KickFov = 2,
+	KickFovTime = 0.12,
+	AimBankScale = 0.3,
+	Dip = 0.25,
+	DipTime = 0.18,
+	ReducedMotionScale = 0.3,
+
+	-- Support hand on a wall to the left.
+	HandAhead = 1.6,
+	HandBelowEye = 0.2,
+	HandIn = 0.12,
+	HandOut = 0.10,
+	HandYield = 0.04,
+	HandShotHold = 0.24,
+
+	-- World effects.
+	ContactRay = 3.5,
+	ContactChips = 8,
+	ContactSparks = 5,
+	PuffChips = 3,
+	PuffSpacing = 9,
+	KickChips = 12,
+	ChipSize = NumberRange.new(0.15, 0.35),
+	Life = 0.35,
+	FlashSize = 0.6,
+	FlashTime = 0.1,
+	Gravity = 60,
+	Pool = 80,
+	OtherCount = 6,
+	OtherRange = 120,
+	RollbackWindow = 0.1,
+	ChipColor = Color3.fromRGB(88, 86, 98),
+	DustColor = Color3.fromRGB(128, 134, 150),
+	SparkColor = Color3.fromRGB(255, 160, 70),
+
+	-- Sound hook. An empty id creates no player. No audio is uploaded yet.
+	RunLoopAsset = "",
+	KickAsset = "",
+	LoopVolume = 0.45,
+	LoopIn = 0.08,
+	LoopOut = 0.12,
+	KickVolume = 0.6,
+	KickPitchStep = 0.04,
+	KickPitchSteps = 4,
+})

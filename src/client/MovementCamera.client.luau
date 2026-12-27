@@ -4,9 +4,13 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local Motion = require(script.Parent.Combat.Motion)
 local config = require(ReplicatedStorage.Shared.Config.MovementConfig)
+local feel = require(ReplicatedStorage.Shared.Config.WallRunEffects)
+local weaponAttribute = require(script.Parent.Combat.WeaponAttributes)
 
 local RENDER_STEP_NAME = "MovementCamera"
+local GuiService = game:GetService("GuiService")
 
 local localPlayer = Players.LocalPlayer
 local trackedCamera: Camera? = nil
@@ -63,6 +67,19 @@ local function bindHumanoid(humanoid: Humanoid?)
 end
 
 local bank = 0
+local bankRate = 0
+local dipAt = -math.huge
+local dipState: string? = nil
+
+-- One player setting scales every extra wall-run camera move, from 0 (none) to 1.
+local function cameraMotion(): number
+	local value = localPlayer:GetAttribute("CameraMotion")
+	if type(value) == "number" and value == value then
+		return math.clamp(value, 0, 1)
+	end
+	return if GuiService.ReducedMotionEnabled then feel.ReducedMotionScale else 1
+end
+
 local unbanked: CFrame? = nil
 local applied: CFrame? = nil
 
@@ -76,7 +93,8 @@ end
 
 local function restoreCamera()
 	removeBank()
-	bank = 0
+	bank, bankRate = 0, 0
+	dipAt, dipState = -math.huge, nil
 	local camera = trackedCamera
 	if camera then
 		camera.FieldOfView = baseFov
@@ -166,7 +184,7 @@ local function updateCamera(dt: number)
 		sprintAirActive = false
 	end
 	local keepSprintFov = false
-	if state == "Sprint" or state == "WallRun" then
+	if state == "Sprint" or state == "WallRun" or (state == "WallJump" and sprintAirActive) then
 		sprintAirActive = true
 		keepSprintFov = true
 	elseif state == "Airborne" and sprintAirActive and isSprintHeld() then
@@ -186,6 +204,17 @@ local function updateCamera(dt: number)
 				1
 			)
 	end
+	local motion = cameraMotion()
+	local aiming = weaponAttribute(root, "CombatADS") == true
+	local chainValue = root:GetAttribute("MoveWallChain")
+	local chain = if type(chainValue) == "number" then chainValue else 0
+	if state == "WallRun" or state == "WallJump" then
+		local extra = math.min(feel.Fov + feel.FovPerChain * chain, feel.FovMax)
+		if state == "WallJump" and stateAt and time() - stateAt < feel.KickFovTime then
+			extra = math.min(extra + feel.KickFov, feel.FovMax)
+		end
+		targetOffset = if aiming then 0 else extra * motion
+	end
 	if rolledBack and targetOffset == 0 then
 		currentOffset = 0
 	elseif config.CameraEase > 0 and isFiniteNumber(dt) and dt > 0 then
@@ -203,17 +232,28 @@ local function updateCamera(dt: number)
 	camera.FieldOfView = targetFov
 	lastAppliedFov = targetFov
 
+	-- A short dip on contact. It moves the eye only, never where it looks.
+	if state == "WallRun" and dipState ~= "WallRun" then
+		dipAt = os.clock()
+	end
+	dipState = state
+
 	local targetBank = 0
 	if state == "WallRun" then
 		local normal = root:GetAttribute("MoveRunNormal")
 		if typeof(normal) == "Vector3" then
 			-- The surface normal points away from the wall.
-			targetBank = -math.rad(config.WallRunBank) * normal:Dot(camera.CFrame.RightVector)
+			targetBank = -math.rad(config.WallRunBank)
+				* normal:Dot(camera.CFrame.RightVector)
+				* motion
+				* (if aiming then feel.AimBankScale else 1)
 		end
 	end
-	bank = if rolledBack
-		then targetBank
-		else bank + (targetBank - bank) * (1 - math.exp(-config.WallBankEase * dt))
+	if rolledBack then
+		bank, bankRate = targetBank, 0
+	else
+		bank, bankRate = Motion.follow(bank, bankRate, targetBank, config.WallBankEase, dt)
+	end
 	if math.abs(bank) > 0.0001 and camera.CameraType == Enum.CameraType.Custom then
 		unbanked = camera.CFrame
 		camera.CFrame = camera.CFrame * CFrame.Angles(0, 0, bank)
@@ -229,6 +269,8 @@ local function updateCamera(dt: number)
 		end
 		local drop = root:GetAttribute("MoveEyeDrop")
 		currentDrop = if typeof(drop) == "number" then drop else 0
+		local dip = math.clamp((os.clock() - dipAt) / feel.DipTime, 0, 1)
+		currentDrop += feel.Dip * math.sin(math.pi * dip) * motion
 		local appliedOffset =
 			Vector3.new(baseCameraOffset.X, baseCameraOffset.Y - currentDrop, baseCameraOffset.Z)
 		humanoid.CameraOffset = appliedOffset
