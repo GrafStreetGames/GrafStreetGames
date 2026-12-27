@@ -5,6 +5,7 @@ local Players = game:GetService("Players")
 
 local PortalView = require(game:GetService("ReplicatedStorage").Shared.Config.PortalView)
 local Projection = require(script.Parent.Projection)
+local ViewLighting = require(script.Parent.ViewLighting)
 
 export type PortalWindow = {
 	viewport: ViewportFrame,
@@ -45,6 +46,13 @@ function PortalWindow.new(parent: Instance): PortalWindow
 	viewport.Parent = gui
 	local corner = Instance.new("UICorner")
 	corner.Parent = viewport
+	local veil = Instance.new("Frame") -- the haze between the eye and the opening
+	veil.Size = UDim2.fromScale(1, 1)
+	veil.BorderSizePixel = 0
+	veil.ZIndex = 2
+	veil.Parent = gui
+	local veilCorner = Instance.new("UICorner")
+	veilCorner.Parent = veil
 
 	local camera = Instance.new("Camera")
 	camera.FieldOfView = Projection.FieldOfView
@@ -53,8 +61,7 @@ function PortalWindow.new(parent: Instance): PortalWindow
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 
 	local function show(entry: CFrame, exit: CFrame, sight: Projection.Sight)
-		-- Starting past the exit's own frame keeps that frame out of the picture.
-		local margin = 0.7
+		local margin = 0.1 -- the picture starts just in front of the exit wall
 		-- The world camera's near plane, because a new ViewportFrame camera reports a wrong one until it has drawn.
 		local nearPlane = -workspace.CurrentCamera.NearPlaneZ
 		camera.CFrame = Projection.camera(sight, entry, exit, margin, nearPlane)
@@ -69,6 +76,10 @@ function PortalWindow.new(parent: Instance): PortalWindow
 		part.CFrame = entry * CFrame.new(eye + (center - eye) * growth) * CFrame.new(0, 0, THICKNESS / 2)
 		-- The canvas is square whatever the shape of the window, so a circle on it becomes exactly the opening's oval.
 		corner.CornerRadius = UDim.new(if sight.isWhole then 0.5 else 0, 0)
+		veilCorner.CornerRadius = corner.CornerRadius
+		local color, haze = ViewLighting.veil(sight.distance)
+		veil.BackgroundColor3 = color
+		veil.BackgroundTransparency = 1 - haze
 		-- Up close the whole opening is larger than the screen, and needs more pixels to stay sharp.
 		local isLarge = sight.isWhole and sight.distance < sight.half.Y * 2
 		local pixels = PortalView.Resolution * (if isLarge then 2 else 1)

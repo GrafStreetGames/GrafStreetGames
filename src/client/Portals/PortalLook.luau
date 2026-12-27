@@ -14,8 +14,8 @@ export type PortalLook = {
 	-- Called on every frame while opening or closing. `scale` is 0 closed, 1 full size, and overshoots a little.
 	-- `flare` is how much brighter than normal it is.
 	place: (cframe: CFrame, size: Vector2, scale: number, flare: number) -> (),
-	-- Hides the disc while the see-through view is shown. Only in the world, never in the copies inside views.
-	setDiscHidden: (hidden: boolean) -> (),
+	-- How solid the disc is: 0 while there is a view to see through. Only in the world, never in the copies inside views.
+	setCover: (cover: number) -> (),
 }
 
 local PortalLook = {}
@@ -149,8 +149,12 @@ function PortalLook.new(slot: PortalEnergy.Slot, parent: Instance): PortalLook
 	local light = Instance.new("PointLight")
 	light.Color = look.Body
 	light.Range = PortalView.LightRange
+	light.Brightness = PortalView.LightBrightness
 	light.Shadows = false
 	light.Parent = rim
+	local flash = light:Clone()
+	flash.Name = "flash"
+	flash.Parent = rim
 	model.Parent = parent
 
 	local function place(cframe: CFrame, size: Vector2, scale: number, flare: number)
@@ -164,16 +168,16 @@ function PortalLook.new(slot: PortalEnergy.Slot, parent: Instance): PortalLook
 		echo.Transparency = if flare > 0 then 1 - flare * 0.7 else 1
 		rim.Size = Vector3.new(size.X * scale, 0.1, size.Y * scale)
 		rim.CFrame = cframe * CFrame.new(0, 0, -0.6) * CFrame.Angles(math.pi / 2, 0, 0)
-		light.Brightness = PortalView.LightBrightness * math.min(scale, 1) * (1 + 2.5 * flare)
+		flash.Brightness = PortalView.LightBrightness * 2.5 * flare
 	end
 
 	return {
 		model = model,
 		place = place,
-		setDiscHidden = function(hidden)
-			disc.LocalTransparencyModifier = if hidden then 1 else 0
+		setCover = function(cover)
+			disc.LocalTransparencyModifier = 1 - cover
 			if discGui then
-				discGui.Enabled = not hidden
+				discGui.Enabled = cover > 0.5
 			end
 		end,
 	}

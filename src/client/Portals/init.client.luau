@@ -24,12 +24,15 @@ type Shown = {
 	size: Vector2,
 	openness: number, -- 0 closed, 1 open
 	scale: number, -- how wide it is now, as a part of its full width
+	cover: number, -- how solid the disc is, which hides that there is no view yet
 }
 type Candidate = {
 	portal: PortalRegistry.PlacedPortal,
 	exit: PortalMath.Portal,
-	sight: Projection.Sight,
+	exitPart: BasePart,
+	sight: Projection.Sight?, -- nil while out of sight
 	distance: number,
+	rank: number, -- the lowest get a window
 }
 
 local folder = Instance.new("Folder")
@@ -82,7 +85,7 @@ local function updateLooks(portals: { PortalRegistry.PlacedPortal }, deltaTime: 
 	for part, visual in shown do
 		local portal = present[part]
 		if not portal or not portal.cframe:FuzzyEq(visual.cframe, SAME_PLACE) then
-			visual.look.setDiscHidden(false)
+			visual.look.setCover(1)
 			table.insert(closing, visual)
 			shown[part] = nil
 		end
@@ -92,7 +95,14 @@ local function updateLooks(portals: { PortalRegistry.PlacedPortal }, deltaTime: 
 		if not visual then
 			local slot: PortalEnergy.Slot = if part:GetAttribute("Slot") == "B" then "B" else "A"
 			local look = PortalLook.new(slot, folder)
-			visual = { look = look, cframe = portal.cframe, size = portal.size, openness = 0, scale = 0 }
+			visual = {
+				look = look,
+				cframe = portal.cframe,
+				size = portal.size,
+				openness = 0,
+				scale = 0,
+				cover = 1,
+			}
 			shown[part] = visual
 		end
 		if visual.openness < 1 then
@@ -146,36 +156,46 @@ local function findCandidates(portals: { PortalRegistry.PlacedPortal }, camera: 
 		end
 		local size = portal.size * visual.scale
 		local distance = (portal.cframe.Position - eye).Magnitude
-		local sight = if distance < PortalView.MaxLiveDistance
+		-- A little further than needed, because the disc takes a moment to cover the view again.
+		local sight = if distance < PortalView.MaxLiveDistance * 1.1
 			then Projection.sight(portal.cframe, size, camera.CFrame, tangent)
 			else nil
-		if sight and inSight(eye, portal.cframe, sight) then
-			if table.find(assigned, portal.part) then
-				distance *= PortalView.LiveBias
-			end
-			table.insert(candidates, { portal = portal, exit = exit, sight = sight, distance = distance })
+		if sight and not inSight(eye, portal.cframe, sight) then
+			sight = nil
 		end
+		-- Portals out of sight take the windows left over, so their view is ready when the player turns round.
+		local rank = if sight then distance else distance + 1e6
+		if table.find(assigned, portal.part) then
+			rank *= PortalView.LiveBias
+		end
+		table.insert(candidates, {
+			portal = portal,
+			exit = exit,
+			exitPart = (exit :: PortalRegistry.PlacedPortal).part,
+			sight = sight,
+			distance = distance,
+			rank = rank,
+		})
 	end
 	table.sort(candidates, function(a: Candidate, b: Candidate)
-		return a.distance < b.distance
+		return a.rank < b.rank
 	end)
 	return candidates
 end
 
-local function updateWindows(portals: { PortalRegistry.PlacedPortal })
+local function updateWindows(portals: { PortalRegistry.PlacedPortal }, deltaTime: number)
 	if not scene then
 		return
 	end
-	local camera = workspace.CurrentCamera
 	local chosen: { [BasePart]: Candidate } = {}
-	for index, candidate in findCandidates(portals, camera) do
+	for index, candidate in findCandidates(portals, workspace.CurrentCamera) do
 		if index > #windows then
 			break
 		end
 		chosen[candidate.portal.part] = candidate
 	end
 
-	-- Portals that are already live keep their window; new ones take whatever is free.
+	-- Portals that already have a window keep it; new ones take whatever is free.
 	local free: { number } = {}
 	local waiting = table.clone(chosen)
 	for index = 1, #windows do
@@ -191,19 +211,28 @@ local function updateWindows(portals: { PortalRegistry.PlacedPortal })
 		assigned[table.remove(free) :: number] = part
 	end
 
+	local clear: { [BasePart]: boolean } = {}
 	for index, window in windows do
 		local part = assigned[index]
-		if part then
-			local candidate = chosen[part]
-			ViewLighting.apply(window.viewport)
-			window.show(candidate.portal.cframe, candidate.exit.cframe, candidate.sight)
-			scene:follow(index)
-		else
-			window.hide()
+		local candidate = if part then chosen[part] else nil
+		if part and candidate then
+			local exitLook = shown[candidate.exitPart]
+			scene:look(index, candidate.exit.cframe, if exitLook then exitLook.look.model else nil)
+			local isReady = scene:isReady(index)
+			clear[part] = isReady and candidate.distance < PortalView.MaxLiveDistance
+			if isReady and candidate.sight then
+				ViewLighting.apply(window.viewport)
+				window.show(candidate.portal.cframe, candidate.exit.cframe, candidate.sight)
+				scene:follow(index)
+				continue
+			end
 		end
+		window.hide()
 	end
 	for part, visual in shown do
-		visual.look.setDiscHidden(chosen[part] ~= nil)
+		local step = deltaTime / PortalView.CoverTime
+		visual.cover = math.clamp(visual.cover + (if clear[part] then -step else step), 0, 1)
+		visual.look.setCover(visual.cover)
 	end
 end
 
@@ -213,6 +242,6 @@ RunService:BindToRenderStep("PortalView", Enum.RenderPriority.Last.Value, functi
 	local portals = PortalRegistry.getPlaced()
 	updateLooks(portals, deltaTime)
 	PortalLook.animate(os.clock())
-	updateWindows(portals)
+	updateWindows(portals, deltaTime)
 	RefusedCue.update()
 end)

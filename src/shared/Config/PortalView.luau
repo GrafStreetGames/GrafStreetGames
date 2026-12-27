@@ -1,7 +1,7 @@
 --!strict
 -- Tuning numbers for how portals look. Cosmetic only: nothing here affects gameplay.
 return table.freeze({
-	-- Portals shown see-through at once. Each one keeps its own copy of the map, so this costs memory and frame time.
+	-- Portals shown see-through at once. Each one keeps its own copy of what it shows, so this costs memory and frame time.
 	MaxLiveViews = 4,
 	-- Further away than this a portal shows its opaque surface.
 	MaxLiveDistance = 150,
@@ -9,17 +9,25 @@ return table.freeze({
 	LiveBias = 0.8,
 	-- Pixels across each view. It covers only the visible part of the opening, so it stays sharp up close.
 	Resolution = 1024,
-	-- Map parts copied per frame while a map loads.
-	PartsPerFrame = 25,
+	-- Each view copies the part of the map its exit looks out on.
+	Detail = 60, -- things further away than this many times their own width are left out
+	LitWidth = 2.5, -- neon parts count as this much wider
+	MaxCopies = 3000, -- parts per view, the most noticeable first
+	CopyTime = 0.003, -- seconds of copying per frame
+	CheckedPerFrame = 150, -- parts looked at again per frame, to catch what has moved
 
 	-- ViewportFrames can't draw the sky, shadows or post effects. These bring the picture close to the scene:
 	-- sun and fill are measured at Lighting.Brightness 1 with the Soft lighting style. Check them on each map.
 	SkyColor = Color3.fromRGB(110, 175, 225),
 	SunLight = 0.48,
 	FillLight = 0.075,
+	LampLight = 1.6, -- how much of a lamp's Brightness reaches what it lights
+	LampDistance = 150, -- from the exit
+	MaxLamps = 24,
 
 	OpenTime = 0.2,
 	CloseTime = 0.12,
+	CoverTime = 0.12, -- for the disc to clear once the view is ready
 	Overshoot = 0.12, -- how far past full size a portal springs open
 
 	-- Both ends are violet. They differ in lightness, in which way the energy flows round the rim, and in the rim itself:
