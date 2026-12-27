@@ -1,113 +1,182 @@
 --!strict
--- The parts that make up a portal's frame and its opaque surface. Greybox art: plain parts until there is a style guide.
+-- What one portal is made of: its ring, the disc that fills it, sparks and light.
 -- They sit in Workspace, so SceneCopy also shows them inside other portals' views.
 
+local AssetService = game:GetService("AssetService")
+
+local PortalEnergy = require(script.Parent.PortalEnergy)
 local PortalView = require(game:GetService("ReplicatedStorage").Shared.Config.PortalView)
 
-export type Slot = "A" | "B"
 export type PortalLook = {
 	model: Model,
-	-- Lays the parts out around an opening of this size. Called again on every frame of the open and close animation.
-	resize: (cframe: CFrame, size: Vector2) -> (),
-	-- Hides the surface while the see-through view is shown. Only in the world, never in the copies inside views.
-	setSurfaceHidden: (hidden: boolean) -> (),
-	setLinked: (linked: boolean) -> (),
+	-- Called on every frame while opening or closing. `scale` is 0 closed, 1 full size, and overshoots a little.
+	-- `flare` is how much brighter than normal it is.
+	place: (cframe: CFrame, size: Vector2, scale: number, flare: number) -> (),
+	-- Hides the disc while the see-through view is shown. Only in the world, never in the copies inside views.
+	setDiscHidden: (hidden: boolean) -> (),
 }
 
 local PortalLook = {}
 
-local SURFACE_DEPTH = 0.04
-local GLOW_WIDTH = 0.12
-local SLATS = 5
-local MINIMUM = 0.01
+local animations: { (time: number) -> () } = {}
 
--- Both ends have a crest above the opening, so they can be told apart without colour: A one block, B two.
--- Each entry is a block's centre, as a fraction of half the width.
-local CRESTS: { [Slot]: { number } } = { A = { 0 }, B = { -0.6, 0.6 } }
-local CREST_SIZE = Vector2.new(1.4, 0.7)
+local function setUp(part: BasePart)
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.CastShadow = false
+end
 
-function PortalLook.new(slot: Slot, parent: Instance): PortalLook
+local function energyPart(energy: PortalEnergy.Energy): BasePart
+	energy.animate(0)
+	local part = AssetService:CreateMeshPartAsync(energy.content, {
+		CollisionFidelity = Enum.CollisionFidelity.Box,
+		RenderFidelity = Enum.RenderFidelity.Precise,
+	})
+	part.DoubleSided = true
+	part.Material = Enum.Material.Neon
+	part.Transparency = 0.03 -- lets the points' own transparency show, which 0.01 does not at low graphics quality
+	setUp(part)
+	table.insert(animations, energy.animate)
+	return part
+end
+
+-- The plain look: a flat circle drawn on an invisible part of the same size as the mesh it stands in for.
+local function plainPart(slot: PortalEnergy.Slot, isRing: boolean): BasePart
+	local look = if slot == "A" then PortalView.EndA else PortalView.EndB
+	local part = Instance.new("Part")
+	part.Transparency = 1
+	setUp(part)
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Front
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+	gui.CanvasSize = Vector2.new(1024, 1024)
+	gui.LightInfluence = 0
+	gui.Brightness = 2
+	gui.MaxDistance = 0
+	gui.Parent = part
+	local circle = Instance.new("Frame")
+	local across = 2 * PortalEnergy.Radius / PortalEnergy.Extent.X
+	circle.AnchorPoint = Vector2.new(0.5, 0.5)
+	circle.Position = UDim2.fromScale(0.5, 0.5)
+	circle.Size = UDim2.fromScale(across, across)
+	circle.BackgroundColor3 = look.Deep
+	circle.BackgroundTransparency = if isRing then 1 else 0
+	circle.BorderSizePixel = 0
+	circle.Parent = gui
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0.5, 0)
+	corner.Parent = circle
+	if isRing then
+		local rim = Instance.new("UIStroke")
+		rim.Thickness = 22
+		rim.Color = look.Body
+		rim.Parent = circle
+	end
+	return part
+end
+
+-- Made once, before the first portal: making a mesh part waits, and a portal has to show at once.
+local function makeTemplates(slot: PortalEnergy.Slot): { ring: BasePart, disc: BasePart }
+	if PortalView.MovingEnergy then
+		local allowed, ring, disc = pcall(function()
+			return energyPart(PortalEnergy.ring(slot)), energyPart(PortalEnergy.disc(slot))
+		end)
+		if allowed then
+			return { ring = ring, disc = disc }
+		end
+		warn(
+			"Portals use their plain look. Allow Mesh / Image APIs in the experience's settings for the full one."
+		)
+	end
+	return { ring = plainPart(slot, true), disc = plainPart(slot, false) }
+end
+local templates = { A = makeTemplates("A"), B = makeTemplates("B") }
+
+-- One call per frame moves the energy of every portal.
+function PortalLook.animate(time: number)
+	for _, animate in animations do
+		animate(time)
+	end
+end
+
+function PortalLook.new(slot: PortalEnergy.Slot, parent: Instance): PortalLook
+	local look = if slot == "A" then PortalView.EndA else PortalView.EndB
 	local model = Instance.new("Model")
-	model.Name = `Portal{slot}_greybox`
-	local color = if slot == "A" then PortalView.EndColor.A else PortalView.EndColor.B
+	model.Name = `Portal{slot}`
 
-	local function part(name: string, material: Enum.Material, partColor: Color3): Part
-		local new = Instance.new("Part")
-		new.Name = name
-		new.Anchored = true
-		new.CanCollide = false
-		new.CanQuery = false
-		new.CanTouch = false
-		new.CastShadow = false
-		new.Material = material
-		new.Color = partColor
-		new.Parent = model
-		return new
-	end
+	local ring = templates[slot].ring:Clone()
+	ring.Name = "ring"
+	ring.Parent = model
+	local disc = templates[slot].disc:Clone()
+	disc.Name = "disc"
+	disc.Parent = model
+	local discGui = disc:FindFirstChildOfClass("SurfaceGui") -- only the plain look has one
+	local echo = if discGui then Instance.new("Part") else ring:Clone() -- a second ring that bursts outwards on opening
+	setUp(echo)
+	echo.Name = "echo"
+	echo.Parent = model
 
-	local sides, glows, crest, slats = {}, {}, {}, {}
-	for index = 1, 4 do -- left, right, top, bottom
-		sides[index] = part("Side", Enum.Material.SmoothPlastic, PortalView.FrameColor)
-		glows[index] = part("Glow", Enum.Material.Neon, color)
-	end
-	for index in CRESTS[slot] do
-		crest[index] = part("Crest", Enum.Material.Neon, color)
-	end
-	local surface = part("Surface", Enum.Material.SmoothPlastic, color:Lerp(PortalView.FrameColor, 0.7))
-	for index = 1, SLATS do
-		slats[index] = part("Slat", Enum.Material.Neon, color)
-	end
+	local rim = Instance.new("Part") -- where the sparks and light come from
+	rim.Name = "rim"
+	setUp(rim)
+	rim.Transparency = 1
+	rim.Parent = model
+
+	local sparks = Instance.new("ParticleEmitter")
+	sparks.Shape = Enum.ParticleEmitterShape.Disc
+	sparks.ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface
+	sparks.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward
+	sparks.EmissionDirection = Enum.NormalId.Front
+	sparks.Rate = 26
+	sparks.Lifetime = NumberRange.new(0.3, 0.8)
+	sparks.Speed = NumberRange.new(0.6, 2.6)
+	sparks.SpreadAngle = Vector2.new(70, 70)
+	sparks.Drag = 2
+	sparks.Size =
+		NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.16), NumberSequenceKeypoint.new(1, 0) })
+	sparks.Color = ColorSequence.new(look.Hot, look.Body)
+	sparks.LightEmission = 1
+	sparks.LightInfluence = 0
+	sparks.Brightness = 3
+	sparks.Parent = rim
+
+	local light = Instance.new("PointLight")
+	light.Color = look.Body
+	light.Range = PortalView.LightRange
+	light.Shadows = false
+	light.Parent = rim
 	model.Parent = parent
 
-	local function resize(cframe: CFrame, size: Vector2)
-		-- Places a box flat on the wall, `depth` studs thick, with its back on the wall.
-		local function place(block: Part, x: number, y: number, width: number, height: number, depth: number)
-			block.Size = Vector3.new(math.max(width, MINIMUM), math.max(height, MINIMUM), depth)
-			block.CFrame = cframe * CFrame.new(x, y, -depth / 2)
-		end
-		local x, y = size.X / 2, size.Y / 2
-		local frame, depth = PortalView.FrameWidth, PortalView.FrameDepth
-		local inner = GLOW_WIDTH / 2 -- the dark bars start behind the glow, so their faces don't flicker
-		for index, side in { -1, 1 } do
-			place(sides[index], side * (x + (inner + frame) / 2), 0, frame - inner, size.Y + frame * 2, depth)
-			place(
-				glows[index],
-				side * (x + GLOW_WIDTH / 2),
-				0,
-				GLOW_WIDTH,
-				size.Y + GLOW_WIDTH * 2,
-				depth * 1.2
+	local function place(cframe: CFrame, size: Vector2, scale: number, flare: number)
+		local stretch = math.max(scale, 0.02) * size.X / 2 / PortalEnergy.Radius
+		for _, part in { ring, disc } do
+			part.Size = Vector3.new(
+				PortalEnergy.Extent.X * stretch,
+				PortalEnergy.Extent.Y * stretch,
+				PortalEnergy.Extent.Z
 			)
-			place(sides[index + 2], 0, side * (y + (inner + frame) / 2), size.X, frame - inner, depth)
-			place(glows[index + 2], 0, side * (y + GLOW_WIDTH / 2), size.X, GLOW_WIDTH, depth * 1.2)
+			part.CFrame = cframe
 		end
-		for index, at in CRESTS[slot] do
-			local height = y + frame + CREST_SIZE.Y / 2
-			place(crest[index], at * x, height, CREST_SIZE.X, CREST_SIZE.Y, depth)
-		end
-		place(surface, 0, 0, size.X, size.Y, SURFACE_DEPTH)
-		for index, slat in slats do
-			local height = ((index - 0.5) / SLATS - 0.5) * size.Y
-			place(slat, 0, height, size.X * 0.7, 0.12, SURFACE_DEPTH * 1.5)
-		end
+		echo.Size = ring.Size * Vector3.new(1 + 0.35 * (1 - flare), 1 + 0.35 * (1 - flare), 1)
+		echo.CFrame = cframe
+		echo.Transparency = if flare > 0 then 1 - flare * 0.7 else 1
+		rim.Size = Vector3.new(size.X * scale, 0.1, size.Y * scale)
+		rim.CFrame = cframe * CFrame.new(0, 0, -0.6) * CFrame.Angles(math.pi / 2, 0, 0)
+		light.Brightness = PortalView.LightBrightness * math.min(scale, 1) * (1 + 2.5 * flare)
 	end
 
-	local function setSurfaceHidden(hidden: boolean)
-		local transparency = if hidden then 1 else 0
-		surface.LocalTransparencyModifier = transparency
-		for _, slat in slats do
-			slat.LocalTransparencyModifier = transparency
-		end
-	end
-
-	-- A portal without its other end is a dark, closed shutter.
-	local function setLinked(linked: boolean)
-		for _, slat in slats do
-			slat.Color = if linked then color else color:Lerp(PortalView.FrameColor, 0.75)
-		end
-	end
-
-	return { model = model, resize = resize, setSurfaceHidden = setSurfaceHidden, setLinked = setLinked }
+	return {
+		model = model,
+		place = place,
+		setDiscHidden = function(hidden)
+			disc.LocalTransparencyModifier = if hidden then 1 else 0
+			if discGui then
+				discGui.Enabled = not hidden
+			end
+		end,
+	}
 end
 
 return PortalLook

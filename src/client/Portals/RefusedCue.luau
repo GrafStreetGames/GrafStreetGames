@@ -30,7 +30,7 @@ for _, angle in { 45, -45 } do
 	bar.BorderSizePixel = 0
 	bar.BackgroundColor3 = PortalView.RefusedColor
 	local outline = Instance.new("UIStroke")
-	outline.Color = PortalView.FrameColor
+	outline.Color = PortalView.RefusedOutline
 	outline.Parent = bar
 	bar.Parent = group
 end

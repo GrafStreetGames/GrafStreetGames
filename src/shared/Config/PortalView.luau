@@ -18,18 +18,32 @@ return table.freeze({
 	SunLight = 0.48,
 	FillLight = 0.075,
 
-	OpenTime = 0.16,
-	CloseTime = 0.1,
+	OpenTime = 0.2,
+	CloseTime = 0.12,
+	Overshoot = 0.12, -- how far past full size a portal springs open
 
-	-- The two ends differ in lightness and in the crest above the opening, not only in hue.
-	EndColor = {
-		A = Color3.fromRGB(205, 240, 95),
-		B = Color3.fromRGB(150, 70, 235),
+	-- Both ends are violet. They differ in lightness, in which way the energy flows round the rim, and in the rim itself:
+	-- end A is one whole ring, end B gathers into surges with thin gaps between them.
+	EndA = {
+		Deep = Color3.fromRGB(96, 40, 200),
+		Body = Color3.fromRGB(176, 108, 255),
+		Hot = Color3.fromRGB(246, 232, 255),
+		Flow = 1,
+		Surges = 0,
 	},
-	FrameColor = Color3.fromRGB(28, 30, 36),
-	FrameWidth = 0.4,
-	FrameDepth = 0.15,
+	EndB = {
+		Deep = Color3.fromRGB(52, 10, 170),
+		Body = Color3.fromRGB(104, 34, 240),
+		Hot = Color3.fromRGB(196, 150, 255),
+		Flow = -1,
+		Surges = 3,
+	},
+	-- Off shows the plain look used when the experience does not allow EditableMesh.
+	MovingEnergy = true,
+	LightRange = 24,
+	LightBrightness = 3,
 
 	RefusedTime = 0.35,
 	RefusedColor = Color3.fromRGB(255, 90, 80),
+	RefusedOutline = Color3.fromRGB(20, 22, 28),
 })

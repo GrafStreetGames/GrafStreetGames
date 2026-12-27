@@ -43,6 +43,8 @@ function PortalWindow.new(parent: Instance): PortalWindow
 	viewport.Size = UDim2.fromScale(1, 1)
 	viewport.BorderSizePixel = 0
 	viewport.Parent = gui
+	local corner = Instance.new("UICorner")
+	corner.Parent = viewport
 
 	local camera = Instance.new("Camera")
 	camera.FieldOfView = Projection.FieldOfView
@@ -52,7 +54,7 @@ function PortalWindow.new(parent: Instance): PortalWindow
 
 	local function show(entry: CFrame, exit: CFrame, sight: Projection.Sight)
 		-- Starting past the exit's own frame keeps that frame out of the picture.
-		local margin = PortalView.FrameDepth * 1.3
+		local margin = 0.7
 		-- The world camera's near plane, because a new ViewportFrame camera reports a wrong one until it has drawn.
 		local nearPlane = -workspace.CurrentCamera.NearPlaneZ
 		camera.CFrame = Projection.camera(sight, entry, exit, margin, nearPlane)
@@ -63,8 +65,13 @@ function PortalWindow.new(parent: Instance): PortalWindow
 		local growth = math.max(1, nearPlane * 3 / sight.distance)
 		local eye = sight.eye
 		local center = Vector3.new(sight.center.X, sight.center.Y, eye.Z + sight.distance)
-		part.Size = Vector3.new(sight.half.X * 2 * growth, sight.half.Y * 2 * growth, THICKNESS)
+		part.Size = Vector3.new(sight.half * 2 * growth, sight.half * 2 * growth, THICKNESS)
 		part.CFrame = entry * CFrame.new(eye + (center - eye) * growth) * CFrame.new(0, 0, THICKNESS / 2)
+		corner.CornerRadius = UDim.new(if sight.isWhole then 0.5 else 0, 0)
+		-- Up close the whole opening is larger than the screen, and needs more pixels to stay sharp.
+		local isLarge = sight.isWhole and sight.distance < sight.half * 2
+		local pixels = PortalView.Resolution * (if isLarge then 2 else 1)
+		gui.CanvasSize = Vector2.new(pixels, pixels)
 		gui.AlwaysOnTop = growth > 1
 		gui.Enabled = true
 	end
