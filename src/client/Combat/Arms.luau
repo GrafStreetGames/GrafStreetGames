@@ -43,8 +43,8 @@ end
 -- the support hand cups the fore-end from below.
 type Finger = { size: Vector3, at: Vector3 }
 local triggerFingers: { Finger } = {
-	{ size = V(0.3, 0.28, 0.15), at = V(-0.17, -0.06, -0.14) },
-	{ size = V(0.28, 0.09, 0.16), at = V(-0.16, 0.11, -0.22) },
+	{ size = V(0.3, 0.28, 0.18), at = V(-0.17, -0.06, -0.09) },
+	{ size = V(0.28, 0.09, 0.17), at = V(-0.16, 0.11, -0.19) },
 }
 local supportFingers: { Finger } = {
 	{ size = V(0.3, 0.24, 0.36), at = V(0.17, 0.02, 0) },
@@ -59,7 +59,9 @@ local function fingerPose(sign: number, finger: Finger, open: number): CFrame
 end
 
 local function thumbPose(sign: number, open: number): CFrame
-	return C(-sign * 0.063, 0.12, 0.008) * CFrame.Angles(0.2 + 0.5 * open, sign * open * 0.23, 0)
+	-- A right thumb lies on the far side of its own palm, wrapped round the grip.
+	local at = if sign > 0 then V(-0.28, 0.06, 0.03) else V(0.063, 0.12, 0.008)
+	return C(at) * CFrame.Angles(0.2 + 0.5 * open, sign * open * 0.23, 0)
 end
 
 local function limb(model: Model, sign: number): Limb
