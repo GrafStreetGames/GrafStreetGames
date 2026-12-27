@@ -49,7 +49,6 @@ return {
 	Bloom = { hip = 0.19, aimed = 0.14, recovery = 1.2, limit = 0.85 },
 
 	Effects = {
-		flashTime = 0.045,
 		impactTime = 0.14,
 		volume = 0.38,
 		pitch = {
@@ -63,10 +62,10 @@ return {
 	},
 
 	Viewmodel = {
-		hipX = 0.65,
-		hipY = -1.05,
-		hipZ = -1.5,
-		hipYaw = 4,
+		hipX = 0.81,
+		hipY = -1.13,
+		hipZ = -1.78,
+		hipYaw = 9,
 		eyeRelief = 1.55,
 		aimSpeed = 19,
 		swaySpeed = 10,

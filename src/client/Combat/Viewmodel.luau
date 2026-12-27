@@ -22,6 +22,9 @@ type Rig = {
 	muzzle: Attachment,
 	magazine: Parts,
 	action: Parts,
+	cells: { BasePart },
+	charge: number,
+	lamp: Color3,
 	pump: boolean,
 	baseFov: number,
 	lastFov: number,
@@ -64,7 +67,7 @@ function Viewmodel.clear()
 end
 
 local function equip(camera: Camera, root: BasePart, weapon: Weapon): Rig?
-	local template = ReplicatedStorage.Assets.weapons:FindFirstChild(weapon.name .. "_greybox")
+	local template = ReplicatedStorage.Assets.weapons:FindFirstChild(weapon.name)
 	if not template or not template:IsA("Model") then
 		return nil
 	end
@@ -79,6 +82,7 @@ local function equip(camera: Camera, root: BasePart, weapon: Weapon): Rig?
 	end
 	local magazine: Parts = {}
 	local action: Parts = {}
+	local cells: { BasePart } = {}
 	for _, part in model:GetDescendants() do
 		if not part:IsA("BasePart") then
 			continue
@@ -88,16 +92,13 @@ local function equip(camera: Camera, root: BasePart, weapon: Weapon): Rig?
 		part.CanTouch = false
 		part.CanQuery = false
 		part.CastShadow = false
-		local name = part.Name
-		if name == "Magazine" or name == "Floor" then
+		local motion = part:GetAttribute("Motion")
+		local index = tonumber(part.Name:match("^Cell(%d)$") or "")
+		if index then
+			cells[index] = part
+		elseif motion == "Magazine" then
 			magazine[part] = pivot:ToObjectSpace(part.CFrame)
-		elseif
-			name == "Bolt"
-			or name == "Pump"
-			or name == "Slide"
-			or name:match("^Ridge%d+$")
-			or name:match("^Serration%d+$")
-		then
+		elseif motion == "Action" then
 			action[part] = pivot:ToObjectSpace(part.CFrame)
 		end
 	end
@@ -112,6 +113,9 @@ local function equip(camera: Camera, root: BasePart, weapon: Weapon): Rig?
 		muzzle = muzzle,
 		magazine = magazine,
 		action = action,
+		cells = cells,
+		charge = -1,
+		lamp = cells[1].Color,
 		pump = model:FindFirstChild("Pump") ~= nil,
 		baseFov = camera.FieldOfView,
 		lastFov = camera.FieldOfView,
@@ -183,6 +187,18 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 	end
 
 	local shot: number = (weaponAttribute(root, "CombatShot") :: number?) or 0
+	local ammo = (weaponAttribute(root, "CombatAmmo") :: number?) or weapon.magazine
+	local charge = math.ceil(#rig.cells * ammo / weapon.magazine)
+	if charge ~= rig.charge then
+		rig.charge = charge
+		for i, cell in rig.cells do
+			cell.Material = if i <= charge then Enum.Material.Neon else Enum.Material.SmoothPlastic
+			cell.Color = if i > charge
+				then Color3.fromRGB(35, 49, 60)
+				elseif charge == 1 then Color3.fromRGB(255, 75, 41)
+				else rig.lamp
+		end
+	end
 	local ads = weaponAttribute(root, "CombatShotADS") == true
 	local climb, stock = Recoil.step(rig.recoil, rig.profile, shot, weapon.kick, ads, now, dt)
 	local age = now - rig.recoil.firedAt

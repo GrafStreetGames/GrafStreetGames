@@ -1,6 +1,7 @@
 --!strict
 -- Run in Studio's server command bar in a synced test place.
 local storage = game:GetService("ReplicatedStorage")
+local Accuracy = require(storage.Shared.Config.Accuracy)
 local Ballistics = require(storage.Simulation.Combat.Ballistics)
 local Combat = require(storage.Shared.Config.Combat)
 local Profiles = require(storage.Shared.Config.Projectile)
@@ -78,6 +79,18 @@ local function stepToNarrowSurface(
 end
 
 local function check()
+	-- Jumping in place preserves accuracy. Sprinting and portal exits stay
+	-- bounded, and aiming down sights reduces the moving cone.
+	local run = Vector3.new(24, 0, 0)
+	local hip = Accuracy.movement(run, false)
+	local aimed = Accuracy.movement(run, true)
+	assert(Accuracy.movement(Vector3.zero, false) == 0, "Stationary marksman has no penalty")
+	assert(Accuracy.movement(Vector3.yAxis * 80, true) == 0, "Ignore vertical speed")
+	assert(hip > aimed and aimed > 0, "Moving aim is steadier than moving hip fire")
+	assert(Accuracy.movement(-run * 8, false) == hip, "High lateral speeds stay capped")
+	assert(near(Accuracy.movement(Vector3.zAxis * 24, true), aimed, 1e-6), "Strafing in either axis agrees")
+	assert(Accuracy.movement(run * 0.5, false) < hip, "Partial movement has a smaller penalty")
+
 	local origin = Vector3.new(0, 5000, 0)
 	local direction = Vector3.xAxis
 	local function part(
@@ -252,6 +265,7 @@ local function check()
 		wallShot.impactNormal and wallShot.impactNormal:Dot(-direction) > 0.99,
 		"Impact normal faces shooter"
 	)
+	assert(wallShot.impactMaterial == wall.Material, "Surface material survives the sweep")
 	wall:Destroy()
 
 	-- Single segment hits narrow target.

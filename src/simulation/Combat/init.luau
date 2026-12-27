@@ -3,6 +3,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local Accuracy = require(ReplicatedStorage.Shared.Config.Accuracy)
 local Ballistics = require(script.Ballistics)
 local Config = require(ReplicatedStorage.Shared.Config.Combat)
 local Health = require(script.Health)
@@ -10,7 +11,8 @@ local Range = require(script.Range_greybox)
 local WeaponState = require(script.WeaponState)
 
 local bloomTuning = Config.Bloom
-local SLOT_COUNT = 6
+local SLOT_COUNT = #Config.Weapons
+local GAMEPLAY_CONTEXT_PRIORITY = 3000
 
 local Combat = {}
 type Action = { Name: string, Type: Enum.InputActionType, Keys: { Enum.KeyCode }, Scriptable: boolean? }
@@ -47,7 +49,43 @@ table.insert(
 	actions,
 	{ Name = "CombatLook", Type = Enum.InputActionType.Direction3D, Keys = {}, Scriptable = true }
 )
-Combat.Actions = actions
+
+local function installInputs(player: Player)
+	local existing = player:FindFirstChild("GameplayContext")
+	local context: InputContext
+	if existing and existing:IsA("InputContext") then
+		context = existing
+	else
+		context = Instance.new("InputContext")
+		context.Name = "GameplayContext"
+		context.Enabled = true
+	end
+	if context.Priority < GAMEPLAY_CONTEXT_PRIORITY then
+		context.Priority = GAMEPLAY_CONTEXT_PRIORITY
+	end
+	context.Sink = true
+	for _, spec in actions do
+		if context:FindFirstChild(spec.Name) then
+			continue
+		end
+		local action = Instance.new("InputAction")
+		action.Name = spec.Name
+		action.Type = spec.Type
+		for _, key in spec.Keys do
+			local binding = Instance.new("InputBinding")
+			binding.KeyCode = key
+			binding.Parent = action
+		end
+		if spec.Scriptable then
+			local binding = Instance.new("InputBinding")
+			binding.Name = "Source"
+			binding.Type = Enum.InputBindingType.Scriptable
+			binding.Parent = action
+		end
+		action.Parent = context
+	end
+	context.Parent = player
+end
 
 local activeShots: { ActiveShot } = {}
 -- Keep a launch frame even at point-blank range. Newly fired shots first
@@ -121,7 +159,7 @@ local function stepShots(now: number, dt: number)
 	end
 end
 
-function Combat.SimulatePlayer(
+local function simulatePlayer(
 	player: Player,
 	humanoid: Humanoid,
 	root: BasePart,
@@ -165,7 +203,7 @@ function Combat.SimulatePlayer(
 	end
 	local weapon = Config.Weapons[index]
 	local shotADS = rawShotADS == true
-	local shotBloom = bloom
+	local shotBloom = bloom + Accuracy.movement(root.AssemblyLinearVelocity, shotADS)
 	-- An in-progress burst may finish after the camera binding disappears.
 	local previous = humanoid:GetAttribute("CombatShotDirection")
 	local ray = direction or (if typeof(previous) == "Vector3" then previous else root.CFrame.LookVector)
@@ -175,7 +213,7 @@ function Combat.SimulatePlayer(
 	if weapon.automatic or weapon.burst > 1 then
 		humanoid:SetAttribute(
 			"CombatBloom",
-			math.min(bloomTuning.limit, shotBloom + (if shotADS then bloomTuning.aimed else bloomTuning.hip))
+			math.min(bloomTuning.limit, bloom + (if shotADS then bloomTuning.aimed else bloomTuning.hip))
 		)
 	end
 	local head = character:FindFirstChild("Head")
@@ -210,7 +248,23 @@ function Combat.SimulatePlayer(
 	})
 end
 
-function Combat.Simulate(dt: number)
+function Combat.Step(dt: number)
+	for _, player in Players:GetPlayers() do
+		local character = player.Character
+		local context = player:FindFirstChild("GameplayContext")
+		if not character or not context then
+			continue
+		end
+		local root = character:FindFirstChild("HumanoidRootPart")
+		local humanoid = character:FindFirstChildOfClass("Humanoid")
+		if not root or not root:IsA("BasePart") or not humanoid then
+			continue
+		end
+		if RunService:GetPredictionStatus(root) == Enum.PredictionStatus.None then
+			continue
+		end
+		simulatePlayer(player, humanoid, root, context, dt)
+	end
 	if not RunService:IsServer() then
 		return
 	end
@@ -227,8 +281,12 @@ function Combat.Simulate(dt: number)
 	end
 end
 
-function Combat.Start()
+function Combat.Setup()
 	if RunService:IsServer() then
+		Players.PlayerAdded:Connect(installInputs)
+		for _, player in Players:GetPlayers() do
+			installInputs(player)
+		end
 		Players.RespawnTime = Config.RespawnTime
 		RunService.PostSimulation:Connect(Health.mirror)
 		if RunService:IsStudio() then

@@ -21,7 +21,9 @@ local function block(parent: Instance, name: string, position: Vector3, size: Ve
 	part.Position = position
 	part.Size = size
 	part.Color = color
-	part.Material = Enum.Material.SmoothPlastic
+	part.Material = if name == "Deck" or name == "Cover"
+		then Enum.Material.Concrete
+		else Enum.Material.SmoothPlastic
 	part.Parent = parent
 	return part
 end
@@ -43,6 +45,8 @@ local function target(parent: Instance, x: number, distance: number)
 	block(parent, "Stand", base + Vector3.yAxis * 0.9, Vector3.new(0.4, 1.8, 0.4), steel)
 	local root = block(model, "HumanoidRootPart", base + Vector3.yAxis * 3.3, Vector3.new(2.8, 3, 0.6), white)
 	local head = block(model, "Head", base + Vector3.yAxis * 5.5, Vector3.new(1.6, 1.4, 0.6), amber)
+	root.Material = Enum.Material.Metal
+	head.Material = Enum.Material.Metal
 	local mark = trim(model, root.Position + Vector3.zAxis * 0.32, Vector3.new(1, 1, 0.04), amber)
 	mark.Orientation = Vector3.new(0, 0, 45)
 	local visor = trim(model, head.Position + Vector3.zAxis * 0.32, Vector3.new(1.2, 0.25, 0.04), steel)

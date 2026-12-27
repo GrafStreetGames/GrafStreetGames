@@ -5,6 +5,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
+local Accuracy = require(ReplicatedStorage.Shared.Config.Accuracy)
 local Combat = require(ReplicatedStorage.Shared.Config.Combat)
 type Weapon = Combat.Weapon
 
@@ -207,7 +208,9 @@ local function updateAim(ui: View, camera: Camera, weapon: Weapon, dt: number)
 	ui.shot = shot
 	local ads = weaponAttribute(ui.root, "CombatADS")
 	local bloom = (weaponAttribute(ui.root, "CombatBloom") :: number?) or 0
-	local spread = (if ads then weapon.adsSpread else weapon.spread) + bloom
+	local spread = (if ads then weapon.adsSpread else weapon.spread)
+		+ bloom
+		+ Accuracy.movement(ui.root.AssemblyLinearVelocity, ads == true)
 	local focal = camera.ViewportSize.Y / (2 * math.tan(math.rad(camera.FieldOfView / 2)))
 	local radius = math.clamp(focal * math.tan(math.rad(spread)), if ads then 6 else 10, 65)
 		+ math.min(20, focal * math.tan(math.rad(ui.kick)))

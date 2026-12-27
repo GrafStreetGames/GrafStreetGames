@@ -38,9 +38,20 @@ type Tracer = {
 	age: number,
 	tail: Attachment,
 	beam: Beam,
+	wake: Beam?,
 	finishedAt: number?,
 }
 
+type Fragment = {
+	part: Part,
+	origin: Vector3,
+	velocity: Vector3,
+	age: number,
+	lifetime: number,
+	hot: boolean,
+}
+
+local fragments: { Fragment } = {}
 local shooters: { [Player]: Shooter } = {}
 local tracers: { Tracer } = {}
 local tracerFolder: Folder? = nil
@@ -95,7 +106,7 @@ local function equip(root: BasePart, weapon: Weapon, device: AudioDeviceOutput, 
 	local model: Model? = nil
 	local muzzle: Attachment? = nil
 	if remote then
-		local template = ReplicatedStorage.Assets.weapons:FindFirstChild(weapon.name .. "_greybox")
+		local template = ReplicatedStorage.Assets.weapons:FindFirstChild(weapon.name .. "_Field")
 		if not template or not template:IsA("Model") then
 			return nil
 		end
@@ -148,13 +159,7 @@ local function equip(root: BasePart, weapon: Weapon, device: AudioDeviceOutput, 
 	}
 end
 
-local function makePart(
-	parent: Instance,
-	pose: CFrame,
-	size: Vector3,
-	transparency: number,
-	ball: boolean
-): Part
+local function makePart(parent: Instance, pose: CFrame, size: Vector3, transparency: number): Part
 	local part = Instance.new("Part")
 	part.Anchored = true
 	part.CanCollide = false
@@ -163,7 +168,6 @@ local function makePart(
 	part.CastShadow = false
 	part.Material = Enum.Material.Neon
 	part.Color = style.flashColor
-	part.Shape = if ball then Enum.PartType.Ball else Enum.PartType.Block
 	part.Transparency = transparency
 	part.Size = size
 	part.CFrame = pose
@@ -171,32 +175,48 @@ local function makePart(
 	return part
 end
 
-local function fire(state: Shooter, start: Vector3, direction: Vector3)
+local function streak(part: Part, start: Attachment, finish: Attachment, color: Color3, width: number): Beam
+	local beam = Instance.new("Beam")
+	beam.Attachment0 = start
+	beam.Attachment1 = finish
+	beam.FaceCamera = true
+	-- Keep some pigment on bright walls while retaining a hot core at night.
+	beam.LightEmission = 0.32
+	beam.LightInfluence = 0
+	beam.Segments = 5
+	beam.Color = ColorSequence.new(style.coreColor, color)
+	beam.Transparency = NumberSequence.new(0.02, 1)
+	beam.Width0 = width
+	beam.Width1 = width * 0.06
+	beam.Parent = part
+	return beam
+end
+
+local function fire(state: Shooter, start: Vector3, direction: Vector3, aimed: boolean)
+	local scale = style.profiles[state.weapon.name].flash * (if aimed then 0.57 else 1)
 	local burst = Instance.new("Folder")
 	burst.Name = "MuzzleFlash"
 	burst.Parent = state.container
 	state.burst = burst
-	Debris:AddItem(burst, tuning.flashTime)
-	local scale = style.width[state.weapon.name] * 3
-	local pose = lookAlong(start, direction)
-	local flash = makePart(burst, pose, Vector3.one * scale, 0.1, true)
-	flash.Color = style.coreColor
+	Debris:AddItem(burst, style.flashTime)
+	local flash = makePart(burst, lookAlong(start, direction), Vector3.one * 0.05, 1)
+	local base = Instance.new("Attachment")
+	base.Parent = flash
+	-- A narrow forward jet and two uneven side vents leave the sight picture clear.
+	for index = 0, 2 do
+		local angle = index * math.pi + state.shot * 0.47
+		local radius = if index == 0 then 0 else scale * 0.32
+		local depth = if index == 0 then scale else scale * (0.7 - 0.12 * index)
+		local tip = Instance.new("Attachment")
+		tip.Position = Vector3.new(math.cos(angle) * radius, math.sin(angle) * radius, -depth)
+		tip.Parent = flash
+		streak(flash, base, tip, style.flashColor, scale * (if index == 0 then 0.14 else 0.065))
+	end
 	local light = Instance.new("PointLight")
 	light.Color = style.flashColor
-	light.Range = 7
-	light.Brightness = 1.2
+	light.Range = 6
+	light.Brightness = scale
 	light.Parent = flash
-	for i = 1, 3 do
-		local angle = i * (2 * math.pi / 3) + state.shot
-		local axis = pose * CFrame.Angles(0, 0, angle) * CFrame.Angles(0.28, 0, 0)
-		makePart(
-			burst,
-			axis * CFrame.new(0, 0, -scale),
-			Vector3.new(scale * 0.25, scale * 0.25, scale * 2),
-			0.27,
-			false
-		)
-	end
 	state.voice.TimePosition = 0
 	state.voice:Play()
 end
@@ -209,26 +229,28 @@ local function spawnTracer(
 	visualStart: Vector3,
 	shot: number
 )
-	local width = style.width[weapon.name]
-	local part = makePart(getTracerFolder(), CFrame.new(visualStart), Vector3.one * width, 0, true)
+	local profile = style.profiles[weapon.name]
+	local part = makePart(getTracerFolder(), CFrame.new(visualStart), Vector3.one * 0.05, 1)
 	part.Name = "Tracer"
-	part.Color = style.coreColor
 	local tip = Instance.new("Attachment")
 	tip.Parent = part
 	local tail = Instance.new("Attachment")
 	tail.Parent = part
-	local beam = Instance.new("Beam")
-	beam.Attachment0 = tip
-	beam.Attachment1 = tail
-	beam.FaceCamera = true
-	beam.LightEmission = 0.68
-	beam.LightInfluence = 0
-	beam.Segments = 4
-	beam.Color = ColorSequence.new(style.coreColor, style.tailColor)
-	beam.Transparency = NumberSequence.new(0.03, 1)
-	beam.Width0 = width
-	beam.Width1 = width * 0.4
-	beam.Parent = part
+	local beam = streak(part, tip, tail, profile.color, profile.width)
+	local wake: Beam? = nil
+	if profile.wake > 0 then
+		local vapor = streak(part, tip, tail, style.wakeColor, profile.width)
+		vapor.Name = "Wake"
+		vapor.Color = ColorSequence.new(style.wakeColor)
+		vapor.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(0.48, 0.84),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		vapor.Width1 = profile.wake
+		vapor.LightEmission = 0
+		wake = vapor
+	end
 	table.insert(tracers, {
 		player = player,
 		root = root,
@@ -237,6 +259,7 @@ local function spawnTracer(
 		part = part,
 		tail = tail,
 		beam = beam,
+		wake = wake,
 		shot = shot,
 		offset = visualStart - projectile.position,
 		age = 0,
@@ -253,20 +276,78 @@ local function clearPlayerTracersAfter(player: Player, root: BasePart, shot: num
 	end
 end
 
--- Client-side sparks indicate a surface crossing. The HUD waits for server damage confirmation.
-local function impact(tracer: Tracer, normal: Vector3)
-	local pose = lookAlong(tracer.projectile.position, normal)
-	local sparks = Instance.new("Folder")
-	sparks.Name = "Impact"
-	sparks.Parent = getTracerFolder()
-	Debris:AddItem(sparks, tuning.impactTime)
-	local size = style.width[tracer.weapon.name] * 3
-	makePart(sparks, pose, Vector3.one * size, 0.16, true)
-	for i = 1, 3 do
-		local angle = tracer.shot + i * (2 * math.pi / 3)
-		local ray = pose * CFrame.Angles(0, 0, angle) * CFrame.Angles(1.1, 0, 0)
-		local length = size * i
-		makePart(sparks, ray * CFrame.new(0, 0, -length * 0.5), Vector3.new(0.04, 0.04, length), 0.2, false)
+local random = Random.new()
+
+-- Surface feedback is cosmetic. The HUD waits for server damage confirmation.
+local function impact(tracer: Tracer, normal: Vector3, camera: Camera)
+	local projectile = tracer.projectile
+	local origin = projectile.position + normal * 0.025
+	if (camera.CFrame.Position - origin).Magnitude > style.impactDistance then
+		return
+	end
+	local material = projectile.impactMaterial
+	local metal = material == Enum.Material.Metal
+		or material == Enum.Material.DiamondPlate
+		or material == Enum.Material.CorrodedMetal
+	local wood = material == Enum.Material.Wood or material == Enum.Material.WoodPlanks
+	local stone = material == Enum.Material.Concrete
+		or material == Enum.Material.Brick
+		or material == Enum.Material.Asphalt
+		or material == Enum.Material.Rock
+	local count = if tracer.weapon.pellets > 1 then 2 elseif metal then 7 else 4
+	local incident = projectile.velocity.Unit
+	local reflection = incident - normal * (2 * incident:Dot(normal))
+	local pose = lookAlong(origin, normal)
+	for i = 1, count do
+		if #fragments >= style.maxDebris then
+			break
+		end
+		local hot = metal or (stone and i <= 2)
+		local angle = random:NextNumber(0, 2 * math.pi)
+		local tangent = pose.RightVector * math.cos(angle) + pose.UpVector * math.sin(angle)
+		local spray = reflection * (if hot then 1.25 else 0.4)
+			+ normal * 0.35
+			+ tangent * random:NextNumber(0.5, 1.5)
+		local speed = if hot then random:NextNumber(18, 44) else random:NextNumber(6, 16)
+		local width = if hot then 0.027 else random:NextNumber(0.04, 0.095)
+		local length = if hot then speed * 0.014 elseif wood then width * 3 else width * 1.4
+		local chip =
+			makePart(getTracerFolder(), lookAlong(origin, spray), Vector3.new(width, width, length), 0)
+		chip.Name = if hot then "Spark" else "Chip"
+		if not hot then
+			chip.Material = Enum.Material.SmoothPlastic
+			chip.Color = if wood then style.woodColor else style.chipColor
+		end
+		table.insert(fragments, {
+			part = chip,
+			origin = origin,
+			velocity = spray.Unit * speed,
+			age = 0,
+			lifetime = tuning.impactTime * random:NextNumber(0.45, 1),
+			hot = hot,
+		})
+	end
+end
+
+local function updateFragments(dt: number)
+	for index = #fragments, 1, -1 do
+		local fragment = fragments[index]
+		fragment.age += dt
+		local t = fragment.age
+		local progress = t / fragment.lifetime
+		if progress >= 1 or not fragment.part.Parent then
+			fragment.part:Destroy()
+			table.remove(fragments, index)
+			continue
+		end
+		local gravity = Vector3.new(0, -workspace.Gravity, 0)
+		local position = fragment.origin + fragment.velocity * t + gravity * (0.5 * t * t)
+		local velocity = fragment.velocity + gravity * t
+		fragment.part.CFrame = lookAlong(position, velocity)
+		fragment.part.Transparency = progress * progress
+		if fragment.hot then
+			fragment.part.Color = style.coreColor:Lerp(style.flashColor, progress)
+		end
 	end
 end
 
@@ -275,6 +356,7 @@ local function updateTracers(dt: number, camera: Camera)
 	if clamped == 0 then
 		return
 	end
+	updateFragments(clamped)
 	for index = #tracers, 1, -1 do
 		local tracer = tracers[index]
 		if not tracer.part.Parent then
@@ -286,7 +368,7 @@ local function updateTracers(dt: number, camera: Camera)
 		local finished = tracer.finishedAt
 		if finished then
 			tracer.age += clamped
-			if tracer.age - finished >= style.trailTime then
+			if tracer.age - finished >= style.profiles[tracer.weapon.name].trail then
 				tracer.part:Destroy()
 				table.remove(tracers, index)
 				continue
@@ -299,32 +381,33 @@ local function updateTracers(dt: number, camera: Camera)
 			end
 			local normal = projectile.impactNormal
 			if normal then
-				impact(tracer, normal)
+				impact(tracer, normal, camera)
 			end
 		end
 
-		-- Keep an equal duration of flight in view across frame rates. At contact
-		-- the head stops on the surface and the remaining tail catches up.
+		-- Time-based shutter keeps the same streak length at 30 and 144 FPS.
+		-- At impact the tail closes on the surface without passing through it.
+		local profile = style.profiles[tracer.weapon.name]
 		local elapsed = tracer.finishedAt or tracer.age
-		local flightTime = math.min(elapsed, projectile.traveled / math.max(1, projectile.velocity.Magnitude))
-		local duration = math.min(flightTime, style.trailTime - (tracer.age - elapsed))
-		local blend = if tracer.finishedAt then 0 else math.max(0, 1 - flightTime / style.muzzleBlend)
+		local fade = 1 - (tracer.age - elapsed) / profile.trail
+		local duration = math.min(
+			elapsed,
+			profile.trail * fade,
+			projectile.traveled / math.max(1, projectile.velocity.Magnitude)
+		)
+		local blend = if tracer.finishedAt then 0 else math.max(0, 1 - elapsed / style.muzzleBlend)
 		local head = projectile.position + tracer.offset * blend
-		local tailBlend = math.max(0, 1 - (flightTime - duration) / style.muzzleBlend)
-		if tracer.finishedAt then
-			tailBlend *= 1 - (tracer.age - elapsed) / style.trailTime
-		end
+		local tailBlend = math.max(0, 1 - (elapsed - duration) / style.muzzleBlend) * fade
 		local delta = projectile.velocity * duration - projectile.acceleration * (0.5 * duration * duration)
 		local tail = projectile.position - delta + tracer.offset * tailBlend
 		local distance = (head - camera.CFrame.Position).Magnitude
-		local width =
-			math.clamp(distance * style.widthPerStud, style.width[tracer.weapon.name], style.maxWidth)
+		local width = math.clamp(distance * style.widthPerStud, profile.width, style.maxWidth)
 		tracer.part.Position = head
-		tracer.part.Size = Vector3.one * width
 		tracer.tail.Position = tail - head
-		tracer.beam.Width0 = width
-		tracer.beam.Width1 = width * 0.4
-		tracer.part.Transparency = (tracer.age - elapsed) / style.trailTime
+		tracer.beam.Width0 = width * fade
+		if tracer.wake then
+			tracer.wake.Width1 = profile.wake * fade
+		end
 	end
 end
 
@@ -396,7 +479,7 @@ local function observe(
 		then direction.Unit
 		elseif look.Magnitude > 1e-4 then look.Unit
 		else -Vector3.zAxis
-	fire(state, visualStart, unitDirection)
+	fire(state, visualStart, unitDirection, ads and hand == nil)
 	local projectiles = Ballistics.launch(character, origin, unitDirection, weapon, ads, shot, bloom)
 	for _, projectile in projectiles do
 		spawnTracer(player, root, weapon, projectile, visualStart, shot)
@@ -440,6 +523,7 @@ function Effects.clear()
 		tracer.part:Destroy()
 	end
 	table.clear(tracers)
+	table.clear(fragments)
 	if tracerFolder then
 		tracerFolder:Destroy()
 		tracerFolder = nil

@@ -15,6 +15,7 @@ export type Projectile = {
 	position: Vector3,
 	velocity: Vector3,
 	impactNormal: Vector3?,
+	impactMaterial: Enum.Material?,
 	acceleration: Vector3,
 	remaining: number,
 	traveled: number,
@@ -43,16 +44,21 @@ local function resolvePath(
 	range: number,
 	params: RaycastParams,
 	excluded: { Instance }
-): (BasePart?, Vector3, number, Vector3, Vector3?)
+): (BasePart?, Vector3, number, Vector3, Vector3?, Enum.Material?)
 	local displacement = direction * range
 	while true do
 		local result = workspace:Raycast(origin, displacement, params)
 		if not result then
-			return nil, origin + displacement, range, direction, nil
+			return nil, origin + displacement, range, direction, nil, nil
 		end
 		local accessory = result.Instance:FindFirstAncestorWhichIsA("Accessory")
 		if not accessory then
-			return result.Instance, result.Position, result.Distance, direction, result.Normal
+			return result.Instance,
+				result.Position,
+				result.Distance,
+				direction,
+				result.Normal,
+				result.Material
 		end
 
 		-- Recast from the same point so a hat can't obscure an overlapping
@@ -134,7 +140,7 @@ local function sweep(projectile: Projectile, weapon: Weapon, dt: number): (boole
 	local castDistance = math.min(stepDistance, projectile.remaining)
 	local capped = stepDistance >= projectile.remaining
 	local segmentDirection = displacement / stepDistance
-	local part, endpoint, distance, incident, normal = resolvePath(
+	local part, endpoint, distance, incident, normal, material = resolvePath(
 		projectile.position,
 		segmentDirection,
 		castDistance,
@@ -157,6 +163,7 @@ local function sweep(projectile: Projectile, weapon: Weapon, dt: number): (boole
 	end
 
 	projectile.impactNormal = normal
+	projectile.impactMaterial = material
 	projectile.remaining = 0
 	local model = part.Parent
 	if not model or not model:IsA("Model") or not model:FindFirstChildOfClass("Humanoid") then
