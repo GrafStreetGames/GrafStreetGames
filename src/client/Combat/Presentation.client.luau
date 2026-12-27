@@ -1,0 +1,63 @@
+--!strict
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local Config = require(ReplicatedStorage.Shared.Config.Combat)
+local Effects = require(script.Parent.Effects)
+local Hud = require(script.Parent.Hud)
+local Viewmodel = require(script.Parent.Viewmodel)
+
+local player = Players.LocalPlayer
+local previousRoot: BasePart? = nil
+local previousCameraMode = player.CameraMode
+local previousIcon = UserInputService.MouseIconEnabled
+
+local function clear()
+	if previousRoot then
+		Hud.clear()
+		Viewmodel.clear()
+		Effects.clear()
+		previousRoot = nil
+		player.CameraMode = previousCameraMode
+		UserInputService.MouseIconEnabled = previousIcon
+	end
+end
+
+local function render(dt: number)
+	local camera = workspace.CurrentCamera
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not camera or not root or not root:IsA("BasePart") or not humanoid or humanoid.Health <= 0 then
+		clear()
+		return
+	end
+	local slot = root:GetAttribute("CombatWeapon")
+	local weapon = Config.Weapons[if type(slot) == "number" then slot else Config.StarterIndex]
+	if root ~= previousRoot then
+		clear()
+		previousRoot = root
+		previousCameraMode = player.CameraMode
+		previousIcon = UserInputService.MouseIconEnabled
+		player.CameraMode = Enum.CameraMode.LockFirstPerson
+		UserInputService.MouseIconEnabled = false
+	end
+	local now = time()
+	local muzzle = Viewmodel.update(dt, camera, root, weapon, now)
+	local context = player:FindFirstChild("GameplayContext")
+	local look = context and context:FindFirstChild("CombatLook")
+	local source = look and look:FindFirstChild("Source")
+	if source and source:IsA("InputBinding") then
+		source:Fire(camera.CFrame.LookVector)
+	end
+	Hud.update(dt, camera, root, weapon, now)
+	Effects.update(root, weapon, muzzle)
+end
+
+RunService:BindToRenderStep("CombatPresentation", Enum.RenderPriority.Camera.Value + 1, render)
+script.Destroying:Connect(function()
+	RunService:UnbindFromRenderStep("CombatPresentation")
+	clear()
+end)

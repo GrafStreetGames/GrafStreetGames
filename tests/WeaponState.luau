@@ -1,0 +1,179 @@
+--!strict
+-- Run from the worktree with luau tests/WeaponState.luau
+local WeaponState = require("../src/simulation/Combat/WeaponState")
+
+local function weapon(automatic: boolean, burst: number)
+	return {
+		automatic = automatic,
+		burst = burst,
+		burstDelay = 0.08,
+		rpm = if burst == 1 then 750 else 120,
+		magazine = 60,
+		reserve = 10,
+		reloadTime = 1,
+		equipTime = 0.25,
+	}
+end
+
+local weapons = { weapon(true, 1), weapon(false, 1), weapon(false, 3) }
+
+local function fixture()
+	local attrs: { [string]: any } = {}
+	local root = {}
+	function root:GetAttribute(key: string)
+		return attrs[key]
+	end
+	function root:SetAttribute(key: string, value: any)
+		attrs[key] = value
+	end
+	local input = { fire = false, reload = false, ads = false, slot = 0, nextWeapon = false }
+	local function step(now: number)
+		return WeaponState.step(root, weapons, input, now)
+	end
+	return attrs, input, step
+end
+
+do
+	local a, input, step = fixture()
+	input.ads = true
+	assert(not step(0) and a.CombatWeapon == 1 and a.CombatADS and a.CombatShot == 0)
+	input.fire = true
+	for frame = 0, 239 do
+		step(frame / 60)
+	end
+	assert(a.CombatShot == 50 and a.CombatAmmo == 10, "750 rpm at 60 Hz")
+	input.fire = false
+	input.reload = true
+	assert(not step(4) and a.CombatReloadUntil == 5 and not a.CombatADS)
+	assert(not step(4.99) and a.CombatAmmo == 10)
+	assert(not step(5) and a.CombatReserve == 0 and a.CombatAmmo == 20 and a.CombatADS)
+	assert(a.CombatReloadUntil == 0)
+end
+
+do
+	local a, input, step = fixture()
+	input.fire = true
+	assert(step(0) == true)
+	input.fire = false
+	input.reload = true
+	assert(not step(0.5))
+	input.slot = 2
+	assert(not step(0.6) and a.CombatReloadUntil == 0 and a.CombatAmmo == 60)
+	input.fire = true
+	assert(not step(0.8) and not step(0.9), "equip consumes held semi trigger")
+	input.fire = false
+	step(1)
+	input.fire = true
+	assert(step(1.1) and not step(1.5))
+	input.nextWeapon = true
+	assert(not step(2) and a.CombatWeapon == 3)
+	assert(not step(2.5) and a.CombatWeapon == 3)
+	input.nextWeapon = false
+	step(3)
+	input.nextWeapon = true
+	assert(not step(4) and a.CombatWeapon == 1 and a.CombatAmmo == 59 and a.CombatReserve == 10)
+	assert(a.CombatShot == 2)
+end
+
+do
+	local a, input, step = fixture()
+	input.slot = 3
+	step(0)
+	input.fire = true
+	assert(step(0.25) == true)
+	input.fire = false
+	assert(not step(0.32) and step(0.34) and step(0.42))
+	input.fire = true
+	assert(not step(0.5) and not step(0.77))
+	input.fire = false
+	step(0.8)
+	input.fire = true
+	assert(step(0.81) == true)
+	input.slot = 2
+	assert(not step(0.82) and not step(1.2) and a.CombatShot == 4, "switch cancels burst")
+end
+
+do
+	local a, input, step = fixture()
+	input.slot = 0 / 0
+	step(0)
+	input.slot = 1.5
+	step(0.01)
+	input.slot = 999
+	step(0.02)
+	assert(a.CombatWeapon == 1)
+	a.CombatAmmo = 1
+	input.fire = true
+	input.ads = true
+	local fired, aimed = step(1)
+	assert(fired and aimed and not a.CombatADS, "last shot uses ADS before auto-reload")
+	assert(a.CombatAmmo == 0 and a.CombatReloadUntil == 2)
+	assert(not step(1.99) and step(2) and a.CombatAmmo == 9 and a.CombatReserve == 0)
+	assert(not step(2.01), "no accumulated fire debt after reload")
+end
+
+do
+	local a, input, step = fixture()
+	input.slot = 3
+	step(0)
+	a.CombatAmmo = 2
+	a.CombatReserve = 0
+	input.fire = true
+	assert(step(0.25) == true)
+	local checkpoint = table.clone(a)
+	assert(step(0.34) and a.CombatAmmo == 0 and a.CombatReloadUntil == 0)
+	assert(not step(0.5) and a.CombatShot == 2, "partial burst ends on empty")
+	local expected = table.clone(a)
+	table.clear(a)
+	for key, value in checkpoint do
+		a[key] = value
+	end
+	assert(step(0.34) and not step(0.5))
+	for key, value in expected do
+		assert(a[key] == value, `replay diverged at {key}`)
+	end
+end
+
+do
+	local a, input, step = fixture()
+	input.fire = true
+	assert(step(0) == true)
+	input.fire = false
+	input.reload = true
+	step(0.1)
+	assert(not step(1.11) and a.CombatAmmo == 60 and a.CombatReserve == 9)
+	input.fire = true
+	assert(step(1.2) and step(1.29) and a.CombatReloadUntil == 0, "held reload is one request")
+end
+
+do
+	local a, input, step = fixture()
+	input.slot = 3
+	step(0)
+	input.fire = true
+	assert(step(0.25) == true)
+	input.fire = false
+	input.slot = 1
+	step(0.27)
+	input.slot = 3
+	step(0.29)
+	input.fire = true
+	assert(not step(0.55) and a.CombatAmmo == 59, "swap must preserve trigger cooldown")
+	input.fire = false
+	step(0.74)
+	input.fire = true
+	assert(step(0.75) and a.CombatAmmo == 58, "cooldown continues while holstered")
+end
+
+do
+	local _, input, step = fixture()
+	input.slot = 3
+	step(0)
+	input.fire = true
+	assert(step(0.25))
+	assert(step(0.48), "overdue second burst round")
+	assert(not step(0.50), "do not bank the third round through a hitch")
+	assert(step(0.57), "next round respects burst interval")
+end
+
+print("WeaponState regression tests passed")
