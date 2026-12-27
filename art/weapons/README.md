@@ -18,12 +18,12 @@ Use one named solid per line ending in a normalized RGB color. A name such as `B
 
 The guns are few, clean shapes: chamfered boxes and octagons, four base colours (body, dark, bare metal for the bolt, one accent) plus the five orange charge cells. No screws, vents, rails, ribs, panel lines or text.
 
-- At most 24 shapes and 900 triangles (Vesper and Breaker 1,100), at most 13 parts in `_Field`.
-- Use one bevel segment. `forge` lights only the chamfers of `Metal` shapes that have a `bevel`.
+- At most 28 shapes and 900 triangles (Vesper and Breaker 1,100), at most 13 parts in `_Field`.
+- Use one bevel segment. `forge` lights the chamfers of shapes that have a `bevel`: strongly on `Metal`, faintly on `SmoothPlastic`.
 - Nothing may show inside the sight window when aimed, including parts that run forward from the sight.
 - Set `color(...)` as the source value: `Metal` is brightened by the build, `SmoothPlastic` is kept exactly.
 
-`lune run tests/WeaponArt.luau` checks the budget, the attach points and the required part names.
+`lune run tests/WeaponArt.luau` checks the budget, the attach points, the required part names, that no static shape floats, that the pump and bolts clear the magazine and that the Vesper muzzle stays low behind the scope lip. `lune run check` does not run it: run it by hand.
 
 ## Runtime checks
 

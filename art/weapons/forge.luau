@@ -133,7 +133,8 @@ local function encode(solids)
 			for band = 0, 2 do
 				local function channel(x)
 					if not metal then
-						return x
+						-- Beveled dark and accent shapes get a faint edge, or they read as flat blobs at night.
+						return math.min(0.84, x + (if band == 2 then 0.05 else 0))
 					end
 					return math.min(0.84, x * 1.23 + 0.031 + band * 0.052)
 				end
@@ -236,7 +237,7 @@ local function build(name, solids, pins, field)
 	if field then
 		assert(parts <= 13, model.Name .. " has too many parts")
 	else
-		assert(triangles <= limit and #solids <= 24, model.Name .. " is over the art budget")
+		assert(triangles <= limit and #solids <= 28, model.Name .. " is over the art budget")
 	end
 	local data = r.serializeModel({ model })
 	local check = r.deserializeModel(data)[1]

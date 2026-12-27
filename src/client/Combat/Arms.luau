@@ -4,9 +4,10 @@
 local Arms = {}
 local V = Vector3.new
 local C = CFrame.new
-local glove = Color3.fromRGB(118, 126, 136)
-local cloth = Color3.fromRGB(52, 60, 76)
-local trim = Color3.fromRGB(74, 80, 92)
+-- Warm gloves and a dark cuff, so hand, sleeve and gun stay apart in both light levels.
+local glove = Color3.fromRGB(148, 128, 104)
+local cloth = Color3.fromRGB(62, 72, 92)
+local trim = Color3.fromRGB(32, 36, 46)
 
 type Limb = { hand: Model, sleeve: Part, cuff: Part, fingers: { Part }, thumb: Part }
 export type Pair = { left: Limb, right: Limb, rest: CFrame, mag: CFrame }
@@ -37,19 +38,28 @@ local function block(parent: Instance, name: string, size: Vector3, pos: CFrame,
 	return part
 end
 
--- One index finger and one slab for the other three.
-local fingerRows = { { z = 0.088, width = 0.11 }, { z = -0.085, width = 0.21 } }
+-- Offsets are from the palm. Each block overlaps the palm so no gap can show.
+-- The trigger hand wraps the front of the grip and puts its index on the trigger;
+-- the support hand cups the fore-end from below.
+type Finger = { size: Vector3, at: Vector3 }
+local triggerFingers: { Finger } = {
+	{ size = V(0.3, 0.22, 0.15), at = V(-0.17, -0.08, -0.14) },
+	{ size = V(0.28, 0.09, 0.16), at = V(-0.16, 0.11, -0.22) },
+}
+local supportFingers: { Finger } = {
+	{ size = V(0.3, 0.24, 0.36), at = V(0.17, 0.02, 0) },
+}
 
-local function fingerPose(sign: number, index: number, open: number): CFrame
-	-- Uncurl around the base joint, with the index leading the grip.
-	local bend = open * (0.73 + 0.12 * (index * 2))
-	return C(-sign * 0.07, -0.105, fingerRows[index + 1].z - (index * 0.012))
-		* CFrame.Angles(0, 0, sign * bend)
-		* C(-sign * 0.11, 0, 0)
+local function fingerPose(sign: number, finger: Finger, open: number): CFrame
+	-- Uncurl around the base joint, the edge nearest the palm.
+	local half = finger.size.X / 2
+	return C(finger.at.X + sign * half, finger.at.Y, finger.at.Z)
+		* CFrame.Angles(0, 0, sign * open * 0.85)
+		* C(-sign * half, 0, 0)
 end
 
 local function thumbPose(sign: number, open: number): CFrame
-	return C(-sign * 0.063, 0.16, 0.008) * CFrame.Angles(0.2 + 0.5 * open, sign * open * 0.23, 0)
+	return C(-sign * 0.063, 0.12, 0.008) * CFrame.Angles(0.2 + 0.5 * open, sign * open * 0.23, 0)
 end
 
 local function limb(model: Model, sign: number): Limb
@@ -59,8 +69,8 @@ local function limb(model: Model, sign: number): Limb
 	hand.PrimaryPart = block(hand, "Palm", V(0.3, 0.32, 0.42), C(), glove)
 	local thumb = block(hand, "Thumb", V(0.15, 0.13, 0.27), thumbPose(sign, 0), glove)
 	local fingers: { Part } = {}
-	for i, row in fingerRows do
-		fingers[i] = block(hand, "Finger", V(0.26, 0.107, row.width), fingerPose(sign, i - 1, 0), glove)
+	for i, finger in if sign < 0 then supportFingers else triggerFingers do
+		fingers[i] = block(hand, "Finger", finger.size, fingerPose(sign, finger, 0), glove)
 	end
 	return {
 		hand = hand,
@@ -142,7 +152,7 @@ function Arms.update(
 	pose(left, support, view, leftElbow + V(-0.24 * arc - 0.16 * t, -0.12 * arc, 0))
 	left.thumb.CFrame = support * thumbPose(-1, arc)
 	for index, finger in left.fingers do
-		finger.CFrame = support * fingerPose(-1, index - 1, arc)
+		finger.CFrame = support * fingerPose(-1, supportFingers[index], arc)
 	end
 	local trigger = pivot
 		* C(0.195, -0.02, 0.025)
