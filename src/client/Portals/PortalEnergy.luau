@@ -80,6 +80,12 @@ local function newGrid(rows: number, steps: number, strips: { number }): Grid
 	end
 	triangle(count + 1, count + 2, count + 3)
 	triangle(count + 1, count + 3, count + 4)
+	-- A mesh that can still grow is charged at the largest size against the memory every EditableMesh on this client
+	-- shares, which leaves none for the weapons. One of fixed size only pays for what it holds.
+	local growing = mesh
+	mesh = AssetService:CreateEditableMeshAsync(Content.fromObject(growing), { FixedSize = true })
+	growing:Destroy()
+	vertices, colorIds = mesh:GetVertices() :: { number }, mesh:GetColors() :: { number }
 	return {
 		positions = positions,
 		colors = colors,
