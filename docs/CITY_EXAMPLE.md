@@ -11,6 +11,8 @@ The game's place now holds the [game map](MAP.md) instead, so the scene has its 
 ```
 rojo build example.project.json -o build/example.rbxl    # open that in Studio
 rojo serve example.project.json                          # optional live sync while editing
+lune run place example.project.json                      # or: build/<worktree>-example.rbxl
+lune run serve example.project.json                      # and live sync it on this worktree's port
 ```
 
 The scene is `Workspace.CityLook`. In Edit mode everything stands still. Press Play for traffic, the train, falling rain, ripples and flicker.

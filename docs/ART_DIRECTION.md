@@ -47,7 +47,7 @@ python3 tools/look/measure.py compare plaza capture.png    # against our target 
 
 ## Lighting and post settings
 
-The settings are in `default.project.json`. "Now" is what the example uses. "Try next" has not been compared in game yet: test it side by side, one row at a time.
+The example's settings are in `example.project.json` (`default.project.json` holds the playable map's daylight). "Now" is what the example uses. "Try next" has not been compared in game yet: test it side by side, one row at a time.
 
 | Setting | Now | Try next |
 |---|---|---|
