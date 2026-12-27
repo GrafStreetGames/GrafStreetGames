@@ -48,6 +48,8 @@ North is -z. The south half is the north half turned by 180 degrees. Distances a
 
 The map walls run through the outermost buildings. A shot only meets one high above them, on its way out of the map.
 
+Dead players come back after the combat lane's respawn time (`src/server/Respawn.server.luau`): the movement setup turns the Humanoid state machine off, so the engine's own respawn does not run.
+
 The bounds and the kill height are in `src/shared/Config/Maps/City.luau`, outside the model, so a new bake keeps them.
 
 ## Rebuild and test
