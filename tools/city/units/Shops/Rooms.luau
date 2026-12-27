@@ -349,7 +349,8 @@ function Rooms.build(k: Kit.Kit, room: Room, look: Look, seed: number)
 	local d0, d1 = Rooms.doorway(room, seed)
 	local w0, w1 = if left then d1 + 0.5 else a0 + 0.02, if left then a1 - 0.02 else d0 - 0.5
 	local function pane(p0, p1, y0, y1)
-		local glass = { material = "Glass", clear = 0.8, shadow = false }
+		-- Not Glass material: it would hide the painted walls and boards behind it.
+		local glass = { material = "SmoothPlastic", clear = 0.82, shadow = false }
 		local made = box("shop glass", p0, p1, y0, y1, -0.42, -0.24, { 186, 222, 232 }, glass)
 		made:AddTag("BreakablePane")
 		made.Parent = holder
