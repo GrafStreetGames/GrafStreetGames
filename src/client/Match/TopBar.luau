@@ -9,6 +9,7 @@ local Workspace = game:GetService("Workspace")
 local Layout = require(ReplicatedStorage.Shared.Config.Maps.CityMatch)
 local MatchRules = require(ReplicatedStorage.Shared.MatchRules)
 local Style = require(script.Parent.Style)
+local Config = require(ReplicatedStorage.Shared.Config.Match).TopBar
 
 local player = Players.LocalPlayer
 
@@ -19,7 +20,7 @@ type Badge = { name: string, box: Frame, half: Frame, stroke: UIStroke, letter: 
 -- `tapped` runs when the bar is clicked or touched.
 function TopBar.new(state: Folder, tapped: () -> ())
 	local gui = Style.gui("MatchTopBar", 2)
-	local bar = Style.box(gui, "Bar", 360, 58)
+	local bar = Style.box(gui, "Bar", 360, Config.height)
 	bar.AnchorPoint = Vector2.new(0.5, 0)
 	bar.Position = UDim2.new(0.5, 0, 0, 6)
 	Style.edge(bar)
@@ -131,7 +132,7 @@ function TopBar.new(state: Folder, tapped: () -> ())
 		belowScale.Scale = size
 		local top = Style.barY(viewport)
 		bar.Position = UDim2.new(0.5, 0, 0, top)
-		below.Position = UDim2.new(0.5, 0, 0, top + 4 + 58 * size)
+		below.Position = UDim2.new(0.5, 0, 0, top + 4 + Config.height * size)
 
 		local mySide = Style.side(player)
 		local ours, enemy = Style.order(mySide)

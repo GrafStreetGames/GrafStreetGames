@@ -34,6 +34,9 @@ local function render(dt: number)
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	if not camera or not root or not root:IsA("BasePart") or not humanoid or humanoid.Health <= 0 then
 		clear()
+		if camera then
+			Effects.update(nil, nil, nil, dt)
+		end
 		return
 	end
 	local slot = weaponAttribute(root, "CombatWeapon")

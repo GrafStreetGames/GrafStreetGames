@@ -136,6 +136,14 @@ local function aim(context: Instance): Vector3?
 	return nil
 end
 
+-- Rounded, so a still camera sends nothing and a moving one little.
+local function coarse(direction: Vector3): Vector3
+	local step = math.rad(Config.AimStep)
+	local yaw = math.round(math.atan2(-direction.X, -direction.Z) / step) * step
+	local pitch = math.round(math.asin(math.clamp(direction.Y, -1, 1)) / step) * step
+	return CFrame.fromOrientation(pitch, yaw, 0).LookVector
+end
+
 -- The aim, turned along with the body while the camera has yet to follow it through a portal.
 -- The last aim is only remembered where a trip can use it, so it isn't written on every step for everyone.
 local function throughAim(humanoid: Humanoid, root: BasePart, look: Vector3, placed: { any }): Vector3
@@ -248,6 +256,13 @@ local function simulatePlayer(
 	end
 	local look = aim(context)
 	local direction = if look then throughAim(humanoid, root, look, placed) else nil
+	-- Others pose the held gun from this. Between shots nothing else says where a player looks.
+	if direction then
+		local shown = coarse(direction)
+		if humanoid:GetAttribute("CombatAim") ~= shown then
+			humanoid:SetAttribute("CombatAim", shown)
+		end
+	end
 	-- Separate weapon prediction from the character root's animation and health attributes.
 	local fired, rawShotADS = WeaponState.step(humanoid, Config.Weapons, {
 		fire = direction ~= nil and read(context, "CombatShoot") == true,
