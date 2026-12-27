@@ -191,6 +191,11 @@ local PICTURES: { [string]: { rows: { string }, main: Rgb, second: Rgb, pale: Rg
 	},
 }
 
+-- Full strength glows so much that the picture washes out.
+local function dim(rgb: Rgb): Rgb
+	return { rgb[1] * 0.68, rgb[2] * 0.68, rgb[3] * 0.68 }
+end
+
 -- `at` is the middle of the sign along the wall, `y0` its foot.
 function Signs.build(k: Kit.Kit, frame: any, name: string, at: number, y0: number)
 	local put = Common.put(k, frame)
@@ -219,7 +224,7 @@ function Signs.build(k: Kit.Kit, frame: any, name: string, at: number, y0: numbe
 				high - first * cell,
 				1,
 				1.5,
-				picture.pale,
+				dim(picture.pale),
 				line
 			)
 		end)
@@ -237,7 +242,7 @@ function Signs.build(k: Kit.Kit, frame: any, name: string, at: number, y0: numbe
 				up - first * size,
 				1,
 				1.4,
-				pair[2] :: Rgb,
+				dim(pair[2] :: Rgb),
 				line
 			)
 		end, pair[1] :: string)
