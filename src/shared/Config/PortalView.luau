@@ -44,9 +44,9 @@ return table.freeze({
 		Twists = 9, -- how often its bright strands wind round the rim
 	},
 	EndB = {
-		Deep = Color3.fromRGB(62, 8, 120),
-		Body = Color3.fromRGB(126, 30, 225),
-		Hot = Color3.fromRGB(206, 128, 255),
+		Deep = Color3.fromRGB(72, 12, 140),
+		Body = Color3.fromRGB(140, 42, 240),
+		Hot = Color3.fromRGB(240, 205, 255),
 		Flow = -1,
 		Surges = 3,
 		Twists = 6,

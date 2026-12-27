@@ -146,7 +146,7 @@ function PortalEnergy.ring(slot: Slot): Energy
 			local surge = 1
 			if surges > 0 then
 				local wave = 0.5 + 0.5 * math.cos(surges * (angle - flow * time * 1.4))
-				surge = 0.12 + 0.88 * wave * wave * (3 - 2 * wave)
+				surge = 0.06 + 0.94 * wave * wave * (3 - 2 * wave)
 			end
 			local slow = math.noise(nearX * 1.7, nearY * 1.7, time * 0.35)
 			local quick = math.noise(farX * 4.2, farY * 4.2, time * 0.9)
@@ -171,39 +171,40 @@ function PortalEnergy.ring(slot: Slot): Energy
 			-- A thin liquid film hugging the inside of the rim.
 			put(FILM, -0.5 - quick * 0.5, 0.1, deep, 0)
 			put(FILM + 1, -0.16 - quick * 0.2, 0.12, body, 0.2 * surge + 0.04)
-			put(FILM + 2, 0.12, 0.14, body, 0.6)
+			put(FILM + 2, 0, 0.14, body, 0.6)
 
 			-- Layers inside one mesh are drawn in no fixed order, so the ones that must stand out don't sit over each other.
 			-- The tube of the rim: dark enough inside that the strands stand out against it.
-			put(BODY, 0.1, 0.12, body, 0.55)
-			put(BODY + 1, 0.2, 0.18, deep:Lerp(body, streak), 0.7)
+			put(BODY, 0.16, 0.12, body, 0.55)
+			put(BODY + 1, 0.23, 0.18, deep:Lerp(body, streak), 0.7)
 			put(BODY + 2, 0.33 + 0.05 * quick, 0.18, deep:Lerp(body, 1 - streak), 0.65)
 			put(BODY + 3, 0.44 + lick * 0.4, 0.14, body, 0.2 + 0.4 * surge)
 			put(BODY + 4, 0.6 + lick * 1.35, 0.05, deep, 0)
 
-			put(VEIL, 0.12, 0.42, body, 0)
+			put(VEIL, 0.2, 0.42, body, 0)
 			put(VEIL + 1, 0.26 + lick2 * 0.3, 0.5 + 0.15 * fine, body:Lerp(hot, 0.4), 0.55 * lick2)
 			put(VEIL + 2, 0.4 + lick2 * 1.1, 0.36, body, 0)
 
-			put(HALO, 0.05, 0.02, body, 0.5)
+			put(HALO, 0.16, 0.02, body, 0.5)
 			put(HALO + 1, 1 + lick * 0.3, 0.02, deep, 0.2)
 			put(HALO + 2, 2.5, 0.02, deep, 0)
 
-			-- The hot line at the very edge of the opening, in a soft sleeve of light.
-			local heat = 0.15 + 0.85 * surge
-			local edge = 0.05 + 0.03 * quick + 0.02 * fine
-			local thick = (0.04 + 0.035 * math.max(0, 0.5 + quick + fine)) * (0.4 + 0.6 * surge)
-			put(CORE, edge - thick * 2, 0.5, body, 0)
-			put(CORE + 1, edge - thick, 0.52, hot, heat)
-			put(CORE + 2, edge + thick, 0.52, hot, heat)
-			put(CORE + 3, edge + thick + 0.05, 0.5, body, 0.5 * heat)
-			put(CORE + 4, edge + thick + 0.26, 0.46, body, 0)
+			-- The hot line at the very edge of the opening. Nothing else reaches into its band.
+			local heat = surge
+			local edge = 0.07 + 0.02 * quick + 0.02 * fine
+			local thick = 0.03 + 0.03 * heat * math.clamp(0.6 + quick + fine, 0, 1)
+			local glow = body:Lerp(hot, heat)
+			put(CORE, -0.03, 0.2, body, 0.5)
+			put(CORE + 1, edge - thick, 0.24, glow, 1)
+			put(CORE + 2, edge + thick, 0.24, glow, 1)
+			put(CORE + 3, 0.17, 0.2, body, 0.8)
+			put(CORE + 4, 0.2, 0.2, body, 0)
 
 			-- Bright strands braided around the rim, each passing in front of and behind the others.
 			for strand = 0, STRAND_COUNT - 1 do
 				local twist = TAU * strand / STRAND_COUNT + look.Twists * angle - flow * time * 3 + slow * 1.5
 				local round = math.sin(twist)
-				local center = 0.3 + 0.14 * math.cos(twist) + 0.04 * quick
+				local center = 0.36 + 0.14 * math.cos(twist) + 0.04 * quick
 				local depth = 0.3 + 0.14 * round
 				local front = 0.5 + 0.5 * round
 				local width = (0.035 + 0.045 * front + 0.05 * math.max(0, fine)) * (0.35 + 0.65 * surge)
