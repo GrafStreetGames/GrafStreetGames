@@ -25,6 +25,16 @@ The rifts have a parapet 3 studs high, lit on top, on every edge of the under la
 - **Ways between levels:** stairs in wells, stairs to the gallery and plaza, two long flights through the open gap, the tunnel ramps, the court openings, open panes in the glass roof and the rifts.
 - **Towers:** four dark monoliths on the plaza's edge, 360 to 410 studs high, with deep fins and closed wall. Each is told apart by its crown (two slants, ring and mast, crane, sails), its colour of light and one picture sign with its name, facing the plaza side. TESSUM carries whole amber window bands towards the plaza. Heights are visual only; `top` in `tools/city/plan.json` is the old value.
 
+## The holographic fish
+
+A see-through voxel fish, 84 studs long, swims round the plaza on an 80 s lap: high past the towers, then down through the gap round the ring, once round the central column below (about 20 s of the lap), and out again. It replaces the twin-city hologram. The column's projector stays; while the fish is away a small echo of it circles in the light cone.
+
+- The client makes it (`src/client/HoloFish`, numbers in `src/shared/Config/HoloFish.luau`), so nothing of it is in the bake. No collision, touch, query or shadow: players and shots pass through.
+- `Workspace:GetServerTimeNow()` places it, the same for everyone.
+- Below y 60, or within 45 studs of the camera, it turns into a faint line drawing, so that it hides nobody.
+- Reduced motion: a calmer wave, no fin beat, flicker, ripple or scan. Graphics quality 1 to 3 (only when set by hand): no trail or small fish, 30 Hz.
+- `lune run test-city` checks that the path is closed and smooth and that the body and fins stay a stud or more from the baked map and out of the shuttle lanes. The trail, small fish and echo are not checked.
+
 ## Contracts for other lanes
 
 `lune run map-check` tests these on the baked file.
@@ -52,7 +62,7 @@ The rifts have a parapet 3 studs high, lit on top, on every edge of the under la
 | Walls, floors, parapets, stair flanks, gate frames, planters, columns | yes | yes |
 | Glass roof panes and floor grates (`Breakable` marks the panes for later) | yes | yes |
 | Visible stair steps (players and shots meet the smooth slope just above) | the slope | the slope |
-| Lamps, neon, signs, shop glass, trees, the hologram, markers (wall-run markers too) | no | no |
+| Lamps, neon, signs, shop glass, trees, the holographic fish, markers (wall-run markers too) | no | no |
 | Invisible map walls (made by the server, `src/server/MapRules.server.luau`) | yes | yes |
 
 The map walls run through the outermost buildings. A shot only meets one high above them, on its way out of the map.
