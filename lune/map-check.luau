@@ -13,12 +13,13 @@ local killHeight = tonumber(fs.readFile("src/shared/Config/Maps/City.luau"):matc
 assert(killHeight, "no KillHeight in the map config")
 
 -- What a whole map holds. The plan has the north half only, and gates and wall runs are on two levels.
-local plan = serde.decode("json", fs.readFile("tools/city/scaffold_plan.json"))
+local plan = serde.decode("json", fs.readFile("tools/city/plan.json"))
 local EXPECTED = {
 	{ name = "gate panels", count = #plan.gates * 2 * 2 },
 	{ name = "shuttle panels", count = 4 },
 	{ name = "wall runs", count = #plan.wallRuns * 2 * 2 },
-	{ name = "enabled spawns", count = 8 },
+	-- One place per player of a team of 15, in both bases.
+	{ name = "enabled spawns", count = 30 },
 }
 
 local solids = Geometry.collect(model, function(p)
@@ -142,6 +143,23 @@ for _, s in spawns do
 	end
 	if not Geometry.hits(solids, Geometry.box(s.CFrame.Position - V.new(0, 0.5, 0), V.new(1, 0.6, 1)), s) then
 		fail(s, "no floor below")
+	end
+end
+
+-- Portals go only on what is tagged PortalWall: the gate panels and nothing else, and never inside a base.
+for _, p in model:GetDescendants() do
+	if not p:IsA("BasePart") or not p:HasTag("PortalWall") then
+		continue
+	end
+	local at = p.CFrame.Position
+	if not p:HasTag("PortalSurface") or p:GetAttribute("Moving") ~= false then
+		fail(p, "PortalWall on something that is not a gate panel")
+	end
+	if not p.CanCollide or not p.CanQuery or not p.Anchored then
+		fail(p, "a portal wall has to be solid, queryable and anchored")
+	end
+	if math.abs(at.X) <= 70 and math.abs(at.Z) >= 372 and math.abs(at.Z) <= 480 then
+		fail(p, "a portal wall inside a base")
 	end
 end
 

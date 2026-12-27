@@ -33,6 +33,7 @@ Use these to settle arguments. If a feature doesn't serve one, cut it.
 | Moving shuttles | Shuttles move on fixed routes, with portal spots on the underside | 2026-12-27 |
 | Neon signs | Animated. Breaking any part of a sign switches the whole sign off | 2026-12-27 |
 | Do buildings have interiors? | Buildings that players can reach do | 2026-12-27 |
+| Loadouts | Players have loadouts, modelled on the structure of Voxel Wars (its structure only: our own names, models, sounds and UI) | 2026-12-27 |
 
 These are decisions, not working features. `main` has an [example scene](CITY_EXAMPLE.md) that shows the style. It is not the game's map. The map exists only as a [greybox](MAP.md).
 
@@ -53,11 +54,11 @@ The [greybox map](MAP.md) uses these. **Nobody has decided them.**
 - One point per held objective every 2 s, up to 600, with a 15 minute limit. Kills give no points. If both teams pass 600 at once, more points win (both show 600). Draws are possible: equal points when time runs out or at 600.
 - When the match starts, portals close and everyone respawns at their base (`ReloadAtLive`).
 - 30 s warm-up, 15 s end screen, then a clean reset: scores, objectives, numbers, portals and characters.
-- Respawn after 5 s at your own base. Protection for 3 s, ending at your first shot, portal trip or 70 studs from the spawn.
+- Respawn after 5 s at your own base. Protection for 3 s, ending at your first shot, gadget use, portal trip or 70 studs from the spawn.
 - A team two players ahead for 10 s gives up its next player to die.
 - A death within 8 s of being hit counts for that attacker.
 
-Interface for the death-screen menu: the match owns death, respawn time and a small card (`MatchDeathCard`, `DisplayOrder` 5, 420 x 72 at the bottom centre). The menu may read the player's `RespawnAt` (server time, 0 while alive) and `ReplicatedStorage.MatchState`'s `Phase`. The top centre of the screen belongs to the match bar. On touch the menu's button takes the top right corner; on a screen too narrow for both, the bar starts 80 down (`TopBar.touchY`).
+Interface for the death-screen menu: the match owns death, respawn time and a small card (`MatchDeathCard`, `DisplayOrder` 5, 420 x 72 at the bottom centre). The menu may read the player's `RespawnAt` (server time, 0 while alive) and `ReplicatedStorage.MatchState`'s `Phase`. The top centre of the screen belongs to the match bar. On touch the menu's button takes the top right corner; on a screen too narrow for both, the bar starts 80 down (`TopBar.touchY`). The loadout menu fits itself above the card (on a short screen without its large preview), and the desktop loadout button moves up over it.
 
 **Server size:** 15 v 15 needs a maximum of 30 players in the published place's settings. It is not set yet (a local place reports 12), and only a person with access to the experience can change it.
 
@@ -76,12 +77,47 @@ Open questions, with the default in use:
 | Does the match start with a respawn and closed portals? (`ReloadAtLive`) | Yes |
 | May enemies enter your base? | Yes |
 
+### Hits under lag (working assumption)
+
+The server favours the shooter: a hit is judged against where the other player was on the shooter's screen. **Nobody has decided any of this**; the numbers are in `src/shared/Config/HitRewind.luau`.
+
+| Question | Default |
+|---|---|
+| Favour the shooter, and for how long at most | Yes, 0.30 s (about 0.16 s at no ping). Someone can be hit that long after reaching cover: 8 studs at a walk, 12 at a sprint |
+| Lead a moving player for bullet flight | Yes. Bullets still take time to arrive |
+| Hit someone who has just gone through a portal | No |
+| A barrier or wall that stands now stops a shot aimed before it stood | Yes |
+| Rewind for Burst grenades | No |
+
 ### Proposed interfaces from the map work
 
-Neither is final. The map carries both tags. The map's own server rules (`src/server/MapRules.server.luau`) read `PortalSurface` to open the wall behind each gate panel; neither lane reads either tag to decide anything. The portal code reads a tag of its own, `PortalWall`, and only when its marked-walls rule is switched on; gate panels carry it too.
+Neither is final. The map carries both tags. The map's own server rules (`src/server/MapRules.server.luau`) read `PortalSurface` to open the wall behind each gate panel. The portal code reads a tag of its own, `PortalWall`, and only parts with it take portals; gate panels carry it.
 
-- **For the portals lane:** a portal spot is a flat part tagged `PortalSurface`, with attributes for size, front and clear depth. Spots with `Moving = true` move on a server timetable, so a placed portal has to follow them.
+- **For the portals lane:** a portal spot is a flat part tagged `PortalSurface`, with attributes for size, front and clear depth. Spots with `Moving = true` move on a server timetable, so a placed portal has to follow them (not built).
 - **For the movement lane:** `WallRun` is the proposed tag for wall-run faces. The movement now on `main` runs on any upright surface and does not read it.
+
+### Portal assumptions
+
+The code uses these. **Nobody has decided them.** Each is open.
+
+- Shots pass through everybody's portals (`ShotsThrough` in `src/shared/Config/Portals.luau`).
+- A taken gate stays taken: the first portal keeps its place.
+- Portals stay after their owner dies.
+- Building interiors other than bases may have portal spots, where the map tags one.
+- Gates 7 and 8 stay where they are, though shots through them reach the base doorways.
+
+## Working assumptions: loadouts
+
+Nobody has confirmed these. They are what the code does until the team decides; the numbers are in `src/shared/Config/Loadout.luau`.
+
+- A kit is one primary (Relay, Zip, Breaker, Vesper or Cadence) one sidearm (Beacon) and one gadget. Portals and jetpack are not part of it: everyone has them.
+- New players spawn with Relay, Beacon and Burst, with no forced menu. B (D-pad down on a gamepad) opens the loadout menu.
+- A change applies at the next spawn. It also applies at once within 15 seconds of spawning, within 40 studs of the spawn, before the player has shot, used a gadget, been hurt or used a portal. The 15 s only start counting once the player has walked 6 studs from the spawn.
+- No unlocks, shop, attachments or streaks: everything is open.
+- Reserve ammo never runs out, because two weapons and no pickups would run dry.
+- The choice lasts until the player leaves. Nothing is saved.
+- A menu left open while dead closes when the new life starts.
+- One gadget of two, on C (D-pad up): Burst, a bouncing grenade (does not travel through portals, never hurts its thrower), or Barrier, low cover that stands for 12 s, one per player. The sidearm has one choice, so it is shown and cannot be opened.
 
 ## Undecided
 

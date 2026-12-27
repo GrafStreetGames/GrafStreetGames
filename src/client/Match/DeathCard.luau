@@ -14,6 +14,15 @@ local player = Players.LocalPlayer
 
 local DeathCard = {}
 
+local function scaleFor(viewport: Vector2): number
+	return math.min(Style.scale(viewport), viewport.X / 440)
+end
+
+-- How much of the bottom of the screen the card takes while it shows, with a gap. Menus stay above it.
+function DeathCard.space(viewport: Vector2): number
+	return 16 + 72 * scaleFor(viewport) + 8
+end
+
 function DeathCard.new()
 	local gui = Style.gui("MatchDeathCard", 5)
 	local card = Style.box(gui, "Card", 420, 72)
@@ -55,7 +64,7 @@ function DeathCard.new()
 	end
 
 	function api.update(viewport: Vector2)
-		scale.Scale = math.min(Style.scale(viewport), viewport.X / 440)
+		scale.Scale = scaleFor(viewport)
 		local at = (player:GetAttribute("RespawnAt") :: number?) or 0
 		card.Visible = at > 0
 		if at > 0 then

@@ -34,6 +34,8 @@ local profiles: { [string]: Profile } = {
 return {
 	profiles = profiles,
 	muzzleBlend = 0.055,
+	-- A barrel further than this from where the shot starts is not drawn to: the shooter has just gone through a portal.
+	maxMuzzleOffset = 8,
 	halfDistance = 185,
 	coreBrightness = 3.1,
 	glowBrightness = 1.95,

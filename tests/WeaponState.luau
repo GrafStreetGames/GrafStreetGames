@@ -238,4 +238,78 @@ for _, mode in { "early", "ready", "reload", "switch", "stall" } do
 	assert(not step(1.5) and a.CombatShot == (if fired then 2 else 1))
 end
 
+-- A loadout: keys and cycling stay inside the two carried weapons.
+do
+	local attrs: { [string]: any } = { CombatWeapon = 3 }
+	local saved: { [string]: any } = {}
+	local function store(values: { [string]: any })
+		local object = {}
+		function object:GetAttribute(key: string)
+			return values[key]
+		end
+		function object:SetAttribute(key: string, value: any)
+			values[key] = value
+		end
+		return object
+	end
+	local root, inventory = store(attrs), store(saved)
+	local carry = { slots = { 3, 1 }, infiniteReserve = true }
+	local input = { fire = false, reload = false, ads = false, slotMask = 0, nextWeapon = false }
+	local now = 0
+	local function step()
+		now += 1
+		return WeaponState.step(root, weapons, input, now, inventory, carry)
+	end
+	local function press(mask: number)
+		input.slotMask = mask
+		step()
+		input.slotMask = 0
+		step()
+	end
+	press(2)
+	assert(attrs.CombatWeapon == 1, "key 2 takes the second carried weapon")
+	press(1)
+	assert(attrs.CombatWeapon == 3, "key 1 takes the first")
+	for key = 3, 6 do
+		press(bit32.lshift(1, key - 1))
+		assert(attrs.CombatWeapon == 3, "other keys do nothing")
+	end
+	for _, expected in { 1, 3, 1 } do
+		input.nextWeapon = true
+		step()
+		input.nextWeapon = false
+		step()
+		assert(attrs.CombatWeapon == expected, "cycling walks the carried weapons")
+	end
+	attrs.CombatWeapon = 2
+	step()
+	assert(attrs.CombatWeapon == 3, "a weapon that is not carried gives way to the first")
+
+	attrs.CombatAmmo, attrs.CombatReserve, attrs.CombatEquipUntil = 0, 0, 0
+	step()
+	assert(attrs.CombatReloadUntil > now, "infinite reserve reloads from nothing")
+	now += 2
+	step()
+	assert(attrs.CombatAmmo == 60 and attrs.CombatReserve == 0, "and costs no reserve")
+
+	-- Replaying a tick from the same state gives the same result.
+	input.nextWeapon = true
+	local before, beforeSaved = table.clone(attrs), table.clone(saved)
+	step()
+	local after = table.clone(attrs)
+	table.clear(attrs)
+	table.clear(saved)
+	for key, value in before do
+		attrs[key] = value
+	end
+	for key, value in beforeSaved do
+		saved[key] = value
+	end
+	now -= 1
+	step()
+	for key, value in after do
+		assert(attrs[key] == value, `replay changed {key}`)
+	end
+end
+
 print("WeaponState regression tests passed")

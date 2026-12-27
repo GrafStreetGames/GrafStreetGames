@@ -1,7 +1,6 @@
 --!strict
 -- Builds the city look scene into assets/maps/CityLook.rbxm. Usage: lune run look
 local Air = require("../tools/look/units/Air")
-local Blockout = require("../tools/look/blockout")
 local Kit = require("../tools/look/kit")
 local Signs = require("../tools/look/units/Signs")
 local Street = require("../tools/look/units/Street")
@@ -14,19 +13,16 @@ local MAX_LIGHTS = 60
 local MAX_SHADOWS = 8
 
 local units = {
-	{ name = "Towers", build = Towers, blockout = Blockout.Towers },
-	{ name = "Street", build = Street, blockout = Blockout.Street },
-	{ name = "Signs", build = Signs, blockout = Blockout.Signs },
-	{ name = "Air", build = Air, blockout = Blockout.Air },
+	{ name = "Towers", build = Towers },
+	{ name = "Street", build = Street },
+	{ name = "Signs", build = Signs },
+	{ name = "Air", build = Air },
 }
 
 local kits: { Kit.Kit } = {}
 for _, unit in units do
 	local kit = Kit.new(unit.name)
-	if not unit.build(kit) then
-		kit = Kit.new(`{unit.name}_greybox`)
-		unit.blockout(kit)
-	end
+	unit.build(kit)
 	table.insert(kits, kit)
 end
 

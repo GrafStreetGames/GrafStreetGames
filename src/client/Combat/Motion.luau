@@ -35,10 +35,12 @@ function Motion.reload(t: number, sidearm: boolean, bullpup: boolean, empty: boo
 	local seat = ease(0.704, 0.748, t) - ease(0.728, 0.806, t)
 	local settle = ease(0.83, 0.935, t) - ease(0.935, 1, t)
 	local rack = if empty then ease(0.733, 0.795, t) - ease(0.795, 0.862, t) else 0
-	local lift = if sidearm then 0.21 elseif bullpup then 0.39 else 0.31
+	-- The gun rises and moves away from the eye, so the magazine change stays on
+	-- screen without the barrel crossing far above the crosshair.
+	local lift = if sidearm then 0.3 elseif bullpup then 0.57 else 0.33
 	local roll = if sidearm then 0.47 elseif bullpup then 0.76 else 0.62
-	local exposure = if bullpup then -0.36 elseif sidearm then -0.06 else -0.15
-	local depth = if sidearm then 0.57 else 0.68
+	local exposure = if bullpup then -1.2 else -0.9
+	local depth = if sidearm then 0.38 else 0.34
 	local weapon = CFrame.new(
 		-0.16 * present,
 		lift * present - 0.054 * clear + 0.052 * seat,
@@ -50,7 +52,7 @@ function Motion.reload(t: number, sidearm: boolean, bullpup: boolean, empty: boo
 	)
 	local mag = CFrame.new(
 		-0.24 * sweep - 0.10 * load,
-		-depth * clear - 0.42 * sweep,
+		-depth * clear - 0.02 * sweep,
 		0.24 * sweep - 0.25 * load
 	) * CFrame.Angles(-0.28 * turn + 0.18 * load, 0.27 * turn, -0.19 * turn)
 	return weapon, mag, reach, rack

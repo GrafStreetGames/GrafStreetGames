@@ -126,6 +126,28 @@ function MatchRules.stepPhase(
 	return nil
 end
 
+-- Who a death without a lethal shot goes to: the last one to hit, if that was at most `window` seconds ago.
+function MatchRules.creditedAttacker(by: number?, at: number?, now: number, window: number): number?
+	if by and at and now - at <= window then
+		return by
+	end
+	return nil
+end
+
+-- Where a board of width x height goes in an area, leaving `clear` at the top free. Returns its scale and how far
+-- its bottom edge is above the area's bottom: in the middle where there is room.
+function MatchRules.placeBoard(
+	areaWidth: number,
+	areaHeight: number,
+	width: number,
+	height: number,
+	clear: number
+): (number, number)
+	local scale = math.min(1.2, (areaWidth - 16) / width, (areaHeight - clear - 8) / height)
+	local tall = height * scale
+	return scale, math.max(8, math.min((areaHeight - tall) / 2, areaHeight - clear - tall))
+end
+
 -- Whole ticks in the saved time plus dt. A long hitch is cut down to maxCatchUp.
 function MatchRules.ticks(saved: number, dt: number, tick: number, maxCatchUp: number): (number, number)
 	local total = saved + math.min(dt, maxCatchUp)

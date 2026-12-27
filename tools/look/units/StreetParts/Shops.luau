@@ -94,10 +94,10 @@ local function awning(wall: Wall, u: number, w: number, colours: { string })
 			wall:box(
 				u + x,
 				HIGH - 2.2 - step * 0.45,
-				DEEP + 0.3 + step * 0.8,
+				DEEP - 0.1 + step * 0.8,
 				wide,
-				0.35,
-				0.9,
+				0.5,
+				if step == 0 then 1.3 else 0.95,
 				Shapes.shade(colours[index % 2 + 1], 1.25),
 				detail
 			)
@@ -105,7 +105,7 @@ local function awning(wall: Wall, u: number, w: number, colours: { string })
 			index += 1
 		end
 	end
-	wall:glow(u + 1, HIGH - 2.9, DEEP + 0.4, w - 2, 0.25, 0.3, "lampSoft")
+	wall:glow(u + 1, HIGH - 2.5, DEEP + 0.4, w - 2, 0.35, 0.3, "lampSoft")
 end
 
 local function shop(wall: Wall, u: number, front: Front, seed: number)
@@ -411,9 +411,9 @@ local function entrance(kit: Kit)
 		wall:box(u, 0, 0.7, 0.4, 15, 0.5, "trim")
 	end
 	wall:box(6, 9, 0.7, 12, 0.4, 0.5, "trim", detail)
-	wall:glow(5.6, 0, 2.1, 0.3, 15.2, 0.2, "teal")
-	wall:glow(18.1, 0, 2.1, 0.3, 15.2, 0.2, "teal")
-	wall:glow(1.6, 24.6, 4.8, wide - 3.2, 0.4, 0.4, "teal")
+	wall:glow(5.6, 0, 1.1, 0.3, 15.2, 1.2, "teal")
+	wall:glow(18.1, 0, 1.1, 0.3, 15.2, 1.2, "teal")
+	wall:glow(1.6, 24.1, 4.8, wide - 3.2, 0.4, 0.4, "teal")
 	for step = 0, 2 do
 		wall:box(4 - step, -0.5, 5, 16 + step * 2, 0.5 + (2 - step) * 0.35, 1.4 * (step + 1), "kerb")
 	end

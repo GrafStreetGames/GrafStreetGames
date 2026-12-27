@@ -148,5 +148,35 @@ return function(PortalMath: any): { [string]: () -> () }
 		assert(result.hit == nil and result.distance == 0)
 	end
 
+	cases["every portal passed is listed, with the distance flown so far"] = function()
+		-- Two facing walls 40 apart: a ray goes round and round.
+		local a, b = pair(Vector3.zero, X, Vector3.new(40, 0, 0), -X)
+		local result = PortalMath.cast({ a, b }, Vector3.new(10, 0, 0), Vector3.new(-200, 0, 0), noWalls, 4)
+		assert(#result.crossings == 4, `{#result.crossings} crossings`)
+		for index, distance in { 10, 50, 90, 130 } do
+			local crossing = result.crossings[index]
+			assert(math.abs(crossing.distance - distance) < 1e-2, `crossing {index} at {crossing.distance}`)
+			assert(crossing.entry.exit == crossing.exit, "not a pair")
+		end
+		local straight = PortalMath.cast({ a, b }, Vector3.new(10, 50, 0), Vector3.new(-20, 0, 0), noWalls, 4)
+		assert(#straight.crossings == 0, "crossed nothing")
+	end
+
+	cases["portals out of reach change nothing"] = function()
+		local a, b = pair(Vector3.zero, X, Vector3.new(100, 0, 0), X)
+		local portals = { a, b }
+		for index = 1, 30 do
+			local c, d = pair(Vector3.new(0, 0, 100 * index), X, Vector3.new(500, 0, 100 * index), X)
+			table.insert(portals, c)
+			table.insert(portals, d)
+		end
+		local result = PortalMath.cast(portals, Vector3.new(10, 0, 0), Vector3.new(-30, 0, 0), noWalls, 4)
+		assert(#result.crossings == 1, "one hop")
+		near(result.position, Vector3.new(120, 0, 0), "end point")
+		-- The very top of the oval, grazed from the side, is still found.
+		local edge = PortalMath.cast(portals, Vector3.new(4, 4.45, 0), Vector3.new(-8, 0, 0), noWalls, 4)
+		assert(#edge.crossings == 1, "the edge of the opening")
+	end
+
 	return cases
 end

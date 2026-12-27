@@ -9,12 +9,13 @@ local merge = require("../../merge")
 
 type Kit = Kit.Kit
 
--- Dry stone is rough, so a lamp makes a wide soft pool on it. Wet stone is smooth and mirrors the lamp.
-local DRY = "Plaster"
+-- One wet material everywhere, so the shine of a lamp or a sign runs on across the joints. Marble has the
+-- lowest roughness of the built-in stones: it stretches real light sources into long highlights.
+local STONE_KIND = "Marble"
 -- Cooler and paler than the palette: the lamps turn it brown, and it carries the middle tones of the picture.
-local STONE = { 84, 92, 118 }
-local WET = { 46, 50, 66 }
-local JOINT = 0.07 -- half of the gap between two paving slabs
+local STONE = { 84, 96, 124 }
+local WET = { 62, 72, 98 }
+local JOINT = 0.035 -- half of the gap between two paving slabs
 local THICK = 0.2
 local KERB = { x = -45, north = -105, high = 0.5 }
 local ROWS = { 6, 4, 7, 5, 8, 5 }
@@ -40,27 +41,15 @@ local function painted(x: number, z: number): boolean
 end
 
 local function wetAt(x: number, z: number): boolean
-	for reach = 1, 2 do
-		if
-			Water.isWater(x + reach, z)
-			or Water.isWater(x - reach, z)
-			or Water.isWater(x, z + reach)
-			or Water.isWater(x, z - reach)
-		then
-			return reach == 1 or Shapes.hash(x, 1, z) > 0.4
-		end
-	end
-	return math.sin(x * 0.31 + z * 0.12) + math.sin(z * 0.27 - x * 0.09) > 1.52
+	return Water.isWater(x, z) or math.sin(x * 0.31 + z * 0.12) + math.sin(z * 0.27 - x * 0.09) > 1.52
 end
 
--- One slab: cut into pieces around puddles, damp stains and paint, with a joint along its outer edges.
+-- One slab: cut into pieces around damp stains and paint, with a joint along its outer edges.
 local function slab(kit: Kit, x: number, z: number, w: number, d: number, tone: number)
 	for _, piece in
 		merge(w, 1, d, function(cx, _, cz)
 			local px, pz = x + cx, z + cz
-			if Water.isWater(px, pz) then
-				return nil
-			elseif painted(px, pz) then
+			if painted(px, pz) then
 				return "paint"
 			end
 			return if wetAt(px, pz) then "wet" else "dry"
@@ -82,7 +71,7 @@ local function slab(kit: Kit, x: number, z: number, w: number, d: number, tone: 
 			THICK,
 			piece.sz - north - south,
 			colour,
-			{ material = if piece.key == "wet" then nil else DRY }
+			{ material = STONE_KIND }
 		)
 	end
 end
@@ -102,51 +91,15 @@ local function paving(kit: Kit)
 			index += 1
 			local w = math.min(WIDTHS[index % #WIDTHS + 1], x2 - x)
 			local odd = random()
-			local tone = if odd < 0.12 then 0.72 elseif odd > 0.9 then 1.2 else 0.9 + random() * 0.18
+			local tone = if odd < 0.12 then 0.88 elseif odd > 0.92 then 1.1 else 0.95 + random() * 0.1
 			slab(kit, x, z, w, d, tone)
 			x += w
 		end
 		z += d
 	end
 
-	-- Dark bed seen in the joints. It leaves out the puddle rectangles, where the water pane lies.
-	local bed = merge(plaza.w, 1, plaza.d, function(cx, _, cz)
-		local px, pz = plaza.x + cx, plaza.z + cz
-		for _, puddle in Plan.puddles do
-			if
-				px >= puddle.x
-				and px < puddle.x + puddle.w
-				and pz >= puddle.z
-				and pz < puddle.z + puddle.d
-			then
-				return nil
-			end
-		end
-		return "groundDark"
-	end)
-	for _, piece in bed do
-		kit:box(
-			plaza.x + piece.x,
-			-0.5,
-			plaza.z + piece.z,
-			piece.sx,
-			0.5 - THICK,
-			piece.sz,
-			Shapes.shade("groundDark", 0.7)
-		)
-	end
-	for _, puddle in Plan.puddles do
-		kit:box(
-			puddle.x,
-			-0.45,
-			puddle.z,
-			puddle.w,
-			0.25,
-			puddle.d,
-			"water",
-			{ transparency = 0.35, shadow = false }
-		)
-	end
+	-- Bed seen in the joints.
+	kit:box(plaza.x, -0.5, plaza.z, plaza.w, 0.5 - THICK, plaza.d, "groundDark")
 end
 
 -- Grime, chips and cracks at pixel size, drawn flat on the stone.
@@ -159,18 +112,14 @@ local function grime(kit: Kit)
 		local south = tile[2] + tile[4]
 		local function mark(x: number, z: number, w: number, d: number, dark: boolean)
 			local inside = x > tile[1] and x + w < plaza.x + plaza.w - 3 and z > tile[2] and z + d < south
-			if
-				inside
-				and not wetAt(math.floor(x), math.floor(z))
-				and not Water.isWater(math.floor(x), math.floor(z))
-			then
+			if inside and not wetAt(math.floor(x), math.floor(z)) then
 				table.insert(panes, {
 					u = x - tile[1],
 					v = south - z - d,
 					w = w,
 					h = d,
 					colour = if dark then { 14, 11, 14 } else { 178, 158, 150 },
-					alpha = if dark then 0.62 + random() * 0.2 else 0.86 + random() * 0.07,
+					alpha = if dark then 0.78 + random() * 0.14 else 0.86 + random() * 0.07,
 				})
 			end
 		end
@@ -224,7 +173,7 @@ local function sidewalks(kit: Kit)
 				KERB.high,
 				d - JOINT * 2,
 				Shapes.shade("groundPatch", 1.35 * tone),
-				{ material = DRY }
+				{ material = STONE_KIND }
 			)
 		end
 		z += d
@@ -241,7 +190,7 @@ local function sidewalks(kit: Kit)
 			KERB.high,
 			6 - JOINT,
 			Shapes.shade("groundPatch", 1.25 + random() * 0.4),
-			{ material = DRY }
+			{ material = STONE_KIND }
 		)
 		x += w
 	end
@@ -315,13 +264,13 @@ end
 local function podium(kit: Kit)
 	kit:group("Podium")
 	local plaza, p = Plan.plaza, Plan.podium
-	local high = -p.bottom - 0.5
+	local high = -p.bottom - 1
 	local east, south = p.x + p.w, p.z + p.d
-	kit:box(p.x, p.bottom, p.z, 1, high, p.d, "black")
-	kit:box(east - 1, p.bottom, p.z, 1, high, p.d, "black")
-	kit:box(p.x + 1, p.bottom, p.z, p.w - 2, high, 1, "black")
-	kit:box(p.x + 1, p.bottom, south - 1, p.w - 2, high, 1, "black")
-	kit:box(p.x + 1, p.bottom, p.z + 1, p.w - 2, 1, p.d - 2, "black")
+	kit:box(p.x, p.bottom, p.z, p.w, high, p.d, "black")
+	-- Beds that carry the plates of the yard and of the sidewalks, set back a little from every edge.
+	local west, inner = plaza.x + 0.1, KERB.x - 0.1
+	kit:box(west, -1, p.z + 0.1, plaza.w - 0.2, 0.52, plaza.z - p.z - 0.2, "groundDark")
+	kit:box(west, -1, KERB.north, inner - west, 1.05, south - KERB.north - 0.15, "groundDark")
 	-- North yard in front of the landmark: plates of three sizes and two inlaid light lines to the door.
 	local rowZ = p.z
 	local line = 0
@@ -340,7 +289,7 @@ local function podium(kit: Kit)
 				0.5,
 				d - JOINT * 2,
 				Shapes.shade("groundPatch", 1.05 + Shapes.hash(x, 4, rowZ) * 0.55),
-				{ material = DRY }
+				{ material = STONE_KIND }
 			)
 			x += w
 		end
@@ -363,12 +312,12 @@ local function podium(kit: Kit)
 				0.5,
 				40.6,
 				Shapes.shade("ground", 1 + Shapes.hash(x, 0, z) * 0.5),
-				{ material = DRY }
+				{ material = STONE_KIND }
 			)
 		end
 	end
 	-- Retaining wall towards the drop: ribs, ledges, pipes and a row of service lamps.
-	for index, z in { 60, 47, 38, 21, 9, -6, -17, -34, -45, -62, -78, -89, -101 } do
+	for index, z in { 69, 60, 47, 38, 21, 9, -6, -17, -34, -45, -62, -78, -89, -101 } do
 		kit:box(east, -60, z, if index % 3 == 0 then 2 else 1, 58, 3, "wallSlate", Shapes.detail)
 	end
 	for index, y in { -2, -17, -29, -46 } do
@@ -376,7 +325,7 @@ local function podium(kit: Kit)
 	end
 	kit:box(east + 1.5, -9, -100, 1, 1, 160, "steelRed", Shapes.detail)
 	for _, z in { 52, 30, 2, -26, -54, -70, -95 } do
-		kit:glow(east + 1, -13, z, 0.4, 0.5, 3, "lampSoft", { detail = true })
+		kit:glow(east, -13, z, 1.4, 0.5, 3, "lampSoft", { detail = true })
 	end
 end
 
