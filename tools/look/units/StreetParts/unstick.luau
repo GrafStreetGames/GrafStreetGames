@@ -33,6 +33,10 @@ local function pass(boxes: { Types.Box }): number
 				local plane = box[axis.at] + (if far then box[axis.size] else 0)
 				-- Undersides, floor slabs and pieces lying flat on the floor stay where they are.
 				local floor = item.group == "Paving" or item.group == "Sidewalk"
+				-- Tilted bars have no face in any of these planes, and what cannot be seen cannot flicker.
+				if item.options.turn or item.options.transparency == 1 then
+					continue
+				end
 				if floor or (axis.at == "y" and (not far or plane < 0.3)) then
 					continue
 				end

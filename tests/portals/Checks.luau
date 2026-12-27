@@ -428,7 +428,12 @@ return function(): string
 	end
 
 	-- Standing half in the wall. `disturb` runs then, and the body must end up in the room or through the portal.
-	local function halfIn(name: string, disturb: () -> (), expect: (Vector3) -> boolean)
+	local function halfIn(
+		name: string,
+		disturb: () -> (),
+		expect: (Vector3) -> boolean,
+		staysAtPortal: boolean?
+	)
 		setPortal("A", north)
 		setPortal("B", south)
 		launch = function()
@@ -444,7 +449,10 @@ return function(): string
 		local isInRoom = math.abs(at.X) < 99.5
 			and math.abs(at.Z) < 99.5
 			and at.Y > footDepth - 0.2
-			and root.CollisionGroup == "Default"
+			and (
+				root.CollisionGroup == "Default"
+				or (staysAtPortal == true and root.CollisionGroup == Config.BodyGroup)
+			)
 		check(
 			name,
 			depth < 1 and expect(at) and isInRoom,
@@ -470,7 +478,8 @@ return function(): string
 		humanoid.Jump = false
 	end, function(at)
 		return at.Z > -99.5 and at.Z < -90
-	end)
+		-- The portal is still open, so once up again a body within BodyRadius of it is back in the portal group.
+	end, true)
 	for _, side in { -1, 1 } do
 		local furthest = 0
 		halfIn(`running sideways while half in, side {side}`, function()

@@ -203,6 +203,12 @@ local function initializeRootAttributes(root: BasePart)
 	root:SetAttribute("MoveInputLatched", false)
 end
 
+local function smooth(part: BasePart)
+	local now = part.CurrentPhysicalProperties
+	part.CustomPhysicalProperties =
+		PhysicalProperties.new(now.Density, 0, now.Elasticity, 100, now.ElasticityWeight)
+end
+
 local function setupCharacterActuators(character: Model, root: BasePart, humanoid: Humanoid)
 	local hipHeight = getHipHeight(humanoid)
 	local rootToSole = hipHeight + root.Size.Y * 0.5
@@ -357,7 +363,30 @@ local function setupCharacter(player: Player, character: Model)
 
 		setupInputContext(player)
 		initializeRootAttributes(root)
+		humanoid:SetAttribute("MoveWallChain", 0)
+		humanoid:SetAttribute("MovePlain", false)
+		humanoid:SetAttribute("MoveRunDir", Vector3.zero)
+		humanoid:SetAttribute("MoveBoostSpent", false)
+		humanoid:SetAttribute("MoveSlideQueued", false)
+		humanoid:SetAttribute("MoveSlideBufferUntil", -1)
+		humanoid:SetAttribute("MoveSlideTapUntil", -1)
 		setupCharacterActuators(character, root, humanoid)
+		-- A wall the body touches must not drag on it. The controllers own walking and sliding.
+		if RunService:IsServer() then
+			for _, part in character:GetDescendants() do
+				if part:IsA("BasePart") then
+					smooth(part)
+				end
+			end
+			table.insert(
+				connections,
+				character.DescendantAdded:Connect(function(part)
+					if part:IsA("BasePart") then
+						smooth(part)
+					end
+				end)
+			)
+		end
 
 		table.insert(
 			connections,

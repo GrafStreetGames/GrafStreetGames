@@ -21,9 +21,10 @@ local Plan = {}
 
 Plan.floor = { plaza = 0, highway = 6, deck = 36, rail = 44, bridge = 64, lower = -70 }
 
--- Hollow block below the plaza. Mirrored lights live inside it and are seen through the puddles.
-Plan.podium = { x = -116, z = -180, w = 148, d = 246, bottom = -96 }
-Plan.plaza = { x = -60, z = -104, w = 92, d = 170 }
+-- Solid block under the plaza and the western yard.
+Plan.podium = { x = -116, z = -180, w = 148, d = 254, bottom = -96 }
+Plan.plaza = { x = -60, z = -104, w = 92, d = 178 }
+-- Where water stands on the stone: darker and smoother, on the same level as the rest.
 Plan.puddles = {
 	{ x = -20, z = 20, w = 18, d = 11 },
 	{ x = 4, z = -4, w = 14, d = 9 },
@@ -31,26 +32,28 @@ Plan.puddles = {
 	{ x = 12, z = 36, w = 10, d = 8 },
 	{ x = -14, z = -62, w = 20, d = 10 },
 }
-Plan.monument = { x = -14, z = -24, radius = 9 }
--- Lamp posts on the plaza: twin and triple heads, 14 high.
+-- Canopy tree: the shelter in the middle of the plaza.
+Plan.canopy = { x = -9, z = -46 }
+-- Frame lanterns on the plaza. height is the top of the frame.
 Plan.lamps = {
-	{ x = -24, z = 24, heads = 2 },
-	{ x = 20, z = 20, heads = 3 },
-	{ x = -28, z = -28, heads = 2 },
-	{ x = 22, z = -30, heads = 3 },
-	{ x = -26, z = -80, heads = 2 },
-	{ x = 22, z = -78, heads = 3 },
+	{ x = -24, z = 24, height = 13 },
+	{ x = 26, z = -5, height = 13 },
+	{ x = -29, z = -26, height = 13 },
+	{ x = 17, z = -40, height = 13 },
+	{ x = -27, z = -84, height = 13 },
+	{ x = 24, z = -84, height = 13 },
+	{ x = -10, z = 62, height = 11 },
 }
 
 -- Long pieces running along z, from z1 (north) to z2 (south). top is the walking or driving surface.
 Plan.viaduct = { x = -58, w = 12, z1 = -280, z2 = 140, top = 44, thick = 4 }
-Plan.highway = { x = 40, w = 20, z1 = -330, z2 = 150, top = 6, thick = 3 }
+Plan.highway = { x = 40, w = 20, z1 = -330, z2 = 215, top = 6, thick = 3 }
 Plan.deck = { x = 70, w = 12, z1 = -70, z2 = 124, top = 36, thick = 2 }
 Plan.deckLink = { x = 82, w = 42, z1 = -26, z2 = -14, top = 36, thick = 2 }
 -- Runs along x.
 Plan.bridge = { x1 = -68, x2 = 150, z = -106, d = 8, top = 64, thick = 3 }
--- Free-standing mast in the canyon between the deck and the eastern buildings.
-Plan.crane = { x = 100, z = -66, base = -70, top = 72 }
+-- Water tower in the canyon between the deck and the eastern buildings; x and z are its middle.
+Plan.tank = { x = 106, z = -66, base = -70, low = 45, high = 60, radius = 7 }
 
 local function block(
 	name: string,
@@ -88,6 +91,11 @@ Plan.near = {
 	block("Shops", 124, -60, 46, 60, -70, 64, "wallBrown", "orange", 0.35),
 	block("Machine", 108, -134, 48, 56, -70, 52, "wallSlate", "mint", 0.2),
 	block("Tenement", 64, -190, 26, 30, -70, 104, "wallRust", "orange", 0.3),
+	-- South edge of the plaza; they face north.
+	block("Quay", -44, 74, 26, 34, 0, 50, "wallBrown", "orange", 0.4),
+	block("Press", -2, 74, 24, 30, 0, 64, "wallSlate", "amber", 0.4),
+	block("Depot", 23, 79, 15, 30, 0, 44, "wallRust", "coral", 0.4),
+	block("Annex", -108, 44, 44, 30, 0, 72, "wallGrey", "amber", 0.35),
 }
 
 -- Middle and far: outline, ledges, windows.
@@ -108,6 +116,10 @@ Plan.far = {
 	block("T14", 250, -320, 70, 60, -70, 300, "wallBlue", "orange", 0.14),
 	block("T15", -90, 170, 60, 50, -70, 130, "wallSlate", "amber", 0.25),
 	block("T16", 110, 190, 60, 60, -70, 176, "wallWarm", "cyan", 0.2),
+	block("T17", -36, 190, 44, 44, -70, 236, "wallBlue", "amber", 0.22),
+	block("T18", 28, 160, 50, 50, -70, 290, "wallSlate", "cyan", 0.2),
+	block("T19", -190, 140, 50, 60, -70, 200, "wallBrown", "coral", 0.25),
+	block("T20", 184, 104, 46, 50, -70, 230, "wallWarm", "orange", 0.22),
 }
 
 -- Roofs seen from above, on the lower city floor.
@@ -135,6 +147,8 @@ Plan.cameras = {
 	{ name = "aerial", from = { 66, 112, 124 }, at = { 10, 66, -60 }, fov = 60 },
 	{ name = "walk-arcade", from = { -8, 5, 14 }, at = { -70, 16, -34 }, fov = 70 },
 	{ name = "walk-deck", from = { 76, 41, -20 }, at = { 112, 45, -84 }, fov = 70 },
+	{ name = "south", from = { -4, 5, -62 }, at = { -34, 11, 20 }, fov = 70 },
+	{ name = "deck-west", from = { 72, 41, 70 }, at = { 0, 28, -40 }, fov = 70 },
 	{ name = "walk-north", from = { 22, 5, -58 }, at = { -34, 20, -130 }, fov = 70 },
 } :: { Camera }
 

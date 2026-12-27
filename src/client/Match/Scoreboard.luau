@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config.Match)
+local MatchRules = require(ReplicatedStorage.Shared.MatchRules)
 local Style = require(script.Parent.Style)
 
 local player = Players.LocalPlayer
@@ -112,12 +113,12 @@ function Scoreboard.new(state: Folder)
 		if not visible then
 			return
 		end
-		local height = board.Size.Y.Offset
-		local lower = Style.barOffset(viewport)
-		local size = math.min(1.2, (viewport.X - 16) / WIDTH, (viewport.Y - 110 - lower) / height)
+		-- The gui is smaller than the screen by Roblox's own bar, so measure the gui.
+		local area = gui.AbsoluteSize
+		local clear = Style.barY(viewport) + Config.TopBar.height * Style.scale(viewport) + 4
+		local size, bottom = MatchRules.placeBoard(area.X, area.Y, WIDTH, board.Size.Y.Offset, clear)
 		scale.Scale = size
-		-- In the middle where there is room.
-		board.Position = UDim2.new(0.5, 0, 1, -math.max(8, (viewport.Y - height * size - lower) / 2))
+		board.Position = UDim2.new(0.5, 0, 1, -bottom)
 		local ours, enemy = Style.order(Style.side(player))
 		local score = `{state:GetAttribute(`Score{ours}`) or 0}  :  {state:GetAttribute(`Score{enemy}`) or 0}`
 		if ended then

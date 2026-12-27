@@ -4,6 +4,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage.Shared.Config.Combat)
+local WallRunLane = require(script.Parent.WallRunLane_greybox)
 
 local Range = {}
 local steel = Color3.fromRGB(34, 45, 58)
@@ -172,6 +173,7 @@ function Range.Start()
 	pad.CFrame = CFrame.new(0, -0.1, 0)
 	pad.Transparency = 1
 	pad.Parent = range
+	WallRunLane.build(range)
 	range.Parent = workspace
 end
 

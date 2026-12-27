@@ -131,19 +131,46 @@ function Health.harm(victim: Player, damage: number, attacker: Player?, directio
 	end
 end
 
+-- A dead body is unseen on every screen, so it must not stop shots or players either. It is held where it
+-- fell, for the camera that follows it; respawning brings a new body.
+local function clearAway(body: Model)
+	for _, part in body:GetDescendants() do
+		if part:IsA("BasePart") then
+			part.Anchored = true
+			part.CanCollide = false
+			part.CanQuery = false
+			part.CanTouch = false
+		end
+	end
+end
+
+local cleared: { [Model]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+
+-- Server only. CombatHealth drives the Humanoid, and a Humanoid that something else put at zero is dead too.
 function Health.mirror()
 	for _, player in Players:GetPlayers() do
 		local character = player.Character
 		local root = character and character:FindFirstChild("HumanoidRootPart")
 		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 		local hp = root and root:GetAttribute("CombatHealth")
-		if humanoid and humanoid.Health > 0 and type(hp) == "number" then
+		if not character or not root or not humanoid then
+			continue
+		end
+		if humanoid.Health <= 0 then
+			if hp ~= 0 then
+				root:SetAttribute("CombatHealth", 0)
+			end
+		elseif type(hp) == "number" then
 			if humanoid.MaxHealth ~= Config.MaxHealth then
 				humanoid.MaxHealth = Config.MaxHealth
 			end
 			if humanoid.Health ~= hp then
 				humanoid.Health = hp
 			end
+		end
+		if (humanoid.Health <= 0 or root:GetAttribute("CombatHealth") == 0) and not cleared[character] then
+			cleared[character] = true
+			clearAway(character)
 		end
 	end
 end

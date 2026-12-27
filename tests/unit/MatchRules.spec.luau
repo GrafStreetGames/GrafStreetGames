@@ -127,5 +127,22 @@ return function(Rules: any): { [string]: () -> () }
 		end
 	end
 
+	cases["a recent hit keeps the kill, an old or missing one does not"] = function()
+		assert(Rules.creditedAttacker(-2, 10, 18, 8) == -2)
+		assert(Rules.creditedAttacker(-2, 10, 18.1, 8) == nil)
+		assert(Rules.creditedAttacker(nil, 10, 11, 8) == nil)
+		assert(Rules.creditedAttacker(-2, nil, 11, 8) == nil)
+	end
+
+	cases["the end screen stays under the top bar"] = function()
+		-- A 1096x660 window: the gui is 58 shorter than the screen, and the bar ends at about 54.
+		for _, area in { { 1096, 602 }, { 1920, 1022 }, { 844, 332 }, { 390, 786 } } do
+			local scale, bottom = Rules.placeBoard(area[1], area[2], 620, 396, 58)
+			local top = area[2] - bottom - 396 * scale
+			assert(top >= 58 - 1e-6, `{area[1]}x{area[2]}: top {top}`)
+			assert(bottom >= 8 - 1e-6 and 620 * scale <= area[1] - 16 + 1e-6)
+		end
+	end
+
 	return cases
 end

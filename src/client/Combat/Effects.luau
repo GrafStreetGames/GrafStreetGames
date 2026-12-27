@@ -8,6 +8,8 @@ local SoundService = game:GetService("SoundService")
 
 local Ballistics = require(ReplicatedStorage.Simulation.Combat.Ballistics)
 local Combat = require(ReplicatedStorage.Shared.Config.Combat)
+local PortalRegistry = require(ReplicatedStorage.Shared.PortalRegistry)
+local PortalShots = require(ReplicatedStorage.Shared.PortalShots)
 type Weapon = Combat.Weapon
 type Projectile = Ballistics.Projectile
 local Sculta = require(script.Parent.Sculta)
@@ -23,6 +25,11 @@ type Shooter = {
 	container: Folder,
 	model: Model?,
 	muzzle: Attachment?,
+	arms: { IKControl },
+	-- Where the hands reach. On the torso, not the gun: the gun moves after the arms are solved, so hands that
+	-- aim at it trail a fast body.
+	rightTarget: Attachment?,
+	leftTarget: Attachment?,
 	voice: AudioPlayer,
 	shot: number,
 	burst: Folder?,
@@ -38,6 +45,7 @@ type Tracer = {
 	shot: number,
 	offset: Vector3,
 	age: number,
+	born: number, -- the projectile's age where this leg began: 0, or its last portal
 	tail: Attachment,
 	beam: Beam,
 	glow: Beam,
@@ -106,9 +114,48 @@ local function audioOutput(camera: Camera): AudioDeviceOutput
 	return device
 end
 
+-- Brings one arm of another player onto the gun. Cosmetic and on this screen only: hit boxes on the server
+-- keep the animated pose.
+local function reachFor(
+	humanoid: Humanoid,
+	side: string,
+	torso: BasePart,
+	grip: BasePart,
+	pole: Vector3
+): (IKControl?, Attachment?)
+	local character = humanoid.Parent :: Instance
+	local upper = character:FindFirstChild(side .. "UpperArm")
+	local hand = character:FindFirstChild(side .. "Hand")
+	if not upper or not hand then
+		return nil, nil
+	end
+	local target = Instance.new("Attachment")
+	target.Name = side .. "HoldTarget"
+	target.Parent = torso
+	local elbow = Instance.new("Attachment")
+	elbow.Name = side .. "Elbow"
+	elbow.Position = pole
+	elbow.Parent = grip
+	local control = Instance.new("IKControl")
+	control.Name = "Hold" .. side
+	control.Type = Enum.IKControlType.Position
+	control.ChainRoot = upper
+	control.EndEffector = hand
+	control.Target = target
+	control.Pole = elbow
+	control.SmoothTime = 0
+	control.Parent = humanoid
+	return control, target
+end
+
+-- Another player's gun goes inside their character, so that whatever copies or hides the body (the portal
+-- views, the break-up on death) takes the gun with it.
 local function equip(root: BasePart, weapon: Weapon, device: AudioDeviceOutput, remote: boolean): Shooter?
 	local model: Model? = nil
 	local muzzle: Attachment? = nil
+	local arms: { IKControl } = {}
+	local rightTarget: Attachment? = nil
+	local leftTarget: Attachment? = nil
 	if remote then
 		local template = ReplicatedStorage.Assets.weapons:FindFirstChild(weapon.name .. "_Field")
 		if not template or not template:IsA("Model") then
@@ -117,6 +164,8 @@ local function equip(root: BasePart, weapon: Weapon, device: AudioDeviceOutput, 
 		local clone = template:Clone()
 		local detail = ReplicatedStorage.Assets.weapons:FindFirstChild(weapon.name)
 		if detail and detail:IsA("Model") then
+			-- The viewmodel only prepares meshes for this player. Ask here too, or others may keep the proxy.
+			Sculta.prepare(detail)
 			Sculta.attach(detail, clone, nil)
 		end
 		local grip = clone.PrimaryPart
@@ -139,7 +188,26 @@ local function equip(root: BasePart, weapon: Weapon, device: AudioDeviceOutput, 
 	local container = Instance.new("Folder")
 	container.Name = "CombatEffects"
 	if model then
-		model.Parent = container
+		local character = root.Parent :: Instance
+		model.Name = "HeldWeapon"
+		model.Parent = character
+		local humanoid = character:FindFirstChildOfClass("Humanoid")
+		local grip = model.PrimaryPart
+		local torso = character:FindFirstChild("UpperTorso")
+		if humanoid and grip and torso and torso:IsA("BasePart") then
+			local right, rightHold = reachFor(humanoid, "Right", torso, grip, tuning.hold.rightElbow)
+			if right then
+				table.insert(arms, right)
+				rightTarget = rightHold
+			end
+			if grip:FindFirstChild("Support") then
+				local left, leftHold = reachFor(humanoid, "Left", torso, grip, tuning.hold.leftElbow)
+				if left then
+					table.insert(arms, left)
+					leftTarget = leftHold
+				end
+			end
+		end
 	end
 	local voice = Instance.new("AudioPlayer")
 	voice.Asset = "rbxasset://sounds/impact_explosion_03.mp3"
@@ -161,10 +229,29 @@ local function equip(root: BasePart, weapon: Weapon, device: AudioDeviceOutput, 
 		container = container,
 		model = model,
 		muzzle = muzzle,
+		arms = arms,
+		rightTarget = rightTarget,
+		leftTarget = leftTarget,
 		voice = voice,
 		shot = (weaponAttribute(root, "CombatShot") :: number?) or 0,
 		seen = true,
 	}
+end
+
+local function drop(state: Shooter)
+	for _, control in state.arms do
+		control:Destroy()
+	end
+	if state.rightTarget then
+		state.rightTarget:Destroy()
+	end
+	if state.leftTarget then
+		state.leftTarget:Destroy()
+	end
+	if state.model then
+		state.model:Destroy()
+	end
+	state.container:Destroy()
 end
 
 local function makePart(parent: Instance, pose: CFrame, size: Vector3, transparency: number): Part
@@ -237,7 +324,7 @@ local function spawnTracer(
 	visualStart: Vector3,
 	shot: number,
 	aimed: boolean
-)
+): Tracer
 	local profile = style.profiles[weapon.name]
 	local part = makePart(getTracerFolder(), CFrame.new(visualStart), Vector3.one * 0.05, 1)
 	part.Name = "Tracer"
@@ -286,7 +373,7 @@ local function spawnTracer(
 		vapor.LightEmission = 0
 		wake = vapor
 	end
-	table.insert(tracers, {
+	local tracer: Tracer = {
 		player = player,
 		root = root,
 		weapon = weapon,
@@ -300,7 +387,10 @@ local function spawnTracer(
 		shot = shot,
 		offset = visualStart - projectile.position,
 		age = 0,
-	})
+		born = 0,
+	}
+	table.insert(tracers, tracer)
+	return tracer
 end
 
 local function clearPlayerTracersAfter(player: Player, root: BasePart, shot: number)
@@ -388,12 +478,80 @@ local function updateFragments(dt: number)
 	end
 end
 
+-- Places the streak for this moment. False once it has faded out.
+local function draw(tracer: Tracer, camera: Camera): boolean
+	local projectile = tracer.projectile
+	local profile = style.profiles[tracer.weapon.name]
+	local head, tail, fade = TracerPath.segment(
+		projectile.position,
+		projectile.velocity,
+		projectile.acceleration,
+		tracer.offset,
+		tracer.age,
+		tracer.finishedAt,
+		profile.trail,
+		style.muzzleBlend
+	)
+	if fade <= 0 then
+		return false
+	end
+
+	-- Keep dimensions in world space. Perspective shortens end-on shots
+	-- naturally and the dimmer outer glow disappears before the core.
+	local distance = (head - camera.CFrame.Position).Magnitude
+	local light = TracerPath.intensity(distance, style.halfDistance)
+	local width = profile.width * (if tracer.aimed or tracer.weapon.pellets > 1 then 0.8 else 1)
+	tracer.part.Position = head
+	tracer.tail.Position = tail - head
+	tracer.beam.Width0 = width * fade
+	tracer.beam.Width1 = width * 0.06 * fade
+	tracer.beam.Brightness = style.coreBrightness * light * fade
+	tracer.glow.Width0 = width * style.glowScale * fade * light
+	tracer.glow.Width1 = width * 0.25 * fade * light
+	tracer.glow.Brightness = style.glowBrightness * light * light * fade
+	if tracer.wake then
+		tracer.wake.Width0 = width * light * fade
+		tracer.wake.Width1 = profile.wake * fade * light
+	end
+	return true
+end
+
+-- The round went through portals this frame. Each leg behind it stays at its opening and fades there, and the live
+-- tracer starts again at the exit, so no streak joins the two.
+local function hop(tracer: Tracer, first: number, now: number, camera: Camera)
+	local projectile = tracer.projectile
+	for index = first, #projectile.crossings do
+		local crossing = projectile.crossings[index]
+		local frozen = table.clone(projectile)
+		frozen.position, frozen.velocity = crossing.from, crossing.velocityIn
+		local leg = spawnTracer(
+			tracer.player,
+			tracer.root,
+			tracer.weapon,
+			frozen,
+			crossing.from,
+			tracer.shot,
+			tracer.aimed
+		)
+		leg.offset = tracer.offset
+		leg.age = now - tracer.born
+		leg.finishedAt = crossing.age - tracer.born
+		if not draw(leg, camera) then
+			leg.part:Destroy()
+		end
+		tracer.offset = Vector3.zero
+		tracer.born = crossing.age
+	end
+	tracer.age = math.max(now - tracer.born, 1e-4)
+end
+
 local function updateTracers(dt: number, camera: Camera)
 	local clamped = if dt == dt and dt > 0 then math.min(dt, MAX_DT) else 0
 	if clamped == 0 then
 		return
 	end
 	updateFragments(clamped)
+	local placed = if #tracers > 0 then PortalRegistry.getPlaced() else {}
 	for index = #tracers, 1, -1 do
 		local tracer = tracers[index]
 		if not tracer.part.Parent then
@@ -401,52 +559,40 @@ local function updateTracers(dt: number, camera: Camera)
 			continue
 		end
 		local projectile = tracer.projectile
+		local hopped = false
 		if not tracer.finishedAt then
 			local start = projectile.position
 			local velocity = projectile.velocity
-			if Ballistics.advance(projectile, tracer.weapon, clamped) then
-				tracer.finishedAt = tracer.age
-					+ TracerPath.lastStep(start, projectile.position, velocity, projectile.velocity, clamped)
+			local age, trips = projectile.age, #projectile.crossings
+			local portals = PortalShots.open(tracer.player, placed)
+			local finished = Ballistics.advance(projectile, tracer.weapon, clamped, portals)
+			hopped = #projectile.crossings > trips
+			if hopped then
+				hop(tracer, trips + 1, age + clamped, camera)
+			end
+			if finished then
+				-- After a trip the flight time comes from the projectile: the jump is not distance flown.
+				tracer.finishedAt = if hopped
+					then projectile.age - tracer.born
+					else tracer.age + TracerPath.lastStep(
+						start,
+						projectile.position,
+						velocity,
+						projectile.velocity,
+						clamped
+					)
 				local normal = projectile.impactNormal
 				if normal then
 					impact(tracer, normal, camera)
 				end
 			end
 		end
-		tracer.age += clamped
-		local profile = style.profiles[tracer.weapon.name]
-		local head, tail, fade = TracerPath.segment(
-			projectile.position,
-			projectile.velocity,
-			projectile.acceleration,
-			tracer.offset,
-			tracer.age,
-			tracer.finishedAt,
-			profile.trail,
-			style.muzzleBlend
-		)
-		if fade <= 0 then
+		if not hopped then
+			tracer.age += clamped
+		end
+		if not draw(tracer, camera) then
 			tracer.part:Destroy()
 			table.remove(tracers, index)
-			continue
-		end
-
-		-- Keep dimensions in world space. Perspective shortens end-on shots
-		-- naturally and the dimmer outer glow disappears before the core.
-		local distance = (head - camera.CFrame.Position).Magnitude
-		local light = TracerPath.intensity(distance, style.halfDistance)
-		local width = profile.width * (if tracer.aimed or tracer.weapon.pellets > 1 then 0.8 else 1)
-		tracer.part.Position = head
-		tracer.tail.Position = tail - head
-		tracer.beam.Width0 = width * fade
-		tracer.beam.Width1 = width * 0.06 * fade
-		tracer.beam.Brightness = style.coreBrightness * light * fade
-		tracer.glow.Width0 = width * style.glowScale * fade * light
-		tracer.glow.Width1 = width * 0.25 * fade * light
-		tracer.glow.Brightness = style.glowBrightness * light * light * fade
-		if tracer.wake then
-			tracer.wake.Width0 = width * light * fade
-			tracer.wake.Width1 = profile.wake * fade * light
 		end
 	end
 end
@@ -455,17 +601,23 @@ local function observe(
 	player: Player,
 	root: BasePart,
 	weapon: Weapon,
-	hand: BasePart?,
+	torso: BasePart?,
 	camera: Camera,
 	device: AudioDeviceOutput,
 	muzzle: Vector3?
 )
 	local state = shooters[player]
-	if not state or state.root ~= root or state.weapon ~= weapon then
+	if
+		not state
+		or state.root ~= root
+		or state.weapon ~= weapon
+		or (state.model ~= nil and state.model.Parent ~= root.Parent)
+		or (state.rightTarget ~= nil and state.rightTarget.Parent ~= torso)
+	then
 		if state then
-			state.container:Destroy()
+			drop(state)
 		end
-		state = equip(root, weapon, device, hand ~= nil)
+		state = equip(root, weapon, device, torso ~= nil)
 		shooters[player] = state
 	end
 	if not state then
@@ -475,13 +627,24 @@ local function observe(
 	local shot: number = (weaponAttribute(root, "CombatShot") :: number?) or 0
 	local direction: Vector3 = (weaponAttribute(root, "CombatShotDirection") :: Vector3?)
 		or root.CFrame.LookVector
-	if hand and state.model and state.muzzle then
-		-- The shot direction is only replicated on fire. Follow the body between bursts.
-		if shot == state.shot and not (state.burst and state.burst.Parent) then
-			direction = root.CFrame.LookVector
-		end
-		state.model:PivotTo(lookAlong(hand.Position, direction))
+	if torso and state.model and state.muzzle then
+		-- Held at the chest and turned to where they look, whatever the body is doing.
+		local aim = weaponAttribute(root, "CombatAim")
+		local facing = if typeof(aim) == "Vector3" and aim.Magnitude > 0.5
+			then aim
+			else root.CFrame.LookVector
+		state.model:PivotTo(lookAlong(torso.Position, facing) * CFrame.new(tuning.hold.grip))
 		muzzle = state.muzzle.WorldPosition
+		local grip = state.model.PrimaryPart
+		if grip then
+			if state.rightTarget then
+				state.rightTarget.WorldPosition = grip.Position
+			end
+			local support = grip:FindFirstChild("Support") :: Attachment?
+			if state.leftTarget and support then
+				state.leftTarget.WorldPosition = support.WorldPosition
+			end
+		end
 	end
 	if shot < state.shot then
 		-- Forget rejected shots so the same ID can play after reconciliation.
@@ -497,9 +660,7 @@ local function observe(
 		return
 	end
 	state.shot = shot
-	local visualStart = if hand and muzzle
-		then muzzle
-		else muzzle or camera.CFrame:PointToWorldSpace(Vector3.new(0.4, -0.35, -1))
+	local visualStart = muzzle or camera.CFrame:PointToWorldSpace(Vector3.new(0.4, -0.35, -1))
 	local character = player.Character
 	if not character then
 		return
@@ -509,8 +670,11 @@ local function observe(
 	local origin = if typeof(replicatedOrigin) == "Vector3"
 		then replicatedOrigin
 		elseif head and head:IsA("BasePart") then head.Position
-		elseif hand then root.Position
+		elseif torso then root.Position
 		else camera.CFrame.Position
+	if (visualStart - origin).Magnitude > style.maxMuzzleOffset then
+		visualStart = origin
+	end
 	local ads = weaponAttribute(root, "CombatShotADS") == true
 	local rawBloom = weaponAttribute(root, "CombatShotBloom")
 	local bloom: number? = if typeof(rawBloom) == "number" and rawBloom == rawBloom then rawBloom else nil
@@ -519,39 +683,42 @@ local function observe(
 		then direction.Unit
 		elseif look.Magnitude > 1e-4 then look.Unit
 		else -Vector3.zAxis
-	fire(state, visualStart, unitDirection, ads and hand == nil)
+	fire(state, visualStart, unitDirection, ads and torso == nil)
 	local projectiles = Ballistics.launch(character, origin, unitDirection, weapon, ads, shot, bloom)
 	for _, projectile in projectiles do
-		spawnTracer(player, root, weapon, projectile, visualStart, shot, ads and hand == nil)
+		spawnTracer(player, root, weapon, projectile, visualStart, shot, ads and torso == nil)
 	end
 end
 
-function Effects.update(root: BasePart, weapon: Weapon, muzzle: Vector3?, dt: number)
+-- `root` and `weapon` are this player's own, and nil while dead: the others are still drawn then.
+function Effects.update(root: BasePart?, weapon: Weapon?, muzzle: Vector3?, dt: number)
 	local camera = workspace.CurrentCamera
 	if not camera then
 		return
 	end
 	local device = audioOutput(camera)
-	observe(Players.LocalPlayer, root, weapon, nil, camera, device, muzzle)
+	if root and weapon then
+		observe(Players.LocalPlayer, root, weapon, nil, camera, device, muzzle)
+	end
 	for _, player in Players:GetPlayers() do
 		local character = player.Character
 		if player == Players.LocalPlayer or not character or not character:IsDescendantOf(workspace) then
 			continue
 		end
 		local other = character:FindFirstChild("HumanoidRootPart")
-		local hand = character:FindFirstChild("RightHand") or character:FindFirstChild("Right Arm")
-		if not other or not other:IsA("BasePart") or not hand or not hand:IsA("BasePart") then
+		local torso = character:FindFirstChild("UpperTorso") or character:FindFirstChild("Torso")
+		if not other or not other:IsA("BasePart") or not torso or not torso:IsA("BasePart") then
 			continue
 		end
 		local equipped = Combat.Weapons[(weaponAttribute(other, "CombatWeapon") :: number?) or 0]
 		if equipped and ((other:GetAttribute("CombatHealth") :: number?) or 0) > 0 then
-			observe(player, other, equipped, hand, camera, device, nil)
+			observe(player, other, equipped, torso, camera, device, nil)
 		end
 	end
 	updateTracers(dt, camera)
 	for player, state in shooters do
 		if not state.seen then
-			state.container:Destroy()
+			drop(state)
 			shooters[player] = nil
 		end
 		state.seen = false
@@ -569,7 +736,7 @@ function Effects.clear()
 		tracerFolder = nil
 	end
 	for _, state in shooters do
-		state.container:Destroy()
+		drop(state)
 	end
 	table.clear(shooters)
 	if listener then
