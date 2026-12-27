@@ -18,6 +18,7 @@ local STEPS = {
 	{ "lint", "selene", { "src" } },
 	{ "unit tests", "lune", { "run", "test" } },
 	{ "map", "lune", { "run", "map-check" } },
+	{ "signs and rails", "lune", { "run", "test-signs" } },
 	{ "build", "rojo", { "build", "--output", "build/check.rbxl" } },
 	{ "sourcemap", "rojo", { "sourcemap", "--include-non-scripts", "--output", "sourcemap.json" } },
 	{
