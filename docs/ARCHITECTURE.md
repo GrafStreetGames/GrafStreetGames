@@ -24,6 +24,25 @@ Taken from Roblox's best practices (December 2026). Change one through a PR that
 | Audio | `AudioPlayer`, `AudioEmitter`, `Wire` | `Sound` |
 | Joints | `AnimationConstraint` | `Motor6D` |
 
+## Strength classes
+
+A breakable piece has a `Strength` attribute. The numbers are in `Config/Strength`, the pure rules in `Destruction/Strength`.
+
+| Class | For | Takes | Wear forgotten |
+|---|---|---|---|
+| `weak` | shop fronts, thin panels | 120 a bite (glass and signs 30), hole radius 3 | 30 s |
+| `normal` | walls, plain floors | 600 a bite, hole radius 2 | 60 s |
+| `reinforced` | pillar, core panel, ring girder 20,000; reinforced floor bay 15,000 | one pool per piece, never voxel-cut; `Toughness` overrides it | until reset |
+| `unbreakable` | ground, deck, foundations | nothing | |
+
+- Without `Strength`: `foundation` or `Unbreakable` is unbreakable, roles `pier`, `core` and `ring` are reinforced, everything else is normal. Glass and sign parts are always weak.
+- A reinforced piece drops two `Cladding` blocks at 67 %, all of them at 33 %, and falls at 0. A floor tile with `SagsWith = <PieceId>` drops half a stud when that support goes.
+- Supports are `pier` and `core` pieces. A storey, and all above, falls when under 40 % of its supports stand. A `ring` girder hung from the core holds the pillars above, so a local fall stays local.
+- Whole storeys fall only from 3:00 of a round, 120 s apart, one `tower` and two `building` structures a match. Too early, the deciding support holds at 1 point; quota used up, the structure gets `Held`. `CanFall = false` never falls. `workspace.DestructionNoFallLimits` turns the timing and quota off (test places).
+- A Burst grenade cuts a radius 5 hole in weak parts, puts 300 wear on normal ones (two on a spot open them) and takes 600 from one reinforced piece in line of sight. It only touches `MapStructure` pieces.
+- `DestructionService.HitSupport` and `OnSupportLost` are the way in for anything else that hurts or watches supports.
+- A map opts into the layout rules of `tools/destruction/check.luau` with `Reinforced = true` on the structure. Control rooms are tagged `ControlRoom` and `RoomEntry` with a shared `RoomId`.
+
 ## Biggest risks: prototype these first
 
 1. **Seeing through portals.** Roblox has no confirmed way to render a second camera view straight onto a surface. The usual approach is a `ViewportFrame` holding copies of the map, which has limited lighting and costs performance. Find out what looks good at a steady frame rate before designing maps around it. Fallback: a stylised, opaque portal surface.
