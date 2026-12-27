@@ -4,8 +4,8 @@
 local Arms = {}
 local V = Vector3.new
 local C = CFrame.new
--- Warm gloves and a dark cuff, so hand, sleeve and gun stay apart in both light levels.
-local glove = Color3.fromRGB(148, 128, 104)
+-- Pale gloves and a dark cuff, so hand, sleeve and gun stay apart in both light levels.
+local glove = Color3.fromRGB(142, 146, 152)
 local cloth = Color3.fromRGB(62, 72, 92)
 local trim = Color3.fromRGB(32, 36, 46)
 
@@ -43,7 +43,7 @@ end
 -- the support hand cups the fore-end from below.
 type Finger = { size: Vector3, at: Vector3 }
 local triggerFingers: { Finger } = {
-	{ size = V(0.3, 0.22, 0.15), at = V(-0.17, -0.08, -0.14) },
+	{ size = V(0.3, 0.28, 0.15), at = V(-0.17, -0.06, -0.14) },
 	{ size = V(0.28, 0.09, 0.16), at = V(-0.16, 0.11, -0.22) },
 }
 local supportFingers: { Finger } = {
