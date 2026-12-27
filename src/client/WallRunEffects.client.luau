@@ -171,10 +171,16 @@ local function ownSpot(root: BasePart, normal: Vector3, along: Vector3): (Vector
 		end
 	end
 	local side = if view.RightVector:Dot(out) > 0 then -1 else 1
-	return view:PointToWorldSpace(
+	local spot = view:PointToWorldSpace(
 		Vector3.new(side * config.OwnViewSide, -config.OwnViewDown, -config.OwnViewAhead)
-	),
-		view.RightVector * -side
+	)
+	-- Keep them this side of the wall. Pulled in along the eye's line, they stay at the same place on screen.
+	local line = spot - eye
+	local blocked = workspace:Raycast(eye, line, params)
+	if blocked then
+		spot = eye + line.Unit * math.max(0.5, blocked.Distance - 0.4)
+	end
+	return spot, view.RightVector * -side
 end
 
 local function ownBurst(

@@ -1177,6 +1177,13 @@ for _, hz in { 30, 60, 120 } do
 		MantleReadyAt = 0,
 	}).next
 	assert(hopped.State == "WallRun" and hopped.RunUntil == 11.5, "no new timer without a kick")
+	local spent = table.clone(hopped)
+	spent.State, spent.WallSeenUntil = "Airborne", 11.2
+	assert(
+		run({ air = true, now = 11.6, wallNormal = out, wish = forth, velocity = forth * 44 }, spent).next.State
+			~= "WallRun",
+		"a spent timer is not renewed by another face"
+	)
 
 	-- Turned right round before the kick: fully out, with the run's speed given back.
 	for _, degrees in { 120, 135, 180 } do
