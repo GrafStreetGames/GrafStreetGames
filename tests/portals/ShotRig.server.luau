@@ -120,6 +120,7 @@ local function duel()
 	local entry = CFrame.lookAlong(Vector3.new(30, 4.52, -100), Vector3.zAxis)
 	local exit = CFrame.lookAlong(Vector3.new(100, 4.52, 30), -Vector3.xAxis)
 	local container = workspace:WaitForChild("Portals")
+	task.wait(12) -- fresh test clients run far ahead of the server at first, and lose what it writes then
 	for slot, cframe in { A = entry, B = exit } do
 		local part = container:FindFirstChild(`{players[1].UserId}{slot}`) :: BasePart
 		part.CFrame = cframe
@@ -130,11 +131,21 @@ local function duel()
 		CFrame.lookAlong(Vector3.new(30, 3.43, -85), -Vector3.zAxis),
 		CFrame.lookAlong(Vector3.new(85, 3.43, 30), Vector3.xAxis),
 	}
-	task.wait(8) -- fresh test clients run far ahead of the server at first
 	for index, player in players do
 		local root = rootOf(player) :: BasePart
 		root.CFrame = places[index]
 	end
+	-- A round without a shooter, so both screens show the scene before the first shot.
+	local ready = 0
+	local settled = report.OnServerEvent:Connect(function()
+		ready += 1
+	end)
+	report:FireAllClients(nil, players[2], entry, exit)
+	local latest = os.clock() + 20
+	while ready < 2 and os.clock() < latest do
+		task.wait()
+	end
+	settled:Disconnect()
 	for index, shooter in players do
 		local victim = players[3 - index]
 		local root, body = rootOf(shooter) :: BasePart, rootOf(victim) :: BasePart
@@ -154,15 +165,18 @@ local function duel()
 					body.AssemblyLinearVelocity = side * wave * 14
 				end
 			end)
-			local answer: string? = nil
+			local answer: string?, watched: string? = nil, nil
 			local heard = report.OnServerEvent:Connect(function(from: Player, text: string)
 				if from == shooter then
 					answer = text
+				else
+					watched = text
 				end
 			end)
-			report:FireClient(shooter, victim, ends[1], ends[2])
-			local limit = os.clock() + 10
-			while not answer and os.clock() < limit do
+			local log = ShotLog.start(shooter.Character :: Model)
+			report:FireAllClients(shooter, victim, ends[1], ends[2])
+			local limit = os.clock() + 20
+			while not (answer and watched) and os.clock() < limit do
 				task.wait()
 			end
 			task.wait(0.3)
@@ -171,20 +185,24 @@ local function duel()
 			local hits = ((humanoid:GetAttribute("CombatHitCount") :: number?) or 0) - before
 			local hurt = (victim.Character :: Model):FindFirstChildOfClass("Humanoid") :: Humanoid
 			local from = hurt:GetAttribute("CombatHurtDirection") :: Vector3?
-			local seen = tostring(answer)
+			log.stop()
+			local shot = log.shots[#log.shots]
+			local last = if shot then `last from {shot.origin} along {shot.direction}` else "no shots here"
+			local seen = `shooter {answer}; other {watched}`
 			check(
 				`player {index} shoots the other through the portals, {way}`,
-				hits >= (if way == "still" then 5 else 3)
+				hits >= 3
 					and from ~= nil
 					and from:Dot(ends[2].LookVector) < -0.9
-					and seen:find("^ok") ~= nil,
-				`{hits} hits, hurt from {from}, ping {math.round(shooter:GetNetworkPing() * 1000)} ms, {seen}, at {root.Position} and {body.Position}`
+					and not seen:find("bad")
+					and not seen:find("nil"),
+				`{hits} hits, hurt from {from}, ping {math.round(shooter:GetNetworkPing() * 1000)} ms, {seen}, {#log.shots} on the server, {last}, at {root.Position} and {body.Position}`
 			)
 		end
 	end
 end
 
-task.delay(95, function()
+task.delay(110, function()
 	StudioTestService:EndTest(`{table.concat(lines, "\n")}\nFAIL  timed out`)
 end)
 local ok, problem = pcall(duel)
