@@ -6,7 +6,7 @@ local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage.Shared.Config.Combat)
 local Health = {}
 
-local function numberAttribute(root: BasePart, key: string, default: number): number
+local function numberAttribute(root: Instance, key: string, default: number): number
 	local value = root:GetAttribute(key)
 	return if type(value) == "number" then value else default
 end
@@ -16,7 +16,8 @@ function Health.step(root: BasePart, now: number, dt: number): boolean
 	if hp <= 0 then
 		return false
 	end
-	local injured = root:GetAttribute("CombatHurtAt")
+	local humanoid = root.Parent and root.Parent:FindFirstChildOfClass("Humanoid")
+	local injured = humanoid and humanoid:GetAttribute("CombatHurtAt")
 	if type(injured) == "number" and now >= injured + Config.RegenDelay then
 		hp = math.min(Config.MaxHealth, hp + Config.RegenRate * dt)
 	end
@@ -32,6 +33,8 @@ function Health.resolve(
 	hits: { [BasePart]: { damage: number, headshot: boolean, direction: Vector3 } },
 	now: number
 )
+	-- Keep feedback with weapon state. Animation and movement share the root payload budget.
+	local shooter = root.Parent and root.Parent:FindFirstChildOfClass("Humanoid")
 	local total, critical, lethal = 0, false, false
 	for victim, hit in hits do
 		local model = victim.Parent
@@ -65,24 +68,24 @@ function Health.resolve(
 		end
 		local dealt = math.min(hp, hit.damage)
 		victim:SetAttribute("CombatHealth", hp - dealt)
-		victim:SetAttribute("CombatHurtAt", now)
-		victim:SetAttribute("CombatHurtDirection", hit.direction)
-		victim:SetAttribute("CombatHurtCount", numberAttribute(victim, "CombatHurtCount", 0) + 1)
+		humanoid:SetAttribute("CombatHurtAt", now)
+		humanoid:SetAttribute("CombatHurtDirection", hit.direction)
+		humanoid:SetAttribute("CombatHurtCount", numberAttribute(humanoid, "CombatHurtCount", 0) + 1)
 		total += dealt
 		critical = critical or hit.headshot
 		if dealt >= hp then
 			lethal = true
-			victim:SetAttribute("CombatEliminatedBy", player.UserId)
-			if target then
-				root:SetAttribute("CombatKills", numberAttribute(root, "CombatKills", 0) + 1)
+			humanoid:SetAttribute("CombatEliminatedBy", player.UserId)
+			if target and shooter then
+				shooter:SetAttribute("CombatKills", numberAttribute(shooter, "CombatKills", 0) + 1)
 			end
 		end
 	end
-	if total > 0 then
-		root:SetAttribute("CombatHitDamage", total)
-		root:SetAttribute("CombatHeadshot", critical)
-		root:SetAttribute("CombatKill", lethal)
-		root:SetAttribute("CombatHitCount", numberAttribute(root, "CombatHitCount", 0) + 1)
+	if total > 0 and shooter then
+		shooter:SetAttribute("CombatHitDamage", total)
+		shooter:SetAttribute("CombatHeadshot", critical)
+		shooter:SetAttribute("CombatKill", lethal)
+		shooter:SetAttribute("CombatHitCount", numberAttribute(shooter, "CombatHitCount", 0) + 1)
 	end
 end
 

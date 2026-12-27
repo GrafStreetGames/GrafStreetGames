@@ -115,6 +115,27 @@ function Range.Start()
 	if not RunService:IsStudio() or not RunService:IsServer() then
 		return
 	end
+	-- Local integration fixture only. Keep the baked city asset unchanged.
+	if
+		workspace:FindFirstChild("CityLook") and not workspace:FindFirstChildWhichIsA("SpawnLocation", true)
+	then
+		local practice = Instance.new("Folder")
+		practice.Name = "CityPractice_greybox"
+		local spawn = Instance.new("SpawnLocation")
+		spawn.Anchored = true
+		spawn.Neutral = true
+		spawn.Duration = 0
+		spawn.Transparency = 1
+		spawn.Size = Vector3.new(1, 0.2, 1)
+		spawn.Position = Vector3.new(0, -0.1, 0)
+		spawn.Parent = practice
+		target(practice, 0, 24)
+		target(practice, -9, 42)
+		target(practice, 8, 55)
+		target(practice, -5, 70)
+		practice.Parent = workspace
+		return
+	end
 	for _, item in workspace:GetDescendants() do
 		if item:IsA("BasePart") and not item:IsA("Terrain") then
 			return

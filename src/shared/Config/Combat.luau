@@ -64,9 +64,9 @@ return {
 	MouseSensitivity = { hip = 0.75, aimed = 0.55, referenceZoom = 0.64 },
 
 	Viewmodel = {
-		hipX = 0.685,
-		hipY = -1.31,
-		hipZ = -1.94,
+		hipX = 0.80,
+		hipY = -1.065,
+		hipZ = -2.15,
 		hipYaw = 4.75,
 		hipPitch = 3.5,
 		sidearmPose = CFrame.new(0.47, -0.925, -2.08) * CFrame.Angles(math.rad(3), math.rad(3), 0),

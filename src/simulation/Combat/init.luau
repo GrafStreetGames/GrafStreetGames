@@ -243,7 +243,10 @@ local function simulatePlayer(
 	end
 	-- Capture the launch point once. Observers may receive the shot after
 	-- the shooter has already moved away from this position.
-	local origin = head.Position + Lean.offset(ray, amount)
+	local drop = root:GetAttribute("MoveEyeDrop")
+	local origin = head.Position
+		+ Lean.offset(ray, amount)
+		- Vector3.yAxis * (if typeof(drop) == "number" then drop else 0)
 	humanoid:SetAttribute("CombatShotOrigin", origin)
 	if not RunService:IsServer() then
 		return

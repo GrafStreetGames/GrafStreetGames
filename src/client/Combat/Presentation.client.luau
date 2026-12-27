@@ -57,8 +57,9 @@ local function render(dt: number)
 	Effects.update(root, weapon, muzzle, dt)
 end
 
-RunService:BindToRenderStep("CombatRecoilReset", Enum.RenderPriority.Camera.Value - 1, Viewmodel.unwind)
-RunService:BindToRenderStep("CombatPresentation", Enum.RenderPriority.Camera.Value + 1, render)
+-- Unwind recoil before wall bank, then apply zoom and recoil after movement.
+RunService:BindToRenderStep("CombatRecoilReset", Enum.RenderPriority.Camera.Value - 2, Viewmodel.unwind)
+RunService:BindToRenderStep("CombatPresentation", Enum.RenderPriority.Camera.Value + 2, render)
 script.Destroying:Connect(function()
 	RunService:UnbindFromRenderStep("CombatRecoilReset")
 	RunService:UnbindFromRenderStep("CombatPresentation")
