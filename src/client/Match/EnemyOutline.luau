@@ -18,6 +18,7 @@ local EnemyOutline = {}
 -- Points of a body to look at: the outline shows when any of them is in view.
 local POINTS = { "Head", "UpperTorso", "LowerTorso", "LeftHand", "RightHand", "LeftFoot", "RightFoot" }
 local MAX_SEE_THROUGH = 4 -- glass panes and the like a ray passes on its way
+local MAX_STEPS = 24 -- with the unseen parts it steps past, such as smooth stair slopes and invisible guards
 
 local function isAlive(model: Model): boolean
 	local humanoid = model:FindFirstChildOfClass("Humanoid")
@@ -46,13 +47,20 @@ local function isClear(from: Vector3, to: Vector3, bodies: { Instance }): boolea
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = bodies
-	for _ = 1, MAX_SEE_THROUGH do
+	local panes = 0
+	for _ = 1, MAX_STEPS do
 		local hit = Workspace:Raycast(from, to - from, params)
 		if not hit then
 			return true
 		end
 		if hit.Instance.Transparency < 0.3 or hit.Instance:IsA("Terrain") then
 			return false
+		end
+		if hit.Instance.Transparency < 1 then
+			panes += 1
+			if panes > MAX_SEE_THROUGH then
+				return false
+			end
 		end
 		params:AddToFilter(hit.Instance)
 	end
