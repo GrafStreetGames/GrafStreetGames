@@ -37,6 +37,8 @@ local calmNow: boolean? = nil
 local waited = math.huge
 local lit = true
 local started = false
+local frame = 0
+local FAR = 220 -- rift lights farther from the camera than this move every fourth frame
 
 local function place(craft: SkyCraft.Craft, whole: CFrame)
 	for i, part in craft.parts do
@@ -156,6 +158,9 @@ function Sky.step(step: number)
 		settle(low or GuiService.ReducedMotionEnabled)
 	end
 	local now = Workspace:GetServerTimeNow() % 86400
+	local camera = Workspace.CurrentCamera
+	local eye = if camera then camera.CFrame.Position else Vector3.zero
+	frame += 1
 	table.clear(partList)
 	table.clear(cframeList)
 
@@ -168,15 +173,18 @@ function Sky.step(step: number)
 		place(flier.craft, CFrame.lookAlong(Vector3.new(x, flier.y + bob, z), Vector3.new(dx, 0, dz)))
 	end
 
-	local ship = Config.airship
-	local round = now / ship.seconds % 1 * 2 * math.pi
-	local c, s = math.cos(round), math.sin(round)
-	place(
-		airship,
-		CFrame.lookAlong(Vector3.new(c * ship.radius, ship.y, s * ship.radius), Vector3.new(-s, 0, c))
-	)
+	-- The airship is far and slow: every third frame is enough for it.
+	if frame % 3 == 0 then
+		local ship = Config.airship
+		local round = now / ship.seconds % 1 * 2 * math.pi
+		local c, w = math.cos(round), math.sin(round)
+		place(
+			airship,
+			CFrame.lookAlong(Vector3.new(c * ship.radius, ship.y, w * ship.radius), Vector3.new(-w, 0, c))
+		)
+	end
 
-	for _, glider in gliders do
+	for number, glider in gliders do
 		local light = glider.light
 		local segment = Config.rift.segments[light[1]]
 		local phase = (now / light[4] + light[5]) % 1 * 2 * math.pi
@@ -184,13 +192,10 @@ function Sky.step(step: number)
 		local a = math.rad(segment[1] + (segment[2] - segment[1]) * share + glider.turn)
 		local ca, sa = math.cos(a), math.sin(a)
 		local way = if math.sin(phase) >= 0 then 1 else -1
-		place(
-			glider.craft,
-			CFrame.lookAlong(
-				Vector3.new(ca * light[2], light[3], sa * light[2]),
-				Vector3.new(-sa, 0, ca) * way
-			)
-		)
+		local at = Vector3.new(ca * light[2], light[3], sa * light[2])
+		if (at - eye).Magnitude < FAR or (frame + number) % 4 == 0 then
+			place(glider.craft, CFrame.lookAlong(at, Vector3.new(-sa, 0, ca) * way))
+		end
 	end
 
 	Workspace:BulkMoveTo(partList, cframeList, Enum.BulkMoveMode.FireCFrameChanged)
