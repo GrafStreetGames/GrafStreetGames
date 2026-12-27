@@ -8,7 +8,7 @@ B_Static_SmoothPlastic_Grip_001 = box(3,3,6,at=(0,0,0)) | color(0.157,0.173,0.20
 B_Static_SmoothPlastic_Handle_002 = extrude2d([(-9,-11),(1,-11),(5,13),(-5,13)],-4.4,4.4,plane="xz") | bevel(all,0.9,segs=1) | color(0.157,0.173,0.204)
 B_Static_Metal_Receiver_003 = extrude2d([(-14,15),(-11,12),(20,12),(20,22),(-14,22)],-5,5,plane="xz") | bevel(all,1.2,segs=1) | color(0.21,0.23,0.268)
 B_Static_Metal_Lower_004 = extrude2d([(2,13),(2,8),(16,8),(20,13)],-4.2,4.2,plane="xz") | bevel(all,0.8,segs=1) | color(0.21,0.23,0.268)
-B_Static_SmoothPlastic_Shroud_005 = extrude2d([(20,11),(40,11),(44,15),(44,23),(20,23)],-5.6,5.6,plane="xz") | bevel(all,1.2,segs=1) | color(0.769,0.784,0.329)
+B_Static_SmoothPlastic_Shroud_005 = extrude2d([(20,11),(40,11),(44,15),(44,21.4),(20,21.4)],-5.6,5.6,plane="xz") | bevel(all,1.2,segs=1) | color(0.769,0.784,0.329)
 B_Static_SmoothPlastic_Barrel_006 = cyl(3.4,11.2,segs=8,axis=x,at=(48.6,0,17)) | color(0.157,0.173,0.204)
 B_Magazine_SmoothPlastic_Magazine_007 = extrude2d([(-10.6,-23),(-1.4,-23),(1,-9),(-8.4,-9)],-3.6,3.6,plane="xz") | bevel(all,0.8,segs=1) | color(0.157,0.173,0.204)
 B_Magazine_SmoothPlastic_Foot_008 = extrude2d([(-11.6,-26),(-0.4,-26),(0,-22.6),(-11.2,-22.6)],-4.4,4.4,plane="xz") | bevel(all,0.6,segs=1) | color(0.769,0.784,0.329)
