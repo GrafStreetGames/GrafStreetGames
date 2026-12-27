@@ -80,7 +80,7 @@ return function(k: Kit.Kit)
 			glow("window", at - 1.6, at + 1.6, 14, low, 0, 0.32, lit)
 			glow("blind", at - 1.6, at + 1.6, low, 17.4, 0, 0.32, blind)
 		end
-		-- A shop: a dim lit back wall behind shelves and goods, a lamp strip, a counter and bars or a keeper, framed by
+		-- A shop: a dim lit back wall behind shelves and goods, a lamp strip, a counter and bars, framed by
 		-- jambs and a head that stand out `depth` studs. The building is solid, so the depth is built forward. `look`:
 		-- 0 open shop, 1 market stall with an awning, 2 half-closed shutter.
 		local function front(at: number, half: number, seed: number, look: number, depth: number)
@@ -147,13 +147,10 @@ return function(k: Kit.Kit)
 						Shared.TRIM
 					)
 				end
-			elseif d < 1 or seed % 3 == 2 then
+			else
 				-- Bars.
 				local x = at + (hash(seed, 3) - 0.5) * half
 				on("bar", x - 0.15, x + 0.15, 2.6, top, d * 0.6, d * 0.8, Shared.TRIM)
-			else
-				local x = at - 0.6 + hash(seed, 7) * 1.2
-				on("keeper", x - 0.75, x + 0.75, 2.9, 4.9, d * 0.45, d * 0.8, { 96, 118, 100 })
 			end
 			if look == 1 then
 				local cloth = Shared.CLOTH[seed % 4 + 1]

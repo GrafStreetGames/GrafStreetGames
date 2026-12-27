@@ -27,7 +27,7 @@ Use these to settle arguments. If a feature doesn't serve one, cut it.
 | Does movement include wall running? | Yes. Its numbers belong to the movement lane | 2026-12-27 |
 | Does falling rubble hurt players? | Yes, and it can kill. Damage grows with the size of the piece and how far it fell. No warning before a fall. No team damage. The player who caused the fall gets the kill and can be hurt by it | 2026-12-27 |
 | Map setting | A large round, sunken corporate plaza ringed by colossal towers. Original design | 2026-12-27 |
-| Levels of the city | Two. Above, a bright promenade in daylight with people. Below it, a dark, wet, neon under layer | 2026-12-27 |
+| Levels of the city | Two. Above, a bright promenade in daylight, with no civilians (2026-12-27: removed at the owner's order). Below it, a dark, wet, neon under layer | 2026-12-27 |
 | What do portal spots look like? | One recognisable gate structure, used for every spot and placed by a system players can learn | 2026-12-27 |
 | How is cover made? | By the architecture (corners, levels, columns, arcades), not by loose obstacles | 2026-12-27 |
 | Moving shuttles | Shuttles move on fixed routes, with portal spots on the underside | 2026-12-27 |

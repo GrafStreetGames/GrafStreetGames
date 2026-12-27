@@ -1,5 +1,5 @@
 --!strict
--- The raised terraces (plinth, planted ledge, light line, coping, rails), the high walk between them, the elevated walk
+-- The raised terraces (plinth, cabled ledge, light line, coping, rails), the high walk between them, the elevated walk
 -- that sweeps past on two sides from tower to tower. The courts of the objectives A and C are in Courts.luau.
 local Courts = require("./Courts")
 local Kit = require("../../kit")
@@ -14,7 +14,6 @@ return function(k: Kit.Kit)
 	local R_T0, R_T1 = Layout.R_T0, Layout.R_T1
 	local part, box, cells, curve, CF = k.part, k.box, k.cells, k.curve, k.CF
 	local rails = k.look("Rails")
-	local grass = { material = "Grass", solid = false }
 
 	local function on(r: number, a: number, y: number): { number }
 		return { r * cos(rad(a)), y, r * sin(rad(a)) }
@@ -79,7 +78,8 @@ return function(k: Kit.Kit)
 			end
 			band("plinth", -0.2, 0.7, UP, UP + 5.3, { 98, 96, 100 })
 			band("ledge", -0.2, 1.5, UP + 6, UP + 6.8, Lib.EDGE)
-			band("ledge hedge", 0.2, 1.2, UP + 6.8, UP + 8.1, Lib.LEAF, grass)
+			band("cable channel", 0.2, 1.1, UP + 6.8, UP + 7.25, Lib.STEEL, Lib.METAL)
+			band("cable run", -0.1, 0.25, UP + 7.9, UP + 8.2, { 122, 84, 66 }, Lib.METAL)
 			band("light line", -0.1, 0.2, TERRACE - 2, TERRACE - 1.65, Lib.WARM_LINE, Lib.GLOW)
 			curve(
 				"Terraces",

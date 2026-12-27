@@ -1,10 +1,9 @@
 --!strict
--- The traffic and life this unit adds: the people (Crowd), the delivery pods on their lanes under the promenade, and the
+-- The traffic and life this unit adds: the delivery pods on their lanes under the promenade, and the
 -- moving things on the walls below (Alive).
 local Alive = require("./Alive")
 local Banners = require("./Banners")
 local Config = require("../../../../src/shared/Config/CityMotion")
-local Crowd = require("./Crowd")
 local DroneLanes = require("./DroneLanes")
 local Kit = require("../../kit")
 local Palette = require("../../palette")
@@ -19,7 +18,6 @@ return function(k: Kit.Kit)
 	local CF, V = k.CF, k.V
 	-- Before anything of this unit stands in the way.
 	local site = Site.new(k)
-	Crowd(k, site)
 	Alive(k, site)
 	DroneLanes(k, site)
 	Banners(k, site)

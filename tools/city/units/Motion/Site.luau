@@ -19,10 +19,7 @@ function Site.new(k: Kit.Kit)
 		end
 		local above, moving = item.Parent, false
 		while above and above ~= k.unit.Parent do
-			moving = moving
-				or above:HasTag("CityMotion")
-				or above:HasTag("CityWalker")
-				or above:HasTag("Shuttle")
+			moving = moving or above:HasTag("CityMotion") or above:HasTag("Shuttle")
 			above = above.Parent
 		end
 		if moving then
