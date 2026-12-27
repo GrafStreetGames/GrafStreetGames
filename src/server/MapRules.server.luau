@@ -19,7 +19,10 @@ end
 -- The portal code opens only the part its rays hit, which is the thin gate panel. The wall behind the panel has to
 -- join the same collision group, or it stops the body just before the portal's plane.
 local BEHIND = 3
-PhysicsService:RegisterCollisionGroup(Portals.WallGroup)
+-- The portal code registers this group too, and either script can start first.
+if not PhysicsService:IsCollisionGroupRegistered(Portals.WallGroup) then
+	PhysicsService:RegisterCollisionGroup(Portals.WallGroup)
+end
 for _, panel in city:GetDescendants() do
 	if panel:IsA("BasePart") and panel:HasTag("PortalSurface") and panel:GetAttribute("Moving") == false then
 		local front = panel:GetAttribute("Front") :: Vector3
