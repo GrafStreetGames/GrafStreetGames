@@ -351,7 +351,7 @@ return function(k: Kit.Kit)
 				"flight head",
 				{ 2, 1.5, reach - 44.5 },
 				CF.lookAlong(mid, along),
-				Palette.STONE2,
+				{ 157, 153, 145 },
 				{}
 			)
 		end
