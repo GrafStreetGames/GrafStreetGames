@@ -23,8 +23,21 @@ Use these to settle arguments. If a feature doesn't serve one, cut it.
 | Ground and buildings | Smooth rolling ground with blocky voxel buildings | 2026-12-27 |
 | Where can portals go? | Only on designed spots | 2026-12-27 |
 | What happens to broken pieces? | They stay solid, pile up as cover and stay for the whole match | 2026-12-27 |
+| Does movement include wall running? | Yes. Its numbers belong to the movement lane | 2026-12-27 |
+| Does falling rubble hurt players? | Yes, and it can kill. Damage grows with the size of the piece and how far it fell. No warning before a fall. No team damage. The player who caused the fall gets the kill and can be hurt by it | 2026-12-27 |
+| Map setting | A large round, sunken corporate plaza ringed by colossal towers, at night in rain. Original design | 2026-12-27 |
+| Moving shuttles | Shuttles move on fixed routes, with portal spots on the underside | 2026-12-27 |
+| Neon signs | Animated. Breaking any part of a sign switches the whole sign off | 2026-12-27 |
+| Do buildings have interiors? | Buildings that players can reach do | 2026-12-27 |
 
-The city map is still being built on the branch `world/terrain` and is not on `main` yet. These are decisions, not working features.
+These are decisions, not working features. `main` has an [example scene](CITY_EXAMPLE.md) that shows the style. It is not the game's map, which doesn't exist yet.
+
+### Proposed interfaces from the map work
+
+Neither is final or built.
+
+- **For the portals lane:** a portal spot is a flat part tagged `PortalSurface`, with attributes for size, front and clear depth. Spots with `Moving = true` move on a server timetable, so a placed portal has to follow them.
+- **For the movement lane:** `WallRun` is the proposed tag for wall-run faces.
 
 ## Undecided
 
@@ -37,7 +50,6 @@ Agree on these as a team and record the answer here. Claude sessions must ask ra
 | First game mode | |
 | Map size and name | |
 | Vehicles | |
-| Does falling rubble hurt players? | |
 | Time to kill | |
 | Movement kit: slide, jetpack, sprint? | |
 | Can you see and shoot through enemy portals? | |
