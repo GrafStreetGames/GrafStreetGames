@@ -16,7 +16,7 @@ return function(k: Kit.Kit)
 				else box("WallRuns", name, a, y0, at - half, b, y1, at + half, rgb, o)
 		end
 		for _, y in { 4, 11, UP + 4, UP + 11 } do
-			strip(`W{i}`, w.at, 0.15, y, y + 0.4, { 196, 140, 40 }, {
+			strip(`W{i}`, w.at, 0.12, y, y + 0.14, { 150, 100, 30 }, {
 				material = "Neon",
 				solid = false,
 				shadow = false,
