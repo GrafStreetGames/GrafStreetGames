@@ -11,7 +11,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 W, H, SS = 1600, 900, float(os.environ.get("MASS_SS", 1.5))  # MASS_SS=0.4 for a quick look
 SUN = np.array([-np.cos(np.radians(21)), np.sin(np.radians(21)), 0.0])
-PLAN_STUDS, PLAN_CUT = 1700, 92  # the plan shows this many studs across, cut open at this height
+PLAN_STUDS, PLAN_CUT = 1440, 36.5  # the plan shows this many studs across, cut open at this height
 
 FACES = [
     ((1, 0, 0), [(1, -1, -1), (1, 1, -1), (1, 1, 1), (1, -1, 1)]),
@@ -43,7 +43,7 @@ def load(name):
         Q.append(q[keep]); N.append((normal * flip[:, None] / np.maximum(length, 1e-6)[:, None])[keep])
         I.append(np.nonzero(keep)[0])
     return {"Q": np.concatenate(Q), "N": np.concatenate(N).astype(np.float32), "I": np.concatenate(I),
-            "col": P[:, 15:18], "tr": P[:, 18], "neon": P[:, 19] > 0.5}
+            "col": P[:, 15:18], "tr": P[:, 18], "neon": P[:, 19] > 0.5, "fill": P[:, 23], "P": P}
 
 
 @nb.njit(parallel=True, cache=True)
@@ -159,7 +159,7 @@ def sky(D):
     return low * (1 - t) + high * t
 
 
-def view(S, cam, out, inside=False):
+def view(S, cam, out, inside=False, halls=()):
     w, h = int(W * SS), int(H * SS)
     eye = np.array(cam["at"], float); f = np.array(cam["to"], float) - eye; f /= np.linalg.norm(f)
     r = np.cross(f, [0, 1, 0]); r /= np.linalg.norm(r); u = np.cross(r, f)
@@ -197,7 +197,16 @@ def view(S, cam, out, inside=False):
         ambient = ambient * 0.55
     # The east and west faces catch a little of the bright sky in the west.
     ambient = ambient * (1 + 0.25 * np.clip(-N[..., :1], -1, 1))
-    light = ambient * ao[..., None] + sun[..., None] * np.array([2.5, 1.75, 1.05])
+    light = ambient * ao[..., None] + sun[..., None] * np.array([2.25, 1.65, 1.1])
+    warm = np.array([1.0, 0.85, 0.66])
+    light += (S["fill"][part] * (0.35 + 0.65 * ao))[..., None] * warm
+    # Rooms people fight in: lamps under every ceiling, seen from the street through glass and open bays.
+    if not inside:
+        for b in halls:
+            x0, z0, x1, z1 = b["rect"]
+            within = (P[..., 0] > x0 + 2) & (P[..., 0] < x1 - 2) & (P[..., 2] > z0 + 2) & (P[..., 2] < z1 - 2) & (P[..., 1] > 27) & (P[..., 1] < b["top"] + 0.1)
+            if within.any():
+                light[within] += (0.62 * (0.35 + 0.65 * ao[within]))[..., None] * warm
     for x, y, z, reach, power in cam.get("lights", []):
         to = np.array([x, y, z]) - P
         dist = np.linalg.norm(to, axis=2)
@@ -228,7 +237,7 @@ def view(S, cam, out, inside=False):
             a = 1 - S["tr"][I[j]]
             c = S["col"][I[j]].astype(float) ** 2.2 * (1.1 if S["neon"][I[j]] else 0.4)
             color[y0:y1, x0:x1][m] = color[y0:y1, x0:x1][m] * (1 - a) + c * a
-    color = color * 1.15
+    color = color * cam.get("exposure", 1.15)
     color = color * (1 + color / 6) / (1 + color * 0.62)
     img = np.clip(color, 0, 1) ** (1 / 2.2)
     grey = img.mean(2, keepdims=True)
@@ -245,19 +254,27 @@ def plan(S, info, out):
     n = 1400
     scale = n / PLAN_STUDS
     I = S["I"]; Q = S["Q"]
-    k = np.nonzero((S["tr"][I] < 0.5) & (np.abs(S["N"][:, 1]) > 0.5) & (Q[:, :, 1].min(1) < PLAN_CUT))[0]
-    V = np.stack([Q[k][:, :, 0], -Q[k][:, :, 2], Q[k][:, :, 1]], 2).astype(np.float64)
+    # Faces below the cut, and the cut itself: every solid part that stands through it.
+    y = Q[:, :, 1]
+    P = S["P"]; high = np.zeros(len(P)); low = np.full(len(P), 1e9)
+    np.maximum.at(high, I, y.max(1)); np.minimum.at(low, I, y.min(1))
+    through = (P[:, 20] > 0.5) & (S["tr"] < 0.5) & (low < PLAN_CUT - 3) & (high > PLAN_CUT)
+    flat = (S["tr"][I] < 0.95) & (S["N"][:, 1] > 0.5)
+    k = np.nonzero(flat & ((y.max(1) < PLAN_CUT) | through[I]))[0]
+    V = np.stack([Q[k][:, :, 0], -Q[k][:, :, 2], np.minimum(y[k], PLAN_CUT)], 2).astype(np.float64)
     zb = np.full((n, n), -1e9); ib = np.full((n, n), -1, np.int32)
     raster(V, False, scale, n, n, zb, ib, k.astype(np.int32))
     hit = ib >= 0
     face = np.maximum(ib, 0)
     col = S["col"][I[face]].astype(float)
-    level = np.clip((zb - 28) / 64, 0, 1)[..., None]
-    img = np.where((zb < 20)[..., None], np.array([0.10, 0.14, 0.20]) + col * 0.12, 0.62 + 0.25 * level + (col - 0.5) * 0.18)
-    img = np.where((S["N"][face][:, :, 1] < 0)[..., None], np.array([0.25, 0.28, 0.34]), img)
+    img = np.where((zb < 20)[..., None], np.array([0.08, 0.11, 0.16]) + col * 0.10, 0.36 + (col - 0.5) * 0.35)
+    X, Z = np.meshgrid((np.arange(n) + 0.5) / scale - PLAN_STUDS / 2, (np.arange(n) + 0.5) / scale - PLAN_STUDS / 2)
+    for b in info.get("buildings", []):
+        x0, z0, x1, z1 = b["rect"]
+        img[(X > x0) & (X < x1) & (Z > z0) & (Z < z1) & (zb > 20)] = (0.80, 0.77, 0.70)
+    img = np.where((hit & through[I[face]])[..., None], np.array([0.15, 0.17, 0.21]), img)
     img = np.where(hit[..., None], img, np.array([0.06, 0.08, 0.11]))
     # Outside the playable part everything is scenery: darker.
-    X, Z = np.meshgrid((np.arange(n) + 0.5) / scale - PLAN_STUDS / 2, (np.arange(n) + 0.5) / scale - PLAN_STUDS / 2)
     outside = (np.abs(X) > info["half"][0]) | (np.abs(Z) > info["half"][1])
     img[outside] = img[outside] * 0.3 + 0.03
     pic = Image.fromarray((np.clip(img, 0, 1) * 255).astype(np.uint8)); d = ImageDraw.Draw(pic)
@@ -266,6 +283,13 @@ def plan(S, info, out):
         return (x + PLAN_STUDS / 2) * scale, (z + PLAN_STUDS / 2) * scale
     hx, hz = info["half"]
     d.rectangle([*spot(-hx, -hz), *spot(hx, hz)], outline=(255, 255, 255), width=3)
+    # Buildings with fighting floors: outlined. Portal places: pink.
+    for b in info.get("buildings", []):
+        x0, z0, x1, z1 = b["rect"]
+        d.rectangle([*spot(x0, z0), *spot(x1, z1)], outline=(60, 214, 150), width=5)
+    for p in info.get("portals", []):
+        for s in (1, -1):
+            px, py = spot(s * p[0], s * p[2]); d.ellipse([px - 8, py - 8, px + 8, py + 8], fill=(235, 92, 186), outline=(20, 20, 24), width=2)
     for (x, _, z), text, c in zip(info["bases"], "NS", [(86, 168, 255), (255, 138, 72)]):
         px, py = spot(x, z)
         d.rectangle([px - 60, py - 17, px + 60, py + 17], fill=c)
@@ -277,7 +301,7 @@ def plan(S, info, out):
         d.text((px, py), m["name"], font=font(24), fill=(20, 20, 24), anchor="mm")
         d.text((px, py + q + 14), f"floor {m['at'][1]:g}", font=font(18), fill=(255, 214, 70), anchor="mm", stroke_width=3, stroke_fill=(10, 12, 16))
     d.line([40, n - 40, 40 + 200 * scale, n - 40], fill=(255, 255, 255), width=5)
-    d.text((40, n - 72), f"200 studs    cut at height {PLAN_CUT}", font=font(20), fill=(255, 255, 255))
+    d.text((40, n - 78), "200 studs     green: building to fight in     dark: closed     pink: portal place", font=font(24), fill=(255, 255, 255))
     d.text((n - 40, 30), "N up", font=font(22), fill=(255, 255, 255), anchor="ra")
     pic.save(out, quality=93)
 
@@ -289,8 +313,9 @@ if __name__ == "__main__":
     scene = load(name)
     for c in cams["views"]:
         if not want or c["id"] in want:
-            view(scene, c, f"{folder}/{name}-{c['id']}.jpg"); print(name, c["id"], flush=True)
+            view(scene, c, f"{folder}/{name}-{c['id']}.jpg", halls=info["buildings"] if name != "now" else ()); print(name, c["id"], flush=True)
     if name in cams["inside"] and (not want or "inside" in want):
-        view(scene, cams["inside"][name], f"{folder}/{name}-inside.jpg", True); print(name, "inside", flush=True)
+        c = cams["inside"][name]
+        view(scene, c, f"{folder}/{name}-inside.jpg", not c.get("open"), info["buildings"]); print(name, "inside", flush=True)
     if not want or "plan" in want:
         plan(scene, info, f"{folder}/{name}-plan.jpg"); print(name, "plan", flush=True)

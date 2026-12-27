@@ -38,10 +38,10 @@ def measure(name):
     print(f"\n== {name}: {len(P):,} parts listed ({int(P[:, 22].sum()):,} of the sketch), playable {2 * hx} x {2 * hz} studs, "
           f"base to base {abs(info['bases'][1][2] - info['bases'][0][2])}")
 
-    def closed(low, high):
-        """Cells where something solid stands between two heights."""
+    def closed(low, high, over=-1e9):
+        """Cells where something solid stands between two heights (and reaches higher than `over`)."""
         grid = np.zeros((n, n), bool)
-        for i in np.nonzero(solid & (top > low + 0.05) & (bottom < high - 0.05))[0]:
+        for i in np.nonzero(solid & (top > low + 0.05) & (bottom < high - 0.05) & (top > over))[0]:
             a, b = cell(P[i, 0] - reach[i, 0] + 0.6, P[i, 2] - reach[i, 2] + 0.6), cell(P[i, 0] + reach[i, 0] - 0.6, P[i, 2] + reach[i, 2] - 0.6)
             if reach[i, 0] > 6 and reach[i, 2] > 6 and abs(P[i, 3]) not in (0, 1):
                 continue  # a large turned slab: its box would close open ground
@@ -49,7 +49,7 @@ def measure(name):
         return grid
 
     floor = surface(S, solid, n, True, -200, CUT)
-    crossing = closed(CUT - 0.5, CUT + 5)
+    crossing = closed(29, 35, CUT + 0.5)
     inside = np.zeros((n, n), bool)
     a, b = cell(-hx, -hz), cell(hx, hz); inside[a[0]:b[0], a[1]:b[1]] = True
     walk = inside & ~crossing & (floor > 26)

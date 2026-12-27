@@ -69,11 +69,144 @@ for _, h in layout.turnedHalls or {} do
 	other.atrium = h.atrium and turn(h.atrium)
 	d.hall(other)
 end
+-- A building to fight through: up to three floors, and a mass above it that may hang over the street.
+local fought: { any } = {}
+local function building(b: Layouts.Building, r: { number }, up: Layouts.Upper?)
+	local w, l = r[3] - r[1], r[4] - r[2]
+	local cx, cz = (r[1] + r[3]) / 2, (r[2] + r[4]) / 2
+	local floors, top = b.floors or { 28, 42, 56 }, b.top or 70
+	table.insert(fought, { rect = r, floors = floors, top = top })
+	local ax, az = b.hole and b.hole[1] or w * 0.42, b.hole and b.hole[2] or l * 0.34
+	d.hall({
+		rect = r,
+		floors = floors,
+		top = top,
+		atrium = { cx - ax / 2, cz - az / 2, cx + ax / 2, cz + az / 2 },
+		bridges = b.bridges or (if w > 90 then { 42, 56 } else nil),
+		tone = if up then up.tone else "slate",
+		ramps = b.ramps,
+	})
+	if up then
+		local o = up.over or { 0, 0, 0, 0 }
+		mass({
+			rect = { r[1] - o[1], r[2] - o[2], r[3] + o[3], r[4] + o[4] },
+			y0 = top + 3,
+			y1 = up.top,
+			style = up.style,
+			tone = up.tone,
+		})
+	end
+end
+for _, b in layout.buildings or {} do
+	building(b, b.rect, b.up)
+	building(b, turn(b.rect), b.twin or b.up)
+end
+
+-- Upper ground outside the round plaza, in strips, and the streets on it: dark, with thin painted edges.
+if layout.ground then
+	local hx, hz, r = layout.half[1], layout.half[2], 109
+	local PAVE, STREET, PAINT = { 146, 142, 134 }, { 84, 86, 92 }, { 196, 160, 84 }
+	d.box("ground", -hx, 25, -hz, hx, 27.9, -r, PAVE)
+	d.box("ground", -hx, 25, r, hx, 27.9, hz, PAVE)
+	for z = -r, r - 4, 4 do
+		local x = math.sqrt(math.max(0, r * r - (math.max(math.abs(z), math.abs(z + 4)) - 4) ^ 2))
+		d.box("ground", -hx, 25, z, -x, 27.9, math.min(z + 4, r), PAVE)
+		d.box("ground", x, 25, z, hx, 27.9, math.min(z + 4, r), PAVE)
+	end
+	for _, given in layout.ground do
+		for _, s in { given, turn(given) } do
+			d.box("street", s[1], 27.8, s[2], s[3], 28, s[4], STREET)
+			if s[3] - s[1] > s[4] - s[2] then
+				d.box("paint", s[1], 28, s[2] + 3, s[3], 28.05, s[2] + 3.8, PAINT)
+				d.box("paint", s[1], 28, s[4] - 3.8, s[3], 28.05, s[4] - 3, PAINT)
+			else
+				d.box("paint", s[1] + 3, 28, s[2], s[1] + 3.8, 28.05, s[4], PAINT)
+				d.box("paint", s[3] - 3.8, 28, s[2], s[3] - 3, 28.05, s[4], PAINT)
+			end
+		end
+	end
+	-- The two bases: a deep porch under a mass, with a band in the team's colour.
+	for i, b in layout.bases do
+		local s = if i == 1 then 1 else -1
+		local r0 = { -72, b[3] - 40, 72, b[3] + 40 }
+		mass({ rect = r0, y0 = 60, y1 = 190, style = "frame", tone = "slate", legs = true })
+		local z = b[3] + s * 40.5
+		d.box(
+			"team band",
+			-60,
+			52,
+			z - 1,
+			60,
+			58,
+			z + 1,
+			if i == 1 then { 62, 118, 180 } else { 190, 104, 58 }
+		)
+	end
+end
+-- The city between the streets: every cell is two or three masses of different height, side by side. Cells named in
+-- `open` have three floors to fight on at their foot.
+if layout.grid then
+	local styles = { "band", "slab", "step", "frame", "slab", "band", "step" }
+	local tones = { "sand", "coal", "pale", "slate", "teal", "rust", "slate", "pale", "coal" }
+	local n = 0
+	for i, x in layout.grid.xs do
+		for j, z in layout.grid.zs do
+			local key = `{i},{j}`
+			if table.find(layout.grid.skip or {}, key) then
+				continue
+			end
+			local open = table.find(layout.grid.open or {}, key) ~= nil
+			for half = 1, 2 do
+				local cell = { x[1], z[1], x[2], z[2] }
+				if half == 2 then
+					cell = turn(cell)
+				end
+				local foot = 28
+				if open then
+					building({ rect = cell }, cell, nil)
+					foot = 73
+				end
+				local w, l = cell[3] - cell[1], cell[4] - cell[2]
+				local parts = if math.max(w, l) > 150 then 3 else 2
+				local axis = if w > l then 1 else 2
+				local at = cell[axis]
+				for k = 1, parts do
+					n += 1
+					local q, q2 = (n * 0.618) % 1, (n * 0.4142) % 1
+					local long = (cell[axis + 2] - cell[axis])
+						/ parts
+						* (if parts == 2 and k == 1 then 0.8 + q2 * 0.4 else 1)
+					local stop = if k == parts then cell[axis + 2] else at + long
+					local r = table.clone(cell)
+					r[axis], r[axis + 2] = at, stop
+					at = stop
+					local cx, cz = (r[1] + r[3]) / 2, (r[2] + r[4]) / 2
+					local top = layout.grid.low + q * (layout.grid.high - layout.grid.low)
+					-- Lower in the west, so that the low sun gets in; higher in the east, where it lands.
+					if cx < -150 and math.abs(cz) < 230 then
+						top = math.min(top, 110 + q * 60)
+					elseif cx > 150 then
+						top += 50
+					end
+					mass({
+						rect = r,
+						y0 = foot,
+						y1 = top,
+						style = styles[(n * 3) % #styles + 1],
+						tone = tones[(n * 4) % #tones + 1],
+					})
+				end
+			end
+		end
+	end
+end
 for _, k in layout.decks or {} do
 	d.deck(k[1], k[2], k[3], k[4], k[5])
+	d.deck(-k[3], -k[4], -k[1], -k[2], k[5])
 end
 for _, p in layout.portals or {} do
 	d.portalPlace(p[1], p[2], p[3], p[4])
+	d.portalPlace(-p[1], p[2], -p[3], (if p[4]:sub(1, 1) == "+" then "-" else "+") .. p[4]:sub(2))
 end
 for _, m in layout.marks do
 	d.point(m.at[1], m.at[2], m.at[3], m.radius)
@@ -117,7 +250,7 @@ if layout.far then
 			x, z = x * s, z * s
 			local open = math.abs(z) < 90 + out * 0.2
 			local w = 44 + (i * 17 + row * 5) % 26
-			local top = (150 + (i * 97 + row * 31) % 210) * (0.8 + row * 0.25)
+			local top = (190 + (i * 97 + row * 31) % 230) * (0.8 + row * 0.25)
 			if open then
 				top = math.min(top, 60 + out * 0.2)
 			end
@@ -136,7 +269,7 @@ model.Parent = city
 if not fs.isDir("build/mass") then
 	fs.writeDir("build/mass")
 end
--- One line per part: centre, rotation, size, colour, transparency, glow, solid, wedge, sketch.
+-- One line per part: centre, rotation, size, colour, transparency, glow, solid, wedge, sketch, lit from inside.
 local lines = {}
 for _, p in city:GetDescendants() do
 	if not p:IsA("BasePart") or (p.Transparency > 0.96 and not p.CanCollide) then
@@ -156,6 +289,7 @@ for _, p in city:GetDescendants() do
 			else 0
 	)
 	table.insert(v, if p.Parent == model then 1 else 0)
+	table.insert(v, d.fill[p] or 0)
 	for i, n in v do
 		v[i] = math.round(n * 10000) / 10000
 	end
@@ -164,12 +298,19 @@ end
 fs.writeFile(`build/mass/{name}.csv`, table.concat(lines, "\n"))
 fs.writeFile(
 	`build/mass/{name}.json`,
-	require("@lune/serde").encode(
-		"json",
-		{ title = layout.title, marks = layout.marks, bases = layout.bases, half = layout.half }
-	)
+	require("@lune/serde").encode("json", {
+		title = layout.title,
+		marks = layout.marks,
+		bases = layout.bases,
+		half = layout.half,
+		portals = layout.portals or {},
+		buildings = if #fought > 0 then fought else layout.known or {},
+		parts = { kept = left, sketch = d.count, rooms = d.rooms },
+	})
 )
-print(`{name}: present map {total} parts, kept {left}, sketch adds {d.count}`)
+print(
+	`{name}: present map {total} parts, kept {left}, sketch adds {d.count}, {#fought} buildings to fight in, {d.rooms} shallow rooms`
+)
 
 if table.find(process.args, "--place") then
 	assert(process.exec("rojo", { "build", "--output", "build/mass-base.rbxl" }).ok, "rojo build failed")

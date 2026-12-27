@@ -5,7 +5,7 @@ local roblox = require("@lune/roblox")
 
 export type Rgb = { number }
 export type Rect = { number } -- x0, z0, x1, z1
-export type Options = { solid: boolean?, clear: number?, glow: boolean? }
+export type Options = { solid: boolean?, clear: number?, glow: boolean?, fill: number? } -- fill: lit by a lamp in its room, for the offline picture
 export type Tone = { wall: Rgb, deep: Rgb, trim: Rgb }
 export type Mass = { rect: Rect, y0: number, y1: number, style: string, tone: string, legs: boolean? }
 export type Hall = {
@@ -17,9 +17,13 @@ export type Hall = {
 	doors: { number }?, -- middles (along each side) of the ways in on the lowest floor
 	tone: string?,
 	open: boolean?, -- no roof
+	ramps: boolean?, -- two stairs inside the atrium, up to the first gallery
 }
 
 local Draw = {}
+
+-- What gives way: rust-red walls break, dark steel is reinforced, glass is weak. The frame of a hall never falls.
+local WEAK: Rgb, STEEL: Rgb = { 150, 88, 66 }, { 54, 60, 72 }
 
 local V, CF, C = roblox.Vector3, roblox.CFrame, roblox.Color3
 Draw.TONES = {
@@ -30,10 +34,10 @@ Draw.TONES = {
 	rust = { wall = { 138, 82, 58 }, deep = { 38, 34, 38 }, trim = { 168, 108, 78 } },
 	teal = { wall = { 82, 104, 112 }, deep = { 30, 42, 52 }, trim = { 116, 138, 144 } },
 } :: { [string]: Tone }
-local LIT: Rgb, PORTAL: Rgb, FLOOR: Rgb = { 226, 178, 112 }, { 206, 210, 214 }, { 150, 146, 138 }
+local LIT: Rgb, PORTAL: Rgb, FLOOR: Rgb = { 150, 116, 78 }, { 235, 92, 186 }, { 150, 146, 138 }
 
 function Draw.new(model: any)
-	local d = { count = 0 }
+	local d = { count = 0, rooms = 0, fill = {} :: { [any]: number } }
 
 	local function part(name: string, size: any, at: any, rgb: Rgb, o: Options?)
 		local p = roblox.Instance.new("Part") :: any
@@ -45,6 +49,7 @@ function Draw.new(model: any)
 		p.Material =
 			roblox.Enum.Material[if opt.glow then "Neon" elseif opt.clear then "Glass" else "SmoothPlastic"]
 		p.Parent = model
+		d.fill[p] = opt.fill
 		d.count += 1
 	end
 	d.part = part
@@ -86,7 +91,48 @@ function Draw.new(model: any)
 		end
 	end
 
-	-- Runs of lit panes on all four sides of the recessed wall.
+	-- A closed floor near the plaza: a real space 3.5 deep behind clear glass, with a lamp under its ceiling. `f` is
+	-- the wall it stands before, `out` the way out of that wall.
+	local function room(
+		axis: number,
+		a: number,
+		wide: number,
+		y: number,
+		f: number,
+		out: number,
+		seed: number
+	)
+		local function put(name, u0, u1, y0, y1, d0, d1, rgb: Rgb, o: Options?)
+			local n0, n1 = math.min(f + out * d0, f + out * d1), math.max(f + out * d0, f + out * d1)
+			if axis == 1 then
+				box(name, u0, y0, n0, u1, y1, n1, rgb, o)
+			else
+				box(name, n0, y0, u0, n1, y1, u1, rgb, o)
+			end
+		end
+		local back: Rgb = ({ { 176, 150, 122 }, { 150, 156, 160 }, { 166, 128, 100 } })[seed % 3 + 1]
+		local lit: Options = { solid = false, fill = 0.6 + (seed % 4) * 0.12 }
+		put("room back", a, a + wide, y, y + 9, 0, 0.4, back, lit)
+		put("room floor", a, a + wide, y - 0.6, y, 0, 3.6, { 120, 112, 104 }, lit)
+		put("room ceiling", a, a + wide, y + 9, y + 9.6, 0, 3.6, { 170, 164, 154 }, lit)
+		local at = a + wide * (0.2 + seed % 3 * 0.2)
+		put("room shape", at, at + wide * 0.25, y, y + 3 + seed % 4, 0.4, 2, { 96, 84, 76 }, lit)
+		put(
+			"room lamp",
+			a + wide * 0.35,
+			a + wide * 0.65,
+			y + 8.6,
+			y + 9,
+			1.4,
+			2.2,
+			{ 255, 226, 180 },
+			{ solid = false, glow = true }
+		)
+		put("room glass", a, a + wide, y, y + 9, 3.4, 3.6, { 150, 176, 186 }, { clear = 0.88 })
+		d.rooms += 1
+	end
+
+	-- Dim small panes on all four sides of the recessed wall: far away only. Near the plaza real shallow rooms.
 	local function windows(r: Rect, y0, y1, seed: number, share: number)
 		local rows = math.floor((y1 - y0 - 8) / 14)
 		for row = 0, rows - 1 do
@@ -98,16 +144,28 @@ function Draw.new(model: any)
 				end
 				local axis = side % 2 + 1
 				local long = r[axis + 2] - r[axis]
-				local wide = math.min(long * 0.4, 14 + q / share * 26)
+				local wide = math.min(long * 0.3, 5 + q / share * 9)
 				local a = r[axis] + 5 + (long - wide - 10) * ((q * 7.3) % 1)
 				local y = y0 + 6 + row * 14
-				local rgb = { LIT[1] * (0.6 + q), LIT[2] * (0.55 + q), LIT[3] * (0.5 + q) }
+				local mx, mz = (r[1] + r[3]) / 2, (r[2] + r[4]) / 2
+				if math.sqrt(mx * mx + mz * mz) < 270 and y < 260 then
+					if q < share * 0.42 and long > 30 then
+						local first = side < 2
+						local f = if axis == 1
+							then (if first then r[2] else r[4])
+							else (if first then r[1] else r[3])
+						local u = math.min(a, r[axis + 2] - 19)
+						room(axis, u, 14, y - 2, f, if first then -1 else 1, seed + row * 3 + side)
+					end
+					continue
+				end
+				local rgb = { LIT[1] * (0.6 + q * 0.5), LIT[2] * (0.58 + q * 0.5), LIT[3] * (0.55 + q * 0.5) }
 				if axis == 1 then
 					local z = if side < 2 then r[2] - 0.2 else r[4]
-					box("window", a, y, z, a + wide, y + 3.6, z + 0.2, rgb, { solid = false, glow = true })
+					box("window", a, y, z, a + wide, y + 3, z + 0.2, rgb, { solid = false, glow = true })
 				else
 					local x = if side < 2 then r[1] - 0.2 else r[3]
-					box("window", x, y, a, x + 0.2, y + 3.6, a + wide, rgb, { solid = false, glow = true })
+					box("window", x, y, a, x + 0.2, y + 3, a + wide, rgb, { solid = false, glow = true })
 				end
 			end
 		end
@@ -276,23 +334,28 @@ function Draw.new(model: any)
 		local t = Draw.TONES[h.tone or "pale"]
 		local r, a = h.rect, h.atrium
 		local low = h.floors[1]
+		local e: Rect = { r[1] + 0.8, r[2] + 0.8, r[3] - 0.8, r[4] - 0.8 }
 		for i, y in h.floors do
 			local rgb = if i == 1 then { 132, 130, 126 } else FLOOR
 			if i == 1 or not a then
-				box("floor", r[1], y - 2, r[2], r[3], y, r[4], rgb)
+				box("floor", e[1], y - 2, e[2], e[3], y, e[4], rgb)
 			else
-				box("floor", r[1], y - 2, r[2], r[3], y, a[2], rgb)
-				box("floor", r[1], y - 2, a[4], r[3], y, r[4], rgb)
-				box("floor", r[1], y - 2, a[2], a[1], y, a[4], rgb)
-				box("floor", a[3], y - 2, a[2], r[3], y, a[4], rgb)
+				box("floor", e[1], y - 2, e[2], e[3], y, a[2], rgb)
+				box("floor", e[1], y - 2, a[4], e[3], y, e[4], rgb)
+				box("floor", e[1], y - 2, a[2], a[1], y, a[4], rgb)
+				box("floor", a[3], y - 2, a[2], e[3], y, a[4], rgb)
 				-- A solid parapet round the hole, with two gaps to jump through.
 				for _, z in { a[2] - 1, a[4] } do
 					box("parapet", a[1], y, z, (a[1] + a[3]) / 2 - 10, y + 3.4, z + 1, t.trim)
 					box("parapet", (a[1] + a[3]) / 2 + 10, y, z, a[3], y + 3.4, z + 1, t.trim)
 				end
-				for _, x in { a[1] - 1, a[3] } do
-					box("parapet", x, y, a[2], x + 1, y + 3.4, (a[2] + a[4]) / 2 - 10, t.trim)
-					box("parapet", x, y, (a[2] + a[4]) / 2 + 10, x + 1, y + 3.4, a[4], t.trim)
+				for side, x in { a[1] - 1, a[3] } do
+					local mid = (a[2] + a[4]) / 2
+					if h.ramps then
+						mid = if side == 1 then a[2] + 14 else a[4] - 14
+					end
+					box("parapet", x, y, a[2], x + 1, y + 3.4, mid - 10, t.trim)
+					box("parapet", x, y, mid + 10, x + 1, y + 3.4, a[4], t.trim)
 				end
 			end
 		end
@@ -364,7 +427,7 @@ function Draw.new(model: any)
 							kind = if i == 0 or i == n - 1 then 0 else 1
 						end
 						if kind == 0 then
-							put("breakable wall", u0, u1, y0, y - 5, f0 + 1, f1 - 1, t.wall)
+							put("breakable wall", u0, u1, y0, y - 5, f0 + 1, f1 - 1, WEAK)
 						elseif f > 2 then
 							put("sill", u0, u1, y0, y0 + 3, f0 + 0.5, f1 - 0.5, t.trim)
 							if kind == 2 then
@@ -386,7 +449,15 @@ function Draw.new(model: any)
 			end
 		end
 		-- Stairs in two opposite corners and a lift shaft in the other two.
-		for f = 1, #h.floors - 1 do
+		if h.ramps and a then
+			local y0, y1 = h.floors[1], h.floors[2]
+			local run = (y1 - y0) * 2
+			d.ramp(a[1], a[2] + 6, a[1] + run, a[2] + 22, y0, y1, "-x")
+			d.ramp(a[3] - run, a[4] - 22, a[3], a[4] - 6, y0, y1, "+x")
+			box("stair core", a[1], y0, a[2] + 6, a[1] + run * 0.45, y0 + 6.5, a[2] + 22, STEEL)
+			box("stair core", a[3] - run * 0.45, y0, a[4] - 22, a[3], y0 + 6.5, a[4] - 6, STEEL)
+		end
+		for f = if h.ramps then 2 else 1, #h.floors - 1 do
 			local y0, y1 = h.floors[f], h.floors[f + 1]
 			local run = (y1 - y0) * 2
 			local gap = if a then a[2] - r[2] else 0

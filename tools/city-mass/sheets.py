@@ -11,7 +11,7 @@ GAP, HEAD, FOOT = 14, 64, 40
 
 def sheet(tiles, title, note, out):
     # tiles: (label, picture)
-    cols = len(tiles) if len(tiles) < 4 or tiles[0][1].width <= tiles[0][1].height else 2
+    cols = 2 if len(tiles) == 4 else len(tiles)
     w = 1200 if cols < 3 else 1000
     pics = [(l, p.resize((w, round(p.height * w / p.width)), Image.LANCZOS)) for l, p in tiles]
     h = max(p.height for _, p in pics)
@@ -37,7 +37,7 @@ if __name__ == "__main__":
     title = {n: json.load(open(f"{ROOT}/build/mass/{n}.json"))["title"] for n in names}
     views = json.load(open(HERE + "/cameras.json"))["views"]
     note = "Block models, offline picture: not the game's light and not finished art. Same camera in every picture."
-    for v in views + [{"id": "plan", "label": "Plan from above, same scale"}, {"id": "inside", "label": "Inside a building"}]:
+    for v in views + [{"id": "plan", "label": "Plan from above, same scale"}, {"id": "inside", "label": "Inside a building people fight over (red walls break, dark steel is reinforced, pink is a portal place)"}]:
         tiles = [(title[n], Image.open(f"{src}/{n}-{v['id']}.jpg")) for n in names if os.path.exists(f"{src}/{n}-{v['id']}.jpg")]
         if tiles:
             sheet(tiles, v["label"], note, f"{dst}/buildings-{v['id']}.jpg")
