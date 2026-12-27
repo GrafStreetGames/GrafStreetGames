@@ -14,7 +14,7 @@ local Plain = {}
 local function face(anchor: BasePart, front: Vector3): Enum.NormalId
 	local best, most = Enum.NormalId.Front, -2
 	for _, normal in Enum.NormalId:GetEnumItems() do
-		local along = anchor.CFrame:VectorToWorldSpace(Vector3.fromNormalId(normal)):Dot(front)
+		local along = anchor.CFrame:VectorToWorldSpace(Vector3.FromNormalId(normal)):Dot(front)
 		if along > most then
 			best, most = normal, along
 		end

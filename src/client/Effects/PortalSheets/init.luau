@@ -29,6 +29,10 @@ type Panel = {
 	wallColor: Color3,
 	-- Sheet space: right and up as seen from the front, Z out of the wall, origin on the wall's face.
 	frame: CFrame,
+	-- The same seen from the anchor, so that the sheet rides a moving part.
+	offset: CFrame,
+	anchorAt: CFrame,
+	lines: { { part: Part, offset: CFrame } },
 	width: number,
 	height: number,
 	size: string,
@@ -250,10 +254,7 @@ local function draw(slot: Slot, panel: Panel)
 	end
 end
 
-local function claim(slot: Slot, panel: Panel)
-	release(slot)
-	slot.panel = panel
-	panel.slot = slot
+local function place(slot: Slot, panel: Panel)
 	slot.part.CFrame = panel.frame * BASE
 	if slot.veil then
 		slot.veil.CFrame = panel.frame * BASE * CFrame.new(0, 0, Config.VEIL_GAP)
@@ -261,6 +262,15 @@ local function claim(slot: Slot, panel: Panel)
 	if slot.rake then
 		slot.rake.CFrame =
 			CFrame.lookAt(panel.frame:PointToWorldSpace(Config.RAKE_OFFSET), panel.frame.Position)
+	end
+end
+
+local function claim(slot: Slot, panel: Panel)
+	release(slot)
+	slot.panel = panel
+	panel.slot = slot
+	place(slot, panel)
+	if slot.rake then
 		slot.rake.Parent = panel.folder
 	end
 	draw(slot, panel)
@@ -322,10 +332,9 @@ local function addPanel(anchor: Instance)
 	local out: Vector3 = if typeof(front) == "Vector3" and front.Magnitude > 0.5
 		then front.Unit
 		else anchor.CFrame.LookVector
-	if math.abs(out.Y) > 0.3 then
-		return -- floors and ceilings take no portals
-	end
-	local up = (Vector3.yAxis - out * out.Y).Unit
+	-- A face that looks up or down (a shuttle's underside) takes its "up" from the part.
+	local lean = if math.abs(out.Y) > 0.7 then anchor.CFrame.ZVector else Vector3.yAxis
+	local up = (lean - out * out:Dot(lean)).Unit
 	local right = up:Cross(out)
 	local function extent(axis: Vector3): number
 		local at = anchor.CFrame:VectorToObjectSpace(axis)
@@ -349,6 +358,9 @@ local function addPanel(anchor: Instance)
 		anchor = anchor,
 		wallColor = anchor.Color,
 		frame = frame,
+		offset = anchor.CFrame:ToObjectSpace(frame),
+		anchorAt = anchor.CFrame,
+		lines = {},
 		width = width,
 		height = height,
 		size = `{math.round(width * 10)}x{math.round(height * 10)}`,
@@ -367,27 +379,25 @@ local function addPanel(anchor: Instance)
 	panels[anchor] = panel
 	anchor.Color = Config.PLAIN_WALL
 
-	-- The thin light line where the sheet meets the frame.
-	local thick = Config.EDGE_LINE
+	-- One thin pale line round the sheet, and a small mark off each corner.
+	local thick, long = Config.EDGE_LINE, Config.MARK_LENGTH
+	local function line(x: number, y: number, size: Vector3)
+		local edge = cosmetic("Edge")
+		edge.Material = Enum.Material.Neon
+		edge.Color = Config.EDGE_COLOR
+		edge.Size = size
+		local offset = CFrame.new(x, y, Config.EDGE_LINE_OFFSET - thick / 2)
+		edge.CFrame = frame * offset
+		edge.Parent = holder
+		table.insert(panel.lines, { part = edge, offset = offset })
+	end
+	local outX, outY = width / 2 + Config.MARK_GAP, height / 2 + Config.MARK_GAP
 	for _, side in { -1, 1 } do
-		for _, bar in
-			{
-				{
-					at = Vector3.new(0, side * (height - thick) / 2, 0),
-					size = Vector3.new(width, thick, thick),
-				},
-				{
-					at = Vector3.new(side * (width - thick) / 2, 0, 0),
-					size = Vector3.new(thick, height, thick),
-				},
-			}
-		do
-			local edge = cosmetic("Edge")
-			edge.Material = Enum.Material.Neon
-			edge.Color = Config.EDGE_COLOR
-			edge.Size = bar.size
-			edge.CFrame = frame * CFrame.new(bar.at + Vector3.new(0, 0, Config.EDGE_LINE_OFFSET))
-			edge.Parent = holder
+		line(0, side * (height + thick) / 2, Vector3.new(width + 2 * thick, thick, thick))
+		line(side * (width + thick) / 2, 0, Vector3.new(thick, height, thick))
+		for _, other in { -1, 1 } do
+			line(side * (outX - long / 2), other * outY, Vector3.new(long, thick, thick))
+			line(side * outX, other * (outY - long / 2), Vector3.new(thick, long, thick))
 		end
 	end
 	if plainOnly then
@@ -412,6 +422,27 @@ local function removePanel(anchor: Instance)
 	panel.folder:Destroy()
 	if aimed == panel then
 		aimed = nil
+	end
+end
+
+-- Carries the sheets of parts that have moved. The plain look is drawn on the part and follows by itself.
+local function follow()
+	for _, panel in panels do
+		local at = panel.anchor.CFrame
+		if at == panel.anchorAt then
+			continue
+		end
+		panel.anchorAt = at
+		panel.frame = at * panel.offset
+		if panel.far then
+			panel.far.CFrame = panel.frame * BASE
+		end
+		for _, line in panel.lines do
+			line.part.CFrame = panel.frame * line.offset
+		end
+		if panel.slot then
+			place(panel.slot, panel)
+		end
 	end
 end
 
@@ -639,6 +670,7 @@ local function step(dt: number)
 	pickTimer += dt
 	aimTimer += dt
 
+	follow()
 	findHoles()
 	if aimTimer >= 1 / Config.AIM_RATE then
 		aimTimer = 0

@@ -20,18 +20,21 @@ return table.freeze({
 	WAVES = waves,
 	-- Bends the wave fronts so they are never straight.
 	BEND = { height = 0.5, up = 0.4, speed = 0.22 },
-	-- How far the sheet stands off the wall, and the least it ever does. Gate frames step out 1.6.
-	BASE = 0.45,
-	MIN_OFF_WALL = 0.05,
+	-- How far the sheet stands off the face of its part, and the least it ever does. It lies flat on the wall, so a
+	-- wall run carries over it: the crests stay within a few tenths of a stud.
+	BASE = 0.14,
+	MIN_OFF_WALL = 0.04,
 	-- Relief as a multiple of the wave heights: from far, standing close, and aimed at.
-	RELIEF_FAR = 0.4,
-	RELIEF_IDLE = 0.6,
-	RELIEF_LIVE = 0.8,
+	RELIEF_FAR = 0.18,
+	RELIEF_IDLE = 0.25,
+	RELIEF_LIVE = 0.36,
+	-- How much steeper the light sees the waves than they are, so the flat sheet still shows them.
+	RELIEF_SHADING = 3,
 	-- Share of the relief left at the edge, and how far from the edge it is back to full.
 	EDGE_RELIEF = 0.06,
 	EDGE_WIDTH = 2,
-	-- The sheet reaches this far past the wall part on every side, under a frame's lip.
-	LAP = 0.5,
+	-- The sheet reaches this far past the wall part on every side.
+	LAP = 0,
 
 	-- Grids: columns x rows. The nearest few panels get their own detailed mesh.
 	NEAR_GRID = Vector2.new(22, 20),
@@ -82,10 +85,13 @@ return table.freeze({
 	-- How much faster the waves run when aimed at: 1 is twice as fast.
 	LIVE_SPEED = 1.4,
 
-	-- Thin light line where the sheet meets the frame: thickness, and how far off the wall.
-	EDGE_LINE = 0.05,
-	EDGE_LINE_OFFSET = 0.55,
-	EDGE_COLOR = Color3.fromRGB(104, 40, 225),
+	-- The one thin pale line round the sheet and the small marks off its corners: thickness, how far they stand off the
+	-- part's face, how long each arm of a corner mark is and how far out it sits.
+	EDGE_LINE = 0.14,
+	EDGE_LINE_OFFSET = 0.12,
+	EDGE_COLOR = Color3.fromRGB(190, 214, 228),
+	MARK_LENGTH = 1.1,
+	MARK_GAP = 0.45,
 
 	-- Raking light, so crests catch light. Only on detailed panels. Offset from the sheet's middle: right, up, out.
 	RAKE_OFFSET = Vector3.new(-8.6, 1.6, 4.2),

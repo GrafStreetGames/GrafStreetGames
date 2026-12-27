@@ -149,7 +149,7 @@ function Grid.flow(grid: Grid, t: number, relief: number, variant: number, holes
 	local lift = variant * 0.29
 	local edgeLeft, edgeWidth = Config.EDGE_RELIEF, Config.EDGE_WIDTH
 	local halfWidth, halfHeight = grid.openWidth / 2, grid.openHeight / 2
-	local base = Config.BASE
+	local base, steep = Config.BASE, Config.RELIEF_SHADING
 	local least, holeAt = Config.MIN_OFF_WALL - base, Config.HOLE_OFF_WALL - base
 	local moat, moatShade = Config.MOAT, Config.MOAT_SHADE
 
@@ -227,7 +227,7 @@ function Grid.flow(grid: Grid, t: number, relief: number, variant: number, holes
 			local v = v1 + lift + 0.034 * sin(4.7 * u0 - 0.8 * t) + 0.016 * sin(8.1 * v1 + 5 * u0 + 0.6 * t)
 
 			positions[index] = Vector3.new(px, py, z)
-			normals[index] = Vector3.new(-slopeX, -slopeY, 1).Unit
+			normals[index] = Vector3.new(-slopeX * steep, -slopeY * steep, 1).Unit
 			uvs[index] = Vector2.new(u, v)
 			colors[index] = shades[(math.clamp(shade, 0, 1) * SHADES + 0.5) // 1 + 1]
 		end
