@@ -166,14 +166,7 @@ local function startServer()
 	for _, player in Players:GetPlayers() do
 		join(player)
 	end
-	Players.PlayerRemoving:Connect(function(player)
-		for _, slot in SLOTS do
-			local part = container:FindFirstChild(partName(player.UserId, slot.name))
-			if part then
-				part:Destroy()
-			end
-		end
-	end)
+	-- ServerScriptService.Server.PortalClosing takes a leaver's parts away again.
 end
 
 -- Anchored parts are never predicted by themselves, so your own portals would appear one round trip late.

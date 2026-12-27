@@ -54,8 +54,19 @@ return {
 	-- Objective ring segments nobody has filled, while the match runs: pale, so they do not read as a team.
 	neutralRingColor = Color3.fromRGB(150, 164, 178),
 
-	-- Open question to the user: an outline on enemies you can see. Off until decided.
-	EnemyOutline = false,
+	-- A thin outline in the enemy's colour on enemies in direct view. A default: false turns it off.
+	EnemyOutline = true,
+	Outline = {
+		-- At once. Roblox draws up to 255 Highlights; this is for a readable screen. Protected teammates have theirs.
+		max = 12,
+		keep = 0.8, -- how much better a new enemy has to be to take an outline over (lower is stickier)
+		transparency = 0.2,
+		fadeIn = 0.1, -- seconds
+		fadeOut = 0.2,
+		grace = 0.15, -- seconds out of sight before it starts to fade; Roblox already hides what is covered
+		-- Dust from rubble hides the outline behind it: a cloud counts this much wider than its emitter.
+		dustSpread = 2,
+	},
 
 	Markers = {
 		mateFade = 200, -- teammate chevrons fade beyond this
