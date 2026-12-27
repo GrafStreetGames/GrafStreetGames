@@ -224,7 +224,7 @@ function Spots.finish(root: any)
 				action, gone = "cut", true
 				-- The pieces are looked at again, against every zone.
 				cuts += 1
-				for _, piece in cut(part, lo, hi, zone, cuts % 7 * 0.023) do
+				for _, piece in cut(part, lo, hi, zone, (cuts * 0.0137) % 0.14) do
 					local plo, phi = bounds(piece)
 					table.insert(queue, { part = piece, lo = plo, hi = phi })
 				end

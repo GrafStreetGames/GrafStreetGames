@@ -353,6 +353,23 @@ check(
 		else "all have a way in and a second way out"}`
 )
 
+-- Attribute names are plain words. Names built from positions were dropped by the engine at play start, with only a
+-- line in the log.
+local badNames, firstBad = 0, ""
+for _, item in model:GetDescendants() do
+	for name in item:GetAttributes() do
+		if #name > 40 or not string.match(name, "^%a%w*$") then
+			badNames += 1
+			firstBad = if firstBad == "" then `{item.Name}.{name}` else firstBad
+		end
+	end
+end
+check(
+	"attribute names",
+	badNames == 0,
+	if badNames == 0 then "all plain" else `{badNames} bad, first {firstBad}`
+)
+
 for _, result in Bleed(model) do
 	check(result.name, result.ok, result.detail)
 end
