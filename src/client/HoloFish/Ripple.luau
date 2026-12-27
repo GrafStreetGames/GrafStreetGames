@@ -1,4 +1,6 @@
 --!strict
+--!native
+--!optimize 2
 -- A bullet through the fish makes its voxels spread for a moment. Reads the shot attributes the simulation already
 -- publishes, as CityMotion/Gunfire does; client only, it decides nothing.
 local Players = game:GetService("Players")

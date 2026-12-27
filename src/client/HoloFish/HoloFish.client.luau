@@ -1,4 +1,6 @@
 --!strict
+--!native
+--!optimize 2
 -- The holographic fish over the plaza. Its parts are made here, on the client, so streaming leaves no gaps and the bake
 -- carries nothing. Nothing collides, can be hit or casts a shadow; the server clock puts it in the same place for all.
 local GuiService = game:GetService("GuiService")
@@ -136,6 +138,8 @@ local function emit(kind: string, seg: number, cf: CFrame, size: Vector3, look: 
 	if not calm and Ripple.busy() then
 		cf += Ripple.offset(Config, cf.Position, clock)
 	end
+	-- Neon still glows when see-through, so a line drawing is dimmed as well.
+	level *= 1 - (1 - fair.dim) * item.line
 	item.wantClear = if shown then clear else 1
 	item.wantLevel = level
 	parts[count] = item.part

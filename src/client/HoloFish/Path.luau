@@ -1,4 +1,6 @@
 --!strict
+--!native
+--!optimize 2
 -- The fish's way: a closed cubic spline through the points of Config/HoloFish (centripetal knots), baked into equal
 -- steps of arc length, with the time, speed, tuck and curvature at every step. Pure, so that Lune can test it.
 

@@ -1,4 +1,6 @@
 --!strict
+--!native
+--!optimize 2
 -- The fish in voxels: where every part is and how big, at a time of the lap. Pure, so that Lune can check it against
 -- the baked map. `emit` is called for the parts in an order that never changes, so the caller can keep one Part each.
 

@@ -99,7 +99,7 @@ HoloFish.scan = { every = 5, wide = 3, gain = 1.35 } -- a brightness step runnin
 HoloFish.flicker = { every = 23, long = 0.35, slip = 0.8, segments = 3, fade = 0.4 }
 HoloFish.ripple = { reach = 10, push = 0.8, long = 0.6, most = 4, near = 6, range = 600 }
 -- Fairness: low or close to the camera the fish turns into a line drawing.
-HoloFish.fair = { below = 60, within = 45, body = 0.82, edge = 0.5, over = 0.4 }
+HoloFish.fair = { below = 60, within = 45, body = 0.92, edge = 0.6, dim = 0.8, over = 0.4 }
 
 HoloFish.near = 260 -- every frame within this
 HoloFish.mid = 600 -- 30 Hz up to here, 15 Hz beyond it or behind the camera
