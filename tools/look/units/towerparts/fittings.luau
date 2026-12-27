@@ -21,6 +21,7 @@ local DEPTH = {
 	slab = 2.6,
 }
 local BLACK = { 6, 6, 10 }
+local GLASS = 2.7 -- emission of small windows
 local HALO = 0.955 -- transparency of the glow painted on the wall next to a lit window
 
 local Fittings = {}
@@ -40,11 +41,11 @@ function Fittings.glass(
 	colour: Rgb,
 	dim: number
 )
-	local lit = Tone.shade(colour, dim)
-	local low = Tone.shade(colour, dim * 0.68)
+	local lit = Tone.shade(Tone.glow(colour), dim)
+	local low = Tone.shade(Tone.glow(colour), dim * 0.68)
 	if kind == "notch" then
-		wall:pane(depth, u, v, w, h, lit)
-		wall:pane(depth, u + (if (u * 7) % 2 < 1 then 0 else w * 0.5), v, w * 0.5, h * 0.3, low)
+		wall:pane(depth, u, v, w, h, lit, nil, GLASS)
+		wall:pane(depth, u + (if (u * 7) % 2 < 1 then 0 else w * 0.5), v, w * 0.5, h * 0.3, low, nil, GLASS)
 	elseif kind == "bars" then
 		local count = math.max(2, math.round(w / 0.9))
 		for index = 0, count - 1 do
@@ -54,12 +55,14 @@ function Fittings.glass(
 				v,
 				w / count - 0.3,
 				h,
-				if index % 3 == 1 then low else lit
+				if index % 3 == 1 then low else lit,
+				nil,
+				GLASS
 			)
 		end
 	elseif kind == "slats" then
 		for index = 0, 2 do
-			wall:pane(depth, u, v + index * h / 3, w, h / 3 - 0.35, lit)
+			wall:pane(depth, u, v + index * h / 3, w, h / 3 - 0.35, lit, nil, GLASS)
 		end
 	elseif kind == "cross" then
 		for index = 0, 3 do
@@ -69,14 +72,16 @@ function Fittings.glass(
 				v + (index // 2) * (h / 2 + 0.1),
 				w / 2 - 0.1,
 				h / 2 - 0.1,
-				if index == 0 then low else lit
+				if index == 0 then low else lit,
+				nil,
+				GLASS
 			)
 		end
 	elseif kind == "tall" then
-		wall:pane(depth, u, v + h * 0.3, w, h * 0.7, lit)
-		wall:pane(depth, u, v, w, h * 0.3 - 0.3, low)
+		wall:pane(depth, u, v + h * 0.3, w, h * 0.7, lit, nil, GLASS)
+		wall:pane(depth, u, v, w, h * 0.3 - 0.3, low, nil, GLASS)
 	else
-		wall:pane(depth, u, v, w, h, lit)
+		wall:pane(depth, u, v, w, h, lit, nil, GLASS)
 	end
 end
 

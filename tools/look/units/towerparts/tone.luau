@@ -30,6 +30,16 @@ function Tone.mix(a: Rgb, b: Rgb, share: number): Rgb
 	return out
 end
 
+-- Colour for a pane that is drawn brighter than 1: a little deeper, so the glow keeps its hue.
+function Tone.glow(colour: Rgb): Rgb
+	local top = math.max(colour[1], colour[2], colour[3], 1)
+	local out = {}
+	for index = 1, 3 do
+		out[index] = math.round((colour[index] / top) ^ 1.1 * top)
+	end
+	return out
+end
+
 function Tone.of(name: string): Tone
 	local wall = assert(Palette.solid[name], `no wall colour named {name}`)
 	return {
