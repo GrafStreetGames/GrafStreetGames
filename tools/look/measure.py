@@ -4,8 +4,10 @@
     python3 tools/look/measure.py target <name> picture.png      stores the numbers in targets.json
     python3 tools/look/measure.py compare <name> capture.png     capture against the stored target
     python3 tools/look/measure.py sheet out.png a.png b.png      side by side, for looking
+    python3 tools/look/measure.py patch picture.png x y w h      middle brightness of one rectangle, in its own pixels
 
-Every picture is cropped to 16:9 from the centre and scaled to 960 x 540 first.
+Every picture except for patch is cropped to 16:9 from the centre and scaled to 960 x 540 first.
+"show" and "compare" also print the light rule of docs/ART_DIRECTION.md: dark, soft and bright shares.
 """
 
 import json
@@ -16,6 +18,9 @@ import numpy as np
 from PIL import Image
 
 SIZE = (960, 540)
+LUMINANCE = [0.2126, 0.7152, 0.0722]
+# Shares in percent, from docs/ART_DIRECTION.md: dark is below 64, bright is above 130.
+RULE = {"dark": (60, 80), "soft": (15, 35), "bright": (3, 10)}
 PERCENTILES = (5, 25, 50, 75, 95, 99)
 COLOURS = 6
 TARGETS = pathlib.Path(__file__).with_name("targets.json")
@@ -55,7 +60,7 @@ def main_colours(pixels: np.ndarray) -> list:
 
 def measure(path: str) -> dict:
     grid = np.asarray(load(path)).astype(float)
-    light = grid @ [0.2126, 0.7152, 0.0722]
+    light = grid @ LUMINANCE
     high, low = grid.max(axis=2), grid.min(axis=2)
     saturation = np.where(high > 0, (high - low) / np.maximum(high, 1), 0)
     bright = light > 130
@@ -76,14 +81,26 @@ def measure(path: str) -> dict:
     return result
 
 
+def light_rule(numbers: dict) -> str:
+    soft, bright = numbers["mid 64-130 %"], numbers["bright>130 %"]
+    shares = {"dark": 100 - soft - bright, "soft": soft, "bright": bright}
+    parts = []
+    for name, (low, high) in RULE.items():
+        verdict = "ok" if low <= shares[name] <= high else f"OUTSIDE {low}-{high}"
+        parts.append(f"{name} {shares[name]:.1f}% {verdict}")
+    return "light rule: " + ", ".join(parts)
+
+
 def main() -> None:
     command, *rest = sys.argv[1:] or ["help"]
     targets = json.loads(TARGETS.read_text()) if TARGETS.exists() else {}
     if command == "show":
         for path in rest:
             print(path)
-            for key, value in measure(path).items():
+            numbers = measure(path)
+            for key, value in numbers.items():
                 print(f"  {key:14} {value}")
+            print(" ", light_rule(numbers))
     elif command == "target":
         targets[rest[0]] = measure(rest[1])
         TARGETS.write_text(json.dumps(targets, indent=1) + "\n")
@@ -100,6 +117,11 @@ def main() -> None:
                 gap = f"{value - goal:+.3g}"
             print(f"{key:14} {goal!s:>18} {value!s:>18} {gap!s:>18}")
         print("main colours (r, g, b, share %)\n  target ", want["colours"], "\n  capture", have["colours"])
+        print(light_rule(have))
+    elif command == "patch":
+        x, y, w, h = (int(v) for v in rest[1:])
+        pixels = np.asarray(Image.open(rest[0]).convert("RGB").crop((x, y, x + w, y + h))).astype(float)
+        print(round(float(np.median(pixels @ LUMINANCE)), 1))
     elif command == "sheet":
         pictures = [load(path) for path in rest[1:]]
         sheet = Image.new("RGB", (SIZE[0] * 2, SIZE[1] * ((len(pictures) + 1) // 2)))

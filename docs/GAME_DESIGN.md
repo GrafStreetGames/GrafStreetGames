@@ -24,7 +24,7 @@ Use these to settle arguments. If a feature doesn't serve one, cut it.
 | Where can portals go? | Only on designed spots | 2026-12-27 |
 | What happens to broken pieces? | They stay solid, pile up as cover and stay for the whole match | 2026-12-27 |
 
-The city map is still being built on the branch `world/terrain` and is not on `main` yet. These are decisions, not working features.
+These are decisions, not working features. `main` has an [example scene](CITY_EXAMPLE.md) that shows the style. It is not the game's map, which doesn't exist yet.
 
 ## Undecided
 
