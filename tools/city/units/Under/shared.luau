@@ -11,15 +11,21 @@ local Shared = {}
 -- Dark surfaces, but not black: under the upper city almost no sky light arrives, the lamps have to find them.
 Shared.BRICK = { 134, 86, 74 }
 Shared.CONCRETE = { 134, 136, 152 }
-Shared.SLATE = { 112, 130, 164 }
+Shared.SLATE = { 116, 122, 142 }
 Shared.RUST = { 133, 83, 61 }
 Shared.TRIM = { 43, 41, 52 }
 Shared.STEEL = { 90, 94, 108 }
 Shared.PIPE = { 166, 104, 79 }
 Shared.PIPE2 = { 94, 126, 137 }
--- Wet asphalt: dark and smooth, so that lamps and signs draw highlights on it. BED is the bottom of a puddle.
-Shared.ROAD = { 70, 74, 92 }
-Shared.BED = { 16, 19, 28 }
+-- The street: worn asphalt, its joints, its repairs, the wet films and the kerbs. BED is the bottom of a puddle.
+Shared.ROAD = { 126, 120, 120 }
+Shared.ROAD_MATERIAL = "Asphalt"
+Shared.ROAD_PATCH = { { 74, 70, 74 }, { 90, 84, 82 }, { 142, 136, 130 } }
+Shared.JOINT = { 56, 50, 56 }
+Shared.WET = { 30, 29, 36 }
+Shared.PAVEMENT = { 140, 133, 126 }
+Shared.BED = { 16, 17, 21 }
+Shared.SOAKED = { 70, 66, 72 }
 -- The cladding of the tower bases.
 Shared.BASE = { 104, 116, 144 }
 -- The lower wall of every building, up to DADO_TOP: pale, so that a dark figure stands out against it.
@@ -29,7 +35,7 @@ Shared.FOOT = { 98, 102, 120 }
 -- Backlit frosted glass: dim enough to stay glass, bright enough that a figure in front of it is a clear shape. Greyed,
 -- because Neon turns a pure hue into a flat paint.
 Shared.BACKLIT = { { 66, 74, 86 }, { 98, 76, 60 }, { 56, 76, 76 } }
-Shared.PAINT = { 128, 104, 58 }
+Shared.PAINT = { 156, 134, 86 }
 Shared.SHUTTER = { 104, 112, 122 }
 Shared.PATCH = { { 101, 119, 130 }, { 140, 101, 79 }, { 76, 97, 97 }, { 119, 112, 112 } }
 Shared.CLOTH = { { 202, 65, 54 }, { 47, 151, 155 }, { 212, 151, 54 }, { 108, 112, 126 } }
@@ -201,7 +207,7 @@ end
 -- Where lamps go: greedily to the place that leaves the least floor and wall dark, so that every view has a lit
 -- surface behind the fighting. The floor patches lie where these lamps throw their light, so both pieces ask here.
 export type Lamp = { x: number, y: number, z: number, way: { number }? } -- way: out of the wall; nil: hung
-local LAMPS = 80
+local LAMPS = 64
 local lamps: { Lamp }? = nil
 
 function Shared.lamps(): { Lamp }
@@ -361,7 +367,7 @@ end
 -- A thin sheet of blue air across a street, faded out at both ends so that no edge shows.
 function Shared.haze(k: Kit.Kit, part: any, from: any, to: any, high: number, clear: number)
 	local r = k.r
-	local beam = Shared.shaft(k, part, from, to, high, high, { 96, 142, 196 }, clear)
+	local beam = Shared.shaft(k, part, from, to, high, high, { 122, 138, 166 }, clear)
 	beam.Transparency = r.NumberSequence.new({
 		r.NumberSequenceKeypoint.new(0, 1),
 		r.NumberSequenceKeypoint.new(0.3, clear),

@@ -7,6 +7,8 @@ local Layout = require("../../layout")
 local Shared = require("./shared")
 
 local SMALL = { "cup", "fish", "drop", "bolt", "moon" }
+-- Back walls of the shops, seen through shelves: dim, so that they read as a room and not as a painted rectangle.
+local ROOMS = { { 112, 76, 46 }, { 46, 88, 90 }, { 104, 64, 50 }, { 90, 82, 66 } }
 
 return function(k: Kit.Kit)
 	local UNDER, blocks = Layout.UNDER, Layout.blocks
@@ -16,7 +18,7 @@ return function(k: Kit.Kit)
 	local FAMILY = {
 		{ rgb = Shared.BRICK, material = "Concrete" },
 		{ rgb = Shared.SLATE, material = "Concrete" },
-		{ rgb = Shared.RUST, material = "CorrodedMetal" },
+		{ rgb = Shared.RUST, material = "Concrete" },
 		{ rgb = Shared.CONCRETE, material = "Concrete" },
 	}
 	-- Shutters are not all one grey.
@@ -77,50 +79,99 @@ return function(k: Kit.Kit)
 			on("window frame", at - 2.1, at + 2.1, 13.5, 17.9, 0, 0.15, Shared.TRIM)
 			glow("window", at - 1.6, at + 1.6, 14, low, 0, 0.32, lit)
 			glow("blind", at - 1.6, at + 1.6, low, 17.4, 0, 0.32, blind)
-			on("sill", at - 2.3, at + 2.3, 13.1, 13.6, 0, 0.6, Shared.TRIM)
 		end
-		-- A front with real depth, 1.8 studs: a lit room with shelves and goods, a lamp, a counter,
-		-- a blind half down and a poster.
-		local function front(at: number, half: number, glass: Shared.Rgb, seed: number, stall: boolean)
-			local top = if stall then 8 else 9.2
-			glow("room", at - half, at + half, 2.6, top, 0, 0.15, glass)
+		-- A shop: a dim lit back wall behind shelves and goods, a lamp strip, a counter and bars, framed by
+		-- jambs and a head that stand out `depth` studs. The building is solid, so the depth is built forward. `look`:
+		-- 0 open shop, 1 market stall with an awning, 2 half-closed shutter.
+		local function front(at: number, half: number, seed: number, look: number, depth: number)
+			local top = if look == 1 then 8 else 9.2
+			local back = ROOMS[seed % #ROOMS + 1]
+			local d = depth
+			glow("room", at - half, at + half, 2.6, top, 0, 0.16, back)
+			glow("lamp strip", at - half + 0.7, at + half - 0.7, top - 0.5, top - 0.2, 0.16, 0.3, Shared.PALE)
 			for _, s in { -1, 1 } do
-				on("jamb", at + s * half - 0.35, at + s * half + 0.35, -0.1, top, 0, 1.8, Shared.TRIM)
+				on("jamb", at + s * half - 0.4, at + s * half + 0.4, -0.14, top, 0, d, Shared.TRIM)
 			end
-			on("head", at - half - 0.5, at + half + 0.5, top, top + 0.9, 0, 2, Shared.FOOT)
+			on("head", at - half - 0.6, at + half + 0.6, top, top + 0.9, 0, d + 0.2, Shared.FOOT)
 			on(
 				"counter",
-				at - half + 0.35,
-				at + half - 0.35,
-				-0.1,
+				at - half + 0.4,
+				at + half - 0.4,
+				-0.07,
 				2.6,
 				0,
-				1.7,
-				if stall then Shared.RUST else Shared.FOOT,
-				metal(if stall then "CorrodedMetal" else "Metal")
+				d * 0.93,
+				if look == 1 then Shared.RUST else Shared.FOOT,
+				metal("Metal")
 			)
-			on("shelf", at - half + 0.35, at + half - 0.35, 5.9, 6.12, 0.15, 0.7, Shared.TRIM)
-			for g = 0, 2 do
-				local x = at - half + 1 + (half - 1.4) * g + hash(seed + g, 0) * 1.2
-				local high = 0.7 + hash(g, seed) * 0.9
-				on("goods", x, x + 0.9, 6.12, 6.12 + high, 0.15, 0.65, Shared.CLOTH[(g + seed) % 4 + 1])
+			-- One shelf of goods, above the counter.
+			on("shelf", at - half + 0.4, at + half - 0.4, 5.2, 5.4, 0.16, d * 0.4, Shared.TRIM)
+			for g = 0, 1 do
+				local x = at - half + 0.9 + g * (half - 0.4) + hash(seed + g, 1) * 1.4
+				local high, wide = 0.7 + hash(g, seed) * 1.1, 1.2 + hash(1, g + seed) * 1.8
+				if g == 0 or d > 1 then
+					on(
+						"goods",
+						x,
+						x + wide,
+						5.4,
+						5.4 + high,
+						0.16,
+						d * 0.36,
+						Shared.CLOTH[(g + seed) % 4 + 1]
+					)
+				end
 			end
-			glow("hanging lamp", at + half - 2.35, at + half - 1.5, 7.4, top, 0.75, 1.6, Shared.PALE)
-			on(
-				"half blind",
-				at - half + 0.35,
-				at - 0.6,
-				top - 2.1,
-				top,
-				1.35,
-				1.5,
-				Shared.CLOTH[(seed + 1) % 4 + 1]
-			)
-			local cloth = Shared.CLOTH[seed % 4 + 1]
-			if stall then
-				on("awning", at - half - 0.4, at + half + 0.4, 8.9, 9.35, 0, 2.6, cloth, metal("Fabric"))
-				on("flap", at - half - 0.3, at + half + 0.3, 8.2, 8.9, 2.4, 2.6, cloth, metal("Fabric"))
+			if look == 2 then
+				local rgb = SHUTTERS[seed % #SHUTTERS + 1]
+				on(
+					"shutter",
+					at - half + 0.4,
+					at + half - 0.4,
+					6,
+					top,
+					d * 0.62,
+					d * 0.78,
+					rgb,
+					metal("Metal")
+				)
+				for r = 0, 1 do
+					on(
+						"rib",
+						at - half + 0.4,
+						at + half - 0.4,
+						6.5 + r * 1.3,
+						6.8 + r * 1.3,
+						d * 0.78,
+						d * 0.9,
+						Shared.TRIM
+					)
+				end
+			else
+				-- Bars.
+				local x = at + (hash(seed, 3) - 0.5) * half
+				on("bar", x - 0.15, x + 0.15, 2.6, top, d * 0.6, d * 0.8, Shared.TRIM)
 			end
+			if look == 1 then
+				local cloth = Shared.CLOTH[seed % 4 + 1]
+				on("awning", at - half - 0.6, at + half + 0.6, 8.9, 9.3, 0, 3.2, cloth, metal("Fabric"))
+			end
+		end
+
+		-- Between the shops: a door in a recess, meter boxes, a vent, posters and a bundle of cables.
+		local function services(at: number, seed: number)
+			on("door", at - 4.4, at - 1.6, -0.1, 7.4, 0, 0.2, { 26, 24, 30 }, metal("Metal"))
+			for _, x in { at - 4.8, at - 1.6 } do
+				on("door frame", x, x + 0.4, -0.1, 7.4, 0, 0.8, Shared.FOOT)
+			end
+			on("lintel", at - 5, at - 1, 7.4, 8, 0, 1.1, Shared.FOOT)
+			glow("door lamp", at - 3.6, at - 2.4, 8, 8.4, 0.2, 0.8, Shared.ORANGE)
+			on("cabinet", at - 0.6, at + 1.4, 2.6, 6.2, 0, 0.9, Shared.PATCH[seed % 4 + 1], metal("Metal"))
+			glow("meter", at - 0.2, at + 0.6, 5, 5.5, 0.9, 1, Shared.CYAN)
+			on("conduit", at + 0.2, at + 0.5, 6.2, 14, 0, 0.4, Shared.TRIM, metal("Metal"), "Pipes")
+			on("poster", at + 3.3, at + 5, 2.8, 6.6, 0, 0.08, Shared.CLOTH[(seed + 1) % 4 + 1])
+			on("vent", at - 0.4, at + 2.6, 8, 10.2, 0, 0.3, Shared.STEEL, metal("DiamondPlate"))
+			on("louvre", at - 0.3, at + 2.5, 8.9, 9.2, 0.3, 0.55, Shared.TRIM)
 		end
 
 		local foot: any = nil
@@ -154,7 +205,7 @@ return function(k: Kit.Kit)
 					then k.V.new(run.plane + n[1] * d, 4, at)
 					else k.V.new(at, 4, run.plane + n[2] * d)
 			end
-			local beam = Shared.shaft(k, foot, point(a0 + 1), point(a1 - 1), 8, 8, { 70, 112, 176 }, 0.8)
+			local beam = Shared.shaft(k, foot, point(a0 + 1), point(a1 - 1), 8, 8, { 100, 114, 146 }, 0.82)
 			-- Faded out at both ends, so that it is air and not a sheet.
 			beam.Transparency = k.r.NumberSequence.new({
 				k.r.NumberSequenceKeypoint.new(0, 1),
@@ -165,7 +216,15 @@ return function(k: Kit.Kit)
 			beam.Segments = 8
 		end
 
-		local count = math.floor(run.wide / 38 + 0.6)
+		-- Round the courts of A and C the shops stand side by side as a market; elsewhere calm wall between them.
+		local market = Layout.court(run.x, run.z) < 90 and not run.tower and not run.flush
+		local count = if market then math.floor(run.wide / 15 + 0.3) else math.floor(run.wide / 40 + 0.6)
+		-- Built panels above the shop floor: upright joints.
+		if not run.flush and not run.tower and Layout.radius(run.x, run.z) < 300 then
+			for x = a0 + 8, a1 - 6, 24 do
+				on("panel joint", x, x + 0.25, 11.7, UNDER - 0.4, 0, 0.14, Shared.TRIM)
+			end
+		end
 		if count < 1 then
 			if run.wide >= 9 and hash(run.x, run.z) > 0.75 then
 				window(run.at, index % 3 ~= 0)
@@ -175,14 +234,14 @@ return function(k: Kit.Kit)
 		local slot = run.wide / count
 		for c = 1, count do
 			local at = a0 + (c - 0.5) * slot
-			local half = math.min(slot / 2 - 1.2, 6.5)
+			local half = math.min(slot / 2 - 1.2, 6)
 			local h = hash(at + run.plane, index)
-			if slot >= 30 and h > 0.55 then
+			if slot >= 30 and h > 0.75 then
 				window(at + (if h > 0.5 then 1 else -1) * (slot / 2 - 3.5), h > 0.3)
 			end
 			if run.flush then
 				-- Only above the height where players run along.
-				if h > 0.45 then
+				if h > 0.7 then
 					window(at, h > 0.7)
 				end
 				continue
@@ -191,47 +250,23 @@ return function(k: Kit.Kit)
 				continue
 			end
 			clusters += 1
-			local glass = Shared.BACKLIT[(clusters % 3) + 1]
-			local kind = if run.tower then clusters % 2 * 2 else clusters % 4
-			-- Depth where one walks past: round the middle and in the courts of A and C.
+			-- Depth where one walks past: round the middle and in the courts of A and C. Towers stay flat.
 			local x, z = math.abs(run.x), math.abs(run.z)
 			local near = Layout.radius(run.x, run.z) < 215
-				or Layout.court(run.x, run.z) < 75
+				or Layout.court(run.x, run.z) < 90
 				or (x > 215 and x < 270 and z < 180)
 				or (x < 30 and z < 300)
-			if (run.tower and kind == 0) or (kind < 2 and not near) then
-				-- A frosted shop front, lit from behind, flat enough for a tower or for a back street.
-				glow("shop front", at - half, at + half, 1.6, 7.2, 0, 0.15, glass)
-				glow("blind", at - half, at + half, 7.2, 9.4, 0, 0.15, Shared.dim(glass))
-				on("head", at - half - 0.5, at + half + 0.5, 9.4, 10.2, 0, 0.55, Shared.TRIM)
-				on("base", at - half - 0.5, at + half + 0.5, 1.1, 1.6, 0.1, 0.75, Shared.TRIM)
-				on("mullion", at - 0.2, at + 0.2, 1.6, 9.4, 0.15, 0.45, Shared.TRIM)
-				on("transom", at - half, at + half, 7.2, 7.6, 0.15, 0.35, Shared.TRIM)
-			elseif kind < 2 and near then
-				front(at, half, if kind == 0 then glass else Shared.BACKLIT[2], clusters, kind == 1)
-			elseif kind == 2 then
-				-- A shutter pulled half down over a lit doorway, under a small neon picture on brackets.
-				local rgb = SHUTTERS[clusters % #SHUTTERS + 1]
-				glow("shop front", at - half, at + half, 1.3, 6.2, 0, 0.15, glass)
-				on("shutter", at - half, at + half, 6.2, 9.6, 0, 0.4, rgb, metal("Metal"))
-				for r = 0, 1 do
-					on("rib", at - half, at + half, 7 + r * 1.3, 7.35 + r * 1.3, 0.4, 0.55, Shared.TRIM)
-				end
-				for _, x in { at - 0.9 } do
-					on("mullion", x - 0.25, x + 0.25, 1.3, 6.2, 0.15, 0.55, Shared.TRIM)
-				end
-				on(
-					"shutter box",
-					at - half - 0.3,
-					at + half + 0.3,
-					9.6,
-					10.4,
-					0,
-					0.9,
-					Shared.STEEL,
-					metal("Metal")
-				)
-				if clusters % 8 == 2 or run.tower then
+			local depth = if run.tower then 0.55 elseif near then 2.1 else 1.2
+			local kind = clusters % 4
+			if market then
+				front(at, half, clusters, 1, 2.1)
+			elseif run.tower then
+				front(at, half, clusters, 0, depth)
+			elseif kind == 3 and half >= 5 then
+				services(at, clusters)
+			else
+				front(at, half, clusters, kind % 3, depth)
+				if clusters % 8 == 2 then
 					on("sign board", at - 3.4, at + 3.4, 12, 18.4, 0, 0.5, { 16, 15, 22 })
 					local colour = if clusters % 3 == 0 then Shared.CYAN else Shared.AMBER
 					Shared.pixels(Shared.ART[SMALL[clusters % #SMALL + 1]], 0.66, function(along, up, wide)
@@ -247,47 +282,17 @@ return function(k: Kit.Kit)
 						)
 					end)
 				end
-			else
-				-- Pipes, a valve wheel, a cabinet and a vent that breathes steam.
-				for p = 0, 1 do
-					local x = at - half + 1 + p * 1.8
-					on(
-						"riser",
-						x,
-						x + 1,
-						-0.1,
-						22.2,
-						0.3,
-						1.3,
-						if p == 0 then Shared.PIPE else Shared.PIPE2,
-						metal("Metal"),
-						"Pipes"
-					)
-				end
-				on(
-					"wheel",
-					at - half + 0.6,
-					at - half + 2.4,
-					4.6,
-					5,
-					1.3,
-					1.6,
-					Shared.RED,
-					metal("Metal"),
-					"Pipes"
-				)
-				on("cabinet", at + 0.4, at + 3.4, 2.4, 7.4, 0, 1.1, Shared.PATCH[1], metal("Metal"))
-				glow("meter", at + 1, at + 2, 6, 6.6, 1.1, 1.25, Shared.CYAN)
-				glow("night window", at + 3.8, at + half, 2.4, 7.4, 0, 0.15, glass)
-				if steams < 10 then
-					steams += 1
-					local mouth = on("steam mouth", at + 1, at + 2, 1.3, 1.6, 0.8, 1.6, Shared.TRIM)
-					Shared.steam(k, mouth, 2)
-				end
+			end
+			-- A steaming mouth at the foot of some.
+			if not run.tower and clusters % 9 == 4 and steams < 6 then
+				steams += 1
+				local mouth =
+					on("steam mouth", at + half - 1, at + half, 1.3, 1.6, depth, depth + 0.6, Shared.TRIM)
+				Shared.steam(k, mouth, 2)
 			end
 		end
 		-- Downpipes between the clusters.
-		if not run.flush and not run.tower then
+		if not run.flush and not run.tower and not market then
 			for c = 1, count - 1 do
 				local x = a0 + c * slot
 				on("post", x - 0.45, x + 0.45, -0.1, UNDER - 0.13, 0, 0.8, Shared.STEEL, metal("Metal"))

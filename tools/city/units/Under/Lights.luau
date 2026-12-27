@@ -13,8 +13,8 @@ return function(k: Kit.Kit)
 
 	local WARM = { Shared.WARM, Shared.AMBER }
 	local FIRE = { Shared.FIRE, Shared.ORANGE }
-	local COLD = { Shared.COLD, { 170, 190, 220 } }
-	local TEAL = { Shared.TEAL, Shared.CYAN }
+	-- Cold lamps are pale and short: between the pools the street stays dark.
+	local COLD = { { 194, 214, 238 }, { 160, 178, 200 } }
 
 	-- `cf` is on the wall at lamp height, its -Z looking away from the wall.
 	local function lamp(cf: any, colour: { Shared.Rgb }, range: number, bright: number, drop: number)
@@ -34,11 +34,19 @@ return function(k: Kit.Kit)
 	for i, spot in Shared.lamps() do
 		local x, y, z = spot.x, spot.y, spot.z
 		local h = hash(x, z)
-		local colour = if h < 0.62 then WARM elseif x < 0 then TEAL else COLD
+		local colour = if h < 0.67 then WARM else COLD
+		local warm = colour == WARM
 		local way = spot.way
 		if way then
 			local n = V.new(way[1], 0, way[2])
-			lamp(CF.lookAlong(V.new(x, y, z) - n * 1.9, n), colour, 56, 3.8, if i % 3 ~= 1 then y - 3 else 0)
+			local range, bright = if warm then 56 else 46, if warm then 5.2 else 4.2
+			lamp(
+				CF.lookAlong(V.new(x, y, z) - n * 1.9, n),
+				colour,
+				range,
+				bright,
+				if i % 3 ~= 1 then y - 3 else 0
+			)
 		else
 			box(
 				"Lamps",
@@ -55,7 +63,7 @@ return function(k: Kit.Kit)
 			box("Lamps", "shade", x - 2, y + 0.1, z - 2, x + 2, y + 0.8, z + 2, Shared.STEEL, DECOR)
 			local lens =
 				box("Glow", "lens", x - 1.3, y - 0.3, z - 1.3, x + 1.3, y + 0.1, z + 1.3, colour[2], GLOW)
-			Shared.down(k, lens, colour[1], 60, 4.5, 164)
+			Shared.down(k, lens, colour[1], if warm then 56 else 46, if warm then 5.8 else 4.6, 164)
 			if i % 3 ~= 1 then
 				Shared.shaft(k, lens, V.new(x, y - 0.3, z), V.new(x, 0, z), 2.6, 14, colour[1], 0.88)
 			end
@@ -81,7 +89,78 @@ return function(k: Kit.Kit)
 		local way = if i % 2 == 0 then 1 else -1
 		local d = if way > 0 then R_T1 + 0.2 else R_T0 - 0.2
 		local n = V.new(way * cos(a), 0, way * sin(a))
-		lamp(CF.lookAlong(V.new(d * cos(a), 15, d * sin(a)), n), if i < 2 then WARM else TEAL, 48, 3.4, 0)
+		lamp(CF.lookAlong(V.new(d * cos(a), 15, d * sin(a)), n), if i < 2 then WARM else COLD, 48, 3.4, 0)
+	end
+
+	-- Wall washers: they light the wall and the floor behind a fighter where the street was dark, above the wall-run band
+	-- of nothing, and reach no higher than the slab.
+	local function washer(face: string, plane: number, at: number, y: number)
+		local n = Layout.WAY[face]
+		local x, z = if n[1] ~= 0 then plane else at, if n[1] ~= 0 then at else plane
+		local way = V.new(n[1], 0, n[2])
+		local cf = CF.lookAlong(V.new(x, y, z), way)
+		part("Lamps", "washer hood", { 3.2, 0.5, 1.2 }, cf * CF.new(0, 0.3, -0.6), Shared.TRIM, DECOR)
+		local lens =
+			part("Glow", "washer", { 2.8, 0.25, 0.7 }, cf * CF.new(0, -0.1, -0.75), Shared.AMBER, GLOW)
+		Shared.down(k, lens, Shared.WARM, 30, 4, 156)
+	end
+	-- The long bare walls of the judged places, nearest spot first.
+	local _, long = Shared.walls()
+	local washed: { { number } } = {}
+	for _, spot in
+		{
+			{ -20, -195 },
+			{ -20, -250 },
+			{ -20, -300 },
+			{ 20, 195 },
+			{ 20, 250 },
+			{ -235, -175 },
+			{ 235, 175 },
+			{ -384, -84 },
+			{ -384, 84 },
+			{ 384, -84 },
+			{ 384, 84 },
+		}
+	do
+		local best: Shared.Bay?, at, least = nil, 0, 40 * 40
+		for _, run in long do
+			if run.flush then
+				continue
+			end
+			local n = Layout.WAY[run.face]
+			local along = if n[1] ~= 0 then spot[2] else spot[1]
+			local here = math.clamp(along, run.at - run.wide / 2 + 2, run.at + run.wide / 2 - 2)
+			local x, z = if n[1] ~= 0 then run.plane else here, if n[1] ~= 0 then here else run.plane
+			local d = (x - spot[1]) ^ 2 + (z - spot[2]) ^ 2
+			local taken = false
+			for _, other in washed do
+				taken = taken or (x - other[1]) ^ 2 + (z - other[2]) ^ 2 < 20 * 20
+			end
+			if d < least and not taken then
+				best, at, least = run, here, d
+			end
+		end
+		if best then
+			local n = Layout.WAY[best.face]
+			table.insert(
+				washed,
+				{ if n[1] ~= 0 then best.plane else at, if n[1] ~= 0 then at else best.plane }
+			)
+			washer(best.face, best.plane + 0.02 * (n[1] + n[2]), at, 12.6)
+		end
+	end
+
+	-- And the big blank ends of the cores beside the ring street, which face along the way one runs.
+	for _, core in { { 180, -1 }, { 0, -1 }, { 90, 1 }, { 270, 1 } } do
+		local e = core[2]
+		local q = math.rad(core[1] + e * 15.8)
+		local way = V.new(-sin(q), 0, cos(q)) * e
+		local at = V.new(122 * cos(q), 12.6, 122 * sin(q)) + way * 0.82
+		local cf = CF.lookAlong(at, way)
+		part("Lamps", "washer hood", { 3.2, 0.5, 1.2 }, cf * CF.new(0, 0.3, -0.6), Shared.TRIM, DECOR)
+		local lens =
+			part("Glow", "washer", { 2.8, 0.25, 0.7 }, cf * CF.new(0, -0.1, -0.75), Shared.AMBER, GLOW)
+		Shared.down(k, lens, Shared.WARM, 32, 4.2, 156)
 	end
 
 	-- The service tunnel.
