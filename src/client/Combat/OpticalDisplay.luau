@@ -39,9 +39,9 @@ function Display.mount(model: Model, sight: Attachment, baseFov: number, zoom: n
 	lens.CanTouch = false
 	lens.CanCollide = false
 	lens.CastShadow = false
-	lens.Size = Vector3.new(0.49, 0.325, 0.012)
+	lens.Size = Vector3.new(0.36, 0.24, 0.012)
 	lens.CFrame = sight.WorldCFrame * CFrame.new(0, 0, -0.373)
-	lens.Color = Color3.fromRGB(16, 111, 137)
+	lens.Color = Color3.fromRGB(14, 34, 50)
 	lens.Material = Enum.Material.SmoothPlastic
 	lens.Transparency = 0.86
 	lens.Parent = model

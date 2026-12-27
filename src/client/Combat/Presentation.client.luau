@@ -3,17 +3,31 @@ local weaponAttribute = require(script.Parent.WeaponAttributes)
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local StarterGui = game:GetService("StarterGui")
 local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage.Shared.Config.Combat)
 local Effects = require(script.Parent.Effects)
 local Hud = require(script.Parent.Hud)
+local ViewClock = require(script.Parent.ViewClock)
 local Viewmodel = require(script.Parent.Viewmodel)
 
 local player = Players.LocalPlayer
 local previousRoot: BasePart? = nil
 local previousCameraMode = player.CameraMode
 local previousIcon = UserInputService.MouseIconEnabled
+
+-- Roblox's reset button kills only this screen's copy of the body: the server never hears of it, and the gun
+-- and HUD go away. Off. The call fails until the core scripts are up.
+task.spawn(function()
+	for _ = 1, 30 do
+		if pcall(StarterGui.SetCore, StarterGui, "ResetButtonCallback", false) then
+			return
+		end
+		task.wait(1)
+	end
+	warn("Could not turn off the reset button")
+end)
 
 local function clear()
 	if previousRoot then
@@ -33,10 +47,18 @@ local function render(dt: number)
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	if not camera or not root or not root:IsA("BasePart") or not humanoid or humanoid.Health <= 0 then
 		clear()
+		if camera then
+			Effects.update(nil, nil, nil, dt)
+		end
 		return
 	end
+	-- Draw nothing until the server has said what this character carries.
 	local slot = weaponAttribute(root, "CombatWeapon")
-	local weapon = Config.Weapons[if type(slot) == "number" then slot else Config.StarterIndex]
+	if type(slot) ~= "number" then
+		clear()
+		return
+	end
+	local weapon = Config.Weapons[slot]
 	if root ~= previousRoot then
 		clear()
 		previousRoot = root
@@ -52,6 +74,9 @@ local function render(dt: number)
 	local source = look and look:FindFirstChild("Source")
 	if source and source:IsA("InputBinding") then
 		source:Fire(camera.CFrame.LookVector)
+	end
+	if context then
+		ViewClock(context, dt)
 	end
 	Hud.update(dt, camera, root, weapon, now)
 	Effects.update(root, weapon, muzzle, dt)

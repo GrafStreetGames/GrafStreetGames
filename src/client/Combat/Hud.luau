@@ -8,6 +8,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Accuracy = require(ReplicatedStorage.Shared.Config.Accuracy)
 local Combat = require(ReplicatedStorage.Shared.Config.Combat)
+local Loadout = require(ReplicatedStorage.Shared.Config.Loadout)
 type Weapon = Combat.Weapon
 
 local Hud = {}
@@ -120,6 +121,8 @@ local function build(playerGui: PlayerGui, root: BasePart)
 	local weapon = label(strip, "Weapon", 170, 17, 110, 17)
 	local hint = label(strip, "Slots", 170, 38, 110, 13)
 	hint.TextColor3 = muted
+	local gadget = label(strip, "Gadget", 170, -18, 110, 14)
+	gadget.TextStrokeTransparency = 0.4
 	local ammo = label(strip, "Magazine", 254, 25, 56, 31)
 	local reserve = label(strip, "Reserve", 303, 29, 50, 15)
 	reserve.TextColor3 = muted
@@ -178,6 +181,10 @@ local function build(playerGui: PlayerGui, root: BasePart)
 		hits[i] = mark(pivot, "Hit", 10, 3, i * 90 + 45)
 	end
 	local result = label(pivot, "Result", 0, 41, 210, 15)
+	-- Why the gadget key did nothing, where the eyes already are.
+	local refused = label(pivot, "Refused", 0, 66, 300, 18)
+	refused.TextColor3 = amber
+	refused.TextStrokeTransparency = 0.25
 	local warning = mark(pivot, "Incoming", 42, 5, 0)
 	warning.BackgroundColor3 = red
 	gui.Parent = playerGui
@@ -191,6 +198,7 @@ local function build(playerGui: PlayerGui, root: BasePart)
 		healthBar = healthBar,
 		weapon = weapon,
 		hint = hint,
+		gadget = gadget,
 		ammo = ammo,
 		reserve = reserve,
 		ammoBar = ammoBar,
@@ -206,6 +214,7 @@ local function build(playerGui: PlayerGui, root: BasePart)
 		opticalScale = opticalScale,
 		hits = hits,
 		result = result,
+		refused = refused,
 		warning = warning,
 		shot = (weaponAttribute(root, "CombatShot") :: number?) or 0,
 		kick = 0,
@@ -243,13 +252,45 @@ local function updateStatus(ui: View, weapon: Weapon, now: number)
 	ui.healthBar.BackgroundColor3 = healthColor
 	ui.healthBar.Size = UDim2.fromOffset(94 * fraction, 4)
 	ui.weapon.Text = string.upper(weapon.name)
-	local count = #Combat.Weapons
-	ui.hint.Text = if input == Enum.PreferredInput.KeyboardAndMouse
-		then `[{slot}]   1-{count}`
-		elseif input == Enum.PreferredInput.Gamepad then `{slot}/{count}   Y  NEXT`
-		else `{slot}/{count}`
+	-- With a loadout the hint names the other weapon and how to take it out.
+	local character = root.Parent
+	local primary = character and character:GetAttribute("LoadoutPrimary")
+	local sidearm = character and character:GetAttribute("LoadoutSidearm")
+	local keyboard = input == Enum.PreferredInput.KeyboardAndMouse
+	local gamepad = input == Enum.PreferredInput.Gamepad
+	if not Loadout.AllWeapons and type(primary) == "number" and type(sidearm) == "number" then
+		local stowed = if slot == sidearm then primary else sidearm
+		local name = string.upper(Combat.Weapons[stowed].name)
+		local key = if keyboard
+			then `[{if stowed == primary then 1 else 2}]  `
+			elseif gamepad then "Y  "
+			else ""
+		ui.hint.Text = key .. name
+		local gadget = character and character:GetAttribute("LoadoutGadget")
+		ui.gadget.Text = ""
+		local refusedAt = character and character:GetAttribute("GadgetRefusedAt")
+		local refused = type(refusedAt) == "number" and now - refusedAt >= 0 and now - refusedAt < 1.5
+		ui.refused.Text = if refused and character
+			then tostring(character:GetAttribute("GadgetRefused"))
+			else ""
+		-- Touch has no gadget button yet, so it shows no gadget.
+		if input == Enum.PreferredInput.Touch then
+			ui.gadget.Text = ""
+		elseif type(gadget) == "string" and gadget ~= "" then
+			local readyAt = character and character:GetAttribute("GadgetReadyAt")
+			local wait = if type(readyAt) == "number" then math.ceil(readyAt - now) else 0
+			local press = if keyboard then "[C] " elseif gamepad then "UP " else ""
+			ui.gadget.Text = `{press}{string.upper(gadget)}{if wait > 0 then ` {wait}` else ""}`
+		end
+	else
+		local count = #Combat.Weapons
+		ui.hint.Text = if keyboard
+			then `[{slot}]   1-{count}`
+			elseif gamepad then `{slot}/{count}   Y  NEXT`
+			else `{slot}/{count}`
+	end
 	ui.ammo.Text = tostring(ammo)
-	ui.reserve.Text = `/ {reserve}`
+	ui.reserve.Text = if Loadout.InfiniteReserve then "/ ∞" else `/ {reserve}`
 	ui.ammo.TextColor3 = if ammo <= weapon.magazine * 0.2 then amber else white
 	if remaining > 0 then
 		ui.status.Text = "RELOADING"
@@ -260,7 +301,7 @@ local function updateStatus(ui: View, weapon: Weapon, now: number)
 		ui.ammoBar.Size = UDim2.fromOffset(94 * math.clamp(ammo / weapon.magazine, 0, 1), 4)
 		ui.status.Text = if ammo > 0
 			then ""
-			elseif reserve <= 0 then "OUT OF AMMO"
+			elseif reserve <= 0 and not Loadout.InfiniteReserve then "OUT OF AMMO"
 			elseif input == Enum.PreferredInput.KeyboardAndMouse then "[R]  RELOAD"
 			elseif input == Enum.PreferredInput.Gamepad then "[X]  RELOAD"
 			else "RELOAD"

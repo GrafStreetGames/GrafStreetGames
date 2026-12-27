@@ -15,6 +15,8 @@ lune run place example.project.json                      # or: build/<worktree>-
 lune run serve example.project.json                      # and live sync it on this worktree's port
 ```
 
+Portals do not work here: they go only on walls tagged `PortalWall`, and this scene has none.
+
 The scene is `Workspace.CityLook`. In Edit mode everything stands still. Press Play for traffic, the train, falling rain, ripples and flicker.
 
 Fixed cameras are listed in `tools/look/plan.luau`. To stand in one, paste this into Studio's command bar (here: `plaza`):
