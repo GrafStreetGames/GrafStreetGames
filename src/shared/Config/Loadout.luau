@@ -47,7 +47,7 @@ return {
 		},
 		Barrier = {
 			tags = { "COVER", "PLACED" },
-			line = "A low wall in front of you that stops shots both ways. 25 s to recharge.",
+			line = "Low wall that stops shots. Needs flat open ground, away from portals. 25 s.",
 		},
 		Relay = {
 			tags = { "ALL-ROUND", "AUTOMATIC" },

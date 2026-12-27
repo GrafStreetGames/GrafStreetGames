@@ -44,13 +44,13 @@ Neither is final or built.
 
 Nobody has confirmed these. They are what the code does until the team decides; the numbers are in `src/shared/Config/Loadout.luau`.
 
-- A kit is one primary (Relay, Zip, Breaker, Vesper or Cadence) and one sidearm (Beacon). Portals and jetpack are not part of it: everyone has them.
+- A kit is one primary (Relay, Zip, Breaker, Vesper or Cadence) one sidearm (Beacon) and one gadget. Portals and jetpack are not part of it: everyone has them.
 - New players spawn with Relay, Beacon and Burst, with no forced menu. B (D-pad down on a gamepad) opens the loadout menu.
-- A change applies at the next spawn. It also applies at once within 15 seconds of spawning, within 40 studs of the spawn, before the player has shot, used a gadget, been hurt or used a portal.
+- A change applies at the next spawn. It also applies at once within 15 seconds of spawning, within 40 studs of the spawn, before the player has shot, used a gadget, been hurt or used a portal. The 15 s only start counting once the player has walked 6 studs from the spawn.
 - No unlocks, shop, attachments or streaks: everything is open.
 - Reserve ammo never runs out, because two weapons and no pickups would run dry.
 - The choice lasts until the player leaves. Nothing is saved.
-- One gadget of two, on C (D-pad up): Burst, a bouncing grenade (does not travel through portals, never hurts its thrower), or Barrier, low cover that stands for 12 s, one per player. The 15 s free swap only starts counting once the player has walked 6 studs from the spawn. The sidearm has one choice, so it is shown and cannot be opened.
+- One gadget of two, on C (D-pad up): Burst, a bouncing grenade (does not travel through portals, never hurts its thrower), or Barrier, low cover that stands for 12 s, one per player. The sidearm has one choice, so it is shown and cannot be opened.
 
 ## Undecided
 

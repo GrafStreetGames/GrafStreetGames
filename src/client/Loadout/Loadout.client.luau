@@ -101,14 +101,16 @@ hint.Parent = player:WaitForChild("PlayerGui")
 local function relabel()
 	local input = UserInputService.PreferredInput
 	if input == Enum.PreferredInput.Touch then
-		-- Away from the movement stick and the jump button.
-		open.AnchorPoint = Vector2.new(0.5, 0)
-		open.Position = UDim2.new(0.5, 0, 0, 8)
-		pendingLine.AnchorPoint = Vector2.new(0.5, 0)
-		pendingLine.Position = UDim2.new(0.5, 0, 0, 56)
-		pendingLine.TextXAlignment = Enum.TextXAlignment.Center
+		-- A top corner: clear of the targets, the movement stick and jump.
+		open.AnchorPoint = Vector2.new(1, 0)
+		open.Position = UDim2.new(1, -8, 0, 8)
+		open.Size = UDim2.fromOffset(112, 44)
+		pendingLine.AnchorPoint = Vector2.new(1, 0)
+		pendingLine.Position = UDim2.new(1, -8, 0, 56)
+		pendingLine.TextXAlignment = Enum.TextXAlignment.Right
 	else
 		-- Clear of the jetpack gauge in the same corner.
+		open.Size = UDim2.fromOffset(196, 44)
 		open.AnchorPoint = Vector2.new(0, 1)
 		open.Position = UDim2.new(0, 16, 1, -72)
 		pendingLine.AnchorPoint = Vector2.new(0, 1)
@@ -123,10 +125,34 @@ end
 UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(relabel)
 relabel()
 
+-- Tells the simulation to ignore the weapon controls. It stays set after closing
+-- until they are let go, so a held button neither fires nor counts as a new press.
+local quiet = false
+local function hush()
+	local gameplay = player:FindFirstChild("GameplayContext")
+	local signal = gameplay and gameplay:FindFirstChild("CombatMenuOpen")
+	local source = signal and signal:FindFirstChild("Source")
+	if not gameplay or not signal or not signal:IsA("InputAction") then
+		return
+	end
+	local held = false
+	for _, name in { "CombatShoot", "CombatZoom", "CombatGadget", "CombatReload" } do
+		local weaponAction = gameplay:FindFirstChild(name)
+		if weaponAction and weaponAction:IsA("InputAction") and weaponAction:GetState() == true then
+			held = true
+		end
+	end
+	quiet = Menu.isOpen() or (quiet and held)
+	if source and source:IsA("InputBinding") and signal:GetState() ~= quiet then
+		source:Fire(quiet)
+	end
+end
+
 local function show()
 	blocking.Enabled = true
 	hint.Enabled = false
 	Menu.open()
+	hush()
 end
 
 Menu.closed = function()
@@ -174,6 +200,7 @@ end
 
 RunService:BindToRenderStep("LoadoutMenu", Enum.RenderPriority.Camera.Value + 3, function(dt: number)
 	Menu.pump(os.clock())
+	hush()
 	if Menu.isOpen() then
 		UserInputService.MouseIconEnabled = true
 		Menu.step(dt)

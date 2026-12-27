@@ -209,4 +209,245 @@ for name, value in bars do
 	end
 end
 
+-- Barrier against Burst: a world of boxes whose rays honour exclude lists, so
+-- this fails if the barrier's folder is ever excluded again.
+local Vector3, CFrame = roblox.Vector3, roblox.CFrame
+local solids: { any } = {}
+local function solid(parent: any, center: any, size: any)
+	local part: any = { Position = center, half = size / 2, Parent = parent, Instance = nil }
+	table.insert(solids, part)
+	return part
+end
+local function excluded(part: any, list: { any })
+	local at = part
+	while at do
+		if table.find(list, at) then
+			return true
+		end
+		at = at.Parent
+	end
+	return false
+end
+local folder: any = nil
+local world: any = {}
+function world:FindFirstChild()
+	return folder
+end
+function world:Raycast(from: any, move: any, params: any)
+	local best: any = nil
+	for _, part in solids do
+		if excluded(part, params.ExcludeInstances) then
+			continue
+		end
+		local enter, leave, normal = 0, 1, Vector3.zero
+		for _, axis in { "X", "Y", "Z" } do
+			local origin, step = (from :: any)[axis], (move :: any)[axis]
+			local low = (part.Position :: any)[axis] - (part.half :: any)[axis]
+			local high = (part.Position :: any)[axis] + (part.half :: any)[axis]
+			if math.abs(step) < 1e-9 then
+				if origin < low or origin > high then
+					leave = -1
+				end
+				continue
+			end
+			local a, b = (low - origin) / step, (high - origin) / step
+			if math.min(a, b) > enter then
+				enter = math.min(a, b)
+				local unit = if axis == "X"
+					then Vector3.xAxis
+					elseif axis == "Y" then Vector3.yAxis
+					else Vector3.zAxis
+				normal = unit * -math.sign(step)
+			end
+			leave = math.min(leave, math.max(a, b))
+		end
+		if enter <= leave and normal ~= Vector3.zero and (not best or enter < best.t) then
+			best = { t = enter, Position = from + move * enter, Normal = normal, Instance = part }
+		end
+	end
+	return best
+end
+function world:GetPartBoundsInBox()
+	return {}
+end
+local roots: { any } = {}
+function world:GetPartBoundsInRadius()
+	return roots
+end
+
+local function combatant(at: any)
+	local character: any = instance()
+	function character:IsA(class: string)
+		return class == "Model"
+	end
+	function character:FindFirstChildOfClass()
+		return {}
+	end
+	local body: any = { Position = at, Parent = character }
+	character.HumanoidRootPart = body
+	function body:IsA(class: string)
+		return class == "BasePart"
+	end
+	character.Parent = world
+	local someone: any = { Character = character, Parent = nil }
+	return someone, character, body
+end
+
+local present: () -> ()
+local resolved: any = {}
+local grenadeAt: any = nil
+local now = 0
+local people: { any } = {}
+local players: any = {
+	GetPlayers = function()
+		return people
+	end,
+}
+local shared = { Config = { Loadout = "Loadout", Portals = "Portals" }, PortalRegistry = "Registry" }
+local services: { [string]: any } = {
+	CollectionService = {
+		HasTag = function()
+			return false
+		end,
+	},
+	Players = players,
+	ReplicatedStorage = { Shared = shared },
+	Debris = { AddItem = function() end },
+	RunService = {
+		IsServer = function()
+			return true
+		end,
+		PostSimulation = {
+			Connect = function(_, callback: () -> ())
+				present = callback
+			end,
+		},
+	},
+}
+local parts: { [string]: any } = {
+	Loadout = modules.Loadout,
+	Portals = { WallTag = "PortalSurface" },
+	Registry = {
+		getPlaced = function()
+			return {}
+		end,
+		getContainer = function()
+			return nil
+		end,
+	},
+	Health = {
+		resolve = function(_, _, hits: any)
+			resolved = hits
+		end,
+	},
+	Models = {
+		burst = function()
+			return {
+				PivotTo = function(_, at: any)
+					grenadeAt = at.Position
+				end,
+				Destroy = function() end,
+			}
+		end,
+		barrier = function(at: any)
+			local model: any = { Destroy = function() end }
+			setmetatable(model, {
+				__newindex = function(_, key, value)
+					if key == "Parent" then
+						solid(value, at.Position, modules.Loadout.Gadgets.Barrier.size)
+					end
+				end,
+			})
+			return model
+		end,
+		blast = function()
+			return {}
+		end,
+	},
+}
+local environment: any = {
+	Vector3 = Vector3,
+	CFrame = {
+		lookAlong = function(at: any, way: any)
+			return CFrame.lookAt(at, at + way)
+		end,
+		new = CFrame.new,
+	},
+	workspace = world,
+	time = function()
+		return now
+	end,
+	game = {
+		GetService = function(_, name: string)
+			return services[name]
+		end,
+	},
+	script = { Parent = { Health = "Health", GadgetModels_greybox = "Models" } },
+	require = function(key: string)
+		return assert(parts[key], key)
+	end,
+	RaycastParams = {
+		new = function()
+			return { ExcludeInstances = {} }
+		end,
+	},
+	OverlapParams = {
+		new = function()
+			return {}
+		end,
+	},
+	Instance = {
+		new = function()
+			local made: any = { Parent = world }
+			function made:IsA(class: string)
+				return class == "Folder"
+			end
+			folder = made
+			return made
+		end,
+	},
+}
+local Gadgets = luau.load(
+	fs.readFile("src/simulation/Combat/Gadgets.luau"),
+	{ debugName = "Gadgets", environment = environment, injectGlobals = true }
+)()
+Gadgets.start()
+
+local thrower, throwerBody, throwerRoot = combatant(Vector3.new(0, 3, 0))
+local victim, victimBody, victimRoot = combatant(Vector3.new(0, 3, -10))
+people = { thrower, victim }
+thrower.Parent, victim.Parent = players, players
+roots = { victimRoot }
+solid(world, Vector3.new(0, -1, 0), Vector3.new(200, 2, 200))
+
+local function throw(from: any, way: any)
+	resolved = {}
+	throwerBody:SetAttribute("LoadoutGadget", "Burst")
+	throwerBody:SetAttribute("GadgetReadyAt", nil)
+	throwerBody:SetAttribute("GadgetHeld", false)
+	Gadgets.step(thrower, throwerBody, throwerRoot, { Position = from }, true, way.Unit, now)
+	local nearest = math.huge
+	for _ = 1, 120 do
+		now += 1 / 60
+		Gadgets.simulate(now, 1 / 60)
+		present()
+		if grenadeAt then
+			nearest = math.min(nearest, grenadeAt.Z)
+		end
+	end
+	grenadeAt = nil
+	return nearest, resolved[victimRoot]
+end
+
+local drop = Vector3.new(0, -1, 0)
+assert(select(2, throw(Vector3.new(0, 2, -1.5), drop)), "in the open the blast reaches")
+
+victimBody:SetAttribute("LoadoutGadget", "Barrier")
+Gadgets.step(victim, victimBody, victimRoot, { Position = victimRoot.Position }, true, Vector3.zAxis, now)
+present()
+assert(folder and #solids == 2, "the barrier stands")
+local nearest = throw(Vector3.new(0, 4.5, 0), Vector3.new(0, -0.3, -1))
+assert(nearest > -3.6, `the grenade bounces off the barrier, reached z {nearest}`)
+assert(select(2, throw(Vector3.new(0, 2, -1.5), drop)) == nil, "cover stops the blast")
+
 print("Loadout server checks passed")

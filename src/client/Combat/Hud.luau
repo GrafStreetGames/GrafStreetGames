@@ -263,7 +263,15 @@ local function updateStatus(ui: View, weapon: Weapon, now: number)
 		ui.hint.Text = key .. name
 		local gadget = character and character:GetAttribute("LoadoutGadget")
 		ui.gadget.Text = ""
-		if type(gadget) == "string" and gadget ~= "" then
+		ui.gadget.TextColor3 = white
+		local refusedAt = character and character:GetAttribute("GadgetRefusedAt")
+		-- Touch has no gadget button yet, so it shows no gadget.
+		if input == Enum.PreferredInput.Touch then
+			ui.gadget.Text = ""
+		elseif type(refusedAt) == "number" and now - refusedAt >= 0 and now - refusedAt < 1.5 then
+			ui.gadget.Text = tostring(character and character:GetAttribute("GadgetRefused"))
+			ui.gadget.TextColor3 = amber
+		elseif type(gadget) == "string" and gadget ~= "" then
 			local readyAt = character and character:GetAttribute("GadgetReadyAt")
 			local wait = if type(readyAt) == "number" then math.ceil(readyAt - now) else 0
 			local press = if keyboard then "[C] " elseif gamepad then "UP " else ""

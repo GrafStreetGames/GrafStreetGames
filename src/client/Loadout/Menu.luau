@@ -186,8 +186,8 @@ line.TextColor3 = muted
 local status = text(panel, 16)
 status.TextColor3 = muted
 
-local barKeys = { "power", "rate", "range", "handling" }
-local barNames = { "POWER", "FIRE RATE", "RANGE", "HANDLING" }
+local barKeys = { "speed", "rate", "range", "handling" }
+local barNames = { "KILL SPEED", "FIRE RATE", "RANGE", "HANDLING" }
 local bars: { [string]: { name: TextLabel, track: Frame, fill: Frame } } = {}
 for index, key in barKeys do
 	local name = text(panel, 14)
@@ -300,6 +300,15 @@ local function action(): (boolean, string)
 end
 
 local function refresh()
+	-- Touch has no button for a gadget yet, so it is not offered there.
+	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+	if tabs.Gadget then
+		tabs.Gadget.Visible = not touch
+	end
+	-- "Set for your next spawn" is over once it is in their hands.
+	if said ~= "" and Menu.carried(current) == Menu.next(current) then
+		said = ""
+	end
 	for slot, tab in tabs do
 		tab.Text = `{string.upper(slot)}   {string.upper(Menu.next(slot))}`
 		tabEdges[slot].Enabled = slot == current
@@ -386,6 +395,10 @@ local function press()
 		said = ""
 	else
 		said = `{string.upper(viewed)} IS SET FOR YOUR NEXT SPAWN`
+		if not living() then
+			-- Chosen while dead: get out of the way once the new life holds it.
+			closeOn = { slot = current, name = viewed, untilTime = math.huge }
+		end
 	end
 	Menu.pump(os.clock())
 	refresh()
@@ -425,6 +438,10 @@ end
 
 local function showSlot(slot: SlotName)
 	current = slot
+	local selected = GuiService.SelectedObject
+	if selected and selected:IsDescendantOf(panel) then
+		GuiService.SelectedObject = nil
+	end
 	grid:ClearAllChildren()
 	table.clear(cards)
 	for _, name in Config.Slots[slot] do
@@ -561,6 +578,14 @@ function Menu.open()
 	table.insert(
 		connections,
 		UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(function()
+			local selected = GuiService.SelectedObject
+			if
+				UserInputService.PreferredInput ~= Enum.PreferredInput.Gamepad
+				and selected
+				and selected:IsDescendantOf(panel)
+			then
+				GuiService.SelectedObject = nil
+			end
 			focus()
 			refresh()
 		end)

@@ -16,7 +16,7 @@ export type Weapon = {
 	read equipTime: number,
 }
 
-export type Bars = { power: number, rate: number, range: number, handling: number }
+export type Bars = { speed: number, rate: number, range: number, handling: number }
 
 local LoadoutInfo = {}
 
@@ -78,27 +78,41 @@ function LoadoutInfo.sentence(weapon: Weapon, health: number): string
 	return `{text} up to {math.floor(hold)} studs, more beyond`
 end
 
--- Four values from 0 to 1, each measured against the best gun in the list:
--- damage per trigger pull, rounds a minute, how far it keeps its hit count,
--- and how quickly it comes up.
+-- Where the kill speed bar is measured, and the shortest a bar may be.
+local CLOSE = 15
+local FLOOR = 0.12
+
+-- Four values from 0 to 1. Kill speed: time to kill up close, against the
+-- slowest gun. Rate: rounds a minute against the fastest. Range: how far it
+-- keeps its hit count, on a square root so short guns still show. Handling:
+-- how quickly it comes up.
 function LoadoutInfo.bars(weapon: Weapon, all: { Weapon }, health: number): Bars
-	local function against(score: (Weapon) -> number): number
-		local best = 0
+	local function best(score: (Weapon) -> number): number
+		local most = 0
 		for _, other in all do
-			best = math.max(best, score(other))
+			most = math.max(most, score(other))
 		end
-		return if best > 0 then score(weapon) / best else 0
+		return most
 	end
+	local function against(score: (Weapon) -> number): number
+		local most = best(score)
+		return if most > 0 then score(weapon) / most else 0
+	end
+	local function killSeconds(other: Weapon): number
+		return LoadoutInfo.killTime(other, health, CLOSE) or 0
+	end
+	local slowest = best(killSeconds)
 	return {
-		power = against(function(other)
-			return other.damage * other.pellets * other.burst
-		end),
+		speed = if slowest > 0 then math.max(FLOOR, 1 - killSeconds(weapon) / (slowest * 1.2)) else 1,
 		rate = against(function(other)
 			return other.rpm * other.burst
 		end),
-		range = against(function(other)
-			return LoadoutInfo.holdRange(other, health)
-		end),
+		range = math.max(
+			FLOOR,
+			math.sqrt(against(function(other)
+				return LoadoutInfo.holdRange(other, health)
+			end))
+		),
 		handling = against(function(other)
 			return 1 / other.equipTime
 		end),

@@ -48,6 +48,12 @@ local slotKeys: { { Enum.KeyCode } } = {
 	{ Enum.KeyCode.Six, Enum.KeyCode.KeypadSix },
 }
 button("CombatGadget", Enum.KeyCode.C, Enum.KeyCode.DPadUp)
+-- Set by the loadout menu. Sinking keys does not release one already held, so
+-- the step ignores the weapon controls while this is true.
+table.insert(
+	actions,
+	{ Name = "CombatMenuOpen", Type = Enum.InputActionType.Bool, Keys = {}, Scriptable = true }
+)
 for index, keys in slotKeys do
 	button("CombatSlot" .. index, keys[1], keys[2])
 end
@@ -192,15 +198,16 @@ local function simulatePlayer(
 	local direction = aim(context)
 	-- Separate weapon prediction from the character root's animation and health attributes.
 	local carry = Loadout.step(player, character, humanoid, root, now)
+	local quiet = read(context, "CombatMenuOpen") == true
 	local fired, rawShotADS = false, false
 	if carry then
 		fired, rawShotADS = WeaponState.step(humanoid, Config.Weapons, {
-			fire = direction ~= nil and read(context, "CombatShoot") == true,
-			ads = read(context, "CombatZoom") == true,
-			reload = read(context, "CombatReload") == true,
+			fire = not quiet and direction ~= nil and read(context, "CombatShoot") == true,
+			ads = not quiet and read(context, "CombatZoom") == true,
+			reload = not quiet and read(context, "CombatReload") == true,
 			slot = 0,
-			slotMask = selectedSlotMask(context),
-			nextWeapon = read(context, "CombatNext") == true,
+			slotMask = if quiet then 0 else selectedSlotMask(context),
+			nextWeapon = not quiet and read(context, "CombatNext") == true,
 		}, now, character, carry)
 	end
 	-- Heat belongs to the weapon being fired. Switching to a precision
@@ -218,7 +225,8 @@ local function simulatePlayer(
 	then
 		return
 	end
-	Gadgets.step(player, character, root, head, read(context, "CombatGadget") == true, direction, now)
+	local use = not quiet and read(context, "CombatGadget") == true
+	Gadgets.step(player, character, root, head, use, direction, now)
 	-- An in-progress burst may finish after the camera binding disappears.
 	local previous = humanoid:GetAttribute("CombatShotDirection")
 	local ray = direction or (if typeof(previous) == "Vector3" then previous else root.CFrame.LookVector)
