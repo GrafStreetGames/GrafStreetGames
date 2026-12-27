@@ -23,7 +23,7 @@ PhysicsService:RegisterCollisionGroup(Portals.WallGroup)
 for _, panel in city:GetDescendants() do
 	if panel:IsA("BasePart") and panel:HasTag("PortalSurface") and panel:GetAttribute("Moving") == false then
 		local front = panel:GetAttribute("Front") :: Vector3
-		local across = Vector3.yAxis:Cross(front)
+		local across = front:Cross(Vector3.yAxis)
 		local wide = math.abs(across:Dot(panel.Size))
 		-- Starts behind the panel's back face, and stays above the floor the gate stands on.
 		local back = panel.Position - front * (math.abs(front:Dot(panel.Size)) / 2 + BEHIND / 2 + 0.05)
