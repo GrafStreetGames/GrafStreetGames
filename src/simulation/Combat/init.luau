@@ -12,6 +12,7 @@ local PortalRegistry = require(ReplicatedStorage.Shared.PortalRegistry)
 local PortalShots = require(ReplicatedStorage.Shared.PortalShots)
 local Range = require(script.Range_greybox)
 local WeaponState = require(script.WeaponState)
+local portalState = require(ReplicatedStorage.Shared.PortalState)
 
 local bloomTuning = Config.Bloom
 local SLOT_COUNT = #Config.Weapons
@@ -120,6 +121,28 @@ local function aim(context: Instance): Vector3?
 	return nil
 end
 
+-- The aim, turned along with the body while the camera has yet to follow it through a portal.
+local function throughAim(humanoid: Humanoid, root: BasePart, look: Vector3): Vector3
+	local state = portalState(root)
+	local yaw = (state:GetAttribute("PortalYaw") :: number?) or 0
+	local seen = humanoid:GetAttribute("CombatLookSeen")
+	local seenYaw = humanoid:GetAttribute("CombatLookYaw")
+	if
+		typeof(seen) == "Vector3"
+		and typeof(seenYaw) == "number"
+		and seenYaw ~= yaw
+		and time() < ((state:GetAttribute("PortalExitUntil") :: number?) or 0)
+	then
+		local fresh, isOld = PortalShots.freshLook(look, seen, yaw - seenYaw)
+		if isOld then
+			return fresh
+		end
+	end
+	humanoid:SetAttribute("CombatLookSeen", look)
+	humanoid:SetAttribute("CombatLookYaw", yaw)
+	return look
+end
+
 local function isShotOwnerActive(shot: ActiveShot): boolean
 	return shot.attacker.Parent == Players
 		and shot.attacker.Character == shot.character
@@ -193,7 +216,8 @@ local function simulatePlayer(
 		bloom = math.max(0, bloom - bloomTuning.recovery * dt)
 		humanoid:SetAttribute("CombatBloom", bloom)
 	end
-	local direction = aim(context)
+	local look = aim(context)
+	local direction = if look then throughAim(humanoid, root, look) else nil
 	-- Separate weapon prediction from the character root's animation and health attributes.
 	local fired, rawShotADS = WeaponState.step(humanoid, Config.Weapons, {
 		fire = direction ~= nil and read(context, "CombatShoot") == true,

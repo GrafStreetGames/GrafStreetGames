@@ -4,6 +4,7 @@
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 
+local PortalRegistry = require(game:GetService("ReplicatedStorage").Shared.PortalRegistry)
 local PortalView = require(game:GetService("ReplicatedStorage").Shared.Config.PortalView)
 local portalState = require(game:GetService("ReplicatedStorage").Shared.PortalState)
 
@@ -39,7 +40,7 @@ end
 local reason = Instance.new("TextLabel")
 reason.Name = "Reason"
 reason.AnchorPoint = Vector2.new(0.5, 0)
-reason.Position = UDim2.new(0.5, 0, 0.5, 36)
+reason.Position = UDim2.new(0.5, 0, 0.5, PortalView.RefusedTextOffset)
 reason.Size = UDim2.fromOffset(420, 24)
 reason.BackgroundTransparency = 1
 reason.Font = Enum.Font.GothamMedium
@@ -59,7 +60,27 @@ local seenRoot: BasePart? = nil
 local seenAt = 0
 local shownCount = 0 -- so only the latest refusal's timer hides the cue
 
+local seenOwn: { [BasePart]: CFrame } = {}
+
+-- Whether one of your own portals has just been placed or moved.
+local function hasPlaced(): boolean
+	local own: { [BasePart]: CFrame } = {}
+	local placed = false
+	for _, portal in PortalRegistry.getPlaced() do
+		if portal.part:GetAttribute("OwnerId") == Players.LocalPlayer.UserId then
+			own[portal.part] = portal.cframe
+			placed = placed or seenOwn[portal.part] ~= portal.cframe
+		end
+	end
+	seenOwn = own
+	return placed
+end
+
 function RefusedCue.update()
+	if hasPlaced() then
+		gui.Enabled = false
+		shownCount += 1
+	end
 	local character = Players.LocalPlayer.Character
 	local root = if character then character:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
 	if not root then

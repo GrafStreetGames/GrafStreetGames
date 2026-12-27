@@ -11,9 +11,18 @@ local walls = {} -- { min, max, instance }
 local workspace = {}
 
 -- Axis-aligned boxes. A ray that starts inside one passes out of it, as in Roblox.
-function workspace:Raycast(origin, displacement)
+function workspace:Raycast(origin, displacement, params)
 	local best
 	for _, wall in walls do
+		if params then
+			if params.FilterType == roblox.Enum.RaycastFilterType.Include then
+				if not table.find(params.FilterDescendantsInstances, wall.instance) then
+					continue
+				end
+			elseif params.ExcludeInstances and table.find(params.ExcludeInstances, wall.instance) then
+				continue
+			end
+		end
 		local enter, leave, axis = -math.huge, math.huge, "X"
 		for _, key in { "X", "Y", "Z" } do
 			local o, d = origin[key], displacement[key]
@@ -277,5 +286,52 @@ local beside = PortalShots.fromEye({ a, b }, Vector3.new(0.4, 0, 8), Vector3.new
 assert(beside == Vector3.new(-0.2, 1.5, 8), "beside the opening")
 local backwards = PortalShots.fromEye({ a, b }, Vector3.new(500, 0, 0.4), Vector3.new(500, 1.5, -0.2), Z)
 near(backwards, PortalMath.transform(b.cframe, a.cframe) * Vector3.new(500, 1.5, -0.2), 1e-4, "out backwards")
+
+-- Someone standing in the exit's opening, across its plane: the round comes out inside their body.
+walls = {}
+local exitWall = {
+	min = Vector3.new(498, -20, -1),
+	max = Vector3.new(502, 20, 0),
+	instance = { Parent = nil, FindFirstAncestorWhichIsA = function() end },
+}
+local function body(centre, depth)
+	return {
+		min = Vector3.new(498, -5, centre - depth / 2),
+		max = Vector3.new(502, 5, centre + depth / 2),
+		instance = root,
+	}
+end
+for _, at in { 0, 0.2, 0.4 } do
+	for _, rate in { 30, 60, 120 } do
+		walls = { exitWall, body(at, 1) }
+		local round, struck, result = fire(Vector3.new(30, 0, 0), -X, { a, b }, 1 / rate)
+		assert(struck == root and result, `a body {at} in front of the exit is hit`)
+		near(round.traveled, 30, 0.05, "no distance added for a body on the plane")
+		assert(result.direction:Dot(-Z) > 0.99, "hit direction points back at the exit")
+		assert(#round.crossings == 1, "the tracer still hops")
+	end
+end
+-- Also when the trip uses up the last of the range.
+walls = { exitWall, body(0.2, 1) }
+local short = table.clone(weapon)
+short.range = 30.05
+local _, atEnd = fire(Vector3.new(30, 0, 0), -X, { a, b }, 1 / 60, short)
+assert(atEnd == root, "hit at the very end of the range")
+-- Wholly behind the exit's plane, and behind its wall: not hit.
+for _, at in { -0.6, -2 } do
+	walls = { body(at, 1), exitWall }
+	local _, struck = fire(Vector3.new(30, 0, 0), -X, { a, b }, 1 / 60)
+	assert(not struck, `a body at {at} is behind the exit and safe`)
+end
+walls = {}
+
+-- The aim just after a trip: the old one is turned, one the camera already turned is left alone.
+local old = Vector3.new(0, 0, -1)
+local fresh, isOld = PortalShots.freshLook(old, old, math.pi)
+assert(isOld and fresh:Dot(Z) > 0.999, "old aim is turned")
+local nudged, stillOld = PortalShots.freshLook(Vector3.new(0.1, 0, -1).Unit, old, math.pi / 2)
+assert(stillOld and nudged:Dot(-X) > 0.99, "old aim with the mouse moving")
+local turned, again = PortalShots.freshLook(Z, old, math.pi)
+assert(not again and turned == Z, "a camera that has turned is left alone")
 
 print("Portal shot checks passed")

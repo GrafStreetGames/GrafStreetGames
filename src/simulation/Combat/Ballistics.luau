@@ -48,6 +48,43 @@ local function sampleCone(aim: CFrame, spread: number, area: number, angle: numb
 	return (aim:VectorToWorldSpace(Vector3.new(sine * math.cos(angle), sine * math.sin(angle), -cosine)))
 end
 
+-- The body part, if any, that `point` on an exit's plane is inside of: someone standing in the opening. A shot
+-- coming out there starts inside that part, so an ordinary ray never sees it. Walls don't count.
+local function bodyAt(point: Vector3, direction: Vector3, excluded: { Instance }): RaycastResult?
+	local reach = PortalConfig.ExitProbe
+	local behind = point - direction * reach
+	-- A list of our own: what is skipped here still stops the rest of the shot.
+	local skipped = table.clone(excluded)
+	local params = RaycastParams.new()
+	local alone = RaycastParams.new()
+	alone.FilterType = Enum.RaycastFilterType.Include
+	for _ = 1, PortalConfig.ExitProbeParts do
+		params.ExcludeInstances = skipped
+		local result = workspace:Raycast(behind, direction * reach, params)
+		if not result then
+			return nil
+		end
+		local part = result.Instance
+		local model = part.Parent
+		if model and model:IsA("Model") and model:FindFirstChildOfClass("Humanoid") then
+			-- It spans the point only if a ray back from ahead reaches its far side before getting there. Otherwise
+			-- it is wholly behind the plane, as someone on the other side of the exit's wall is.
+			alone.FilterDescendantsInstances = { part }
+			if workspace:Raycast(point + direction * reach, -direction * reach, alone) then
+				return {
+					Instance = part,
+					Position = point,
+					Distance = 0,
+					Normal = result.Normal,
+					Material = result.Material,
+				} :: any
+			end
+		end
+		table.insert(skipped, part)
+	end
+	return nil
+end
+
 -- One straight piece of flight, carried on through linked portals. The result has the total path length and the final
 -- incident direction, so falloff and incoming fire indicators agree.
 local function resolvePath(
@@ -72,7 +109,10 @@ local function resolvePath(
 			params.ExcludeInstances = excluded
 		end
 	end
-	return PortalMath.cast(portals, origin, displacement, raycast, maxHops)
+	local function atExit(point: Vector3, direction: Vector3): RaycastResult?
+		return bodyAt(point, direction, excluded)
+	end
+	return PortalMath.cast(portals, origin, displacement, raycast, maxHops, atExit)
 end
 
 local function damageAt(weapon: Weapon, distance: number, headshot: boolean): number

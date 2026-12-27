@@ -68,4 +68,5 @@ return table.freeze({
 	}),
 	RefusedTextColor = Color3.fromRGB(255, 255, 255),
 	RefusedTextTime = 1.2,
+	RefusedTextOffset = 70, -- pixels below the screen's centre, clear of the hit result
 })

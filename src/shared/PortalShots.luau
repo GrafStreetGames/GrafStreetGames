@@ -41,6 +41,18 @@ function PortalShots.open(attacker: Player, placed: { any }): { PortalMath.Porta
 	return open
 end
 
+-- The camera turns only on the next drawn frame, so just after a trip the aim can still be the one from before.
+-- `seen` is the last aim taken as current and `turned` how far portals have turned the player since, in radians.
+-- Returns the aim to use, and whether it was still the old one.
+function PortalShots.freshLook(look: Vector3, seen: Vector3, turned: number): (Vector3, boolean)
+	local turn = CFrame.Angles(0, turned, 0)
+	-- Closer to the old aim than to the old aim turned: the camera has not turned yet. The mouse may have moved.
+	if look:Dot(seen) <= look:Dot(turn * seen) then
+		return look, false
+	end
+	return turn * look, true
+end
+
 -- Where a shot really starts. The eye is ahead of the body's middle, so it can be through a portal's plane while the
 -- body is still in front of it (or the other way round, walking out backwards). The shot then leaves from the far side.
 function PortalShots.fromEye(

@@ -133,9 +133,9 @@ local function moveOff(attempt: Attempt, other: PortalMath.Portal): Vector3
 end
 
 -- The parts that would hold the portal here, or nil if it may not go here.
-local function validate(attempt: Attempt, others: { PortalMath.Portal }): Walls?
+local function validate(attempt: Attempt, others: { PortalMath.Portal }, slide: number): Walls?
 	local wall, centre, front = attempt.wall, attempt.centre, -Vector3.zAxis
-	if centre.Magnitude > Config.MaxSlide + EDGE then
+	if centre.Magnitude > slide + EDGE then
 		return nil
 	end
 	-- Nothing between here and the aim point. This also rules out having slid inside something.
@@ -167,6 +167,24 @@ local function validate(attempt: Attempt, others: { PortalMath.Portal }): Walls?
 		end
 	end
 	return walls
+end
+
+-- Lowers a spot that already fits onto a floor just below it. The spot stays where it was if that doesn't fit too.
+local function snapToFloor(attempt: Attempt, others: { PortalMath.Portal }, walls: Walls): Walls
+	local bottom = attempt.centre - Vector3.yAxis * (HALF.Y - EDGE) - Vector3.zAxis * SKIN
+	local floor = cast(attempt, bottom, -Vector3.yAxis * (Config.FloorSnap + EDGE))
+	local gap = if floor then floor.Distance - EDGE else 0
+	if gap <= SETTLED then
+		return walls
+	end
+	local before = attempt.centre
+	attempt.centre -= Vector3.yAxis * gap
+	-- The drop comes on top of MaxSlide: a slide to a corner has nearly used that up.
+	local lowered = validate(attempt, others, Config.MaxSlide + Config.FloorSnap)
+	if not lowered then
+		attempt.centre = before
+	end
+	return lowered or walls
 end
 
 -- Where the portal would go when aiming from `origin` along `direction`, and the wall parts it would be on. When there is
@@ -213,9 +231,12 @@ function Placement.find(
 			end
 		end
 		if (attempt.centre - before).Magnitude < SETTLED then
-			local walls = validate(attempt, others)
+			local walls = validate(attempt, others, Config.MaxSlide)
 			if not walls then
 				break
+			end
+			if requireMarked then
+				walls = snapToFloor(attempt, others, walls)
 			end
 			return attempt.wall * CFrame.new(attempt.centre), walls, nil
 		end

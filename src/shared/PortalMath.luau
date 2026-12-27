@@ -66,12 +66,15 @@ end
 -- Start shots at the eye, not the muzzle: a muzzle can poke through a portal's plane, and from behind it doesn't count.
 -- `params` applies to the whole path, so a filter that excludes the shooter also stops them hitting themselves.
 -- After `maxHops` portals the next one is treated as solid, so facing portals can't loop forever.
+-- A ray ignores what it starts inside, and every piece after a portal starts on the exit's plane. `atExit` answers
+-- for whatever spans that point: what it returns ends the cast there, with no distance added.
 function PortalMath.cast(
 	portals: { Portal },
 	origin: Vector3,
 	displacement: Vector3,
 	raycast: (origin: Vector3, displacement: Vector3) -> RaycastResult?,
-	maxHops: number
+	maxHops: number,
+	atExit: ((origin: Vector3, direction: Vector3) -> RaycastResult?)?
 ): CastResult
 	local remaining = displacement.Magnitude
 	local direction = if remaining > 0 then displacement.Unit else Vector3.zero
@@ -132,6 +135,19 @@ function PortalMath.cast(
 		table.insert(crossings, { entry = nearest, exit = exit, distance = travelled })
 		remaining -= nearestDistance
 		hops += 1
+
+		local spanning = if atExit then atExit(origin, direction) else nil
+		if spanning then
+			table.insert(segments, { from = origin, to = origin })
+			return {
+				hit = spanning,
+				position = origin,
+				direction = direction,
+				distance = travelled,
+				segments = segments,
+				crossings = crossings,
+			}
+		end
 	end
 
 	return {
