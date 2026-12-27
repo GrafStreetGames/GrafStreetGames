@@ -12,6 +12,7 @@ local Config =
 	require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("CityMotion"))
 local Group = require("./Group")
 local Shuttles = require("./Shuttles")
+local Sky = require("./Sky")
 
 local groups: { Group.Group } = {}
 local partList: { BasePart } = {}
@@ -52,6 +53,7 @@ end
 
 Shuttles.start()
 Ambience.start()
+Sky.start()
 
 -- Average script time of a frame in milliseconds, written on the script once a second, to be read while testing.
 local spent, frames, since = 0, 0, os.clock()
@@ -121,6 +123,7 @@ RunService.PreRender:Connect(function(step: number)
 	move()
 	debug.profilebegin("CityLife")
 	Shuttles.step()
+	Sky.step(step)
 	Ambience.step(step)
 	debug.profileend()
 	spent += os.clock() - before
