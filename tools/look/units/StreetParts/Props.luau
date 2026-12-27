@@ -1,8 +1,9 @@
 --!strict
--- Things standing on the plaza: lamps, monument, food stall, vehicle, planters, benches, crates, bins, fire, barriers.
+-- Things standing on the plaza: lamps, canopy, people, food stall, vehicle, planters, benches, crates, bins, fire, barriers.
 local Kit = require("../../kit")
 local Palette = require("../../palette")
 local Plan = require("../../plan")
+local Rails = require("../../rails")
 local Shapes = require("./Shapes")
 
 type Kit = Kit.Kit
@@ -12,103 +13,105 @@ local gui = Palette.gui
 
 -- Lamps whose light throws hard shadows. The others only fill.
 local SHADOW_LAMPS = { [1] = true, [2] = true, [3] = true, [4] = true }
-local LAMP_LIGHT = { range = 40, brightness = 0.65 }
+local LAMP_LIGHT = { range = 44, brightness = 0.95 }
+local LANTERN = { fins = 6, pitch = 0.62, wide = 1.3 }
 
-local function lamp(kit: Kit, x: number, z: number, heads: number, shadows: boolean)
-	-- Foot with a glowing skirt, then a post that tapers in steps, with collars.
-	kit:box(x - 1.75, 0, z - 1.75, 3.5, 0.4, 3.5, "steel")
-	kit:glow(x - 1.5, 0.4, z - 1.5, 3, 0.25, 3, "amber", { detail = true })
-	kit:box(x - 1.25, 0.65, z - 1.25, 2.5, 2.1, 2.5, "wallBlue", soft)
-	kit:box(x - 1.5, 2.75, z - 1.5, 3, 0.5, 3, "trim", soft)
-	kit:box(x - 1, 3.25, z - 1, 2, 1.8, 2, "wallSlate", soft)
-	kit:box(x - 0.6, 5.05, z - 0.6, 1.2, 4.4, 1.2, "steel", soft)
-	kit:box(x - 0.95, 6, z - 0.95, 1.9, 0.4, 1.9, "trimLight", soft)
-	kit:box(x - 0.95, 8.6, z - 0.95, 1.9, 0.5, 1.9, "trimLight", soft)
-	kit:box(x - 0.75, 9.45, z - 0.75, 1.5, 1, 1.5, "brass", soft)
-	local reach = if heads == 3 then 3.2 else 2.5
-	-- Arms climb outwards in half-stud steps.
-	for _, side in { -1, 1 } do
-		for step = 0, 3 do
-			local from = 0.5 + step * (reach - 0.4) / 4
-			local long = (reach - 0.4) / 4 + 0.25
-			kit:box(
-				if side > 0 then x + from else x - from - long,
-				9.9 + step * 0.5,
-				z - 0.4,
-				long,
-				0.6,
-				0.8,
-				"brass",
-				soft
-			)
+-- Two unequal posts carry a crooked beam. A louvred lantern hangs between them: thin light between dark fins,
+-- so the eye sees a soft striped glow and not a white block.
+local function lamp(kit: Kit, x: number, z: number, high: number, shadows: boolean)
+	kit:box(x - 2.1, 0, z - 0.9, 4.2, 0.5, 1.8, "steel")
+	kit:box(x - 1.8, 0.5, z - 0.6, 1, 1.4, 1.2, "wallSlate", soft)
+	kit:box(x - 1.5, 1.9, z - 0.3, 0.5, high - 1.9, 0.6, "steel", soft)
+	kit:box(x + 1.1, 0.5, z - 0.25, 0.4, high - 2.1, 0.5, "steel", soft)
+	kit:box(x - 2.4, high, z - 0.4, 4.4, 0.45, 0.8, "trimLight", soft)
+	kit:box(x + 0.6, high - 1.6, z - 0.35, 1.2, 0.4, 0.7, "trimLight", soft)
+	kit:box(x + 1.55, high - 1.2, z - 0.3, 0.4, 1.2, 0.6, "trimLight", soft)
+	kit:box(x - 1, 4.4, z - 0.15, 2.1, 0.3, 0.3, "steel", soft)
+	local low = high - 0.9 - LANTERN.fins * LANTERN.pitch
+	kit:box(x - 0.15, high - 0.9, z - 0.15, 0.3, 0.9, 0.3, "steel", soft)
+	for fin = 0, LANTERN.fins do
+		local wide = LANTERN.wide + (if fin % 3 == 1 then 0.4 else 0)
+		kit:box(x - wide / 2 - 0.05, low + fin * LANTERN.pitch, z - wide / 2, wide, 0.22, wide, "trim", soft)
+		if fin < LANTERN.fins then
+			local core = LANTERN.wide - 0.4
+			local colour = if fin % 3 == 2 then "amberHot" else "lamp"
+			local y = low + fin * LANTERN.pitch + 0.22
+			kit:glow(x - core / 2, y, z - core / 2, core, 0.4, core, colour, { detail = true })
 		end
 	end
-	local spots = { { -reach, 12 }, { reach, 12 } }
-	if heads == 3 then
-		table.insert(spots, { 0, 13 })
-		kit:box(x - 0.4, 10.45, z - 0.4, 0.8, 2.6, 0.8, "brass", soft)
-	end
-	for _, spot in spots do
-		local cx, y = x + spot[1], spot[2]
-		kit:box(cx - 0.75, y - 0.4, z - 0.75, 1.5, 0.4, 1.5, "brass", soft)
-		kit:glow(cx - 1, y, z - 1, 2, 0.5, 2, "orangeHot", { detail = true, mirror = true })
-		kit:glow(cx - 1.25, y + 0.5, z - 1.25, 2.5, 1.1, 2.5, "lamp", { detail = true, mirror = true })
-		kit:glow(cx - 1, y + 1.6, z - 1, 2, 0.4, 2, "amberHot", { detail = true })
-		kit:box(cx - 0.75, y + 2, z - 0.75, 1.5, 0.35, 1.5, "brass", soft)
-		kit:box(cx - 0.3, y + 2.35, z - 0.3, 0.6, 0.4, 0.6, "brass", soft)
-	end
-	kit:light(x, 11.2, z, "lamp", LAMP_LIGHT.range, LAMP_LIGHT.brightness, { shadows = shadows })
-	kit:haze(x - 4, 8.5, z - 4, 8, 7, 8, "lamp", 14, 14, 0.93)
+	kit:light(x, low - 0.6, z, "lamp", LAMP_LIGHT.range, LAMP_LIGHT.brightness, { shadows = shadows })
+	-- Air around the lamp: a tight halo, a wide faint one, and the cone that falls through the rain.
+	kit:haze(x - 2, low - 1, z - 2, 4, 5, 4, "lamp", 8, 9, 0.9)
+	kit:haze(x - 5, low - 5, z - 5, 10, 10, 10, "lamp", 20, 10, 0.945)
+	kit:beam({ x, low + 1, z }, { x, 0, z }, 2, 17, "lamp", 0.9)
 end
 
--- Four fins that lean on a core and break off at different heights, over a round stepped basin.
-local function monument(kit: Kit)
-	kit:group("Monument")
-	local m = Plan.monument
-	local r = m.radius
-	kit:voxels(m.x - r, 0, m.z - r, 1, { r * 2, 3, r * 2 }, function(cx, cy, cz)
-		local u, v = cx + 0.5 - r, cz + 0.5 - r
-		local far = math.sqrt(u * u + v * v)
-		if far > r or (cy == 2 and far < r - 2) or (cy == 1 and far > r - 0.9) then
-			return nil
+-- One plate of the canopy, a stepped disc.
+local function disc(kit: Kit, x: number, y: number, z: number, radius: number, colour: string)
+	kit:voxels(x - radius, y, z - radius, 1, { radius * 2, 1, radius * 2 }, function(cx, _, cz)
+		local u, v = cx + 0.5 - radius, cz + 0.5 - radius
+		return if u * u + v * v < radius * radius then colour else nil
+	end, { shadow = true })
+end
+
+-- The shelter in the middle of the plaza: a crooked trunk with wide plates at five heights, lit from below.
+local function canopy(kit: Kit)
+	kit:group("Canopy")
+	local x, z = Plan.canopy.x, Plan.canopy.z
+	-- Square bed with a seat around it, one corner cut away.
+	kit:box(x - 6, 0, z - 6, 12, 0.8, 8, "wallGrey")
+	kit:box(x - 6, 0, z + 2, 8, 0.8, 4, "wallGrey")
+	kit:box(x - 5, 0.8, z - 5, 10, 0.9, 6.4, "wallSlate")
+	kit:box(x - 5, 0.8, z + 1.4, 6.4, 0.9, 3.6, "wallSlate")
+	kit:glow(x - 5.6, 0.8, z + 5.1, 7.2, 0.2, 0.2, "ember", { detail = true })
+	kit:glow(x + 5.1, 0.8, z - 5.6, 0.2, 0.2, 7.2, "ember", { detail = true })
+	-- Trunk: three strands that step sideways past each other.
+	local lean = { 0, 0.5, 0.5, 1, 0.5, 0, -0.5 }
+	for step, off in lean do
+		local y = 1.7 + (step - 1) * 2.6
+		kit:box(x - 1.2 + off, y, z - 1.2, 1.4, 2.7, 1.4, if step % 2 == 0 then "brass" else "wood")
+		kit:box(x + 0.1 - off, y, z - 0.4, 1.2, 2.7, 1.2, if step % 2 == 0 then "wood" else "wallRust")
+		kit:box(x - 0.5, y, z + 0.3 + off * 0.6, 1, 2.7, 1, "steel", detail)
+	end
+	-- Plates: offset to all sides, each carried by a bracket from the trunk.
+	for index, plate in
+		{ { -4, 9, 2, 6 }, { 4, 11, -2, 5 }, { -1, 13.5, -4, 5 }, { 2, 16, 3, 6 }, { -1, 19, 0, 4 } }
+	do
+		local px, py, pz, radius = x + plate[1], plate[2], z + plate[3], plate[4]
+		disc(kit, px, py, pz, radius, if index % 2 == 0 then "wallRust" else "steelRed")
+		kit:box(
+			px - radius + 2,
+			py + 1,
+			pz - radius + 2,
+			radius * 2 - 4,
+			0.6,
+			radius * 2 - 4,
+			"brass",
+			detail
+		)
+		kit:box(
+			math.min(x, px) - 0.4,
+			py - 0.7,
+			math.min(z, pz) - 0.4,
+			math.abs(px - x) + 0.8,
+			0.7,
+			0.8,
+			"steel",
+			detail
+		)
+		kit:box(px - 0.4, py - 0.7, math.min(z, pz) - 0.4, 0.8, 0.7, math.abs(pz - z) + 0.8, "steel", detail)
+		if index < 5 then
+			-- Small lights hang below the rim.
+			for spot = 0, 2 do
+				local turn = (spot * 2.1 + index) % 6.28
+				local lx, lz = px + math.cos(turn) * (radius - 1.6), pz + math.sin(turn) * (radius - 1.6)
+				local drop = 0.8 + spot * 0.5
+				kit:box(lx - 0.07, py - drop, lz - 0.07, 0.14, drop, 0.14, "black", soft)
+				kit:glow(lx - 0.2, py - drop - 0.5, lz - 0.2, 0.4, 0.5, 0.4, "amberHot", { detail = true })
+			end
 		end
-		-- Upright planks: two browns that change every other cell around the ring.
-		return if cy < 2 and (cx * 3 + cz * 5) % 7 < 3 then "wallBrown" else "wood"
-	end)
-	kit:box(m.x - 3.5, 2, m.z - 3.5, 7, 2, 7, "wallSlate")
-	kit:box(m.x - 2.5, 4, m.z - 2.5, 5, 2, 5, "wallBlue")
-	kit:box(m.x - 1, 6, m.z - 1, 2, 23, 2, "trim")
-	kit:box(m.x - 1.5, 29, m.z - 1.5, 3, 1.5, 3, "wallSlate", detail)
-	kit:glow(m.x - 0.5, 30.5, m.z - 0.5, 1, 0.6, 1, "cyanHot", { detail = true })
-	for index, fin in { { -4, -1, 27 }, { 2.5, -1, 22 }, { -0.75, -4, 18 }, { -0.75, 2.5, 25 } } do
-		local alongX = index <= 2
-		for step = 0, 4 do
-			local high = fin[3] / 5
-			local lean = step * 0.3 * (if index % 2 == 1 then 1 else -1)
-			local fx = m.x + fin[1] + (if alongX then lean else 0)
-			local fz = m.z + fin[2] + (if alongX then 0 else lean)
-			kit:box(
-				fx,
-				4 + step * high,
-				fz,
-				1.5,
-				high,
-				if alongX then 2 else 1.5,
-				if step % 2 == 0 then "wallBlue" else Shapes.shade("wallBlue", 1.35)
-			)
-		end
-		kit:box(m.x + fin[1] - 0.25, 4, m.z + fin[2] - 0.25, 2, 0.8, 2.5, "trimLight", detail)
 	end
-	for _, y in { 11, 19 } do
-		kit:box(m.x - 4.6, y, m.z - 4.6, 9.2, 0.6, 0.6, "steel", detail)
-		kit:box(m.x - 4.6, y, m.z + 4, 9.2, 0.6, 0.6, "steel", detail)
-		kit:box(m.x - 4.6, y, m.z - 4, 0.6, 0.6, 8, "steel", detail)
-		kit:box(m.x + 4, y, m.z - 4, 0.6, 0.6, 8, "steel", detail)
-	end
-	for _, side in { -1.3, 1.05 } do
-		kit:glow(m.x + side, 6, m.z + 1, 0.25, 21, 0.25, "blue", { detail = true, mirror = true })
-	end
-	kit:light(m.x + 1, 6, m.z + 7.5, "blue", 24, 0.8)
+	kit:light(x - 2, 7.6, z + 4, "lamp", 26, 0.9)
 end
 
 local function stall(kit: Kit)
@@ -190,19 +193,19 @@ local function stall(kit: Kit)
 	end
 	kit:box(x - 1.8, 10.6, z + 8.5, wide + 3.6, 0.5, 0.4, "trimLight", detail)
 	kit:glow(x - 1.3, 10.4, z + 8.4, wide + 2.6, 0.2, 0.3, "lampSoft", { detail = true, mirror = true })
-	kit:glow(x + 3.5, 9.15, z + 2, 6, 0.25, 2, "amberHot", { detail = true, mirror = true })
+	kit:glow(x + 3.5, 9.5, z + 2, 6, 0.25, 2, "amberHot", { detail = true, mirror = true })
 	-- Chimney with a cap, crooked by one step.
 	kit:box(x + 2, 9.8, z + 1.4, 1.2, 3, 1.2, "steel", detail)
 	kit:box(x + 2.4, 12.8, z + 1.4, 1.2, 2, 1.2, "steel", detail)
 	kit:box(x + 2, 14.8, z + 1, 2, 0.4, 2, "trimLight", detail)
 	-- String lights from the canopy to the lamp post.
-	local from, to = { x + wide + 1, 10, z + 7 }, { -24, 9, 23.5 }
-	Shapes.string(kit, from, to, 2.4)
+	local from, to = { x + wide + 1, 10.9, z + 7 }, { -24, 9.5, 24 }
+	Rails.cable(kit, from, to, 2.4, 0.2, "black")
 	for bulb = 1, 6 do
 		local a = bulb / 7
 		kit:glow(
 			from[1] + (to[1] - from[1]) * a - 0.25,
-			from[2] + (to[2] - from[2]) * a - 2.4 * 4 * a * (1 - a) - 0.7,
+			from[2] + (to[2] - from[2]) * a - 2.4 * 4 * a * (1 - a) - 0.55,
 			from[3] + (to[3] - from[3]) * a - 0.25,
 			0.5,
 			0.6,
@@ -286,8 +289,9 @@ local function vehicle(kit: Kit)
 	for _, z in { 0.8, 5.7 } do
 		kit:glow(x0 - 0.15, y0 + 1.6, z0 + z, 0.2, 0.6, 1.5, "lampSoft", { detail = true })
 	end
-	kit:glow(x0 + 9, y0 + 6.05, z0 + 5.2, 1.5, 0.25, 0.8, "amber", { detail = true })
-	kit:box(x0 + 11.5, y0 + 5.6, z0 + 1.6, 0.25, 3, 0.25, "steel", soft)
+	kit:box(x0 + 9.2, y0 + 4.6, z0 + 5.3, 1.1, 1.4, 0.6, "trim", soft)
+	kit:glow(x0 + 9, y0 + 6, z0 + 5.2, 1.5, 0.25, 0.8, "amber", { detail = true })
+	kit:box(x0 + 11.5, y0 + 4.8, z0 + 1.6, 0.25, 3.8, 0.25, "steel", soft)
 	kit:box(x0 + 13, y0 + 5, z0 + 2.5, 3, 0.8, 3, "wood", detail)
 	for _, x in { 2, 14 } do
 		kit:box(x0 + x, 0, z0 + 1.5, 1.5, 0.9, 1, "steel", detail)
@@ -422,7 +426,6 @@ local function clutter(kit: Kit)
 			{ -88, 0, 34, 6 },
 			{ -80, 0, 36, 5 },
 			{ -87, 5.1, 34.4, 4 },
-			{ -104, 0, 44, 7 },
 		} :: { { number } }
 	do
 		local pick = Shapes.hash(c[1], c[2], c[3])
@@ -473,7 +476,7 @@ local function clutter(kit: Kit)
 			{ 0.9, 3.1, 0.7, 0.8, 0.9, "orange" },
 			{ 0.7, 3.7, 0.9, 0.5, 0.6, "amberHot" },
 			{ 1.2, 4.3, 0.9, 0.35, 0.5, "orange" },
-			{ 0.6, 5.1, 1.2, 0.25, 0.25, "orange" },
+			{ 1.3, 4.75, 1.1, 0.25, 0.3, "orange" },
 		}
 	do
 		kit:glow(
@@ -542,28 +545,104 @@ local function edges(kit: Kit)
 	local east, south = plaza.x + plaza.w, plaza.z + plaza.d
 	-- East rail along the drop, in unequal runs with stone posts, and the south rail.
 	local z = plaza.z - 2
-	for index, long in { 21, 34, 17, 38, 26 } do
+	for index, long in { 21, 34, 17, 38, 26, 12 } do
 		kit:box(east - 1.6, 0, z, 1.6, 4.4, 1.6, "wallGrey")
 		kit:box(east - 1.8, 4.4, z - 0.2, 2, 0.4, 2, "trimLight", detail)
 		if index % 2 == 1 then
 			kit:glow(east - 1.7, 3.6, z - 0.1, 1.8, 0.3, 1.8, "amber", { detail = true })
 		end
-		Shapes.rail(kit, "z", east - 1.2, 0, z + 1.6, long - 1.6, 6, true)
+		-- From one stone post into the next.
+		local last = index == 6
+		Rails.run(kit, {
+			{ east - 0.8, 0, z + 1.4 },
+			{ east - 0.8, 0, if last then south - Rails.edge else z + long + 0.2 },
+		}, { gap = 6, from = "wall", to = if last then "post" else "wall" })
 		z += long
 	end
-	Shapes.rail(kit, "z", east - 0.8, 0, z, south - z, 6, true)
-	Shapes.rail(kit, "x", Plan.podium.x, 0, south - 0.8, Plan.podium.w, 8)
-	Shapes.rail(kit, "z", Plan.podium.x, 0, 28, south - 29, 8)
+	local west = Plan.podium.x + Rails.edge
+	Rails.run(kit, { { west, 0, 28 }, { west, 0, south - Rails.edge } }, { gap = 8 })
+	-- The south edge is open only between the houses. The eastern piece carries on from the rail along the drop.
+	local back = south - Rails.edge
+	for _, open in { { -63, 19 }, { -18, 16 } } do
+		Rails.run(
+			kit,
+			{ { open[1] + Rails.edge, 0, back }, { open[1] + open[2] - Rails.edge, 0, back } },
+			{ gap = 5 }
+		)
+	end
+	Rails.run(kit, { { east - 0.8, 0, back }, { 22 + Rails.edge, 0, back } }, { gap = 5, from = "joined" })
 	-- Low lit kerb along the drop.
 	kit:box(east - 3.2, 0, plaza.z, 0.6, 0.4, 136, "kerb")
+end
+
+-- {x, floor, z, facing, coat, umbrella}. Facing is the side they look to.
+local PEOPLE: { { any } } = {
+	{ -35, 0, 9.5, "-z", "wallBlue", false },
+	{ -31.6, 0, 10, "-z", "wallGrey", true },
+	{ -48, 0.5, -14, "-x", "trim", true },
+	{ -3, 0, -34, "+z", "wallRust", false },
+	{ 0.4, 0, -33, "-x", "trim", false },
+	{ 11, 0, -88, "+z", "wallSlate", true },
+	{ -26, 0, 58, "+x", "wallBrown", true },
+	{ 12, 0, 66, "-z", "trim", false },
+	{ 79.6, 36, -8, "+z", "wallSlate", true },
+	{ 76, 36, -56, "+z", "trim", false },
+}
+
+-- Passers-by for scale: coats, hoods and umbrellas in dark cloth. They only stand; nothing can hit them.
+local function people(kit: Kit)
+	kit:group("People")
+	for index, who in PEOPLE do
+		local x: number, y: number, z: number, coat: string = who[1], who[2], who[3], who[5]
+		local along = who[4] == "+x" or who[4] == "-x"
+		local front = if who[4] == "+x" or who[4] == "+z" then 1 else -1
+		-- across is the side of the body, ahead the way it looks.
+		local function piece(
+			across: number,
+			up: number,
+			ahead: number,
+			w: number,
+			h: number,
+			d: number,
+			c: any
+		)
+			local a, b = across - w / 2, ahead * front - d / 2
+			kit:box(
+				x + (if along then b else a),
+				y + up,
+				z + (if along then a else b),
+				if along then d else w,
+				h,
+				if along then w else d,
+				c,
+				detail
+			)
+		end
+		local pale = Shapes.shade(coat, 1.5)
+		piece(-0.45, 0, 0.1, 0.6, 2, 0.7, "trim")
+		piece(0.45, 0, -0.15, 0.6, 2, 0.7, "trim")
+		piece(0, 1.6, 0, 1.7, 1.1, 1.1, coat)
+		piece(0, 2.7, 0, 1.9, 1.5, 1, pale)
+		piece(-1.15, 2.2, 0.1, 0.45, 1.8, 0.6, coat)
+		piece(1.15, if who[6] then 3 else 2.2, 0.3, 0.45, if who[6] then 1.1 else 1.8, 0.7, coat)
+		piece(0, 4.2, 0, 1, 1, 1, if index % 3 == 0 then "wood" else coat)
+		piece(0, 4.35, 0.42, 0.7, 0.55, 0.3, { 122, 84, 66 })
+		if who[6] then
+			piece(1.15, 3.6, 0.5, 0.15, 3.2, 0.15, "steel")
+			piece(0.7, 6.2, 0.3, 4, 0.35, 4, if index % 2 == 0 then "steelRed" else "wallBlue")
+			piece(0.7, 6.55, 0.3, 2.6, 0.35, 2.6, if index % 2 == 0 then "steelRed" else "wallBlue")
+			piece(0.7, 6.9, 0.3, 1.2, 0.3, 1.2, "trim")
+		end
+	end
 end
 
 return function(kit: Kit)
 	kit:group("Lamps")
 	for index, post in Plan.lamps do
-		lamp(kit, post.x, post.z, post.heads, SHADOW_LAMPS[index] or false)
+		lamp(kit, post.x, post.z, post.height, SHADOW_LAMPS[index] or false)
 	end
-	monument(kit)
+	canopy(kit)
+	people(kit)
 	stall(kit)
 	vehicle(kit)
 	kit:group("Planters")

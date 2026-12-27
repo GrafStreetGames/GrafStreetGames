@@ -48,9 +48,9 @@ Ambient.lanes = {
 		speed = 27,
 	},
 	crossNorth = { points = { { -460, -212 }, { 460, -212 } }, y = 74, corner = 0, speed = 34 },
-	plazaTurn = { points = { { -460, -75 }, { 50, -75 }, { 50, 330 } }, y = 72, corner = 30, speed = 26 },
-	roadNorth = { points = { { 55, 300 }, { 55, -262 } }, y = 7.5, corner = 0, speed = 44 },
-	roadSouth = { points = { { 45, -262 }, { 45, 300 } }, y = 7.5, corner = 0, speed = 44 },
+	plazaTurn = { points = { { -460, -75 }, { 50, -75 }, { 50, 185 } }, y = 72, corner = 30, speed = 26 },
+	roadNorth = { points = { { 55, 205 }, { 55, -262 } }, y = 7.5, corner = 0, speed = 44 },
+	roadSouth = { points = { { 45, -262 }, { 45, 205 } }, y = 7.5, corner = 0, speed = 44 },
 	farLow = { points = { { 480, -336 }, { -480, -336 } }, y = 128, corner = 0, speed = 38 },
 	farHigh = { points = { { -480, -338 }, { 480, -338 } }, y = 182, corner = 0, speed = 42 },
 	farTurn = { points = { { 20, 330 }, { 20, -337 }, { 480, -337 } }, y = 206, corner = 40, speed = 36 },
@@ -67,10 +67,10 @@ Ambient.flights = {
 	{ lane = "canyonLow", at = 434, design = "cab" },
 	{ lane = "crossNorth", at = 506, design = "coach" },
 	{ lane = "crossNorth", at = 398, design = "cab" },
-	{ lane = "plazaTurn", at = 392, design = "hauler" },
+	{ lane = "plazaTurn", at = 330, design = "hauler" },
 	{ lane = "plazaTurn", at = 604, design = "wedge" },
-	{ lane = "roadNorth", at = 318, design = "cab" },
-	{ lane = "roadNorth", at = 402, design = "wedge" },
+	{ lane = "roadNorth", at = 223, design = "cab" },
+	{ lane = "roadNorth", at = 307, design = "wedge" },
 	{ lane = "roadSouth", at = 176, design = "hauler" },
 	{ lane = "roadSouth", at = 297, design = "cab" },
 } :: { Flight }
@@ -104,6 +104,7 @@ Ambient.rain = {
 	refreshSeconds = 1.5,
 	raysPerFrame = 6,
 	rate = 34, -- drops per second and cell
+	slant = 9, -- degrees, the same as in the baked emitters
 	speed = 62, -- the same as in the baked emitters
 }
 
@@ -116,6 +117,22 @@ Ambient.ripples = {
 	alpha = 0.35,
 	depth = 40, -- how far below the camera a floor may be
 	raysPerFrame = 6,
+}
+
+-- Standing water on the plaza (terrain water). spots = {x, z, radius x, radius z} on the floor at y = 0.
+Ambient.puddles = {
+	top = 0.16, -- height of the water in the middle
+	fall = 0.9, -- how much lower it is at the rim, where it runs out below the stone
+	flat = 0.7, -- share of the radius that is level
+	depth = 12, -- hidden in the block under the plaza; thin terrain water wobbles
+	spots = {
+		{ -2, 20, 15, 11 },
+		{ 10, -9, 13, 8 },
+		{ -36, -14, 9, 12 },
+		{ -4, -68, 16, 8 },
+		{ -18, 58, 13, 7 },
+		{ 22, 50, 7, 11 },
+	},
 }
 
 Ambient.steam = { rise = 1.6, sway = 0.5 }

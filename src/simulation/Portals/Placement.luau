@@ -18,6 +18,9 @@ local FLAT = 0.999 -- cosine between two normals that count as the same surface
 local SKIN = 0.1 -- distance from the wall at which casts along it run
 local EDGE = 0.02 -- how far inside the opening its edges are tested, so touching something isn't overlapping
 local SETTLED = 1e-3
+-- The clearance cast stays this far off the top and bottom edges. A block cast has a skin of its own, so closer than
+-- this it can hit the side of the next floor slab, and a gate then refuses aim at its lower half.
+local FLOOR_GAP = 0.15
 local MAX_PASSES = 4
 -- At least one probe per stud: gaps in a wall narrower than that go unnoticed.
 local COLUMNS, ROWS = math.ceil(Config.Size.X), math.ceil(Config.Size.Y)
@@ -25,6 +28,10 @@ local COLUMNS, ROWS = math.ceil(Config.Size.X), math.ceil(Config.Size.Y)
 local X, Y = Vector3.new(1, 0, 0), Vector3.new(0, 1, 0)
 
 local Placement = {}
+
+-- Why a placement was refused. The numbers index PortalView.RefusedText.
+Placement.Reason = table.freeze({ TooFar = 1, NotAGate = 2, Taken = 3, NoRoom = 4 })
+local Reason = Placement.Reason
 
 -- A spot on a wall being tried. `centre` is relative to `wall`, whose LookVector points into the room (-Z).
 type Attempt = { wall: CFrame, centre: Vector3, params: RaycastParams, requireMarked: boolean }
@@ -72,7 +79,9 @@ local function overlap(
 	-- Something solid in front of the wall. A block cast ignores what it starts inside, such as a side wall
 	-- that belongs to the same mesh as the floor, so a ray from the centre covers that.
 	local middle = attempt.centre - Vector3.zAxis * (SKIN + Config.Clearance / 2)
-	local slab = Vector3.new(EDGE, EDGE, Config.Clearance) + across * 2 * (halfAcross - EDGE)
+	-- Standing on a floor, a slab that sweeps sideways must stay clear of it, or the floor counts as in the way.
+	local inset = if across == Y then FLOOR_GAP else EDGE
+	local slab = Vector3.new(EDGE, EDGE, Config.Clearance) + across * 2 * (halfAcross - inset)
 	local blocked = workspace:Blockcast(
 		attempt.wall * CFrame.new(middle),
 		slab,
@@ -129,9 +138,9 @@ local function moveOff(attempt: Attempt, other: PortalMath.Portal): Vector3
 end
 
 -- The parts that would hold the portal here, or nil if it may not go here.
-local function validate(attempt: Attempt, others: { PortalMath.Portal }): Walls?
+local function validate(attempt: Attempt, others: { PortalMath.Portal }, slide: number): Walls?
 	local wall, centre, front = attempt.wall, attempt.centre, -Vector3.zAxis
-	if centre.Magnitude > Config.MaxSlide + EDGE then
+	if centre.Magnitude > slide + EDGE then
 		return nil
 	end
 	-- Nothing between here and the aim point. This also rules out having slid inside something.
@@ -141,7 +150,8 @@ local function validate(attempt: Attempt, others: { PortalMath.Portal }): Walls?
 	-- Room in front.
 	local size = Vector3.new(2 * (HALF.X - EDGE), 2 * (HALF.Y - EDGE), EDGE)
 	local out = wall:VectorToWorldSpace(front * Config.Clearance)
-	if workspace:Blockcast(wall * CFrame.new(centre + front * SKIN), size, out, attempt.params) then
+	local room = Vector3.new(size.X, 2 * (HALF.Y - FLOOR_GAP), size.Z)
+	if workspace:Blockcast(wall * CFrame.new(centre + front * SKIN), room, out, attempt.params) then
 		return nil
 	end
 	-- Allowed, flat wall behind the whole opening.
@@ -164,8 +174,34 @@ local function validate(attempt: Attempt, others: { PortalMath.Portal }): Walls?
 	return walls
 end
 
--- Where the portal would go when aiming from `origin` along `direction`, or nil if there is no room, and the wall parts it
--- would be on.
+-- Lowers a spot that already fits onto a floor just below it. The spot stays where it was if that doesn't fit too.
+local function snapToFloor(attempt: Attempt, others: { PortalMath.Portal }, walls: Walls): Walls
+	local bottom = attempt.centre - Vector3.yAxis * (HALF.Y - EDGE) - Vector3.zAxis * SKIN
+	-- A block, not a ray: a gate's middle can sit right on a seam between two floor parts.
+	local floor = workspace:Blockcast(
+		attempt.wall * CFrame.new(bottom),
+		Vector3.new(1, EDGE, EDGE),
+		-Vector3.yAxis * (Config.FloorSnap + EDGE),
+		attempt.params
+	)
+	local gap = if floor then floor.Distance - EDGE / 2 else 0
+	if gap <= SETTLED then
+		return walls
+	end
+	local before = attempt.centre
+	attempt.centre -= Vector3.yAxis * gap
+	-- The wall itself can end a little above the floor, and then the opening stops at its edge.
+	attempt.centre += fitAxis(attempt, Y, HALF.Y, X, HALF.X) or Vector3.zero
+	-- The drop comes on top of MaxSlide: a slide to a corner has nearly used that up.
+	local lowered = validate(attempt, others, Config.MaxSlide + Config.FloorSnap)
+	if not lowered then
+		attempt.centre = before
+	end
+	return lowered or walls
+end
+
+-- Where the portal would go when aiming from `origin` along `direction`, and the wall parts it would be on. When there is
+-- no such place both are nil and the third result says why (Placement.Reason).
 -- `others` are the portals to keep clear of. Characters never block a portal: other players are shown slightly
 -- in the past, so the client and the server would disagree about them.
 function Placement.find(
@@ -174,14 +210,17 @@ function Placement.find(
 	others: { PortalMath.Portal },
 	characters: { Instance },
 	requireMarked: boolean
-): (CFrame?, Walls?)
+): (CFrame?, Walls?, number?)
 	local params = RaycastParams.new()
 	params.FilterDescendantsInstances = characters
 	params.RespectCanCollide = true
 	params.IgnoreWater = true
 	local hit = workspace:Raycast(origin, direction * Config.PlaceRange, params)
-	if not hit or not canHoldPortal(hit, requireMarked) then
-		return nil, nil
+	if not hit then
+		return nil, nil, Reason.TooFar
+	end
+	if not canHoldPortal(hit, requireMarked) then
+		return nil, nil, if requireMarked then Reason.NotAGate else Reason.NoRoom
 	end
 
 	local attempt: Attempt = {
@@ -190,27 +229,32 @@ function Placement.find(
 		params = params,
 		requireMarked = requireMarked,
 	}
+	-- Once another portal has pushed this one aside, running out of room is that portal's doing.
+	local refusal = Reason.NoRoom
 	for _ = 1, MAX_PASSES do
 		local before = attempt.centre
-		local vertical = fitAxis(attempt, Y, HALF.Y, X, HALF.X)
-		if not vertical then
-			return nil, nil
-		end
-		attempt.centre += vertical
-		local horizontal = fitAxis(attempt, X, HALF.X, Y, HALF.Y)
-		if not horizontal then
-			return nil, nil
-		end
-		attempt.centre += horizontal
+		-- One axis can have no room until the other has moved, as beside a gate's side rail. `validate` has the last word.
+		attempt.centre += fitAxis(attempt, Y, HALF.Y, X, HALF.X) or Vector3.zero
+		attempt.centre += fitAxis(attempt, X, HALF.X, Y, HALF.Y) or Vector3.zero
 		for _, other in others do
-			attempt.centre += moveOff(attempt, other)
+			local away = moveOff(attempt, other)
+			if away ~= Vector3.zero then
+				refusal = Reason.Taken
+				attempt.centre += away
+			end
 		end
 		if (attempt.centre - before).Magnitude < SETTLED then
-			local walls = validate(attempt, others)
-			return if walls then attempt.wall * CFrame.new(attempt.centre) else nil, walls
+			local walls = validate(attempt, others, Config.MaxSlide)
+			if not walls then
+				break
+			end
+			if requireMarked then
+				walls = snapToFloor(attempt, others, walls)
+			end
+			return attempt.wall * CFrame.new(attempt.centre), walls, nil
 		end
 	end
-	return nil, nil
+	return nil, nil, refusal
 end
 
 -- Where a player is aiming from and in which direction, or no direction if their camera makes no sense.

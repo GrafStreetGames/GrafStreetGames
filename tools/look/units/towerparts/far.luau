@@ -16,10 +16,12 @@ type Rect = Wall.Rect
 type Random = () -> number
 
 local GUI = Palette.gui
-local BRIGHT = 1.35
+local BRIGHT = 6
 local FAR_PIXELS = 5 -- canvas pixels per stud: enough from 100 studs away, and four times faster to load
 local GLOW = 1.6 -- large bands and crowns
+local WEAR = { area = 110, most = 34 } -- seams and patches on far walls: one per so many square studs
 local DARK = Dress.BLACK
+local SOUTH = 80 -- buildings beyond this z stand behind the plaza
 local ROAD_CLEAR = 20 -- height of the gate over a road
 
 export type Pattern = "dash" | "dots" | "grid" | "column" | "rooms"
@@ -50,9 +52,9 @@ end
 local function pick(context: Context): Rgb
 	local colours = context.lights
 	if context.random() < 0.1 then
-		return colours[2 + math.floor(context.random() * (#colours - 1) * 0.999)]
+		return Tone.glow(colours[2 + math.floor(context.random() * (#colours - 1) * 0.999)])
 	end
-	return colours[1]
+	return Tone.glow(colours[1])
 end
 
 -- A field of windows on a wall. Runs and slow noise keep it from looking even.
@@ -166,6 +168,25 @@ local function greeble(
 	end
 end
 
+-- Seams, stains and paler plates drawn flat on the wall. They cost no parts.
+local function wear(wall: Wall.Wall, context: Context, long: number, tall: number)
+	local random = context.random
+	for _ = 1, math.min(WEAR.most, long * tall // WEAR.area) do
+		local roll = random()
+		if roll < 0.35 then
+			wall:pane(0, 0.5, math.floor(random() * tall), long - 1, 0.35, DARK, 0.55)
+		elseif roll < 0.55 then
+			local high = math.min(tall, 14 + random() * 30)
+			wall:pane(0, math.floor(random() * long), random() * (tall - high), 0.4, high, DARK, 0.5)
+		else
+			local w, h = 2 + math.floor(random() * 6), 1.5 + math.floor(random() * 5)
+			w, h = math.min(w, long), math.min(h, tall)
+			local colour = if roll < 0.78 then context.tone.light else DARK
+			wall:pane(0, random() * (long - w), random() * (tall - h), w, h, colour, 0.72)
+		end
+	end
+end
+
 -- One box of a tower: mass, ledges, windows on the faces the cameras see.
 local function tier(
 	context: Context,
@@ -195,6 +216,7 @@ local function tier(
 	for _, face in context.faces do
 		local wall = Wall.new(kit, face, rect, low, high - low, false)
 		wall.pixels = FAR_PIXELS
+		wear(wall, context, wall.length, high - low)
 		fields(wall, wall.length, high - low)
 		wall:finish()
 	end
@@ -526,6 +548,10 @@ local LOOKS: { [string]: Look } = {
 	T14 = { shape = "ribbed", pattern = "dots" },
 	T15 = { shape = "setback", pattern = "rooms" },
 	T16 = { shape = "setback", pattern = "dash" },
+	T17 = { shape = "stacked", pattern = "rooms" },
+	T18 = { shape = "monolith", pattern = "dash" },
+	T19 = { shape = "ribbed", pattern = "rooms" },
+	T20 = { shape = "pair", pattern = "dots" },
 }
 
 -- Large lights that give three skyline towers a face of their own.
@@ -548,18 +574,18 @@ local function accents(context: Context, block: Plan.Block)
 			top:finish()
 		end
 	elseif block.name == "T10" then
-		-- Two stepped hooks of amber light facing each other.
-		for _, hook in
+		-- Three broken upright lines of amber light, each shorter than the last.
+		for _, bar in
 			{
-				{ 10, tall - 120, 3, 46 },
-				{ 10, tall - 74, 16, 3 },
-				{ 23, tall - 90, 3, 16 },
-				{ 66, tall - 150, 3, 46 },
-				{ 53, tall - 153, 16, 3 },
-				{ 53, tall - 150, 3, 16 },
+				{ 12, tall - 150, 2.4, 58 },
+				{ 12, tall - 86, 2.4, 22 },
+				{ 19, tall - 138, 2.4, 34 },
+				{ 19, tall - 98, 2.4, 12 },
+				{ 26, tall - 126, 2.4, 18 },
 			}
 		do
-			front:pane(2.6, hook[1], hook[2], hook[3], hook[4], GUI.amber, nil, GLOW)
+			front:box(bar[1], bar[2], bar[3], bar[4], -6, 2.5, "trim")
+			front:pane(2.6, bar[1], bar[2], bar[3], bar[4], GUI.amber, nil, GLOW)
 		end
 	elseif block.name == "T08" then
 		for row = 0, 4 do
@@ -578,10 +604,12 @@ function Far.tower(kit: Kit, block: Plan.Block, seed: number)
 		table.insert(lights, GUI[name])
 	end
 	local centre = block.x + block.w / 2
+	-- The city is seen from the plaza: towers south of it show their north side.
+	local street: Face = if block.z > SOUTH then "-z" else "+z"
 	local faces: { Face } = if centre >= 60
-		then { "+z", "-x" }
-		elseif centre <= 20 then { "+z", "+x" }
-		else { "+z", "+x", "-x" }
+		then { street, "-x" }
+		elseif centre <= 20 then { street, "+x" }
+		else { street, "+x", "-x" }
 	local context: Context = {
 		kit = kit,
 		tone = Tone.of(block.wall),
@@ -611,7 +639,7 @@ function Far.tower(kit: Kit, block: Plan.Block, seed: number)
 			{ detail = true }
 		)
 		for z = block.z + 6, block.z + block.d - 6, 10 do
-			kit:glow(road.x + 3, low - 0.6, z, road.w - 6, 0.5, 1, "lampSoft", { detail = true })
+			kit:glow(road.x + 3, low - 0.4, z, road.w - 6, 0.5, 1, "lampSoft", { detail = true })
 		end
 	end
 	Shape[look.shape](context, rect, low, block.top)
@@ -663,7 +691,7 @@ function Far.roof(kit: Kit, block: Plan.Block, seed: number)
 		rect.w = road.x + road.w + 5 - block.x
 		kit:glow(
 			road.x + 2,
-			low - 0.5,
+			low - 0.4,
 			block.z + block.d - 3,
 			road.w - 4,
 			0.4,

@@ -1,10 +1,11 @@
 --!strict
--- The eight buildings around the plaza and the canyon, each with its own massing and details.
+-- The buildings around the plaza and the canyon, each with its own massing and details.
 local Dress = require("./dress")
 local Fittings = require("./fittings")
 local Kit = require("../../kit")
 local Palette = require("../../palette")
 local Plan = require("../../plan")
+local Rails = require("../../rails")
 local Tone = require("./tone")
 local Types = require("../../types")
 local Wall = require("./wall")
@@ -48,7 +49,7 @@ end
 -- Cloth or tin awning in three steps.
 local function awning(wall: Wall.Wall, u: number, v: number, w: number, colour: Types.Rgb)
 	for step = 0, 2 do
-		wall:box(u, v - step * 0.5, w, 0.5, -0.9, 1.4 + step * 0.9, Tone.shade(colour, 1.1 - step * 0.15))
+		wall:box(u, v - step * 0.5, w, 0.65, -1.2, 1.4 + step * 0.9, Tone.shade(colour, 1.1 - step * 0.15))
 	end
 	for at = 0, w - 1, 2 do
 		wall:box(u + at, v - 1.5, 1, 0.5, 2.7, 3.2, Tone.shade(colour, 1.35))
@@ -67,8 +68,9 @@ local function shopWindow(
 	seed: number
 )
 	local random = Kit.random(seed)
-	wall:pane(CORE, u, v, w, h, light)
-	wall:pane(CORE, u, v + h - 0.8, w, 0.8, Tone.mix(light, GUI.cream, 0.6))
+	-- Large panes stay dimmer than small ones: a shop front is lit from inside, it is not a lamp.
+	wall:pane(CORE, u, v, w, h, Tone.shade(light, 0.7))
+	wall:pane(CORE, u, v + h - 0.8, w, 0.8, Tone.mix(light, GUI.cream, 0.3))
 	local at = 0.3
 	while at < w - 1 do
 		local wide = 0.6 + math.floor(random() * 4) * 0.4
@@ -144,7 +146,7 @@ function Near.Arcade(kit: Kit, block: Plan.Block, seed: number)
 	)
 	-- Start, length and how far each part of the front stands out.
 	local parts = { { 0, 20, 0 }, { 23, 19, 1.4 }, { 45, 27, 0.6 }, { 75, 25, 2 } }
-	local glow = Tone.mix(tone.main, { 236, 84, 80 }, 0.24)
+	local glow = Tone.mix(tone.main, { 236, 84, 80 }, 0.18)
 	local rails = { { 112, 92, 100 }, { 132, 106, 112 }, { 100, 84, 96 }, { 122, 98, 102 } }
 	local back = -deep - 1
 	for index, part in parts do
@@ -175,7 +177,7 @@ function Near.Arcade(kit: Kit, block: Plan.Block, seed: number)
 						high - low,
 						"notch",
 						coral,
-						0.9 + random() * 0.1
+						0.5 + random() * 0.18
 					)
 				else
 					front:pane(back, at, low - 0.6, wide, high - low, { 40, 19, 26 })
@@ -198,7 +200,7 @@ function Near.Arcade(kit: Kit, block: Plan.Block, seed: number)
 			end
 			-- Slim columns stand in the slot.
 			for post = 0, long - 1, if index % 2 == 0 then 9 else 6.5 do
-				front:box(u + post, low, 0.9, high - low, back + 1.4, back + 2.3, tone.deep)
+				front:box(u + post, low - 0.4, 0.9, high - low + 0.8, back + 1.4, back + 2.3, tone.deep)
 			end
 		end
 		front:box(u - 0.4, 34.6, long + 0.8, 1.4, back, out + 0.8, tone.alt)
@@ -300,17 +302,15 @@ function Near.Corner(kit: Kit, block: Plan.Block, seed: number)
 	kit:box(ox + 2.5, 43, oz + 2.5, 4, 2, 4, tone.light)
 end
 
--- The one tower with nearly every window lit: stepped corners, slim ribs, a dark machine floor. Its glowing belt
--- (y 50 to 56, z -142) and its crown (y 148) belong to the Signs unit.
+-- Two thin slabs that slide past each other on a shared foot. Light runs in long broken bands, and both roofs
+-- step down like stairs. The strip in the notch and the roof lines belong to the Signs unit.
 function Near.Landmark(kit: Kit, block: Plan.Block, seed: number)
 	local tone = Tone.of(block.wall)
 	local rect: Rect = { x = block.x, z = block.z, w = block.w, d = block.d }
-	local shoulder = 3.5
-	local rowHigh, columnWide = 3.9, 2.9
 	local spec: Dress.Spec = {
 		tone = tone,
 		lights = { GUI.amber, GUI.amberPale, GUI.orange },
-		lit = 0.75,
+		lit = 0.5,
 		storey = 8,
 		rich = { ["+z"] = true, ["+x"] = true },
 		kinds = { win = 4, strip = 2, vent = 1, calm = 1 },
@@ -336,70 +336,78 @@ function Near.Landmark(kit: Kit, block: Plan.Block, seed: number)
 	end
 	hall:finish()
 
-	-- Belt zone: dark and flat, so the glowing belt can sit in front of it.
-	kit:box(rect.x + 1.5, 47, rect.z + 1.5, 27, 11, 27, tone.deep)
-	kit:box(rect.x - 1, 47, rect.z - 1, 32, 1, 32, tone.light)
-	kit:box(rect.x - 1, 57, rect.z - 1, 32, 1, 32, tone.light)
+	kit:box(rect.x + 0.5, 47, rect.z + 0.5, rect.w - 1, 5, rect.d - 1, tone.deep)
+	kit:box(rect.x - 1.2, 51, rect.z - 1.2, rect.w + 2.4, 1, rect.d + 2.4, tone.light)
 
-	local low, high = 58, 140
-	local long = rect.w - shoulder * 2
-	kit:box(rect.x + shoulder, low, rect.z, long, high - low, rect.d, tone.main)
-	kit:box(rect.x, low, rect.z + shoulder, rect.w, high - low, long, tone.main)
-	kit:box(
-		rect.x + shoulder - 1.2,
-		low,
-		rect.z + shoulder - 1.2,
-		long + 2.4,
-		high - low,
-		long + 2.4,
-		tone.deep
-	)
-	for index, face in { "+z", "+x", "-x", "-z" } :: { Face } do
-		local random = Kit.random(seed * 10 + index)
-		local wall = Wall.new(kit, face, rect, low, high - low, false)
-		local columns = math.floor((long - 1) / columnWide)
-		local left = shoulder + (long - columns * columnWide) / 2
-		for row = 0, (high - low) // rowHigh - 1 do
-			local v = 1 + row * rowHigh
-			if row == 10 or row == 11 then
-				continue
-			end
-			for column = 0, columns - 1 do
-				local u = left + column * columnWide + 0.7
-				if random() < block.lit then
-					wall:pane(0, u, v, 1.5, 2.2, Tone.shade(GUI.amberPale, 0.9 + random() * 0.1))
-					wall:pane(0, u, v, 1.5, 0.5, Tone.shade(GUI.amber, 0.7))
-				else
-					wall:pane(0, u, v, 1.5, 2.2, GUI.unlit)
+	for index, slab in
+		{
+			{ x = 0, z = 0, w = 17, d = 25, top = 112, step = 1 },
+			{ x = 13, z = 1, w = 17, d = 28, top = 140, step = -1 },
+		}
+	do
+		local part: Rect = { x = rect.x + slab.x, z = rect.z + slab.z, w = slab.w, d = slab.d }
+		local low, high = 52, slab.top
+		kit:box(part.x, low, part.z, part.w, high - low, part.d, tone.main)
+		for _, face in { "+z", if index == 1 then "-x" else "+x", "-z" } :: { Face } do
+			local random = Kit.random(seed * 10 + index + #face)
+			local wall = Wall.new(kit, face, part, low, high - low, false)
+			local v, row = 2.2, 0
+			while v < high - low - 4 do
+				row += 1
+				local band = row % 5 == 0
+				if band then
+					wall:box(0, v - 0.4, wall.length, 0.9, 0, 1.1, tone.light)
+					v += 2.4
+					continue
 				end
+				-- A dark strip of glass with runs of light in it, longer on some floors than on others.
+				wall:pane(0, 0.8, v, wall.length - 1.6, 1.7, GUI.unlit)
+				local share = if row % 5 == 3 then 0.9 elseif row % 5 == 1 then 0.25 else 0.55
+				local u, on = 1.1, random() < share
+				while u < wall.length - 2.2 do
+					if random() < 0.24 then
+						on = random() < share
+					end
+					if on then
+						local colour = if row % 7 == 2 then GUI.orange else GUI.amber
+						Fittings.glass(wall, 0, u, v + 0.2, 1.1, 1.3, "plain", colour, 0.6 + random() * 0.4)
+					end
+					u += 1.45
+				end
+				v += 3.1
 			end
+			-- Uneven upright fins on one half only.
+			for fin = 0, 3 do
+				wall:box(wall.length - 2 - fin * 2.9, 0, 0.5, high - low - fin * 9, 0, 0.8, tone.alt)
+			end
+			wall:finish()
 		end
-		if index <= 2 then
-			for column = 0, columns do
-				local wide = if column % 3 == 0 then 0.8 else 0.4
-				wall:box(
-					left + column * columnWide - wide / 2,
-					0,
-					wide,
-					high - low,
-					0,
-					if column % 3 == 0 then 0.9 else 0.45,
-					if column % 3 == 0 then tone.light else tone.alt
-				)
-			end
-			for row = 0, 5 do
-				wall:box(shoulder, row * rowHigh * 4 - 0.35 + 0.2, long, 0.45, 0, 0.6, tone.alt)
-			end
-			Fittings.vent(wall, tone, shoulder + 2, 10 * rowHigh + 1.2, long - 4, 5)
+		-- Roof steps, the high side next to the other slab.
+		for step = 0, 2 do
+			local long = part.w - (step + 1) * 4
+			local x = if slab.step > 0 then part.x + part.w - long else part.x
+			kit:box(
+				x,
+				high + step * 4,
+				part.z + 2,
+				long,
+				4,
+				part.d - 4,
+				if step % 2 == 0 then tone.alt else tone.main
+			)
+			kit:box(
+				x - 0.4,
+				high + step * 4 + 3.6,
+				part.z + 1.6,
+				long + 0.8,
+				0.6,
+				part.d - 3.2,
+				tone.light,
+				{ detail = true }
+			)
 		end
-		wall:finish()
 	end
-	kit:box(rect.x - 0.8, low + 10 * rowHigh - 0.6, rect.z - 0.8, rect.w + 1.6, 1, rect.d + 1.6, tone.light)
-	kit:box(rect.x - 0.8, low + 12 * rowHigh - 0.2, rect.z - 0.8, rect.w + 1.6, 0.8, rect.d + 1.6, tone.light)
-	-- Neck and flat cap for the crown.
-	kit:box(rect.x - 0.6, 140, rect.z - 0.6, rect.w + 1.2, 1.2, rect.d + 1.2, tone.light)
-	kit:box(rect.x + 3, 141.2, rect.z + 3, rect.w - 6, 5.3, rect.d - 6, tone.deep)
-	kit:box(rect.x + 1.5, 146.5, rect.z + 1.5, rect.w - 3, 1.5, rect.d - 3, tone.light)
+	Fittings.aerial(kit, rect.x + 15, 152, rect.z + 12, 26, 3)
 end
 
 -- Pile of workshops and flats: boxes hang out of it at different depths.
@@ -578,13 +586,27 @@ function Near.Shops(kit: Kit, block: Plan.Block, seed: number)
 		wall:finish()
 	end
 	-- Gallery in front of the shops, left open where the deck link lands.
-	for _, part in { { 1, link - 1.5 }, { link + 13.5, rect.d - 1 } } do
+	for _, part in { { 1, link - 0.2 }, { link + 12, rect.d - 1 } } do
 		local z, long = rect.z + part[1], part[2] - part[1]
-		kit:box(rect.x - 5, street - 0.8, z, 5, 0.6, long, "trimLight")
-		kit:railing("z", rect.x - 5, street - 0.2, z, long, 5)
+		kit:box(rect.x - 5, street - 0.6, z, 5, 0.6, long, "trimLight")
 		for at = 1, long - 1, 9 do
-			kit:box(rect.x - 4.4, street - 3.8, z + at, 3.4, 3, 0.8, "steel", { detail = true })
+			kit:box(rect.x - 4.4, street - 3.6, z + at, 3.4, 3, 0.8, "steel", { detail = true })
 		end
+	end
+
+	-- Its rail meets the rails of the deck link in one post.
+	local edge = rect.x - 5 + Rails.edge
+	for _, part in
+		{
+			{ rect.z + 1 + Rails.edge, rect.z + link + 0.2 },
+			{ rect.z + rect.d - 1 - Rails.edge, rect.z + link + 11.5 },
+		}
+	do
+		Rails.run(kit, {
+			{ rect.x + 1.6, street, part[1] },
+			{ edge, street, part[1] },
+			{ edge, street, part[2] },
+		}, { gap = 5, from = "wall", to = "joined" })
 	end
 
 	local eaveY = street + high
@@ -595,13 +617,19 @@ function Near.Shops(kit: Kit, block: Plan.Block, seed: number)
 	upper.seed = seed + 50
 	upper.flatBelow = nil
 	upper.tone = rust
-	upper.lit = 0.6
+	upper.lit = 0.72
 	upper.storey = 8
 	upper.kinds = { win = 5, balcony = 2, cool = 1.5, calm = 1 }
 	upper.pane = { 1.7, 0.6, 3.2 }
 	Dress.walls(kit, top, eaveY + 1, 64, upper)
-	kit:railing("z", rect.x - 2.4, eaveY + 1, rect.z, rect.d, 7)
-	kit:railing("x", rect.x, eaveY + 1, rect.z + rect.d + 1.6, rect.w, 7)
+	local ledge, back = eaveY + 1, rect.z + rect.d
+	Rails.run(kit, {
+		{ rect.x + 5.5, ledge, rect.z + 0.4 },
+		{ rect.x - 2, ledge, rect.z + 0.4 },
+		{ rect.x - 2, ledge, back + 2 },
+		{ rect.x + rect.w - 0.4, ledge, back + 2 },
+		{ rect.x + rect.w - 0.4, ledge, back - 6.5 },
+	}, { from = "wall", to = "wall" })
 	-- The landing pad of the Signs unit covers the southern half of this roof.
 	local roof = Dress.roofEdge(kit, rust, top, 64, 1.6, 1)
 	Dress.roof(
@@ -720,6 +748,163 @@ function Near.Tenement(kit: Kit, block: Plan.Block, seed: number)
 	for y = -10, 80, 15 do
 		kit:box(rect.x + rect.w - 0.4, y, rect.z + 8.3, 5.3, 0.8, 8.2, tone.light, { detail = true })
 	end
+end
+
+-- Houses on the south edge of the plaza. A row of shops at street level, flats above, a set-back top.
+type Front = { any } -- {kind, u, width}
+type House = {
+	rich: { [string]: boolean },
+	kinds: { [string]: number },
+	lights: { Types.Rgb },
+	pane: { number },
+	glasses: { Fittings.Glass },
+	storey: number,
+	fronts: { Front },
+	split: number, -- where the top part begins
+	set: { number }, -- how far the top part steps back: west, east, north, south
+	line: string,
+	face: Face,
+}
+
+local STREET = 10 -- height of the shop storey
+
+local function house(kit: Kit, block: Plan.Block, seed: number, look: House)
+	local tone = Tone.of(block.wall)
+	local rect: Rect = { x = block.x, z = block.z, w = block.w, d = block.d }
+	kit:box(rect.x + 1, -70, rect.z + 1, rect.w - 2, 70, rect.d - 2, tone.deep)
+	local spec: Dress.Spec = {
+		tone = tone,
+		lights = look.lights,
+		lit = 0.5,
+		storey = look.storey,
+		rich = look.rich,
+		kinds = look.kinds,
+		pane = look.pane,
+		glasses = look.glasses,
+		thick = 2,
+		seed = seed,
+	}
+	local street = table.clone(spec)
+	street.storey = STREET
+	street.clear = { { face = look.face, u = 0, v = 0, w = 99, h = STREET } }
+	Dress.walls(kit, rect, 0, STREET, street)
+	-- Fills the joint under the upper storeys, so that they stand on the shop storey.
+	kit:box(rect.x + 1, STREET - 0.5, rect.z + 1, rect.w - 2, 0.5, rect.d - 2, tone.deep)
+	Dress.walls(kit, rect, STREET, look.split, spec)
+	local shops = Wall.new(kit, look.face, rect, 0, STREET, false)
+	for index, front in look.fronts do
+		local kind, u, w = front[1], front[2], front[3]
+		if kind == "shop" then
+			shopWindow(shops, tone, u, 1.6, w, 4.8, look.lights[1 + index % #look.lights], seed + index)
+			awning(shops, u - 0.4, 8, w + 0.8, if index % 2 == 0 then { 128, 44, 40 } else { 44, 72, 88 })
+		elseif kind == "door" then
+			door(shops, tone, u, 0, look.lights[1])
+		else
+			shutter(shops, tone, u, 0, w, 6)
+			Fittings.cooler(shops, tone, u + 1, 7.4)
+		end
+	end
+	Fittings.wash(shops, CORE, 1, STREET - 1.2, shops.length - 2, -5, GUI.orange, 0.86)
+	shops:finish()
+	eave(kit, tone, rect, look.split + 0.5, 2)
+	Dress.lightLine(kit, rect, look.split - 1, 0.9, 0.35, look.line, { look.face })
+	local set = look.set
+	local top = inset(rect, set[1], set[2], set[3], set[4])
+	local upper = table.clone(spec)
+	upper.seed = seed + 40
+	upper.tone = Tone.of(if block.wall == "wallRust" then "wallSlate" else "wallRust")
+	upper.kinds = { win = 5, balcony = 1.5, calm = 2, strip = 1 }
+	Dress.walls(kit, top, look.split + 1, block.top, upper)
+	local roof = Dress.roofEdge(kit, tone, top, block.top, 1.4, 1.2)
+	Dress.roof(kit, tone, top, roof, seed, { items = 5, aerials = 3, tall = 4, light = look.lights[1] })
+end
+
+function Near.Quay(kit: Kit, block: Plan.Block, seed: number)
+	house(kit, block, seed, {
+		face = "-z",
+		rich = { ["-z"] = true, ["+x"] = true },
+		kinds = { win = 5, balcony = 3, cool = 2, calm = 2, bay = 1 },
+		lights = { GUI.orange, GUI.amber, GUI.cyan },
+		pane = { 1.4, 0.6, 3 },
+		glasses = { "cross", "notch", "bars" },
+		storey = 8,
+		fronts = { { "shop", 2, 7 }, { "door", 11, 4 }, { "shutter", 17.5, 7 } },
+		split = 34,
+		set = { 3, 4, 4, 3 },
+		line = "orange",
+	})
+	-- Bridge house over the gap to the next block.
+	local tone = Tone.of("wallSlate")
+	local far = Plan.near[10]
+	local x, long = block.x + block.w - 1, far.x - block.x - block.w + 2
+	kit:box(x, 25, block.z + 5, long, 8, 9, tone.main)
+	kit:box(x, 24, block.z + 4, long, 1, 11, tone.light)
+	kit:box(x, 33, block.z + 4, long, 1, 11, tone.light)
+	local wall = Wall.new(kit, "-z", { x = x, z = block.z + 5, w = long, d = 9 }, 25, 8, false)
+	for pane = 0, 6 do
+		Fittings.glass(
+			wall,
+			0,
+			1.4 + pane * 2.3,
+			2.4,
+			1.6,
+			3,
+			"plain",
+			GUI.amber,
+			if pane % 3 == 1 then 0.35 else 0.85
+		)
+		wall:box(1 + pane * 2.3, 0, 0.35, 8, 0, 0.5, tone.alt)
+	end
+	wall:finish()
+	kit:glow(x + 2, 23.7, block.z + 6, long - 4, 0.3, 0.6, "lampSoft", { detail = true })
+end
+
+function Near.Press(kit: Kit, block: Plan.Block, seed: number)
+	house(kit, block, seed, {
+		face = "-z",
+		rich = { ["-z"] = true, ["-x"] = true },
+		kinds = { win = 4, bay = 2, vent = 2, calm = 2.5, grid = 1.5, cool = 1 },
+		lights = { GUI.amber, GUI.orange, GUI.mint },
+		pane = { 1.3, 0.6, 2.8 },
+		glasses = { "slats", "plain", "bars" },
+		storey = 8,
+		fronts = { { "shutter", 2, 6 }, { "shop", 10, 9 } },
+		split = 42,
+		set = { 4, 0, 4, 2 },
+		line = "ember",
+	})
+end
+
+function Near.Depot(kit: Kit, block: Plan.Block, seed: number)
+	house(kit, block, seed, {
+		face = "-z",
+		rich = { ["-z"] = true },
+		kinds = { win = 4, calm = 2, cool = 2, balcony = 1 },
+		lights = { GUI.coral, GUI.amber },
+		pane = { 1.4, 0.6, 3 },
+		glasses = { "notch", "plain" },
+		storey = 8,
+		fronts = { { "door", 3, 4 } },
+		split = 34,
+		set = { 2, 2, 3, 2 },
+		line = "ember",
+	})
+end
+
+function Near.Annex(kit: Kit, block: Plan.Block, seed: number)
+	house(kit, block, seed, {
+		face = "+x",
+		rich = { ["+x"] = true, ["-z"] = true },
+		kinds = { win = 5, balcony = 2, calm = 2, vent = 1, cool = 1 },
+		lights = { GUI.amber, GUI.coral, GUI.cyan },
+		pane = { 1.4, 0.7, 3.2 },
+		glasses = { "tall", "notch", "cross" },
+		storey = 9,
+		fronts = { { "shop", 2, 8 }, { "door", 12, 4 }, { "shop", 19, 8 } },
+		split = 50,
+		set = { 4, 4, 5, 3 },
+		line = "orange",
+	})
 end
 
 return Near

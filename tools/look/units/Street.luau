@@ -1,5 +1,5 @@
 --!strict
--- Everything at player height: paving, puddles, kerbs, shop fronts, lamps, props, the raised roads, the deck and the crane.
+-- Everything at player height: paving, puddles, kerbs, shop fronts, lamps, props, the raised roads, the deck and the water tower.
 -- Return true once this unit draws its own content: the blockout for it is then left out.
 local Kit = require("../kit")
 local ground = require("./StreetParts/Ground")

@@ -13,5 +13,7 @@ return table.freeze({
 	SlideRoll = 19,
 	ImpactDecay = 11,
 	LandingSpeed = 65,
-	WallRoll = 8,
+	WallRoll = 9,
+	-- Studs the weapon moves left off a wall on the right, so it does not sink into it.
+	WallShift = 0.35,
 })

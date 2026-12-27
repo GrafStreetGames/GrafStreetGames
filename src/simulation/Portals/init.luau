@@ -5,7 +5,8 @@
 -- Attributes on the HumanoidRootPart that the client shows:
 --   PortalYaw        radians turned about world Y by every trip so far. Turn the camera by the change.
 --   PortalTrips      how many trips so far
---   PortalRefusedAt  time() of the last placement that found no room
+--   PortalRefusedAt  time() of the last refused placement
+--   PortalRefusedWhy why it was refused (Placement.Reason)
 --
 -- Streaming: a client can only predict arriving somewhere it has loaded. The test map is Persistent. A map that
 -- streams needs the walls and floor around every placed portal to be loaded for everyone, by making its
@@ -47,6 +48,7 @@ local ROOT_ATTRIBUTES: { [string]: any } = {
 	PortalYaw = 0,
 	PortalTrips = 0,
 	PortalRefusedAt = 0,
+	PortalRefusedWhy = 0,
 	PortalExit = "", -- see Travel
 	PortalExitUntil = 0,
 	PortalExitVelocity = Vector3.zero,
@@ -63,11 +65,12 @@ local function partName(userId: number, slot: string): string
 	return `{userId}{slot}`
 end
 
-local function place(player: Player, root: BasePart, slot: string): boolean
+-- Nil when the portal was placed, or else why not.
+local function place(player: Player, root: BasePart, slot: string): number?
 	local container = PortalRegistry.getContainer()
 	local part = container and container:FindFirstChild(partName(player.UserId, slot)) :: BasePart?
 	if not part or RunService:GetPredictionStatus(part) == Enum.PredictionStatus.None then
-		return true -- Not ready on this client. The server decides, so don't show a refusal.
+		return nil -- Not ready on this client. The server decides, so don't show a refusal.
 	end
 
 	local characters: { Instance } = {}
@@ -85,18 +88,19 @@ local function place(player: Player, root: BasePart, slot: string): boolean
 
 	local origin, direction = Placement.aim(player:GetCameraState().CFrame, root, characters)
 	if not direction then
-		return false
+		return Placement.Reason.NoRoom
 	end
-	local cframe, walls = Placement.find(origin, direction, others, characters, Config.RequireMarkedWalls)
+	local cframe, walls, refusal =
+		Placement.find(origin, direction, others, characters, Config.RequireMarkedWalls)
 	if not cframe or not walls then
-		return false
+		return refusal
 	end
 	for wall in walls do
 		wall.CollisionGroup = Config.WallGroup -- changes nothing except for a body in a portal, so it can stay
 	end
 	part.CFrame = cframe
 	part:SetAttribute("Placed", true)
-	return true
+	return nil
 end
 
 local function simulatePlacing(player: Player, root: BasePart, context: InputContext)
@@ -108,10 +112,12 @@ local function simulatePlacing(player: Player, root: BasePart, context: InputCon
 		if not pressed or time() < portalState(root):GetAttribute(slot.readyAt) :: number then
 			continue
 		end
-		if place(player, root, slot.name) then
-			portalState(root):SetAttribute(slot.readyAt, time() + Config.PlaceCooldown)
-		else
+		local refusal = place(player, root, slot.name)
+		if refusal then
+			portalState(root):SetAttribute("PortalRefusedWhy", refusal)
 			portalState(root):SetAttribute("PortalRefusedAt", time())
+		else
+			portalState(root):SetAttribute(slot.readyAt, time() + Config.PlaceCooldown)
 		end
 	end
 end

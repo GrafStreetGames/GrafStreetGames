@@ -133,12 +133,16 @@ local function join(player: Player)
 end
 
 local function leave(player: Player)
-	local character = player.Character
-	-- Leaving does not dodge a kill.
-	if character and Spawning.isAlive(player) and Deaths.underFire(character) then
-		onDeath(player, character, true)
+	-- Leaving does not dodge a kill. The body is the server's own note of it: player.Character is already nil.
+	local character = Spawning.body(player)
+	if character then
+		Deaths.watch(player, character)
+		if Deaths.underFire(player) then
+			onDeath(player, character, true)
+		end
 	end
 	Spawning.remove(player)
+	Deaths.forget(player)
 	joined[player] = nil
 end
 
@@ -192,5 +196,11 @@ RunService.PostSimulation:Connect(function(dt: number)
 		remaining = Config.Warmup
 	end
 	publishClock()
+	for _, player in Players:GetPlayers() do
+		local body = Spawning.body(player)
+		if body then
+			Deaths.watch(player, body)
+		end
+	end
 	Spawning.step(phase == "End", onDeath, beforeRespawn)
 end)

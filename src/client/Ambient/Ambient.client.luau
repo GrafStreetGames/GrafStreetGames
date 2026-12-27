@@ -7,6 +7,7 @@ local Workspace = game:GetService("Workspace")
 local Blink = require("./Blink")
 local Movers = require("./Movers")
 local Rain = require("./Rain")
+local Water = require("./Water")
 
 -- The example scene is not in every place (the game map has its own), so wait without a warning.
 local city = Workspace:WaitForChild("CityLook", math.huge) :: Instance
@@ -20,6 +21,8 @@ local function begin(unit: Instance)
 		Movers.start(unit)
 		Rain.start(folder, unit)
 		Blink.startAir(unit)
+	elseif unit.Name == "Street" then
+		Water.fill()
 	elseif unit.Name == "Signs" then
 		Blink.startSigns(unit)
 	end

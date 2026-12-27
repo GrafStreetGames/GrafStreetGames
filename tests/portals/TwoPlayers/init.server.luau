@@ -123,7 +123,9 @@ local function run()
 	task.wait(2)
 	push:Disconnect()
 	local function isInRoom(at: Vector3): boolean
-		return math.abs(at.X) < 100 and math.abs(at.Z) < 100 and at.Y > 3 -- half in an open portal is fine
+		-- Half in an open portal is fine. The exit is in the wall at x = 100, and Travel lets a body rest up to 0.1
+		-- (its REST) past a portal's plane without sending it back.
+		return math.abs(at.X) < 100.2 and math.abs(at.Z) < 100 and at.Y > 3
 	end
 	check(
 		"an occupied exit leaves both in the room",

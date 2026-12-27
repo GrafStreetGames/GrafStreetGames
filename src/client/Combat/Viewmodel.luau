@@ -15,6 +15,7 @@ for _, weapon in Combat.Weapons do
 	end
 end
 local Arms = require(script.Parent.Arms)
+local GadgetGesture = require(script.Parent.GadgetGesture)
 local Lean = require(ReplicatedStorage.Simulation.Combat.Lean)
 local Motion = require(script.Parent.Motion)
 local tracks = script.Parent.Flair
@@ -30,6 +31,7 @@ local profiles: { [string]: { draw: Track, reload: Track, magazine: Track } } = 
 }
 local Recoil = require(script.Parent.Recoil)
 local WeaponMotion = require(script.Parent.WeaponMotion)
+local feel = require(ReplicatedStorage.Shared.Config.WallRunEffects)
 local handling = require(ReplicatedStorage.Shared.Config.Recoil)
 local leanConfig = require(ReplicatedStorage.Shared.Config.Lean)
 local motionConfig = require(ReplicatedStorage.Shared.Config.WeaponMotion)
@@ -47,6 +49,7 @@ type Rig = {
 	name: string,
 	aimPose: CFrame,
 	display: TextLabel?,
+	lens: { BasePart },
 	drawPhase: number,
 	inspection: number,
 	inspectRate: number,
@@ -72,6 +75,11 @@ type Rig = {
 	speed: number,
 	carryFov: number?,
 	carrySensitivity: number,
+	touch: number,
+	slid: number,
+	brushed: number,
+	onRight: boolean,
+	touchPose: CFrame?,
 	outgoing: Model?,
 	outgoingPose: CFrame,
 	heave: number,
@@ -125,6 +133,38 @@ function Viewmodel.clear()
 	release(false)
 end
 
+-- Vesper's scope from the hip: a blue octagon tucked into the rear ring with one
+-- lighter facet. It fades out as the eye comes up to the aimed glass.
+local function hipLens(model: Model, sight: CFrame): { BasePart }
+	local lens: { BasePart } = {}
+	local unit = 1 / 40
+	local blue, pale = Color3.fromRGB(46, 104, 150), Color3.fromRGB(130, 196, 224)
+	-- Width, height, offset across and up, depth, roll and colour, in art units.
+	-- Narrower strips above and below step the corners in to follow the ring.
+	local pieces: { { any } } = {
+		{ 16, 10, 0, 0, 3.5, 0, blue },
+		{ 2.4, 9, -3.5, 0.5, 3.1, -40, pale },
+	}
+	for step, width in { 15.2, 14.4, 13.6 } do
+		for _, side in { -1, 1 } do
+			table.insert(pieces, { width, 0.4, 0, side * (4.8 + 0.4 * step), 3.5, 0, blue })
+		end
+	end
+	for _, piece in pieces do
+		local part = Instance.new("Part")
+		part.Name = "HipLens"
+		part.Size = Vector3.new(piece[1], piece[2], 0.2) * unit
+		part.CFrame = sight
+			* CFrame.new(piece[3] * unit, piece[4] * unit, -piece[5] * unit)
+			* CFrame.Angles(0, 0, math.rad(piece[6]))
+		part.Color = piece[7]
+		part.Material = Enum.Material.SmoothPlastic
+		part.Parent = model
+		table.insert(lens, part)
+	end
+	return lens
+end
+
 local function equip(camera: Camera, root: BasePart, weapon: Weapon): Rig?
 	local template = ReplicatedStorage.Assets.weapons:FindFirstChild(weapon.name)
 	if not template or not template:IsA("Model") then
@@ -142,6 +182,24 @@ local function equip(camera: Camera, root: BasePart, weapon: Weapon): Rig?
 	local display = if weapon.name == "Vesper"
 		then OpticalDisplay.mount(model, sight, camera.FieldOfView, weapon.zoom)
 		else nil
+	-- A faint pane fills each open sight. Vesper has its own glass.
+	if weapon.name ~= "Vesper" then
+		local pane = Instance.new("Part")
+		pane.Name = "SightPane"
+		pane.Size = if weapon.name == "Beacon"
+			then Vector3.new(0.17, 0.155, 0.004)
+			else Vector3.new(0.265, 0.265, 0.004)
+		pane.CFrame = sight.WorldCFrame * CFrame.new(0, 0, -0.03)
+		pane.Color = Color3.fromRGB(150, 210, 225)
+		pane.Material = Enum.Material.SmoothPlastic
+		pane.Transparency = 0.9
+		-- Slide sights ride the slide.
+		if weapon.name == "Beacon" then
+			pane:SetAttribute("Motion", "Action")
+		end
+		pane.Parent = model
+	end
+	local lens = if weapon.name == "Vesper" then hipLens(model, sight.WorldCFrame) else {}
 	local magazine: Parts = {}
 	local action: Parts = {}
 	local cells: { BasePart } = {}
@@ -190,9 +248,10 @@ local function equip(camera: Camera, root: BasePart, weapon: Weapon): Rig?
 	model.Parent = camera
 	return {
 		model = model,
-		arms = Arms.new(model),
+		arms = Arms.new(model, weapon.name),
 		gait = WeaponMotion.new(),
 		display = display,
+		lens = lens,
 		drawPhase = 0,
 		inspection = 0,
 		inspectRate = 0,
@@ -222,6 +281,11 @@ local function equip(camera: Camera, root: BasePart, weapon: Weapon): Rig?
 		speed = 0,
 		carryFov = nil,
 		carrySensitivity = 0,
+		touch = 0,
+		slid = 0,
+		brushed = math.huge,
+		onRight = false,
+		touchPose = nil,
 		outgoing = nil,
 		outgoingPose = CFrame.identity,
 		heave = 0,
@@ -267,6 +331,26 @@ local function updateAim(rig: Rig, target: number, zoom: number, dt: number, swa
 	end
 	UserInputService.MouseDeltaSensitivity = delta
 	rig.lastSensitivity = UserInputService.MouseDeltaSensitivity
+end
+
+-- Where the free hand rests on a wall to the left, palm to it.
+local function wallTouch(rig: Rig, view: CFrame, normal: Vector3): CFrame?
+	local flat = Vector3.new(view.LookVector.X, 0, view.LookVector.Z)
+	local along = flat - normal * flat:Dot(normal)
+	if along.Magnitude < 0.3 then
+		return nil
+	end
+	along = along.Unit
+	local from = view.Position + along * feel.HandAhead - Vector3.yAxis * feel.HandBelowEye
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { rig.root.Parent :: Instance, rig.camera }
+	params.RespectCanCollide = true
+	local hit = workspace:Raycast(from, -normal * feel.ContactRay, params)
+	if not hit then
+		return nil
+	end
+	return CFrame.lookAlong(hit.Position + normal * 0.18, along + Vector3.yAxis * 0.35, -Vector3.yAxis)
 end
 
 local function motion(rig: Rig, view: CFrame, dt: number): CFrame
@@ -440,9 +524,19 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 		math.clamp(math.max(reach, 1 - ease(0.65, 1, rig.drawPhase), rig.inspection, 0.75 * firing), 0, 1),
 		rig.profile.weight
 	)
-	local pose = CFrame.new(gait.x, gait.y, gait.z)
+	-- The weapon side knocks the wall as a run starts on the right. Viewmodel only.
+	local onRight = mode == "WallRun" and side < -0.5
+	rig.brushed = if onRight and not rig.onRight then 0 else rig.brushed + dt
+	rig.onRight = onRight
+	local knock = math.sin(math.pi * math.min(rig.brushed / feel.BrushTime, 1)) * (1 - rig.aim)
+	local pose = CFrame.new(-feel.BrushIn * knock, 0, feel.BrushBack * knock)
+		* CFrame.new(gait.x, gait.y, gait.z)
 		* restPose:Lerp(rig.aimPose, rig.aim)
-		* CFrame.Angles(math.rad(gait.pitch), math.rad(gait.yaw), math.rad(gait.roll))
+		* CFrame.Angles(
+			math.rad(gait.pitch),
+			math.rad(gait.yaw),
+			math.rad(gait.roll + feel.BrushRoll * knock)
+		)
 		* motion(rig, view, dt)
 	local lift = math.rad(stock.X * rig.profile.lift * (1 - rig.aim * (1 - handling.adsLift)))
 	local twist = math.rad(stock.Y * rig.profile.lift)
@@ -454,6 +548,19 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 		* CFrame.new(0, 0, travelBack)
 		* CFrame.Angles(lift, twist, -twist)
 	rig.model:PivotTo(pivot)
+	-- From the hip the scope is a dark lens; it clears as the eye comes up to it.
+	local glass = rig.model:FindFirstChild("ProjectionGlass")
+	if glass and glass:IsA("BasePart") then
+		glass.Transparency = 0.05 + 0.81 * rig.aim
+		local panel = glass:FindFirstChildOfClass("SurfaceGui")
+		if panel then
+			panel.Enabled = rig.aim > 0.5
+		end
+	end
+
+	for _, part in rig.lens do
+		part.Transparency = math.min(1, rig.aim * 2)
+	end
 
 	-- Apply offsets in grip space. Mesh axes can differ between moving pieces.
 	local mag = pivot * magOffset
@@ -480,7 +587,40 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 	for part, rest in rig.action do
 		part.CFrame = action * rest
 	end
-	Arms.update(rig.arms, view, pivot, if rig.pump then action else pivot, mag, reach, gait)
+	-- The hand leaves the gun only when nothing else needs it.
+	local free = not aiming
+		and reloadEnd <= now
+		and equipEnd <= now
+		and age > feel.HandShotHold
+		and reach <= 0
+	local wants = false
+	if free and mode == "WallRun" and side > 0.5 and typeof(normal) == "Vector3" then
+		local hand = wallTouch(rig, view, normal)
+		if hand then
+			-- Slides back with the wall, then reaches forward again, once per puff.
+			local flat = root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)
+			rig.slid = (rig.slid + flat.Magnitude * dt / feel.PuffSpacing) % 1
+			local back = if rig.slid < 0.8 then rig.slid / 0.8 else (1 - rig.slid) / 0.2
+			rig.touchPose = CFrame.new(0, 0, feel.HandSlide * back) * view:ToObjectSpace(hand)
+			wants = true
+		end
+	end
+	local speedOfHand = if wants then feel.HandIn elseif free then feel.HandOut else feel.HandYield
+	local step = dt / speedOfHand
+	rig.touch += math.clamp((if wants then 1 else 0) - rig.touch, -step, step)
+	Arms.update(
+		rig.arms,
+		view,
+		pivot,
+		if rig.pump then action else pivot,
+		mag,
+		reach,
+		gait,
+		math.clamp(rig.inspection, 0, 1),
+		if rig.touchPose then view * rig.touchPose else nil,
+		ease(0, 1, rig.touch)
+	)
+	GadgetGesture.step(root, rig.arms, view, rig.model)
 	return rig.muzzle.WorldPosition
 end
 

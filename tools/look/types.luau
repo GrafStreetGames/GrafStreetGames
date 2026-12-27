@@ -7,12 +7,18 @@ export type Face = "+x" | "-x" | "+z" | "-z" | "+y"
 export type BoxOptions = {
 	-- Fine relief: no collision, no touch, not found by raycasts.
 	detail: boolean?,
-	-- Also seen in the puddles of the plaza (only inside Plan.podium).
+	-- Not used any more: there are no mirrored copies under the floor. Units may still pass it.
 	mirror: boolean?,
 	material: string?,
 	transparency: number?,
 	reflectance: number?,
 	shadow: boolean?,
+	-- false lets raycasts (shots, cameras) through a part that still stops players.
+	query: boolean?,
+	-- Name of the baked part ("Solid" if left out). test-connected checks that both ends of a "Rail" or "Cable" are held.
+	name: string?,
+	-- Turned around its middle, in radians: yaw around y, then pitch around its own x. For thin metal, see Rails.bar.
+	turn: { yaw: number, pitch: number }?,
 }
 
 export type Box = {
