@@ -1,5 +1,6 @@
 -- GREYBOX. Builds the two-level city scaffold from tools/city/scaffold_plan.json. The real map replaces it.
 -- Usage: lune run city-scaffold [output file]. The default output is assets/maps/City.rbxm.
+local Geometry = require("../tools/city/geometry")
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local r = require("@lune/roblox")
@@ -350,7 +351,7 @@ box(
 	-124,
 	900,
 	{ 70, 78, 90 },
-	{ material = "SmoothPlastic", shadow = false }
+	{ material = "SmoothPlastic", solid = false, shadow = false }
 )
 
 -- Upper city floor: promenade with holes for the round opening, stairwells, objective openings and light grates.
@@ -772,17 +773,29 @@ local function stair(name, low, way, y0, rise, run, wide, rgb, side, floating)
 			{ solid = false }
 		)
 	end
-	local mid = base + d * (run / 2) + V.new(0, rise / 2, 0)
-	part(
-		"Stairs",
-		name .. " slope",
-		{ wide - 2, rise, run },
-		CF.lookAt(mid, mid - d),
-		rgb,
-		{ class = "WedgePart", clear = 1, shadow = false }
-	)
 	local a, b = base, base + d * run + V.new(0, rise, 0)
 	local long = (b - a).Magnitude
+	if floating then
+		-- A sloped slab, so that the open space under the flight stays open to players and shots.
+		part(
+			"Stairs",
+			name .. " slope",
+			{ wide - 2, 2, long },
+			CF.lookAt((a + b) / 2, b) * CF.new(0, -1, 0),
+			rgb,
+			{ clear = 1, shadow = false }
+		)
+	else
+		local mid = base + d * (run / 2) + V.new(0, rise / 2, 0)
+		part(
+			"Stairs",
+			name .. " slope",
+			{ wide - 2, rise, run },
+			CF.lookAt(mid, mid - d),
+			rgb,
+			{ class = "WedgePart", clear = 1, shadow = false }
+		)
+	end
 	for _, s in { -1, 1 } do
 		local cf = CF.lookAt((a + b) / 2, b)
 		part("Stairs", name .. " side", { 1, 6, long }, cf * CF.new(s * (wide / 2 - 0.5), 0.4, 0), side, {})
@@ -1261,8 +1274,10 @@ local function gate(g, y, upper)
 	p:AddTag("PortalSurface")
 	p:SetAttribute("Width", 14)
 	p:SetAttribute("Height", 12)
-	p:SetAttribute("Facing", g.face)
-	p:SetAttribute("Gate", g.number)
+	p:SetAttribute("Height", 12.5)
+	p:SetAttribute("Front", V.new(n[1], 0, n[2]))
+	p:SetAttribute("Pair", g.number)
+	p:SetAttribute("Moving", false)
 	p:SetAttribute("Level", if upper then "upper" else "under")
 	local gui = I.new("SurfaceGui")
 	gui.Face = r.Enum.NormalId[FACE[g.face]]
@@ -1302,8 +1317,36 @@ for i, w in runs do
 		local p = if WAY[w.face][1] ~= 0
 			then box("WallRuns", `W{i}`, w.at - 0.15, y, a, w.at + 0.15, y + 0.4, b, { 196, 140, 40 }, o)
 			else box("WallRuns", `W{i}`, a, y, w.at - 0.15, b, y + 0.4, w.at + 0.15, { 196, 140, 40 }, o)
-		p:AddTag("WallRun")
 	end
+	-- The surface itself: flat, flush and invisible. The lines above only mark it.
+	local a, b = math.min(w.from, w.to), math.max(w.from, w.to)
+	local n = WAY[w.face]
+	for level, y0 in { under = 1, upper = UP + 1 } do
+		local at = w.at + (n[1] + n[2]) * 0.1
+		local o = { clear = 1, shadow = false }
+		local p = if n[1] ~= 0
+			then box("WallRuns", `Run {i} {level}`, at - 0.1, y0, a, at + 0.1, y0 + 12, b, EDGE, o)
+			else box("WallRuns", `Run {i} {level}`, a, y0, at - 0.1, b, y0 + 12, at + 0.1, EDGE, o)
+		p:AddTag("WallRun")
+		p:SetAttribute("Front", V.new(n[1], 0, n[2]))
+		p:SetAttribute("Level", level)
+	end
+end
+local function runZone(x, z, m)
+	for _, w in runs do
+		local n = WAY[w.face]
+		local out = if n[1] ~= 0 then (x - w.at) * n[1] else (z - w.at) * n[2]
+		local along = if n[1] ~= 0 then z else x
+		if
+			out > -1
+			and out < 4 + m
+			and along > math.min(w.from, w.to) - m
+			and along < math.max(w.from, w.to) + m
+		then
+			return true
+		end
+	end
+	return false
 end
 
 -- Columns that carry the upper city, on a grid. Each third one has a work light.
@@ -1314,6 +1357,7 @@ local function lowerFree(x, z, m)
 		or around(rift, x, z, m)
 		or around(rampHole, x, z, m + 2)
 		or gateZone(x, z, m)
+		or runZone(x, z, m)
 	then
 		return false
 	end
@@ -1402,6 +1446,7 @@ for _, b in blocks do
 				local z = if n[2] > 0 then q[4] elseif n[2] < 0 then q[2] else at
 				local dark = not hit(solidLow, x + n[1] * 5, z + n[2] * 5, 0)
 					and not gateZone(x + n[1], z + n[2], 0)
+					and not runZone(x + n[1], z + n[2], 3)
 					and abs(x) < 430
 					and abs(z) < 420
 					and not (abs(x) < 72 and abs(z) > 366)
@@ -1496,7 +1541,13 @@ end
 
 -- Trees in planters and people on the promenade.
 local function upperFree(x, z, m)
-	if hit(solidHigh, x, z, m) or hit(wells, x, z, m + 4) or gateZone(x, z, m) or court(x, z) < 34 + m then
+	if
+		hit(solidHigh, x, z, m)
+		or hit(wells, x, z, m + 4)
+		or gateZone(x, z, m)
+		or runZone(x, z, m)
+		or court(x, z) < 34 + m
+	then
 		return false
 	end
 	for _, t in towers do
@@ -1664,7 +1715,7 @@ end
 for _, z in { -30, 30 } do
 	box("ShuttleRoutes", "cross", -312, CROSS_Y + 3, z - 0.2, 312, CROSS_Y + 3.4, z + 0.2, TEAL, GLOW)
 end
-local function shuttle(name, x, y, z, alongX)
+local function shuttle(name, x, y, z, alongX, pair)
 	local long, wide = 26, 16
 	local hx, hz = if alongX then long / 2 else wide / 2, if alongX then wide / 2 else long / 2
 	box("Shuttles", name, x - hx, y, z - hz, x + hx, y + 5, z + hz, { 226, 120, 60 }, { material = "Metal" })
@@ -1697,13 +1748,15 @@ local function shuttle(name, x, y, z, alongX)
 	p:AddTag("PortalSurface")
 	p:SetAttribute("Width", 14)
 	p:SetAttribute("Height", 14)
-	p:SetAttribute("Facing", "down")
+	p:SetAttribute("Front", V.new(0, -1, 0))
+	p:SetAttribute("Pair", pair)
 	p:SetAttribute("Moving", true)
 end
-shuttle("loop east", LOOP, LOOP_Y, 0, false)
-shuttle("loop west", -LOOP, LOOP_Y, 0, false)
-shuttle("cross north", -200, CROSS_Y, -30, true)
-shuttle("cross south", 200, CROSS_Y, 30, true)
+-- Turn twins share a pair number, like the gates. An assumption: the portals lane decides what a pair means.
+shuttle("loop east", LOOP, LOOP_Y, 0, false, 13)
+shuttle("loop west", -LOOP, LOOP_Y, 0, false, 13)
+shuttle("cross north", -200, CROSS_Y, -30, true, 14)
+shuttle("cross south", 200, CROSS_Y, 30, true, 14)
 
 -- Far city around the map.
 for i = 0, 35 do
@@ -1737,6 +1790,16 @@ for i = 0, 35 do
 			{ 72, 92, 106 },
 			{ material = "Glass", solid = false, shadow = false }
 		)
+	end
+end
+
+-- Free space in front of every portal surface, measured on the finished map.
+local solids = Geometry.collect(root, function(p)
+	return p.CanCollide
+end)
+for _, item in root:GetDescendants() do
+	if item:IsA("BasePart") and item:HasTag("PortalSurface") then
+		item:SetAttribute("ClearDepth", Geometry.clearDepth(solids, item, 60))
 	end
 end
 
