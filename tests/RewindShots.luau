@@ -331,4 +331,19 @@ assert(Ballistics.advance(flying, weapon, 1 / 60), "moved over on the second")
 near(flying.traveled, 850 / 60, "and stops it where it is")
 assert(flying.impactPart == part, "on that body")
 
+-- A hat in the way is left out of the rest of the shot, also by the list the rewound cast keeps for a step.
+local hat = {}
+walls[2] = {
+	min = Vector3.new(-1, -1, -5),
+	max = Vector3.new(1, 1, -4),
+	instance = {
+		Parent = hat,
+		FindFirstAncestorWhichIsA = function()
+			return hat
+		end,
+	},
+}
+near(fireFrom(-Vector3.zAxis, 0).traveled, 100, "the shot goes on past a hat")
+walls[2] = nil
+
 print("Rewind shot checks passed")
