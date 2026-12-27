@@ -11,7 +11,7 @@ local FLAT = { "screen", "arrow", "tube", "shop" }
 local SHOPS = { "RAMU", "UDO", "MOKA", "VOLT" }
 local BLADES = { "UDO", "KAI", "VOX", "ZIM", "ART", "DOM", "OKA", "LUM", "TEA" }
 local COLOURS = { "orange", "cyanHot", "amber", "lime", "pink" }
-local MOST = 22 -- blades
+local MOST = 15 -- blades
 
 local function face(n: { number }): any
 	return if n[1] > 0 then "+x" elseif n[1] < 0 then "-x" elseif n[2] > 0 then "+z" else "-z"
@@ -54,6 +54,33 @@ return function(k: Kit.Kit)
 	local taken: { { number } } = {}
 	for _, sign in signs do
 		table.insert(taken, { sign.at[1], sign.at[2] })
+	end
+	-- One large screen over the market row on each side of the courts of A and C.
+	for _, court in { -384, 384 } do
+		for _, side in { -1, 1 } do
+			local best: Shared.Bay?, score = nil, math.huge
+			for _, run in long do
+				local d = math.sqrt((run.x - court) ^ 2 + (run.z - side * 30) ^ 2)
+				if
+					not run.flush
+					and not run.tower
+					and run.wide >= 14
+					and run.z * side > 0
+					and d < score
+					and d < 90
+				then
+					best, score = run, d
+				end
+			end
+			if best then
+				local n = WAY[best.face]
+				local x, z = best.x + n[1] * 0.04, best.z + n[2] * 0.04
+				table.insert(taken, { x, z })
+				LiveSigns.place(k, "screen", { face = face(n), x = x, y = 16.4, z = z }, {
+					colour = if side > 0 then "cyanHot" else "amber",
+				})
+			end
+		end
 	end
 	local blades = 0
 	-- Walls in the courts and along the judged streets get their signs first.

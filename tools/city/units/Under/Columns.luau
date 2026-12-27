@@ -89,21 +89,6 @@ return function(k: Kit.Kit)
 		if near then
 			sleeve("collar", x, z, hx, hz, 11, 11.8, 0.35, Shared.CONCRETE)
 		end
-		for _, s in if near then { -1, 1 } else {} do
-			local sx, sz = if alongX then s * hx else hx * s, if alongX then hz * s else s * hz
-			box(
-				"Columns",
-				"angle",
-				x + sx - 0.35,
-				1.8,
-				z + sz - 0.35,
-				x + sx + 0.25,
-				11,
-				z + sz + 0.25,
-				Shared.RUST,
-				steel
-			)
-		end
 		-- Braces from the head out to the ceiling, along the long side.
 		for _, s in if near then { -1, 1 } else {} do
 			local a = V.new(x + (if alongX then s * hx else 0), UNDER - 6, z + (if alongX then 0 else s * hz))
@@ -142,20 +127,28 @@ return function(k: Kit.Kit)
 						options or DECOR
 					)
 				end
-				if hash(x + s, z) < 0.7 then
-					local half = math.min(long - 1.2, 5)
+				local h = hash(x + s, z)
+				if h < 0.3 then
+					-- A serving hatch: a lit room behind a counter, under a shallow hood.
 					local glass = Shared.BACKLIT[(index + (if s > 0 then 1 else 0)) % 3 + 1]
-					on("backlit", at - half, at + half, 2.4, 6.8, 0, 0.2, glass, GLOW, "Glow")
-					on("blind", at - half, at + half, 6.8, 9.4, 0, 0.2, Shared.dim(glass), GLOW, "Glow")
-					on("mullion", at - 0.2, at + 0.2, 2.4, 9.4, 0.2, 0.45, Shared.TRIM)
-					on("transom", at - half, at + half, 6.8, 7.2, 0.2, 0.4, Shared.TRIM)
-					on("rail", at - half - 0.4, at + half + 0.4, 9.4, 10, 0, 0.55, Shared.TRIM)
-					on("rail", at - half - 0.4, at + half + 0.4, 1.8, 2.4, 0, 0.55, Shared.TRIM)
-				else
-					on("shutter", at - 4, at + 4, 1.8, 8.4, 0, 0.25, Shared.SHUTTER, steel)
+					on("backlit", at - 2.6, at + 2.6, 2.8, 6.4, 0, 0.12, glass, GLOW, "Glow")
+					on("lamp strip", at - 2.2, at + 2.2, 6, 6.3, 0.12, 0.22, Shared.PALE, GLOW, "Glow")
+					on("jamb", at - 3.1, at - 2.6, 1.8, 6.4, 0, 0.7, Shared.TRIM)
+					on("jamb", at + 2.6, at + 3.1, 1.8, 6.4, 0, 0.7, Shared.TRIM)
+					on("rail", at - 3.4, at + 3.4, 6.4, 7.2, 0, 1.1, Shared.TRIM)
+					on("counter", at - 3.2, at + 3.2, 2.2, 2.8, 0, 0.9, Shared.FOOT)
+					on("goods", at - 1.8, at - 0.4, 2.8, 4.2, 0.12, 0.6, Shared.CLOTH[index % 4 + 1])
+				elseif h < 0.65 then
+					on("shutter", at - 3.2, at + 3.2, 1.8, 7.6, 0, 0.25, Shared.SHUTTER, steel)
 					for r = 0, 1 do
-						on("slat", at - 4, at + 4, 3.6 + r * 2.4, 3.9 + r * 2.4, 0.25, 0.4, Shared.TRIM)
+						on("slat", at - 3.2, at + 3.2, 3.2 + r * 1.5, 3.45 + r * 1.5, 0.25, 0.4, Shared.TRIM)
 					end
+					on("rail", at - 3.6, at + 3.6, 7.6, 8.4, 0, 0.7, Shared.TRIM)
+				else
+					-- Meter boxes and two posters.
+					on("cabinet", at - 3.6, at - 1.4, 2.4, 6.6, 0, 0.8, Shared.PATCH[1], steel)
+					on("cabinet", at - 1, at + 0.4, 3.4, 5.8, 0, 0.55, Shared.STEEL, steel)
+					on("poster", at + 1.2, at + 3, 3, 6.8, 0, 0.08, Shared.CLOTH[index % 4 + 1])
 				end
 			end
 		end

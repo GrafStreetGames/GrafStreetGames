@@ -10,10 +10,9 @@ local Workspace = game:GetService("Workspace")
 local Ambience = require("./Ambience")
 local Config =
 	require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("CityMotion"))
+local Drones = require("./Drones")
 local Group = require("./Group")
-local Gunfire = require("./Gunfire")
 local Shuttles = require("./Shuttles")
-local Walkers = require("./Walkers")
 
 local groups: { Group.Group } = {}
 local partList: { BasePart } = {}
@@ -53,8 +52,8 @@ local function isDue(group: Group.Group, index: number, eye: Vector3, look: Vect
 end
 
 Shuttles.start()
-Walkers.start()
 Ambience.start()
+Drones.start()
 
 -- Average script time of a frame in milliseconds, written on the script once a second, to be read while testing.
 local spent, frames, since = 0, 0, os.clock()
@@ -124,8 +123,7 @@ RunService.PreRender:Connect(function(step: number)
 	move()
 	debug.profilebegin("CityLife")
 	Shuttles.step()
-	Gunfire.step()
-	Walkers.step(step)
+	Drones.step()
 	Ambience.step(step)
 	debug.profileend()
 	spent += os.clock() - before
