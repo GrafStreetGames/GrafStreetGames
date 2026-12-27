@@ -54,7 +54,6 @@ local PAINT = { material = "SmoothPlastic", solid = false, shadow = false }
 local WOOD = { material = "WoodPlanks", solid = false, shadow = false }
 local COUNTER = { material = "WoodPlanks", shadow = false }
 local METAL = { material = "Metal", solid = false, shadow = false }
-local LEAF = { material = "Grass", solid = false, shadow = false }
 local GLASS = { material = "Glass", clear = 0.8, shadow = false }
 
 local panes = 0
@@ -419,7 +418,7 @@ return function(
 				for i = 0, upTo(2, 1) do
 					local at = 0.1 + i * upTo(37, 66) / 100 + step % 2 * 0.08
 					local far = off(0.25 + (2 - step) * 1.1, 0.05 + (2 - step) * 0.25)
-					thing("leaves", at, 1.3, y, y + 0.7, far, off(0.85, 0.3), Lib.LEAF3, LEAF)
+					thing("pot", at, 1.3, y, y + 0.7, far, off(0.85, 0.3), Lib.STEEL, WOOD)
 					thing(
 						"bloom",
 						at,
@@ -431,20 +430,6 @@ return function(
 						blooms[(seed + i + step * 2) % #blooms + 1]
 					)
 				end
-			end
-			for _, at in if deep then { 0.08, 0.9 } else {} do
-				thing("basket", at, 1.3, 7 + j, 7.8 + j, off(-back - 3, 0.2), off(1.3, 0.6), Lib.TIMBER, WOOD)
-				thing(
-					"hanging leaves",
-					at,
-					1.7,
-					7.8 + j,
-					8.8 + j,
-					off(-back - 3.2, 0.15),
-					off(1.7, 0.75),
-					Lib.LEAF2,
-					LEAF
-				)
 			end
 		end
 	end
@@ -472,7 +457,7 @@ return function(
 	end
 	local jamb = if doorLeft then door1 else door0 - 0.5
 	box("jamb", jamb, jamb + 0.5, UP - 0.03, head, -0.55, 0.05, FRAME, PAINT)
-	-- The people of the Motion unit come and go through parts named "door", with their middle 4 above the floor.
+	-- The way in: parts named "door", with their middle 4 above the floor.
 	pane(door0 + 0.15, door1 - 0.15, UP + 0.14, UP + 7.86, "door")
 	pane(door0 + 0.15, door1 - 0.15, UP + 8.1, head)
 	box("transom bar", door0 + 0.15, door1 - 0.15, UP + 7.86, UP + 8.1, -0.5, -0.18, FRAME, PAINT)
