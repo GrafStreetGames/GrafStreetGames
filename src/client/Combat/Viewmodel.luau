@@ -17,6 +17,17 @@ end
 local Arms = require(script.Parent.Arms)
 local Lean = require(ReplicatedStorage.Simulation.Combat.Lean)
 local Motion = require(script.Parent.Motion)
+local tracks = script.Parent.Flair
+local sample = require(tracks.Sample)
+type Track = { { number } }
+local profiles: { [string]: { draw: Track, reload: Track, magazine: Track } } = {
+	Relay = require(tracks.Relay),
+	Zip = require(tracks.Zip),
+	Breaker = require(tracks.Breaker),
+	Vesper = require(tracks.Vesper),
+	Cadence = require(tracks.Cadence),
+	Beacon = require(tracks.Beacon),
+}
 local Recoil = require(script.Parent.Recoil)
 local handling = require(ReplicatedStorage.Shared.Config.Recoil)
 local leanConfig = require(ReplicatedStorage.Shared.Config.Lean)
@@ -33,6 +44,7 @@ type Rig = {
 	name: string,
 	aimPose: CFrame,
 	display: TextLabel?,
+	drawPhase: number,
 	inspection: number,
 	inspectRate: number,
 	muzzle: Attachment,
@@ -174,6 +186,7 @@ local function equip(camera: Camera, root: BasePart, weapon: Weapon): Rig?
 		model = model,
 		arms = Arms.new(model),
 		display = display,
+		drawPhase = 0,
 		inspection = 0,
 		inspectRate = 0,
 		camera = camera,
@@ -354,7 +367,26 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 	local reload = 1 - math.clamp((reloadEnd - now) / weapon.reloadTime, 0, 1)
 	local present, magOffset, reach, rack =
 		Motion.reload(reload, weapon.name == "Beacon", weapon.name == "Cadence", ammo == 0)
-	local draw = 1 - ease(0.28, 1, swap)
+	-- The recovery beat can outlast the server equip lock. Let input blend
+	-- it away, and use the true firing pose immediately on a confirmed shot.
+	local keys = profiles[weapon.name]
+	local drawDuration = 0.19 + weapon.equipTime * 0.82
+	if age < 0.12 or reloadEnd > now then
+		rig.drawPhase = 1
+	elseif rig.drawPhase < 1 then
+		rig.drawPhase = math.min(1, rig.drawPhase + dt * (if aiming then 2.5 else 1) / drawDuration)
+	end
+	local draw = if rig.drawPhase < 1
+		then sample(keys.draw, rig.drawPhase):Lerp(CFrame.identity, rig.aim)
+		else CFrame.identity
+	if reload > 0 and reload < 1 then
+		present *= sample(keys.reload, reload)
+		if reload > 0.333 and reload < 0.635 then
+			-- Rotate the freed magazine around the glove instead of the weapon origin.
+			local pin = rig.arms.mag
+			magOffset *= pin * sample(keys.magazine, reload) * pin:Inverse()
+		end
+	end
 	local view = camera:GetRenderCFrame()
 	if rig.outgoing then
 		local lower = ease(0, 0.39, swap)
@@ -373,6 +405,7 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 	-- Bring the left side up for inspection while held. Combat inputs always win.
 	local inspect = not aiming
 		and swap == 1
+		and rig.drawPhase == 1
 		and reloadEnd <= now
 		and age > 0.25
 		and not UserInputService:GetFocusedTextBox()
@@ -397,8 +430,9 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 	local pivot = view
 		* pose
 		* present
-		* CFrame.new(0.13 * draw, -1.32 * draw, travelBack + 0.2 * draw)
-		* CFrame.Angles(lift - 0.68 * draw, twist + 0.12 * draw, -twist + 0.44 * draw)
+		* draw
+		* CFrame.new(0, 0, travelBack)
+		* CFrame.Angles(lift, twist, -twist)
 	rig.model:PivotTo(pivot)
 
 	-- Apply offsets in grip space. Mesh axes can differ between moving pieces.
@@ -411,9 +445,14 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 		* (ease(0, 0.2 * cycleTime, age) - ease(0.24 * cycleTime, cycleTime, age) + rack)
 	if rig.pump then
 		local cycle = age * weapon.rpm / 60
+		-- Catch the fore-end on draw and cycle after the magazine seats.
+		local catch = ease(0.23, 0.5, rig.drawPhase) - ease(0.54, 0.8, rig.drawPhase)
+		local close = ease(0.79, 0.875, reload) - ease(0.875, 0.96, reload)
 		travel = tuning.pumpTravel
 			* (
-				ease(handling.pumpStart, handling.pumpBack, cycle)
+				0.76 * catch
+				+ close
+				+ ease(handling.pumpStart, handling.pumpBack, cycle)
 				- ease(handling.pumpReturn, handling.pumpEnd, cycle)
 			)
 	end
