@@ -139,7 +139,9 @@ CityLight.spill = {
 	count = { 6, 14, 26 }, -- by graphics tier
 	below = 18,
 	area = 5, -- a glowing face smaller than this lights nothing
-	shop = { color = rgb(1, 196 / 255, 130 / 255), range = 17, brightness = 1.3, drop = 1.2 },
+	ceiling = 25, -- a glow light under the city reaches no higher than this
+	least = 8,
+	shop = { color = rgb(1, 196 / 255, 130 / 255), range = 14, brightness = 1.3, drop = 1.2 },
 	glow = { range = 18, brightness = 1.2, drop = 0 },
 }
 CityLight.ripples = { count = 40, calm = 10, radius = 38, rays = 6, splash = 3 }

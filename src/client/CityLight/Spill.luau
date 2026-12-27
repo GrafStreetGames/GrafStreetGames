@@ -123,7 +123,11 @@ local function choose(camera: Camera, most: number)
 				slot.source = part
 				slot.part.Position = part.Position - Vector3.new(0, look_.drop, 0)
 				slot.light.Color = if shop then rule.shop.color else outsideViolet(part.Color)
-				slot.light.Range = look_.range
+				-- These lights have no shadows and pass through floors: under the city they stop short of the
+				-- streets above, and a shop lamp is kept to its room.
+				slot.light.Range = if shop
+					then rule.shop.range
+					else math.clamp(rule.ceiling - part.Position.Y, rule.least, rule.glow.range)
 				break
 			end
 		end
