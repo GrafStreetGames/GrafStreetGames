@@ -95,6 +95,42 @@ function Health.resolve(
 	end
 end
 
+-- Server only, outside the simulation step: damage that no gun dealt, such as falling rubble. Writes what a shot
+-- writes. `direction` points at where it came from. The attacker may be the victim, and then no kill counts.
+function Health.harm(victim: Player, damage: number, attacker: Player?, direction: Vector3)
+	local character = victim.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not character or not root or not humanoid or humanoid.Health <= 0 then
+		return
+	end
+	if character:FindFirstChildOfClass("ForceField") then
+		return
+	end
+	local hp = numberAttribute(root, "CombatHealth", Config.MaxHealth)
+	if hp <= 0 or damage <= 0 then
+		return
+	end
+	local dealt = math.min(hp, damage)
+	root:SetAttribute("CombatHealth", hp - dealt)
+	humanoid:SetAttribute("CombatHurtAt", time())
+	humanoid:SetAttribute("CombatHurtDirection", direction)
+	humanoid:SetAttribute("CombatHurtCount", numberAttribute(humanoid, "CombatHurtCount", 0) + 1)
+	-- A fall that follows is credited to whoever hurt them last, and to nobody after an ownerless hit.
+	humanoid:SetAttribute("CombatHurtBy", if attacker then attacker.UserId else nil)
+	if dealt >= hp and attacker then
+		humanoid:SetAttribute("CombatEliminatedBy", attacker.UserId)
+		-- No gun did this: the kill feed must not show the one that hit them last.
+		humanoid:SetAttribute("CombatEliminatedWith", nil)
+		humanoid:SetAttribute("CombatEliminatedHead", nil)
+		humanoid:SetAttribute("CombatEliminatedDistance", nil)
+		local shooter = attacker.Character and attacker.Character:FindFirstChildOfClass("Humanoid")
+		if shooter and attacker ~= victim then
+			shooter:SetAttribute("CombatKills", numberAttribute(shooter, "CombatKills", 0) + 1)
+		end
+	end
+end
+
 function Health.mirror()
 	for _, player in Players:GetPlayers() do
 		local character = player.Character
