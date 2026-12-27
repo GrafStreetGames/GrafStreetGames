@@ -25,6 +25,12 @@ The rifts have a parapet 3 studs high, lit on top, on every edge of the under la
 - **Ways between levels:** stairs in wells, stairs to the gallery and plaza, two long flights through the open gap, the tunnel ramps, the court openings, open panes in the glass roof and the rifts.
 - **Towers:** four dark monoliths on the plaza's edge, 360 to 410 studs high, with deep fins and closed wall. Each is told apart by its crown (two slants, ring and mast, crane, sails), its colour of light and one picture sign with its name, facing the plaza side. TESSUM carries whole amber window bands towards the plaza. Heights are visual only; `top` in `tools/city/plan.json` is the old value.
 
+## Under-layer streets
+
+`tools/city/units/Under/Streets.luau` makes the old streets dense. Sign gantries cross them (every 42 studs on the long streets at x = ±240, every 84 elsewhere), hung signs are 14 studs or higher, and balconies, cooling boxes, awnings, pipes, windows (about 3 in 10 lit) and cables are on the walls above about 13.5. Lower down there is only flat paint, frames and joints, at most 0.2 studs deep. The signs are living signs (`panel` kind of `tools/city/parts/LiveSigns.luau`): a bullet puts one out; players and portals pass. The west half is built and turned by 180 degrees. None of the facade or gantry parts collides or can be queried. `settle.luau` then moves any new part whose face would flicker against another.
+
+It raised the Under part limit from 12,300 to 21,000 (about 8,000 more parts, 16 % on the whole map). Frame rate with it is not measured on a weak device.
+
 ## The holographic fish
 
 A see-through voxel fish, 84 studs long, swims round the plaza on an 80 s lap: high past the towers, then down through the gap round the ring, once round the central column below (about 20 s of the lap), and out again. It replaces the twin-city hologram. The column's projector stays; while the fish is away a small echo of it circles in the light cone.

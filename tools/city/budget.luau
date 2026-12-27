@@ -8,7 +8,7 @@ return {
 	Towers = { parts = 8000, lights = 24, shadows = 0, moving = 480, emitters = 8 },
 	Centre = { parts = 3500, lights = 16, shadows = 2, moving = 420, emitters = 10 },
 	Upper = { parts = 23000, lights = 20, shadows = 0, moving = 700, emitters = 12 },
-	Under = { parts = 14500, lights = 120, shadows = 6, moving = 300, emitters = 40 },
+	Under = { parts = 22500, lights = 120, shadows = 6, moving = 300, emitters = 40 },
 	-- Delivery drones and pods, banners, and the moving things on the walls below (units/Motion/Alive).
 	Motion = { parts = 4800, lights = 8, shadows = 0, moving = 1050, emitters = 0 },
 } :: { [string]: Limit }

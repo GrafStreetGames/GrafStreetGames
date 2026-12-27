@@ -316,17 +316,17 @@ function Rooms.build(k: Kit.Kit, room: Room, look: Look, seed: number)
 	local ground = box("shop floor", a0, a1, y - 0.2, y + 0.02, -deep, 0, kind.floor, floor)
 	Inside.floor(k, ground, kind, a1 - a0, deep, alongX)
 	for _, p in room.passages do
-		-- One floor per passage, also when two rooms share it.
-		local key = `passage {p[1]} {p[2]} {y}`
-		if not holder:GetAttribute(string.gsub(key, "[^%w]", "_")) then
-			holder:SetAttribute(string.gsub(key, "[^%w]", "_"), true)
-			-- Where two passages cross, the later one lies a little higher.
-			local lift = 0
-			for _, q in laid[k.unit] or {} do
-				if meets(p, q.rect, 0) and q.floor == y then
-					lift = math.max(lift, q.lift + 0.009)
-				end
+		-- One floor per passage, also when two rooms share it. Where two passages cross, the later one lies a little
+		-- higher. Remembered here and not on the model: attribute names built from positions are dropped by the engine.
+		local lift, done = 0, false
+		for _, q in laid[k.unit] or {} do
+			if q.floor == y and q.rect[1] == p[1] and q.rect[2] == p[2] then
+				done = true
+			elseif q.floor == y and meets(p, q.rect, 0) then
+				lift = math.max(lift, q.lift + 0.009)
 			end
+		end
+		if not done then
 			laid[k.unit] = laid[k.unit] or {}
 			table.insert(laid[k.unit], { rect = p, floor = y, lift = lift })
 			k.box(
