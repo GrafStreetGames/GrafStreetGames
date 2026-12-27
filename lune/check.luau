@@ -17,6 +17,7 @@ local STEPS = {
 	{ "format", "stylua", { "--check", "src", "lune", "tests" } },
 	{ "lint", "selene", { "src" } },
 	{ "unit tests", "lune", { "run", "test" } },
+	{ "weapon art", "lune", { "run", "tests/WeaponArt.luau" } },
 	{ "build", "rojo", { "build", "--output", "build/check.rbxl" } },
 	{ "sourcemap", "rojo", { "sourcemap", "--include-non-scripts", "--output", "sourcemap.json" } },
 	{

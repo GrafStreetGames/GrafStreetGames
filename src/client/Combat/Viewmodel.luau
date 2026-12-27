@@ -142,6 +142,23 @@ local function equip(camera: Camera, root: BasePart, weapon: Weapon): Rig?
 	local display = if weapon.name == "Vesper"
 		then OpticalDisplay.mount(model, sight, camera.FieldOfView, weapon.zoom)
 		else nil
+	-- A faint pane fills each open sight. Vesper has its own glass.
+	if weapon.name ~= "Vesper" then
+		local pane = Instance.new("Part")
+		pane.Name = "SightPane"
+		pane.Size = if weapon.name == "Beacon"
+			then Vector3.new(0.17, 0.155, 0.004)
+			else Vector3.new(0.265, 0.265, 0.004)
+		pane.CFrame = sight.WorldCFrame * CFrame.new(0, 0, -0.03)
+		pane.Color = Color3.fromRGB(150, 210, 225)
+		pane.Material = Enum.Material.SmoothPlastic
+		pane.Transparency = 0.9
+		-- Slide sights ride the slide.
+		if weapon.name == "Beacon" then
+			pane:SetAttribute("Motion", "Action")
+		end
+		pane.Parent = model
+	end
 	local magazine: Parts = {}
 	local action: Parts = {}
 	local cells: { BasePart } = {}
@@ -454,6 +471,15 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 		* CFrame.new(0, 0, travelBack)
 		* CFrame.Angles(lift, twist, -twist)
 	rig.model:PivotTo(pivot)
+	-- From the hip the scope is a dark lens; it clears as the eye comes up to it.
+	local glass = rig.model:FindFirstChild("ProjectionGlass")
+	if glass and glass:IsA("BasePart") then
+		glass.Transparency = 0.05 + 0.81 * rig.aim
+		local panel = glass:FindFirstChildOfClass("SurfaceGui")
+		if panel then
+			panel.Enabled = rig.aim > 0.5
+		end
+	end
 
 	-- Apply offsets in grip space. Mesh axes can differ between moving pieces.
 	local mag = pivot * magOffset

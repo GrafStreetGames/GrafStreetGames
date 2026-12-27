@@ -23,7 +23,7 @@ The guns are few, clean shapes: chamfered boxes and octagons, four base colours 
 - Nothing may show inside the sight window when aimed, including parts that run forward from the sight.
 - Set `color(...)` as the source value: `Metal` is brightened by the build, `SmoothPlastic` is kept exactly.
 
-`lune run tests/WeaponArt.luau` checks the budget, the attach points, the required part names, that no static shape floats, that the pump and bolts clear the magazine and that the Vesper muzzle stays low behind the scope lip. `lune run check` does not run it: run it by hand.
+`lune run tests/WeaponArt.luau` checks the budget, the attach points, the required part names, that no static shape floats, that the pump and bolts clear the magazine and that the Vesper muzzle stays low behind the scope lip.
 
 ## Runtime checks
 

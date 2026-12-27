@@ -1,6 +1,5 @@
--- Run with lune run tests/WeaponArt.luau
+-- Run with lune run tests/WeaponArt.luau ("lune run check" runs it too).
 -- Holds the guns to the art budget and keeps the attach points where the game expects them.
--- "lune run check" does not run this file: run it by hand after rebuilding the guns.
 -- The fit checks use each shape's bounding box, so they catch gaps and clashes, not fine detail.
 local fs = require("@lune/fs")
 local r = require("@lune/roblox")
@@ -111,20 +110,18 @@ local function fit(weapon: string, source: string)
 		end
 	end
 
-	-- Scope view: past the lower lip, the muzzle may only peek over the eye line.
+	-- Scope view: under the glass (14.4 x 9.6 units, 15 past the sight pin) the
+	-- muzzle may only peek over the eye line.
 	if weapon == "Vesper" then
-		local lip: Shape?, muzzle: Shape?
+		local muzzle: Shape?
 		for _, shape in shapes do
-			if shape.label == "Lip" then
-				lip = shape
-			elseif shape.label == "Muzzle" then
+			if shape.label == "Muzzle" then
 				muzzle = shape
 			end
 		end
-		assert(lip and muzzle, "Vesper needs its Lip and Muzzle")
+		assert(muzzle, "Vesper needs its Muzzle")
 		local eyeX, eyeZ = -5 - 62, 35
-		local slope = (lip.hi[3] - eyeZ) / (lip.hi[1] - eyeX)
-		local line = eyeZ + slope * (muzzle.lo[1] - eyeX)
+		local line = eyeZ - 4.8 / (10 - eyeX) * (muzzle.lo[1] - eyeX)
 		assert(muzzle.hi[3] <= line + 1.5, "Vesper muzzle stands in the scope window")
 	end
 end
