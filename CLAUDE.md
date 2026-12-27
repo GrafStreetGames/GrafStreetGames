@@ -1,0 +1,51 @@
+# GrafStreetGames
+
+Fast arena shooter with portals, in Roblox. Four developers work at once, each often with several Claude sessions. The quality bar is high: custom models, crisp feel, no placeholder work presented as finished.
+
+## Always work in a worktree
+
+Never edit or commit in the main clone. One task = one worktree = one branch = one PR.
+
+```
+lune run worktree <lane> <short-name>        # lanes: movement portals combat world infra
+cd .worktrees/<lane>-<short-name>
+lune run worktree done <lane> <short-name>   # after the PR merges
+```
+
+- Before the first edit, run `git branch --show-current`. If it says `main`, stop and make a worktree.
+- Only touch files in your own worktree. Never clean up, stash, reset or remove someone else's.
+- Never force-push a shared branch, and never push to `main`. Open a PR.
+- Stay in your lane's files. For shared files, follow `docs/WORKFLOW.md`.
+
+## Commands
+
+| Command | Does |
+|---|---|
+| `lune run check` | Everything CI checks. Run it before every push |
+| `lune run place` | Builds `build/<worktree>.rbxl` to open in Studio |
+| `lune run serve` | Live-syncs this worktree into Studio on its own port |
+
+## Files are the truth, Studio is a preview
+
+- Edit scripts as files in `src/`. Don't use Studio's `multi_edit` on synced scripts: Rojo overwrites it and git never sees it.
+- Models made in Studio only count once saved as `.rbxm` in `assets/`.
+- Several Studio windows may be open. Call `list_roblox_studios` first and use the one **named after your worktree**. If none matches, ask. Never guess.
+- Don't publish places, upload assets or change experience settings unless the user asked for it in this session. Uploads are permanent.
+
+## Writing Roblox code
+
+Roblox changes faster than model training. Before writing engine code, call the Studio MCP's `list_roblox_skills` and `get_best_practices`, and load what fits. Our standing choices are in `docs/ARCHITECTURE.md`.
+
+- `--!strict` in every file. Tabs, formatted by StyLua.
+- Tuning numbers go in `src/shared/Config`, not inside logic.
+- Gameplay only runs in `src/simulation`. Read its `CLAUDE.md` first.
+
+## Honest reporting
+
+- Say what was tested and how. A solo playtest does not test networking.
+- Label placeholders as placeholders, in the PR and in the file name (`_greybox`).
+- Don't invent design decisions. `docs/GAME_DESIGN.md` lists what's undecided: ask.
+
+## This repo is public
+
+No secrets, keys, cookies or personal details, ever. We're inspired by Splitgate 2 but ship original work: never copy its (or any game's) names, maps, models, sounds, logos or UI.

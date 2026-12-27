@@ -1,0 +1,32 @@
+{
+  "name": "GrafStreetGames",
+  "emitLegacyScripts": false,
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Simulation": {
+        "$path": "src/simulation"
+      },
+      "Shared": {
+        "$path": "src/shared"
+      },
+      "Client": {
+        "$path": "src/client"
+      },
+      "Assets": {
+        "$path": "assets"
+      }
+    },
+    "ServerScriptService": {
+      "Server": {
+        "$path": "src/server"
+      }
+    },
+    "Workspace": {
+      "$properties": {
+        "AuthorityMode": "Server",
+        "StreamingEnabled": true
+      }
+    }
+  }
+}

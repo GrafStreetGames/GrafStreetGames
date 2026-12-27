@@ -1,0 +1,13 @@
+/.worktrees/
+/.claude/worktrees/
+/.claude/settings.local.json
+CLAUDE.local.md
+/build/
+/sourcemap.json
+/roblox.yml
+*.rbxl.lock
+*.rbxlx.lock
+*.blend1
+.env
+.env.*
+.DS_Store

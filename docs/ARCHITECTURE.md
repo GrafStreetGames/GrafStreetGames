@@ -1,0 +1,32 @@
+# Architecture
+
+Folders sync into Studio through Rojo (`default.project.json`):
+
+| Folder | In Studio | Rule |
+|---|---|---|
+| `src/simulation` | `ReplicatedStorage.Simulation` | All gameplay. Predicted on the client, decided by the server |
+| `src/shared` | `ReplicatedStorage.Shared` | Config, types, pure functions |
+| `src/client` | `ReplicatedStorage.Client` | Cosmetic only |
+| `src/server` | `ServerScriptService.Server` | Matches, teams, data |
+| `assets` | `ReplicatedStorage.Assets` | Models, no scripts |
+
+`emitLegacyScripts` is off, so `*.client.luau` and `*.server.luau` become Scripts with the matching RunContext and run from any of these folders.
+
+## Standing choices
+
+Taken from Roblox's best practices (December 2026). Change one through a PR that says why.
+
+| Need | Use | Not |
+|---|---|---|
+| Networking | Server Authority (`Workspace.AuthorityMode = Server`) | Client-owned characters plus custom anti-cheat |
+| Input | Input Action System | `ContextActionService`, `UserInputService` for gameplay |
+| Movement base | Character Controller Library, to be evaluated by the movement lane | Tweaking `Humanoid.WalkSpeed` and states |
+| Audio | `AudioPlayer`, `AudioEmitter`, `Wire` | `Sound` |
+| Joints | `AnimationConstraint` | `Motor6D` |
+
+## Biggest risks: prototype these first
+
+1. **Seeing through portals.** Roblox has no confirmed way to render a second camera view straight onto a surface. The usual approach is a `ViewportFrame` holding copies of the map, which has limited lighting and costs performance. Find out what looks good at a steady frame rate before designing maps around it. Fallback: a stylised, opaque portal surface.
+2. **Portals and prediction.** Teleporting a predicted player at speed can cause visible corrections. Test it with simulated lag early.
+3. **Shooting through portals.** Shots, sounds and hit direction must all use one shared piece of portal maths in `src/shared`.
+4. **Fair hits under lag.** Other players appear slightly in the past. Decide how the server judges hits before tuning weapons.
