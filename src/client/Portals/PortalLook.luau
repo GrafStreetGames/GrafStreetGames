@@ -5,7 +5,9 @@
 local AssetService = game:GetService("AssetService")
 
 local PortalEnergy = require(script.Parent.PortalEnergy)
-local PortalView = require(game:GetService("ReplicatedStorage").Shared.Config.PortalView)
+local Config = game:GetService("ReplicatedStorage").Shared.Config
+local PortalView = require(Config.PortalView)
+local Portals = require(Config.Portals)
 
 export type PortalLook = {
 	model: Model,
@@ -37,12 +39,13 @@ local function energyPart(energy: PortalEnergy.Energy): BasePart
 	part.DoubleSided = true
 	part.Material = Enum.Material.Neon
 	part.Transparency = 0.03 -- lets the points' own transparency show, which 0.01 does not at low graphics quality
+	part.PivotOffset = CFrame.new(0, 0, energy.lift)
 	setUp(part)
 	table.insert(animations, energy.animate)
 	return part
 end
 
--- The plain look: a flat circle drawn on an invisible part of the same size as the mesh it stands in for.
+-- The plain look: a flat oval drawn on an invisible part of the same size as the mesh it stands in for.
 local function plainPart(slot: PortalEnergy.Slot, isRing: boolean): BasePart
 	local look = if slot == "A" then PortalView.EndA else PortalView.EndB
 	local part = Instance.new("Part")
@@ -51,28 +54,28 @@ local function plainPart(slot: PortalEnergy.Slot, isRing: boolean): BasePart
 	local gui = Instance.new("SurfaceGui")
 	gui.Face = Enum.NormalId.Front
 	gui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
-	gui.CanvasSize = Vector2.new(1024, 1024)
+	gui.CanvasSize = Vector2.new(1024, 1024) -- square on an oblong face, which stretches circles into ovals
 	gui.LightInfluence = 0
 	gui.Brightness = 2
 	gui.MaxDistance = 0
 	gui.Parent = part
-	local circle = Instance.new("Frame")
-	local across = 2 * PortalEnergy.Radius / PortalEnergy.Extent.X
-	circle.AnchorPoint = Vector2.new(0.5, 0.5)
-	circle.Position = UDim2.fromScale(0.5, 0.5)
-	circle.Size = UDim2.fromScale(across, across)
-	circle.BackgroundColor3 = look.Deep
-	circle.BackgroundTransparency = if isRing then 1 else 0
-	circle.BorderSizePixel = 0
-	circle.Parent = gui
+	local oval = Instance.new("Frame")
+	oval.AnchorPoint = Vector2.new(0.5, 0.5)
+	oval.Position = UDim2.fromScale(0.5, 0.5)
+	oval.Size =
+		UDim2.fromScale(Portals.Size.X / PortalEnergy.Extent.X, Portals.Size.Y / PortalEnergy.Extent.Y)
+	oval.BackgroundColor3 = look.Deep
+	oval.BackgroundTransparency = if isRing then 1 else 0
+	oval.BorderSizePixel = 0
+	oval.Parent = gui
 	local corner = Instance.new("UICorner")
 	corner.CornerRadius = UDim.new(0.5, 0)
-	corner.Parent = circle
+	corner.Parent = oval
 	if isRing then
 		local rim = Instance.new("UIStroke")
 		rim.Thickness = 22
 		rim.Color = look.Body
-		rim.Parent = circle
+		rim.Parent = oval
 	end
 	return part
 end
@@ -128,8 +131,9 @@ function PortalLook.new(slot: PortalEnergy.Slot, parent: Instance): PortalLook
 	sparks.Shape = Enum.ParticleEmitterShape.Disc
 	sparks.ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface
 	sparks.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward
-	sparks.EmissionDirection = Enum.NormalId.Front
-	sparks.Rate = 26
+	sparks.ShapePartial = 0 -- only from the edge
+	sparks.EmissionDirection = Enum.NormalId.Bottom
+	sparks.Rate = 30
 	sparks.Lifetime = NumberRange.new(0.3, 0.8)
 	sparks.Speed = NumberRange.new(0.6, 2.6)
 	sparks.SpreadAngle = Vector2.new(70, 70)
@@ -150,17 +154,13 @@ function PortalLook.new(slot: PortalEnergy.Slot, parent: Instance): PortalLook
 	model.Parent = parent
 
 	local function place(cframe: CFrame, size: Vector2, scale: number, flare: number)
-		local stretch = math.max(scale, 0.02) * size.X / 2 / PortalEnergy.Radius
+		local stretch = size / Portals.Size * math.max(scale, 0.02)
 		for _, part in { ring, disc } do
-			part.Size = Vector3.new(
-				PortalEnergy.Extent.X * stretch,
-				PortalEnergy.Extent.Y * stretch,
-				PortalEnergy.Extent.Z
-			)
-			part.CFrame = cframe
+			part.Size = PortalEnergy.Extent * Vector3.new(stretch.X, stretch.Y, 1)
+			part:PivotTo(cframe)
 		end
 		echo.Size = ring.Size * Vector3.new(1 + 0.35 * (1 - flare), 1 + 0.35 * (1 - flare), 1)
-		echo.CFrame = cframe
+		echo:PivotTo(cframe)
 		echo.Transparency = if flare > 0 then 1 - flare * 0.7 else 1
 		rim.Size = Vector3.new(size.X * scale, 0.1, size.Y * scale)
 		rim.CFrame = cframe * CFrame.new(0, 0, -0.6) * CFrame.Angles(math.pi / 2, 0, 0)

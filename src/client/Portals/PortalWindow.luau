@@ -65,11 +65,12 @@ function PortalWindow.new(parent: Instance): PortalWindow
 		local growth = math.max(1, nearPlane * 3 / sight.distance)
 		local eye = sight.eye
 		local center = Vector3.new(sight.center.X, sight.center.Y, eye.Z + sight.distance)
-		part.Size = Vector3.new(sight.half * 2 * growth, sight.half * 2 * growth, THICKNESS)
+		part.Size = Vector3.new(sight.half.X * 2 * growth, sight.half.Y * 2 * growth, THICKNESS)
 		part.CFrame = entry * CFrame.new(eye + (center - eye) * growth) * CFrame.new(0, 0, THICKNESS / 2)
+		-- The canvas is square whatever the shape of the window, so a circle on it becomes exactly the opening's oval.
 		corner.CornerRadius = UDim.new(if sight.isWhole then 0.5 else 0, 0)
 		-- Up close the whole opening is larger than the screen, and needs more pixels to stay sharp.
-		local isLarge = sight.isWhole and sight.distance < sight.half * 2
+		local isLarge = sight.isWhole and sight.distance < sight.half.Y * 2
 		local pixels = PortalView.Resolution * (if isLarge then 2 else 1)
 		gui.CanvasSize = Vector2.new(pixels, pixels)
 		gui.AlwaysOnTop = growth > 1

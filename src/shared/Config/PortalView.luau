@@ -25,23 +25,25 @@ return table.freeze({
 	-- Both ends are violet. They differ in lightness, in which way the energy flows round the rim, and in the rim itself:
 	-- end A is one whole ring, end B gathers into surges with thin gaps between them.
 	EndA = {
-		Deep = Color3.fromRGB(96, 40, 200),
-		Body = Color3.fromRGB(176, 108, 255),
+		Deep = Color3.fromRGB(104, 34, 190),
+		Body = Color3.fromRGB(182, 96, 255),
 		Hot = Color3.fromRGB(246, 232, 255),
 		Flow = 1,
 		Surges = 0,
+		Twists = 9, -- how often its bright strands wind round the rim
 	},
 	EndB = {
-		Deep = Color3.fromRGB(52, 10, 170),
-		Body = Color3.fromRGB(104, 34, 240),
-		Hot = Color3.fromRGB(196, 150, 255),
+		Deep = Color3.fromRGB(62, 8, 120),
+		Body = Color3.fromRGB(126, 30, 225),
+		Hot = Color3.fromRGB(206, 128, 255),
 		Flow = -1,
 		Surges = 3,
+		Twists = 6,
 	},
 	-- Off shows the plain look used when the experience does not allow EditableMesh.
 	MovingEnergy = true,
-	LightRange = 24,
-	LightBrightness = 3,
+	LightRange = 18,
+	LightBrightness = 1.8,
 
 	RefusedTime = 0.35,
 	RefusedColor = Color3.fromRGB(255, 90, 80),

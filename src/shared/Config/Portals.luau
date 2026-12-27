@@ -2,7 +2,7 @@
 -- Every tuning number for portals.
 return table.freeze({
 	-- Opening, in studs. Characters are about 5 tall and 4 wide with arms.
-	Size = Vector2.new(8, 8),
+	Size = Vector2.new(6.5, 9),
 
 	-- Maps choose where portals go by tagging wall parts with this CollectionService tag.
 	WallTag = "PortalWall",

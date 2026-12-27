@@ -8,23 +8,29 @@
 
 local AssetService = game:GetService("AssetService")
 
-local PortalView = require(game:GetService("ReplicatedStorage").Shared.Config.PortalView)
+local Config = game:GetService("ReplicatedStorage").Shared.Config
+local PortalView = require(Config.PortalView)
+local Portals = require(Config.Portals)
 
 export type Slot = "A" | "B"
 export type Energy = {
 	content: Content,
+	-- How far the middle of the mesh stands in front of the wall. Transparent things are drawn in order of distance to
+	-- their middle, so this puts the ring over the disc, and both over the view.
+	lift: number,
 	animate: (time: number) -> (),
 }
 
 local PortalEnergy = {}
 
-PortalEnergy.Radius = 4 -- the meshes are modelled at this size, then scaled to the opening
-PortalEnergy.Extent = Vector3.new(14, 14, 1.6) -- room for the halo and the longest licks
+-- The meshes' own size around an opening of Portals.Size: it leaves room for the halo and the longest licks.
+PortalEnergy.Extent = Vector3.new(Portals.Size.X + 6, Portals.Size.Y + 6, 1.6)
 
-local RADIUS = PortalEnergy.Radius
+local HALF = Portals.Size / 2
+local RING_LIFT, DISC_LIFT = 0.75, 0.4
 local TAU = math.pi * 2
-local RING_STEPS = 112
-local DISC_STEPS, DISC_ROWS = 80, 14
+local RING_STEPS = 144
+local DISC_STEPS, DISC_ROWS = 72, 18
 
 local WHITE = Color3.new(1, 1, 1)
 
@@ -87,10 +93,39 @@ local function newGrid(rows: number, steps: number, strips: { number }): Grid
 	}
 end
 
+-- Points around the opening's edge at even distances, and which way is out at each. Spacing them by angle instead would
+-- make the energy race past the top and bottom of an oval.
+local RIM: { Vector3 }, OUT: { Vector3 } = {}, {}
+do
+	local FINE = 2048
+	local function edge(index: number): Vector3
+		local angle = index / FINE * TAU
+		return Vector3.new(math.cos(angle) * HALF.X, math.sin(angle) * HALF.Y, 0)
+	end
+	local lengths = { [0] = 0 }
+	for index = 1, FINE do
+		lengths[index] = lengths[index - 1] + (edge(index) - edge(index - 1)).Magnitude
+	end
+	local index = 0
+	for step = 0, RING_STEPS - 1 do
+		while lengths[index] < lengths[FINE] * step / RING_STEPS do
+			index += 1
+		end
+		local point = edge(index)
+		RIM[step] = point
+		OUT[step] = Vector3.new(point.X / HALF.X ^ 2, point.Y / HALF.Y ^ 2, 0).Unit
+	end
+end
+
 -- Rows of the ring, from the inside out. Each layer is its own strip at its own depth, which gives the parallax.
-local FILM, BODY, VEIL, CORE, HALO = 0, 3, 7, 10, 13
-local RING_ROWS = 16
-local RING_STRIPS = { 0, 1, 3, 4, 5, 7, 8, 10, 11, 13, 14 }
+local FILM, BODY, VEIL, HALO, CORE, STRANDS = 0, 3, 8, 11, 14, 19
+local STRAND_COUNT = 3
+local RING_ROWS = STRANDS + STRAND_COUNT * 3
+local RING_STRIPS = { 0, 1, 3, 4, 5, 6, 8, 9, 11, 12, 14, 15, 16, 17 }
+for strand = 0, STRAND_COUNT - 1 do
+	table.insert(RING_STRIPS, STRANDS + strand * 3)
+	table.insert(RING_STRIPS, STRANDS + strand * 3 + 1)
+end
 
 function PortalEnergy.ring(slot: Slot): Energy
 	local look = if slot == "A" then PortalView.EndA else PortalView.EndB
@@ -102,7 +137,6 @@ function PortalEnergy.ring(slot: Slot): Energy
 	local function animate(time: number)
 		for step = 0, RING_STEPS - 1 do
 			local angle = step / RING_STEPS * TAU
-			local cos, sin = math.cos(angle), math.sin(angle)
 			-- The same directions carried round by the flow, so shapes travel along the rim.
 			local near, far = angle - flow * time * 1.1, angle - flow * time * 1.9
 			local nearX, nearY = math.cos(near), math.sin(near)
@@ -112,57 +146,81 @@ function PortalEnergy.ring(slot: Slot): Energy
 			local surge = 1
 			if surges > 0 then
 				local wave = 0.5 + 0.5 * math.cos(surges * (angle - flow * time * 1.4))
-				surge = 0.22 + 0.78 * wave * wave * (3 - 2 * wave)
+				surge = 0.12 + 0.88 * wave * wave * (3 - 2 * wave)
 			end
 			local slow = math.noise(nearX * 1.7, nearY * 1.7, time * 0.35)
 			local quick = math.noise(farX * 4.2, farY * 4.2, time * 0.9)
 			local fine = math.noise(farX * 9, farY * 9, time * 1.6)
-			local lick = math.max(0, 0.35 + slow * 0.9 + quick * 0.8) * surge
-			local lick2 = math.max(0, 0.3 - slow * 0.8 + fine * 0.9) * surge
+			local lick = math.max(0, 0.3 + slow * 0.9 + quick * 0.9) * surge
+			local lick2 = math.max(0, 0.25 - slow * 0.8 + fine * 1.1) * surge
+			local streak = math.clamp(0.5 + fine * 1.4, 0, 1) * surge
 
-			local function put(row: number, radius: number, depth: number, color: Color3, alpha: number)
+			local function put(row: number, out: number, depth: number, color: Color3, alpha: number)
 				-- Energy further out trails behind the flow, so licks are swept back along the rim.
-				local sweep = -flow * math.max(0, radius - RADIUS) * 0.2
-				local x, y = cos, sin
-				if sweep ~= 0 then
-					local cosSweep, sinSweep = math.cos(sweep), math.sin(sweep)
-					x, y = cos * cosSweep - sin * sinSweep, sin * cosSweep + cos * sinSweep
-				end
+				local back = -flow * math.max(0, out - 0.3) * 0.28 * RING_STEPS / TAU
+				local whole = math.floor(back)
+				local from, to = (step + whole) % RING_STEPS, (step + whole + 1) % RING_STEPS
+				local rim = RIM[from]:Lerp(RIM[to], back - whole)
+				local outward = OUT[from]:Lerp(OUT[to], back - whole)
 				local index = row * RING_STEPS + step + 1
-				positions[index] = Vector3.new(x * radius, y * radius, -depth)
+				positions[index] = rim + outward * out + Vector3.new(0, 0, RING_LIFT - depth)
 				colors[index] = color
 				alphas[index] = alpha
 			end
 
 			-- A thin liquid film hugging the inside of the rim.
-			put(FILM, RADIUS - 0.62 - quick * 0.5, 0.1, deep, 0)
-			put(FILM + 1, RADIUS - 0.2 - quick * 0.22, 0.12, body, 0.16 * surge + 0.05)
-			put(FILM + 2, RADIUS + 0.02, 0.14, body, 0.6)
+			put(FILM, -0.5 - quick * 0.5, 0.1, deep, 0)
+			put(FILM + 1, -0.16 - quick * 0.2, 0.12, body, 0.2 * surge + 0.04)
+			put(FILM + 2, 0.12, 0.14, body, 0.6)
 
-			put(BODY, RADIUS - 0.01, 0.14, body, 0.85)
-			put(BODY + 1, RADIUS + 0.14 + 0.06 * quick, 0.2 + 0.1 * slow, body:Lerp(hot, 0.35 * surge), 0.95)
-			put(BODY + 2, RADIUS + 0.26 + lick * 0.35, 0.16, body, 0.35 + 0.35 * surge)
-			put(BODY + 3, RADIUS + 0.42 + lick * 1.25, 0.05, deep, 0)
+			-- Layers inside one mesh are drawn in no fixed order, so the ones that must stand out don't sit over each other.
+			-- The tube of the rim: dark enough inside that the strands stand out against it.
+			put(BODY, 0.1, 0.12, body, 0.55)
+			put(BODY + 1, 0.2, 0.18, deep:Lerp(body, streak), 0.7)
+			put(BODY + 2, 0.33 + 0.05 * quick, 0.18, deep:Lerp(body, 1 - streak), 0.65)
+			put(BODY + 3, 0.44 + lick * 0.4, 0.14, body, 0.2 + 0.4 * surge)
+			put(BODY + 4, 0.6 + lick * 1.35, 0.05, deep, 0)
 
-			put(VEIL, RADIUS + 0.06, 0.42, body, 0)
-			put(VEIL + 1, RADIUS + 0.2 + lick2 * 0.25, 0.5 + 0.15 * fine, hot, 0.3 * lick2)
-			put(VEIL + 2, RADIUS + 0.34 + lick2 * 0.85, 0.36, body, 0)
+			put(VEIL, 0.12, 0.42, body, 0)
+			put(VEIL + 1, 0.26 + lick2 * 0.3, 0.5 + 0.15 * fine, body:Lerp(hot, 0.4), 0.55 * lick2)
+			put(VEIL + 2, 0.4 + lick2 * 1.1, 0.36, body, 0)
 
-			local center = RADIUS + 0.09 + 0.05 * quick + 0.03 * fine
-			local width = (0.035 + 0.05 * math.max(0, 0.5 + quick)) * (0.5 + 0.5 * surge)
-			put(CORE, center - width * 1.8, 0.28, body, 0)
-			put(CORE + 1, center, 0.3 + 0.08 * slow, hot, 0.35 + 0.65 * surge)
-			put(CORE + 2, center + width * 1.8, 0.28, body, 0)
+			put(HALO, 0.05, 0.02, body, 0.5)
+			put(HALO + 1, 1 + lick * 0.3, 0.02, deep, 0.2)
+			put(HALO + 2, 2.5, 0.02, deep, 0)
 
-			put(HALO, RADIUS + 0.05, 0.02, deep, 0.42)
-			put(HALO + 1, RADIUS + 0.9 + lick * 0.3, 0.02, deep, 0.15)
-			put(HALO + 2, RADIUS + 2.5, 0.02, deep, 0)
+			-- The hot line at the very edge of the opening, in a soft sleeve of light.
+			local heat = 0.15 + 0.85 * surge
+			local edge = 0.05 + 0.03 * quick + 0.02 * fine
+			local thick = (0.04 + 0.035 * math.max(0, 0.5 + quick + fine)) * (0.4 + 0.6 * surge)
+			put(CORE, edge - thick * 2, 0.5, body, 0)
+			put(CORE + 1, edge - thick, 0.52, hot, heat)
+			put(CORE + 2, edge + thick, 0.52, hot, heat)
+			put(CORE + 3, edge + thick + 0.05, 0.5, body, 0.5 * heat)
+			put(CORE + 4, edge + thick + 0.26, 0.46, body, 0)
+
+			-- Bright strands braided around the rim, each passing in front of and behind the others.
+			for strand = 0, STRAND_COUNT - 1 do
+				local twist = TAU * strand / STRAND_COUNT + look.Twists * angle - flow * time * 3 + slow * 1.5
+				local round = math.sin(twist)
+				local center = 0.3 + 0.14 * math.cos(twist) + 0.04 * quick
+				local depth = 0.3 + 0.14 * round
+				local front = 0.5 + 0.5 * round
+				local width = (0.035 + 0.045 * front + 0.05 * math.max(0, fine)) * (0.35 + 0.65 * surge)
+				local shine = (0.25 + 0.75 * front) * (0.25 + 0.75 * surge)
+				local row = STRANDS + strand * 3
+				put(row, center - width, depth, body, 0)
+				put(row + 1, center, depth, body:Lerp(hot, shine), 0.3 + 0.7 * shine)
+				put(row + 2, center + width, depth, body, 0)
+			end
 		end
 		grid.flush()
 	end
 
-	return { content = grid.content, animate = animate }
+	return { content = grid.content, lift = RING_LIFT, animate = animate }
 end
+
+local DISC_TWIST = 2.6 -- radians the currents wind round between the rim and the middle
 
 function PortalEnergy.disc(slot: Slot): Energy
 	local look = if slot == "A" then PortalView.EndA else PortalView.EndB
@@ -172,30 +230,31 @@ function PortalEnergy.disc(slot: Slot): Energy
 	end
 	local grid = newGrid(DISC_ROWS, DISC_STEPS, strips)
 	local positions, colors, alphas = grid.positions, grid.colors, grid.alphas
-	local flow = look.Flow
-	local dark = look.Deep:Lerp(Color3.new(), 0.72)
+	local flow, deep, body, hot = look.Flow, look.Deep, look.Body, look.Hot
+	local dark = deep:Lerp(Color3.new(), 0.6)
 
 	local function animate(time: number)
 		for row = 0, DISC_ROWS - 1 do
 			local out = (row + 0.04) / (DISC_ROWS - 1 + 0.04)
-			local radius = out * RADIUS
 			for step = 0, DISC_STEPS - 1 do
-				local angle = step / DISC_STEPS * TAU
-				local cos, sin = math.cos(angle), math.sin(angle)
-				-- Currents wind inwards and shear against each other, like liquid going down a wide drain.
-				local wound = angle - flow * (time * 0.55 + (1 - out) * 2.6)
-				local x, y = math.cos(wound) * out, math.sin(wound) * out
-				local swell = math.noise(x * 1.9, y * 1.9, time * 0.3)
-				local current = math.sin(3 * wound + swell * 6 + time * flow * 0.8) * 0.5 + 0.5
-				local ripple = math.noise(x * 4.5 + swell, y * 4.5 - swell, time * 0.6)
-				local crest = math.clamp(current * current * 0.75 + ripple * 0.7 + swell * 0.4, 0, 1)
-					* (0.25 + 0.75 * out)
-				local color = if crest < 0.5
-					then dark:Lerp(look.Deep, crest * 2)
-					else look.Deep:Lerp(look.Body, crest * 2 - 1)
+				-- The mesh itself is wound, so its edges run along the currents and don't cut across them.
+				local along = step / DISC_STEPS * TAU
+				local angle = along + flow * ((1 - out) * DISC_TWIST + time * 0.5)
+				local x, y = math.cos(along) * (0.4 + out), math.sin(along) * (0.4 + out)
+				local swell = math.noise(x * 1.6, y * 1.6, time * 0.3 - out)
+				local current = 0.5 + 0.5 * math.sin(3 * along + swell * 7 - time * 0.9)
+				local ripple = math.noise(x * 3.4 + swell, y * 3.4, time * 0.7 - out * 2)
+				local crest = math.clamp(current * current * 0.8 + ripple * 0.7 + swell * 0.3, 0, 1)
+				local color = if crest < 0.4
+					then dark:Lerp(deep, crest * 2.5)
+					elseif crest < 0.8 then deep:Lerp(body, (crest - 0.4) * 2.5)
+					else body:Lerp(hot, (crest - 0.8) * 2)
 				local index = row * DISC_STEPS + step + 1
-				positions[index] =
-					Vector3.new(cos * radius, sin * radius, -0.08 - 0.3 * crest * (1 - out * 0.6))
+				positions[index] = Vector3.new(
+					math.cos(angle) * out * HALF.X,
+					math.sin(angle) * out * HALF.Y,
+					DISC_LIFT - 0.08 - 0.35 * crest * out * (1 - out * 0.6)
+				)
 				colors[index] = color
 				alphas[index] = 1
 			end
@@ -203,7 +262,7 @@ function PortalEnergy.disc(slot: Slot): Energy
 		grid.flush()
 	end
 
-	return { content = grid.content, animate = animate }
+	return { content = grid.content, lift = DISC_LIFT, animate = animate }
 end
 
 return PortalEnergy

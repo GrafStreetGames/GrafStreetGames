@@ -53,10 +53,10 @@ local SAME_PLACE = 1e-3
 
 local SIGHT_POINTS = {
 	Vector2.zero,
-	Vector2.new(-0.95, -0.95),
-	Vector2.new(0.95, -0.95),
-	Vector2.new(0.95, 0.95),
-	Vector2.new(-0.95, 0.95),
+	Vector2.new(-0.65, -0.65),
+	Vector2.new(0.65, -0.65),
+	Vector2.new(0.65, 0.65),
+	Vector2.new(-0.65, 0.65),
 }
 local sightParams = RaycastParams.new()
 sightParams.FilterType = Enum.RaycastFilterType.Exclude
@@ -115,7 +115,7 @@ end
 -- Whether a corner or the centre of the visible part of the opening is in plain sight.
 local function inSight(eye: Vector3, entry: CFrame, sight: Projection.Sight): boolean
 	for _, corner in SIGHT_POINTS do
-		local at = sight.center + corner * sight.half
+		local at = sight.center + sight.half * corner
 		local target = entry * Vector3.new(at.X, at.Y, -0.1)
 		local hit = workspace:Raycast(eye, target - eye, sightParams)
 		if not hit or hit.Instance.Transparency > 0 then
@@ -144,10 +144,10 @@ local function findCandidates(portals: { PortalRegistry.PlacedPortal }, camera: 
 		if not exit or not visual then
 			continue
 		end
-		local width = portal.size.X * visual.scale
+		local size = portal.size * visual.scale
 		local distance = (portal.cframe.Position - eye).Magnitude
 		local sight = if distance < PortalView.MaxLiveDistance
-			then Projection.sight(portal.cframe, width, camera.CFrame, tangent)
+			then Projection.sight(portal.cframe, size, camera.CFrame, tangent)
 			else nil
 		if sight and inSight(eye, portal.cframe, sight) then
 			if table.find(assigned, portal.part) then

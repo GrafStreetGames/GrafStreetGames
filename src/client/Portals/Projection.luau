@@ -7,10 +7,10 @@ export type Sight = {
 	eye: Vector3,
 	-- From the eye to the window's plane, never quite 0: see `sight`.
 	distance: number,
-	-- A square on the window's plane that holds everything visible of the opening. It is the whole opening while any of
-	-- its round edge is in sight, because only a whole ViewportFrame can be cut round.
+	-- A rectangle on the window's plane that holds everything visible of the opening. It is the whole opening while any
+	-- of its curved edge is in sight, because only a whole ViewportFrame can be cut to an oval.
 	center: Vector2,
-	half: number,
+	half: Vector2,
 	isWhole: boolean,
 }
 
@@ -49,17 +49,16 @@ end
 
 -- What `camera` sees of the front of an opening at `entry`, or nil if that is nothing.
 -- `tangent` is half the camera's view width and height at one stud.
-function Projection.sight(entry: CFrame, width: number, camera: CFrame, tangent: Vector2): Sight?
+function Projection.sight(entry: CFrame, size: Vector2, camera: CFrame, tangent: Vector2): Sight?
 	local view = entry:ToObjectSpace(camera)
 	local eye = view.Position
-	local radius = width / 2
-	if eye.Z > 0 and (eye.Z > OVERSHOOT or math.abs(eye.X) > radius or math.abs(eye.Y) > radius) then
+	local x, y = size.X / 2, size.Y / 2
+	if eye.Z > 0 and (eye.Z > OVERSHOOT or (eye.X / x) ^ 2 + (eye.Y / y) ^ 2 > 1) then
 		return nil -- behind the portal
 	end
 	local distance = math.max(-eye.Z - Projection.WindowOffset, MINIMUM_DISTANCE)
 	-- From here on, the eye is at the origin and the window's plane `distance` studs along +Z.
-	local low, high =
-		Vector2.new(-radius - eye.X, -radius - eye.Y), Vector2.new(radius - eye.X, radius - eye.Y)
+	local low, high = Vector2.new(-x - eye.X, -y - eye.Y), Vector2.new(x - eye.X, y - eye.Y)
 	local polygon = {
 		Vector3.new(low.X, low.Y, distance),
 		Vector3.new(high.X, low.Y, distance),
@@ -90,15 +89,14 @@ function Projection.sight(entry: CFrame, width: number, camera: CFrame, tangent:
 	if right - left < 1e-3 or top - bottom < 1e-3 then
 		return nil
 	end
-	local half = math.max(right - left, top - bottom) / 2
+	local half = Vector2.new(right - left, top - bottom) / 2
 	local center = Vector2.new(eye.X + (left + right) / 2, eye.Y + (bottom + top) / 2)
-	local corner = Vector2.new(math.abs(center.X) + half, math.abs(center.Y) + half)
-	local isWhole = corner.Magnitude > radius
+	local isWhole = ((math.abs(center.X) + half.X) / x) ^ 2 + ((math.abs(center.Y) + half.Y) / y) ^ 2 > 1
 	return {
 		eye = eye,
 		distance = distance,
 		center = if isWhole then Vector2.zero else center,
-		half = if isWhole then radius else half,
+		half = if isWhole then Vector2.new(x, y) else half,
 		isWhole = isWhole,
 	}
 end
@@ -121,10 +119,10 @@ function Projection.camera(
 	local eye, distance = sight.eye, sight.distance
 	local scale = math.min(1, nearPlane / (math.max(-eye.Z, 0) + margin))
 	local reach = scale * math.tan(math.rad(FIELD_OF_VIEW / 2)) * distance
-	local zoom = reach / sight.half
+	local x, y = reach / sight.half.X, reach / sight.half.Y
 	-- Going through the portal turns entry space half way round, so right in the picture is -X here.
-	local right = Vector3.new(zoom, 0, zoom * (eye.X - sight.center.X) / distance)
-	local up = Vector3.new(0, zoom, zoom * (sight.center.Y - eye.Y) / distance)
+	local right = Vector3.new(x, 0, x * (eye.X - sight.center.X) / distance)
+	local up = Vector3.new(0, y, y * (sight.center.Y - eye.Y) / distance)
 	-- Roblox silently ignores a camera CFrame with a component above 1.2, so shrink very steep ones further.
 	local largest = math.max(right.X, math.abs(right.Z), up.Y, math.abs(up.Z), scale)
 	local shrink = math.min(1, 1 / largest)

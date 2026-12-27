@@ -2,15 +2,15 @@
 -- An example portal spot, showing the world lane how one is built. Every size is in studs.
 --
 -- The rules it follows:
---   * The panel a portal lands on is flat, upright, at least 9 by 9, and tagged "PortalWall".
+--   * The panel a portal lands on is flat, upright, at least 9 by 11, and tagged "PortalWall".
 --   * Around it the wall steps OUT towards the player in thin layers, so the energy sits at the back of a recess.
---   * Nothing covers the round opening, 8 across, and nothing stands in the 4 studs in front of it.
+--   * Nothing covers the oval opening, 6.5 by 9, and nothing stands in the 4 studs in front of it.
 --   * The sill is level with the floor outside, so nobody trips on the way in.
 --   * The light line is cool white. Violet comes only from the portal itself.
 
 local CollectionService = game:GetService("CollectionService")
 
-local PANEL = Vector2.new(9, 9)
+local PANEL = Vector2.new(9, 11)
 -- Each layer: how much wider the hole is than the last one on each side, and how far the layer stands out.
 local LAYERS = { { 0, 0.5 }, { 0.5, 0.5 }, { 0.5, 0.6 }, { 0.75, 0.6 } }
 local LINE = Color3.fromRGB(190, 225, 240)
