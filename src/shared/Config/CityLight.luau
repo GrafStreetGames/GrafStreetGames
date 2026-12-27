@@ -27,7 +27,7 @@ CityLight.day = {
 	lighting = {
 		Brightness = 4.2,
 		Ambient = rgb(0.24, 0.26, 0.31),
-		OutdoorAmbient = rgb(0.41, 0.45, 0.53),
+		OutdoorAmbient = rgb(0.48, 0.52, 0.6),
 		EnvironmentDiffuseScale = 0.15,
 		EnvironmentSpecularScale = 0.6,
 		ExposureCompensation = -0.08,
@@ -62,7 +62,7 @@ CityLight.day = {
 CityLight.under = {
 	lighting = {
 		Brightness = 0.8,
-		Ambient = rgb(0.36, 0.37, 0.48),
+		Ambient = rgb(0.37, 0.36, 0.44),
 		OutdoorAmbient = rgb(0.43, 0.42, 0.54),
 		EnvironmentDiffuseScale = 0,
 		EnvironmentSpecularScale = 0.7,
@@ -78,7 +78,7 @@ CityLight.under = {
 		Offset = 0,
 		Haze = 3,
 		Glare = 0,
-		Color = rgb(0.46, 0.54, 0.68),
+		Color = rgb(0.48, 0.52, 0.64),
 		Decay = rgb(0.4, 0.46, 0.62),
 	},
 	BloomEffect = { Intensity = 0.5, Size = 24, Threshold = 1.15 },
@@ -140,7 +140,7 @@ CityLight.spill = {
 	below = 18,
 	area = 5, -- a glowing face smaller than this lights nothing
 	shop = { color = rgb(1, 196 / 255, 130 / 255), range = 17, brightness = 1.3, drop = 1.2 },
-	glow = { range = 18, brightness = 0.9, drop = 0 },
+	glow = { range = 18, brightness = 1.2, drop = 0 },
 }
 CityLight.ripples = { count = 40, calm = 10, radius = 38, rays = 6, splash = 3 }
 -- Water dripping off the edges of the great opening: the two rims, without the bridges.

@@ -89,9 +89,9 @@
           0.31
         ],
         "OutdoorAmbient": [
-          0.41,
-          0.45,
-          0.53
+          0.48,
+          0.52,
+          0.6
         ],
         "EnvironmentDiffuseScale": 0.15,
         "EnvironmentSpecularScale": 0.6,
