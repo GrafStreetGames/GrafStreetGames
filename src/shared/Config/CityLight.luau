@@ -26,12 +26,12 @@ export type Look = { [string]: { [string]: any } }
 CityLight.day = {
 	lighting = {
 		Brightness = 4.2,
-		Ambient = rgb(0.2, 0.23, 0.28),
-		OutdoorAmbient = rgb(0.34, 0.4, 0.47),
+		Ambient = rgb(0.24, 0.26, 0.31),
+		OutdoorAmbient = rgb(0.41, 0.45, 0.53),
 		EnvironmentDiffuseScale = 0.15,
 		EnvironmentSpecularScale = 0.6,
-		ExposureCompensation = 0,
-		ColorShift_Top = rgb(0.5, 0.18, 0),
+		ExposureCompensation = -0.08,
+		ColorShift_Top = rgb(0.8, 0.36, 0),
 		ShadowSoftness = 0.12,
 		-- The screen shows the Atmosphere instead; portal views read the fog.
 		FogColor = rgb(0.5, 0.56, 0.6),
@@ -39,22 +39,22 @@ CityLight.day = {
 		FogEnd = 1400,
 	},
 	Atmosphere = {
-		Density = 0.33,
+		Density = 0.31,
 		Offset = 0.1,
-		Haze = 2.2,
-		Glare = 0.55,
-		Color = rgb(0.9, 0.75, 0.58),
-		Decay = rgb(0.32, 0.43, 0.57),
+		Haze = 2,
+		Glare = 0.34,
+		Color = rgb(0.88, 0.77, 0.67),
+		Decay = rgb(0.36, 0.42, 0.52),
 	},
 	BloomEffect = { Intensity = 0.5, Size = 24, Threshold = 1.3 },
 	ColorCorrectionEffect = {
 		Brightness = 0,
-		Contrast = 0.14,
-		Saturation = -0.08,
+		Contrast = 0.16,
+		Saturation = -0.12,
 		TintColor = rgb(1, 0.965, 0.92),
 	},
 	SunRaysEffect = { Intensity = 0.05, Spread = 0.5 },
-	Clouds = { Cover = 0.5, Density = 0.4, Color = rgb(1, 0.84, 0.7) },
+	Clouds = { Cover = 0.5, Density = 0.4, Color = rgb(0.95, 0.82, 0.7) },
 	-- What a portal view's one sun may use: the real Brightness would clip it.
 	portal = { brightness = 2, sun = rgb(1, 0.86, 0.68) },
 } :: Look
@@ -62,7 +62,7 @@ CityLight.day = {
 CityLight.under = {
 	lighting = {
 		Brightness = 0.8,
-		Ambient = rgb(0.37, 0.33, 0.39),
+		Ambient = rgb(0.36, 0.37, 0.48),
 		OutdoorAmbient = rgb(0.43, 0.42, 0.54),
 		EnvironmentDiffuseScale = 0,
 		EnvironmentSpecularScale = 0.7,
@@ -74,12 +74,12 @@ CityLight.under = {
 		FogEnd = 500,
 	},
 	Atmosphere = {
-		Density = 0.45,
+		Density = 0.46,
 		Offset = 0,
 		Haze = 3,
 		Glare = 0,
-		Color = rgb(0.5, 0.52, 0.62),
-		Decay = rgb(0.44, 0.47, 0.58),
+		Color = rgb(0.46, 0.54, 0.68),
+		Decay = rgb(0.4, 0.46, 0.62),
 	},
 	BloomEffect = { Intensity = 0.5, Size = 24, Threshold = 1.15 },
 	ColorCorrectionEffect = {
@@ -124,8 +124,23 @@ CityLight.rain = {
 	radius = 90,
 	cells = 24,
 	fewCells = 8, -- on tier 1
-	rays = 6, -- a frame
-	recheck = 1.5,
+	emitters = 72,
+	inset = 0.02, -- of a cell
+	looks = 2, -- cells looked at in a frame, 25 rays each
+	recheck = 4,
+}
+-- Light from the lamps of shop rooms, and from lit windows and signs under y `below` (src/client/CityLight/Spill).
+CityLight.spill = {
+	every = 0.25, -- seconds
+	fade = 0.4,
+	radius = 90,
+	ahead = 15,
+	apart = 12,
+	count = { 6, 14, 26 }, -- by graphics tier
+	below = 18,
+	area = 5, -- a glowing face smaller than this lights nothing
+	shop = { color = rgb(1, 196 / 255, 130 / 255), range = 17, brightness = 1.3, drop = 1.2 },
+	glow = { range = 18, brightness = 0.9, drop = 0 },
 }
 CityLight.ripples = { count = 40, calm = 10, radius = 38, rays = 6, splash = 3 }
 -- Water dripping off the edges of the great opening: the two rims, without the bridges.
