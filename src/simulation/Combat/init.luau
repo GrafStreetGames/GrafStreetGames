@@ -9,6 +9,7 @@ local Config = require(ReplicatedStorage.Shared.Config.Combat)
 local Health = require(script.Health)
 local Lean = require(script.Lean)
 local Range = require(script.Range_greybox)
+local StructureHits = require(script.StructureHits)
 local WeaponState = require(script.WeaponState)
 
 local bloomTuning = Config.Bloom
@@ -142,6 +143,18 @@ local function stepShots(now: number, dt: number)
 				else
 					hits[victim] = hit
 				end
+			end
+			local struck = if finished then projectile.impactPart else nil
+			if struck then
+				-- This step runs on the server only, so one bullet is queued once.
+				StructureHits.queue(
+					shot.attacker,
+					shot.weapon.name,
+					struck,
+					projectile.position,
+					projectile.impactNormal or Vector3.zero,
+					projectile.velocity.Unit
+				)
 			end
 			if not finished then
 				shot.projectiles[remaining] = projectile
