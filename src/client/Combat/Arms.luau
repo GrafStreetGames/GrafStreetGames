@@ -116,7 +116,9 @@ function Arms.update(
 	fore: CFrame,
 	mag: CFrame,
 	reach: number,
-	poseMotion: PoseMotion
+	poseMotion: PoseMotion,
+	touch: CFrame?,
+	touching: number
 )
 	local m = poseMotion
 	-- Drive both arms from the weapon stride. The elbows travel in opposing arcs
@@ -151,7 +153,12 @@ function Arms.update(
 		(0.06 * m.sprint + 0.45 * lean - 0.05 * m.brace) * (1 - t)
 	)
 	local left = pair.left
-	pose(left, support, view, leftElbow + V(-0.24 * arc - 0.16 * t, -0.12 * arc, 0))
+	local elbow = leftElbow + V(-0.24 * arc - 0.16 * t, -0.12 * arc, 0)
+	if touch and touching > 0 then
+		support = support:Lerp(touch, touching)
+		elbow += V(-0.7, 0.45, 0) * touching
+	end
+	pose(left, support, view, elbow)
 	left.thumb.CFrame = support * thumbPose(-1, arc)
 	for index, finger in left.fingers do
 		finger.CFrame = support * fingerPose(-1, index - 1, arc)

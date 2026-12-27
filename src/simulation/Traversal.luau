@@ -53,6 +53,18 @@ local function ledge(root: BasePart, sole: number, wish: Vector3, params: Raycas
 	return top.Position + up * sole
 end
 
+-- True when the face ends within a few studs ahead: a post or the last bit of a wall.
+function Traversal.Brush(root: BasePart, wish: Vector3, normal: Vector3, params: RaycastParams): boolean
+	local along = wish - normal * wish:Dot(normal)
+	if along.Magnitude < 0.1 then
+		return false
+	end
+	local reach = math.max(root.Size.X, root.Size.Z) * 0.5 + config.WallReach + 0.5
+	local from = root.Position + along.Unit * config.WallRunMinLength
+	local hit = workspace:Raycast(from, -normal * reach, params)
+	return not hit or hit.Normal:Dot(normal) < config.SameWallDot
+end
+
 function Traversal.Probe(
 	root: BasePart,
 	sole: number,
@@ -60,7 +72,8 @@ function Traversal.Probe(
 	params: RaycastParams,
 	last: Vector3,
 	runNormal: Vector3,
-	jumpPressed: boolean
+	jumpPressed: boolean,
+	travel: Vector3?
 ): (Vector3?, Vector3?)
 	local target = if jumpPressed then ledge(root, sole, wish, params) else nil
 	local best: Vector3? = nil
@@ -76,18 +89,33 @@ function Traversal.Probe(
 		table.insert(directions, side)
 		table.insert(directions, -side)
 	end
-	for _, dir in directions do
-		local radius = 0.5
+	local function halfWidth(dir: Vector3): number
+		return 0.5
 			* (
 				math.abs(dir:Dot(cf.RightVector)) * root.Size.X
 				+ math.abs(dir:Dot(cf.LookVector)) * root.Size.Z
 			)
+	end
+	-- A face straight ahead of a run is an inner corner: it wins before the runner reaches it.
+	if travel and travel.Magnitude > 0.5 and wish:Dot(travel) > -0.5 then
+		local dir = travel.Unit
+		local hit = workspace:Raycast(root.Position, dir * (halfWidth(dir) + config.WallReach), params)
+		if hit and math.abs(hit.Normal.Y) <= config.WallMaxUpDot then
+			local h = (hit.Normal - up * hit.Normal.Y).Unit
+			if h:Dot(last) < config.SameWallDot and h:Dot(dir) < -0.5 then
+				return h, target
+			end
+		end
+	end
+	for _, dir in directions do
+		local radius = halfWidth(dir)
 		local hit = workspace:Raycast(root.Position, dir * (radius + config.WallReach), params)
 		if hit and math.abs(hit.Normal.Y) <= config.WallMaxUpDot then
 			local h = (hit.Normal - up * hit.Normal.Y).Unit
 			if h:Dot(last) < config.SameWallDot then
 				-- Stay on the current face at corners, then favor travel along a wall over an end cap.
-				local alignment = if h:Dot(runNormal) >= config.SameWallDot then -1 else math.abs(h:Dot(wish))
+				local current = h:Dot(runNormal) >= config.SameWallDot and wish:Dot(h) <= config.WallRunIntent
+				local alignment = if current then -1 else math.abs(h:Dot(wish))
 				if alignment < bestAlignment or (alignment == bestAlignment and hit.Distance < nearest) then
 					best, bestAlignment, nearest = h, alignment, hit.Distance
 				end

@@ -30,6 +30,7 @@ local profiles: { [string]: { draw: Track, reload: Track, magazine: Track } } = 
 }
 local Recoil = require(script.Parent.Recoil)
 local WeaponMotion = require(script.Parent.WeaponMotion)
+local feel = require(ReplicatedStorage.Shared.Config.WallRunEffects)
 local handling = require(ReplicatedStorage.Shared.Config.Recoil)
 local leanConfig = require(ReplicatedStorage.Shared.Config.Lean)
 local motionConfig = require(ReplicatedStorage.Shared.Config.WeaponMotion)
@@ -72,6 +73,11 @@ type Rig = {
 	speed: number,
 	carryFov: number?,
 	carrySensitivity: number,
+	touch: number,
+	slid: number,
+	brushed: number,
+	onRight: boolean,
+	touchPose: CFrame?,
 	outgoing: Model?,
 	outgoingPose: CFrame,
 	heave: number,
@@ -222,6 +228,11 @@ local function equip(camera: Camera, root: BasePart, weapon: Weapon): Rig?
 		speed = 0,
 		carryFov = nil,
 		carrySensitivity = 0,
+		touch = 0,
+		slid = 0,
+		brushed = math.huge,
+		onRight = false,
+		touchPose = nil,
 		outgoing = nil,
 		outgoingPose = CFrame.identity,
 		heave = 0,
@@ -267,6 +278,26 @@ local function updateAim(rig: Rig, target: number, zoom: number, dt: number, swa
 	end
 	UserInputService.MouseDeltaSensitivity = delta
 	rig.lastSensitivity = UserInputService.MouseDeltaSensitivity
+end
+
+-- Where the free hand rests on a wall to the left, palm to it.
+local function wallTouch(rig: Rig, view: CFrame, normal: Vector3): CFrame?
+	local flat = Vector3.new(view.LookVector.X, 0, view.LookVector.Z)
+	local along = flat - normal * flat:Dot(normal)
+	if along.Magnitude < 0.3 then
+		return nil
+	end
+	along = along.Unit
+	local from = view.Position + along * feel.HandAhead - Vector3.yAxis * feel.HandBelowEye
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { rig.root.Parent :: Instance, rig.camera }
+	params.RespectCanCollide = true
+	local hit = workspace:Raycast(from, -normal * feel.ContactRay, params)
+	if not hit then
+		return nil
+	end
+	return CFrame.lookAlong(hit.Position + normal * 0.18, along + Vector3.yAxis * 0.35, -Vector3.yAxis)
 end
 
 local function motion(rig: Rig, view: CFrame, dt: number): CFrame
@@ -440,9 +471,19 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 		math.clamp(math.max(reach, 1 - ease(0.65, 1, rig.drawPhase), rig.inspection, 0.75 * firing), 0, 1),
 		rig.profile.weight
 	)
-	local pose = CFrame.new(gait.x, gait.y, gait.z)
+	-- The weapon side knocks the wall as a run starts on the right. Viewmodel only.
+	local onRight = mode == "WallRun" and side < -0.5
+	rig.brushed = if onRight and not rig.onRight then 0 else rig.brushed + dt
+	rig.onRight = onRight
+	local knock = math.sin(math.pi * math.min(rig.brushed / feel.BrushTime, 1)) * (1 - rig.aim)
+	local pose = CFrame.new(-feel.BrushIn * knock, 0, feel.BrushBack * knock)
+		* CFrame.new(gait.x, gait.y, gait.z)
 		* restPose:Lerp(rig.aimPose, rig.aim)
-		* CFrame.Angles(math.rad(gait.pitch), math.rad(gait.yaw), math.rad(gait.roll))
+		* CFrame.Angles(
+			math.rad(gait.pitch),
+			math.rad(gait.yaw),
+			math.rad(gait.roll + feel.BrushRoll * knock)
+		)
 		* motion(rig, view, dt)
 	local lift = math.rad(stock.X * rig.profile.lift * (1 - rig.aim * (1 - handling.adsLift)))
 	local twist = math.rad(stock.Y * rig.profile.lift)
@@ -480,7 +521,38 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 	for part, rest in rig.action do
 		part.CFrame = action * rest
 	end
-	Arms.update(rig.arms, view, pivot, if rig.pump then action else pivot, mag, reach, gait)
+	-- The hand leaves the gun only when nothing else needs it.
+	local free = not aiming
+		and reloadEnd <= now
+		and equipEnd <= now
+		and age > feel.HandShotHold
+		and reach <= 0
+	local wants = false
+	if free and mode == "WallRun" and side > 0.5 and typeof(normal) == "Vector3" then
+		local hand = wallTouch(rig, view, normal)
+		if hand then
+			-- Slides back with the wall, then reaches forward again, once per puff.
+			local flat = root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)
+			rig.slid = (rig.slid + flat.Magnitude * dt / feel.PuffSpacing) % 1
+			local back = if rig.slid < 0.8 then rig.slid / 0.8 else (1 - rig.slid) / 0.2
+			rig.touchPose = CFrame.new(0, 0, feel.HandSlide * back) * view:ToObjectSpace(hand)
+			wants = true
+		end
+	end
+	local speedOfHand = if wants then feel.HandIn elseif free then feel.HandOut else feel.HandYield
+	local step = dt / speedOfHand
+	rig.touch += math.clamp((if wants then 1 else 0) - rig.touch, -step, step)
+	Arms.update(
+		rig.arms,
+		view,
+		pivot,
+		if rig.pump then action else pivot,
+		mag,
+		reach,
+		gait,
+		if rig.touchPose then view * rig.touchPose else nil,
+		ease(0, 1, rig.touch)
+	)
 	return rig.muzzle.WorldPosition
 end
 
