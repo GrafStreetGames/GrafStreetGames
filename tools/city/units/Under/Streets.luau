@@ -34,6 +34,59 @@ return function(k: Kit.Kit)
 		end
 	end
 
+	-- The walls and fronts that stand already, as boxes: flat work only goes where the wall is whole and bare, never
+	-- across a doorway, a shop room or a front.
+	local walls, fronts = {}, {}
+	for _, item in k.unit:GetDescendants() do
+		-- Doorways and back passages of the shop rooms stay clear: their unseen markers count as fronts, with a margin.
+		local mouth = item:IsA("BasePart") and (item:HasTag("ShopRoom") or item.Name == "shop passage")
+		if item:IsA("BasePart") and item.CFrame.Position.Y < 16 and (mouth or item.Transparency < 0.9) then
+			local cf, size = item.CFrame, item.Size
+			local r, u, l = cf.RightVector, cf.UpVector, cf.LookVector
+			local hx = (math.abs(r.X) * size.X + math.abs(u.X) * size.Y + math.abs(l.X) * size.Z) / 2
+			local hy = (math.abs(r.Y) * size.X + math.abs(u.Y) * size.Y + math.abs(l.Y) * size.Z) / 2
+			local hz = (math.abs(r.Z) * size.X + math.abs(u.Z) * size.Y + math.abs(l.Z) * size.Z) / 2
+			local p = cf.Position
+			local box = { p.X - hx, p.Y - hy, p.Z - hz, p.X + hx, p.Y + hy, p.Z + hz }
+			if mouth then
+				local m = 1.6
+				table.insert(fronts, { box[1] - m, box[2], box[3] - m, box[4] + m, box[5] + m, box[6] + m })
+			elseif item.CanCollide then
+				table.insert(walls, box)
+			elseif item.Name ~= "cladding" then
+				table.insert(fronts, box)
+			end
+		end
+	end
+	local function covered(list, x: number, y: number, z: number): boolean
+		for _, q in list do
+			if x > q[1] and x < q[4] and y > q[2] and y < q[5] and z > q[3] and z < q[6] then
+				return true
+			end
+		end
+		return false
+	end
+	local function bare(face: string, plane: number, a0: number, a1: number, y0: number, y1: number): boolean
+		local n = WAY[face]
+		for i = 0, math.ceil((a1 - a0) / 0.5) do
+			local a = math.min(a0 + i * 0.5, a1)
+			for _, y in { y0 + 0.05, (y0 + y1) / 2, y1 - 0.05 } do
+				local function at(d: number): (number, number, number)
+					if n[1] ~= 0 then
+						return plane + n[1] * d, y, a
+					end
+					return a, y, plane + n[2] * d
+				end
+				local bx, by, bz = at(-0.2)
+				local fx, fy, fz = at(0.12)
+				if not covered(walls, bx, by, bz) or covered(fronts, fx, fy, fz) then
+					return false
+				end
+			end
+		end
+		return true
+	end
+
 	-- Where signs already are: those of the plan and the blades.
 	local taken: { { number } } = {}
 	for _, s in Layout.signs do
@@ -250,6 +303,16 @@ return function(k: Kit.Kit)
 				)
 			end
 		end
+		-- Flat work below head height, only on bare wall.
+		-- Each side is asked for itself: the shop rooms of the two halves are not all alike.
+		local function flat(name, from, to, y0, y1, d0, d1, rgb)
+			for _, t in twins do
+				local p0, p1 = math.min(from * t.sign, to * t.sign), math.max(from * t.sign, to * t.sign)
+				if bare(t.face, t.plane, p0, p1, y0, y1) then
+					Shared.slab(k, "UnderStreets", name, t, p0, p1, y0, y1, d0, d1, rgb, Shared.DECOR)
+				end
+			end
+		end
 		local function at3(at: number, d: number): (number, number)
 			if n[1] ~= 0 then
 				return run.plane + n[1] * d, at
@@ -359,9 +422,9 @@ return function(k: Kit.Kit)
 			if close and not run.tower then
 				local low = math.floor(hash(index, at) * 3)
 				if low == 0 then
-					on("notice", at - 1.6, at + 0.4, 3.4, 6.6, 0, 0.14, PALE)
+					flat("notice", at - 1.6, at + 0.4, 3.4, 6.6, 0, 0.14, PALE)
 					for i = 0, 2, 2 do
-						on(
+						flat(
 							"notice line",
 							at - 1.3,
 							at + 0.1 - (i % 2) * 0.5,
@@ -374,24 +437,26 @@ return function(k: Kit.Kit)
 					end
 				elseif low == 1 then
 					for i = 0, 2 do
-						on("slot", at - 1.5 + i * 1.2, at - 0.95 + i * 1.2, 1.8, 3.8, 0, 0.16, Shared.TRIM)
+						flat("slot", at - 1.5 + i * 1.2, at - 0.95 + i * 1.2, 1.8, 3.8, 0, 0.16, Shared.TRIM)
 					end
 				else
-					on("band", at - 3.5, at + 3.5, 9.6, 10, 0, 0.22, Shared.FOOT)
-					on("tag", at + 1, at + 2.6, 8.4, 9.6, 0, 0.12, CLOTH[m % #CLOTH + 1])
+					flat("band", at - 3.5, at + 3.5, 9.6, 10, 0, 0.22, Shared.FOOT)
+					flat("tag", at + 1, at + 2.6, 8.4, 9.6, 0, 0.12, CLOTH[m % #CLOTH + 1])
 				end
 			end
 		end
 		-- Joints in the wall below, and one bundle of cable sagging along it.
 		if close then
 			for at = a0 + 3, a1 - 2, 4.5 do
-				on("seam", at - 0.08, at + 0.08, 1.5, 12.8, 0, 0.11, Shared.TRIM)
+				flat("seam", at - 0.08, at + 0.08, 1.5, 12.8, 0, 0.11, Shared.TRIM)
 			end
 		end
 		-- Courses across the wall below, at two heights.
 		if close and run.wide >= 6 then
 			for _, y in { 5.3, 10.4 } do
-				on("course", a0 + 0.4, a1 - 0.4, y, y + 0.14, 0, 0.13, Shared.TRIM)
+				for from = a0 + 0.4, a1 - 1, 4 do
+					flat("course", from, math.min(from + 4, a1 - 0.4), y, y + 0.14, 0, 0.13, Shared.TRIM)
+				end
 			end
 		end
 		if run.wide >= 10 then

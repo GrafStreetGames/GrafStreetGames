@@ -1,5 +1,5 @@
 --!strict
--- Where the trees once stood: lamp, sign and vent pylons, and six potted trees in all; channels along the rift; flags.
+-- Where the trees once stood: lamp, sign and vent pylons, and four potted trees in all; channels along the rift; flags.
 local Kit = require("../../kit")
 local Layout = require("../../layout")
 local Lib = require("./Lib")
@@ -18,15 +18,13 @@ return function(k: Kit.Kit)
 
 	for i = 0, 15 do
 		local a = rad(i * 22.5 + 11.25)
-		-- Six trees on the whole map, in pairs that are each other turned half round.
+		-- Four trees on the whole map, in pairs that are each other turned half round.
 		if i == 4 or i == 12 then
 			Tech.tree(k, 102 * cos(a), UP, 102 * sin(a))
 		else
 			spot(102 * cos(a), UP, 102 * sin(a), false)
 		end
-		if i == 3 or i == 11 then
-			Tech.tree(k, 55 * cos(a), RING, 55 * sin(a))
-		elseif i % 2 == 1 then
+		if i % 2 == 1 then
 			spot(55 * cos(a), RING, 55 * sin(a), true)
 		end
 	end

@@ -17,6 +17,9 @@ One fixed sun for both levels, due west and 21 degrees high (`ClockTime` 16.6, `
 - Streets and near roofs mostly in cool dark shade, warm sun on edges and top faces, long shadows.
 - A pale gold sky near the sun, teal away from it; teal-blue haze that lifts the blacks far away and separates the towers in layers. It is an `Atmosphere`: `Decay` stays bluer than `Color`, and too much `Haze` with `Glare` burns out the view into the sun.
 - Filmic contrast, muted colours with few strong ones. Signs and windows still glow, because the shade is dark enough.
+- Values: walls, bands, cornices and fascias are dark (brightness about 100 of 255), paving is lighter than any wall (about 140 to 160), and only rims, copings, parapets and gate frames stay pale. `tools/city/units/Upper/Tone.luau` sets this for the upper level.
+- Skyline beyond the map: a dark near row against pale far rows, clustered heights, and a gap due west (and due east) for the sun.
+- At most four trees; roofs carry machines, tanks, dishes, pipes and masts.
 - In play the client blends to the under layer's night by the camera's height (y 16 to 31): low `Brightness`, a blue `Atmosphere` and blue `Clouds` turn the same sky into night. Rain, ripples, drips and haze puffs are below; dust in the sun is above.
 - Lamps throw shadows only near the camera, as many as the graphics setting carries.
 
