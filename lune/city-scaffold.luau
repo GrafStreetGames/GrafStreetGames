@@ -1319,12 +1319,13 @@ for i, w in runs do
 			then box("WallRuns", `W{i}`, w.at - 0.15, y, a, w.at + 0.15, y + 0.4, b, { 196, 140, 40 }, o)
 			else box("WallRuns", `W{i}`, a, y, w.at - 0.15, b, y + 0.4, w.at + 0.15, { 196, 140, 40 }, o)
 	end
-	-- The surface itself: flat, flush and invisible. The lines above only mark it.
+	-- A marker of the run: flat, flush, invisible, and not solid. The building behind takes the wall run, shots and
+	-- portals. A solid marker would take a portal itself and leave that building closed behind it.
 	local a, b = math.min(w.from, w.to), math.max(w.from, w.to)
 	local n = WAY[w.face]
 	for level, y0 in { under = 1, upper = UP + 1 } do
 		local at = w.at + (n[1] + n[2]) * 0.1
-		local o = { clear = 1, shadow = false }
+		local o = { clear = 1, solid = false, shadow = false }
 		local p = if n[1] ~= 0
 			then box("WallRuns", `Run {i} {level}`, at - 0.1, y0, a, at + 0.1, y0 + 12, b, EDGE, o)
 			else box("WallRuns", `Run {i} {level}`, a, y0, at - 0.1, b, y0 + 12, at + 0.1, EDGE, o)
