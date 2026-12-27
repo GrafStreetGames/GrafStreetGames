@@ -15,6 +15,7 @@ local LampShadows = require("./LampShadows")
 local Lamps = require("./Lamps")
 local Profile = require("./Profile")
 local Rain = require("./Rain")
+local Spill = require("./Spill")
 
 local city = Workspace:WaitForChild("City", math.huge) :: Instance
 local Settings = UserSettings():GetService("UserGameSettings")
@@ -28,6 +29,7 @@ Lamps.start(city)
 LampShadows.start(city)
 Rain.start(folder)
 Air.start(folder)
+Spill.start(city, folder)
 
 Lighting.ClockTime = Config.sun.clock
 Lighting.GeographicLatitude = Config.sun.latitude
@@ -62,6 +64,7 @@ RunService.PreRender:Connect(function(step: number)
 	LampShadows.step(step, camera)
 	Rain.step(os.clock(), eye, w, tier, calm)
 	Air.step(step, camera, w, tier, calm)
+	Spill.step(step, camera, tier)
 	debug.profileend()
 	spent += os.clock() - before
 	frames += 1

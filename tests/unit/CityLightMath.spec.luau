@@ -45,5 +45,31 @@ return function(Math: any): { [string]: () -> () }
 		assert(Math.tier(4) == 2 and Math.tier(6) == 2 and Math.tier(7) == 3 and Math.tier(10) == 3)
 	end
 
+	cases["a violet light becomes blue, others stay"] = function()
+		assert(Math.noVioletHue(280 / 360, 0.8) < 244 / 360)
+		assert(Math.noVioletHue(335 / 360, 0.8) == 335 / 360)
+		assert(Math.noVioletHue(280 / 360, 0.1) == 280 / 360)
+	end
+
+	cases["no rain over a part of a cell that has a roof at any of its points"] = function()
+		local function roofed(x: number, z: number): boolean
+			return x > 0.55 and z > 0.1
+		end
+		local mask = Math.rainMask(function(x, z)
+			return not roofed(x, z)
+		end, 0.02)
+		for index = 0, 8 do
+			local column, row = index % 3, index // 3
+			local wet = true
+			for _, u in { 0.02, 0.5, 0.98 } do
+				for _, v in { 0.02, 0.5, 0.98 } do
+					wet = wet and not roofed((column + u) / 3, (row + v) / 3)
+				end
+			end
+			assert(not mask[index] or wet, `rain under the roof in part {index}`)
+		end
+		assert(mask[0] and mask[3] and mask[6] and not mask[5])
+	end
+
 	return cases
 end

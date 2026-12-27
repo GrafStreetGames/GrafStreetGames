@@ -6,10 +6,11 @@ local Kit = require("../../kit")
 local Layout = require("../../layout")
 local Rooms = require("../Shops/Rooms")
 local Shared = require("./shared")
+local Trades = require("../Upper/ShopSign").trades
 
 local SMALL = { "cup", "fish", "drop", "bolt", "moon" }
 local CEILING, DOOR_HIGH = 10, 8.6 -- of the shop rooms, which all stand at street height
--- Back walls of the shops, seen through shelves: dim, so that they read as a room and not as a painted rectangle.
+-- Back walls of the display fronts, seen through shelves: dim, so that they read as a room and not as a painted rectangle.
 local ROOMS = { { 112, 76, 46 }, { 46, 88, 90 }, { 104, 64, 50 }, { 90, 82, 66 } }
 
 return function(k: Kit.Kit)
@@ -434,35 +435,42 @@ return function(k: Kit.Kit)
 				services(at, number)
 			else
 				if room then
-					local back = ROOMS[number % #ROOMS + 1]
+					local kind = Trades[number % #Trades + 1]
 					Rooms.build(k, room, {
 						group = "UnderBlocks",
 						floor = 0,
 						ceiling = CEILING,
 						door = DOOR_HIGH,
-						floorRgb = Shared.FOOT,
-						floorMaterial = "Concrete",
-						lamp = if number % 2 == 0 then { 188, 132, 84 } else { 84, 160, 170 },
-						back = back,
+						kind = kind.kind,
 						trim = Shared.TRIM,
-						goods = Shared.CLOTH,
-						counter = Shared.RUST,
-						sparse = true,
 					}, number)
-					if stall or kind % 3 == 1 then
-						local cloth = Shared.CLOTH[number % 4 + 1]
-						on(
-							"awning",
-							at - half - 0.4,
-							at + half + 0.4,
-							8.9,
-							9.35,
-							0,
-							2.6,
-							cloth,
-							metal("Fabric")
-						)
+					-- The trade's picture over the door.
+					local mid = (room.a0 + room.a1) / 2
+					local plate = on("shop sign", mid - 3, mid + 3, 8.75, 10.55, 0.1, 0.6, { 26, 26, 36 })
+					local n = Layout.WAY[run.face]
+					local gui = k.effect(plate, "SurfaceGui", {
+						Face = k.r.Enum.NormalId[if n[1] > 0
+							then "Right"
+							elseif n[1] < 0 then "Left"
+							elseif n[2] > 0 then "Back"
+							else "Front"],
+						CanvasSize = k.r.Vector2.new(240, 72),
+						LightInfluence = 0,
+						MaxDistance = 320,
+					})
+					for _, p in kind.icon do
+						local rgb = if p[5] then { p[5], p[6], p[7] } else kind.text
+						k.effect(gui, "Frame", {
+							Position = k.r.UDim2.fromScale(0.05 + p[1] * 0.04, 0.9 - p[4] * 0.133),
+							Size = k.r.UDim2.fromScale((p[3] - p[1]) * 0.04, (p[4] - p[2]) * 0.133),
+							BackgroundColor3 = k.C.fromRGB(rgb[1], rgb[2], rgb[3]),
+							BorderSizePixel = 0,
+						})
 					end
+					local words = k.text(gui, kind.names[number % #kind.names + 1], kind.text)
+					words.FontFace = k.r.Font.fromEnum(k.r.Enum.Font.Arcade)
+					words.Position = k.r.UDim2.fromScale(0.34, 0.16)
+					words.Size = k.r.UDim2.fromScale(0.62, 0.68)
 				else
 					-- Closed for the night.
 					local rgb = SHUTTERS[number % #SHUTTERS + 1]
@@ -474,7 +482,8 @@ return function(k: Kit.Kit)
 						at + half,
 						0,
 						8,
-						rgb
+						rgb,
+						number
 					)
 				end
 				if not stall and number % 8 == 2 then

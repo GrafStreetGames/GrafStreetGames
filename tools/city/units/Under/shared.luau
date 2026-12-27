@@ -17,15 +17,17 @@ Shared.TRIM = { 43, 41, 52 }
 Shared.STEEL = { 90, 94, 108 }
 Shared.PIPE = { 166, 104, 79 }
 Shared.PIPE2 = { 94, 126, 137 }
--- The street: worn asphalt, its joints, its repairs, the wet films and the kerbs. BED is the bottom of a puddle.
-Shared.ROAD = { 126, 120, 120 }
-Shared.ROAD_MATERIAL = "Asphalt"
-Shared.ROAD_PATCH = { { 74, 70, 74 }, { 90, 84, 82 }, { 142, 136, 130 } }
+-- The street: smooth and wet, with dry rough patches, its joints, its repairs, the wet films and the kerbs. BED is the bottom of a puddle.
+Shared.ROAD = { 46, 52, 70 }
+Shared.ROAD_MATERIAL = "SmoothPlastic"
+-- A real engine reflection, so that lamps and signs stand in the wet street.
+Shared.ROAD_SHINE = 0.1
+Shared.ROAD_PATCH = { { 36, 40, 54 }, { 56, 58, 70 }, { 96, 92, 92 } }
 Shared.JOINT = { 56, 50, 56 }
 Shared.WET = { 30, 29, 36 }
 Shared.PAVEMENT = { 140, 133, 126 }
 Shared.BED = { 16, 17, 21 }
-Shared.SOAKED = { 70, 66, 72 }
+Shared.SOAKED = { 34, 38, 52 }
 -- The cladding of the tower bases.
 Shared.BASE = { 104, 116, 144 }
 -- The lower wall of every building, up to DADO_TOP: pale, so that a dark figure stands out against it.

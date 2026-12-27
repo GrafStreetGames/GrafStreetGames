@@ -1,6 +1,7 @@
 --!strict
 -- Walk-in shop rooms of both levels: where one fits into a building, how it gets a second way out, what the solid
 -- body keeps around it, and the little that stands inside. Not a unit: units.luau does not list it.
+local Inside = require("./Inside")
 local Kit = require("../../kit")
 local Layout = require("../../layout")
 
@@ -266,14 +267,8 @@ export type Look = {
 	floor: number, -- height of the street outside
 	ceiling: number,
 	door: number, -- height of the doorway
-	floorRgb: Rgb,
-	floorMaterial: string,
-	lamp: Rgb,
-	back: Rgb, -- the lit back wall
+	kind: string, -- a name of Inside.kinds
 	trim: Rgb,
-	goods: { Rgb },
-	counter: Rgb,
-	sparse: boolean?, -- half the goods, where parts are short
 }
 
 local GLOW = { material = "Neon", solid = false, shadow = false }
@@ -286,16 +281,31 @@ function Rooms.doorway(room: Room, seed: number): (number, number)
 	return d0, d0 + DOOR
 end
 
--- Floor, front with its doorway and glass, lamp, lit back wall, a counter, shelves and a table.
+function Rooms.kind(name: string): Inside.Kind
+	for _, kind in Inside.kinds do
+		if kind.name == name then
+			return kind
+		end
+	end
+	error(`no shop kind {name}`)
+end
+
+-- The passage floors laid so far, by unit.
+local laid: { [any]: { { rect: Rect, floor: number, lift: number } } } = {}
+
+-- Floor, front with its doorway and glass, lamp, painted walls and ceiling, and the props of its kind.
 function Rooms.build(k: Kit.Kit, room: Room, look: Look, seed: number)
 	local front, a0, a1, deep = room.front, room.a0, room.a1, room.depth
 	local y, top = look.floor, look.ceiling
 	local j = (seed % 7) * 0.006
+	local kind = Rooms.kind(look.kind)
+	local n = Layout.WAY[front.face]
+	local alongX = n[1] == 0 -- the front runs along x
 	local function box(name: string, p0, p1, y0, y1, d0, d1, rgb, o: any): any
 		local r = rect(front, p0, p1, d0, d1)
 		return k.box(look.group, name, r[1], y0, r[2], r[3], y1, r[4], rgb, o)
 	end
-	local floor = { material = look.floorMaterial, shadow = false }
+	local floor = { material = kind.material, shadow = false }
 	local holder: any = k.unit:FindFirstChild("Panes")
 	if not holder then
 		holder = k.I.new("Folder")
@@ -303,13 +313,34 @@ function Rooms.build(k: Kit.Kit, room: Room, look: Look, seed: number)
 		holder.Parent = k.unit
 	end
 
-	box("shop floor", a0, a1, y - 0.2, y + 0.02, -deep, 0, look.floorRgb, floor)
+	local ground = box("shop floor", a0, a1, y - 0.2, y + 0.02, -deep, 0, kind.floor, floor)
+	Inside.floor(k, ground, kind, a1 - a0, deep, alongX)
 	for _, p in room.passages do
-		-- One floor per passage, also when two rooms share it.
-		local key = `passage {p[1]} {p[2]} {y}`
-		if not holder:GetAttribute(string.gsub(key, "[^%w]", "_")) then
-			holder:SetAttribute(string.gsub(key, "[^%w]", "_"), true)
-			k.box(look.group, "shop passage", p[1], y - 0.2, p[2], p[3], y + 0.03, p[4], look.floorRgb, floor)
+		-- One floor per passage, also when two rooms share it. Where two passages cross, the later one lies a little
+		-- higher. Remembered here and not on the model: attribute names built from positions are dropped by the engine.
+		local lift, done = 0, false
+		for _, q in laid[k.unit] or {} do
+			if q.floor == y and q.rect[1] == p[1] and q.rect[2] == p[2] then
+				done = true
+			elseif q.floor == y and meets(p, q.rect, 0) then
+				lift = math.max(lift, q.lift + 0.009)
+			end
+		end
+		if not done then
+			laid[k.unit] = laid[k.unit] or {}
+			table.insert(laid[k.unit], { rect = p, floor = y, lift = lift })
+			k.box(
+				look.group,
+				"shop passage",
+				p[1],
+				y - 0.2,
+				p[2],
+				p[3],
+				y + 0.03 + lift,
+				p[4],
+				kind.floor,
+				floor
+			)
 		end
 	end
 
@@ -331,113 +362,119 @@ function Rooms.build(k: Kit.Kit, room: Room, look: Look, seed: number)
 	box("jamb", jamb, jamb + 0.5, y + 0.05, y + look.door, -0.55, 0.1 + j, look.trim, DECOR)
 	box("head", a0 - 0.17, a1 + 0.17, y + look.door, top + 0.05 + j, -0.55, 0.16 + j, look.trim, DECOR)
 
-	-- Inside. A wall with a passage in it gets nothing.
-	local function cut(side: string): boolean
-		for _, p in room.passages do
-			local r = if side == "back"
-				then rect(front, a0, a1, -deep - 0.3, -deep + 2.5)
-				elseif side == "low" then rect(front, a0 - 0.3, a0 + 2.5, -deep - 0.3, 0)
-				else rect(front, a1 - 2.5, a1 + 0.3, -deep - 0.3, 0)
-			if meets(r, p, 0) then
-				return true
-			end
+	-- The walls: `u` runs along a wall, `t` out from it into the room.
+	local function place(name, wall: Inside.Wall, u0, u1, y0, y1, t0, t1, rgb, o: any): any
+		if wall == "back" then
+			return box(name, u0, u1, y0, y1, -deep + t0, -deep + t1, rgb, o)
+		elseif wall == "low" then
+			return box(name, a0 + t0, a0 + t1, y0, y1, u0, u1, rgb, o)
 		end
-		return false
+		return box(name, a1 - t1, a1 - t0, y0, y1, u0, u1, rgb, o)
 	end
-	local mid = (a0 + a1) / 2
-	box(
-		"shop lamp",
-		mid - 3,
-		mid + 3,
-		top - 0.25 - j,
-		top - 0.02,
-		-deep / 2 - 0.5,
-		-deep / 2 + 0.5,
-		look.lamp,
-		GLOW
-	)
-	if not cut("back") then
-		box("lit wall", a0 + 1, a1 - 1, y + 1, y + 7.4, -deep, -deep + 0.1 + j, look.back, GLOW)
-	end
-	local sides: { { at: number, way: number } } = {}
-	if not cut("low") then
-		table.insert(sides, { at = a0, way = 1 })
-	end
-	if not cut("high") then
-		table.insert(sides, { at = a1, way = -1 })
-	end
-	if seed % 4 >= 2 and #sides == 2 then
-		sides[1], sides[2] = sides[2], sides[1]
-	end
-	local function out(side: { at: number, way: number }, from: number, to: number): (number, number)
-		local p, q = side.at + side.way * from, side.at + side.way * to
-		return math.min(p, q), math.max(p, q)
-	end
-	local counter = sides[1]
-	if counter then
-		local p0, p1 = out(counter, 0, 1.8)
-		box(
-			"counter",
-			p0,
-			p1,
-			y,
-			y + 3 + j,
-			-deep + 0.6,
-			-deep * 0.4,
-			look.counter,
-			{ material = "WoodPlanks" }
-		)
-		p0, p1 = out(counter, 0, 2.1)
-		box(
-			"counter top",
-			p0,
-			p1,
-			y + 3 + j,
-			y + 3.35 + j,
-			-deep + 0.5,
-			-deep * 0.38,
-			{ 232, 224, 208 },
-			DECOR
-		)
-		local c = look.goods[seed % #look.goods + 1]
-		p0, p1 = out(counter, 0.4, 1.4)
-		box("goods", p0, p1, y + 3.35 + j, y + 4.5 + j, -deep * 0.7, -deep * 0.7 + 1.2, c, DECOR)
-	end
-	local shelves = sides[2]
-	if shelves then
-		for row = 0, 1 do
-			local at = y + 3.2 + row * 2.6 + j
-			local p0, p1 = out(shelves, 0, 0.9)
-			box("shelf", p0, p1, at, at + 0.25, -deep + 0.8, -2.5, look.trim, DECOR)
-			p0, p1 = out(shelves, 0.05, 0.75)
-			for n = 0, if look.sparse then 0 else 1 do
-				local from = -deep + 1.3 + n * (deep - 5) / 2 + (row + seed) % 3 * 0.4
-				local c = look.goods[(seed + row * 2 + n) % #look.goods + 1]
-				box("goods", p0, p1, at + 0.25, at + 1.2 + n * 0.3, from, from + 2.2, c, DECOR)
-			end
-		end
-	elseif counter and not cut("back") then
-		box("shelf", mid - 3, mid + 3, y + 5 + j, y + 5.25 + j, -deep, -deep + 0.9, look.trim, DECOR)
-		box(
-			"goods",
-			mid - 2,
-			mid + 1,
-			y + 5.25 + j,
-			y + 6.3 + j,
-			-deep + 0.1,
-			-deep + 0.8,
-			look.goods[seed % 4 + 1],
-			DECOR
-		)
+	local along = if alongX then { "Right", "Left" } else { "Back", "Front" } -- towards more and less of `a`
+	local out = if n[1] > 0 then "Right" elseif n[1] < 0 then "Left" elseif n[2] > 0 then "Back" else "Front"
+	local function face(wall: Inside.Wall): string
+		return if wall == "back" then out elseif wall == "low" then along[1] else along[2]
 	end
 
+	-- What the passages leave of each wall.
+	local holes: { { number } } = {} -- a from, a to, d from, d to
+	for _, p in room.passages do
+		local q = if alongX then { p[1], p[3], p[2], p[4] } else { p[2], p[4], p[1], p[3] }
+		local c, e = (q[3] - front.at) * (n[1] + n[2]), (q[4] - front.at) * (n[1] + n[2])
+		table.insert(holes, { q[1], q[2], math.min(c, e), math.max(c, e) })
+	end
+	local function free(wall: Inside.Wall): { { number } }
+		local back = wall == "back"
+		local cuts: { { number } } = {}
+		for _, h in holes do
+			local hit = if back
+				then h[3] < -deep + 2.4 and h[4] > -deep - 0.4
+				elseif wall == "low" then h[1] < a0 + 2.4 and h[2] > a0 - 0.4
+				else h[2] > a1 - 2.4 and h[1] < a1 + 0.4
+			if hit then
+				table.insert(cuts, if back then { h[1] - 0.3, h[2] + 0.3 } else { h[3] - 0.3, h[4] + 0.3 })
+			end
+		end
+		table.sort(cuts, function(p, q)
+			return p[1] < q[1]
+		end)
+		local from, to = if back then a0 else -deep, if back then a1 else -0.6
+		local found = {}
+		for _, c in cuts do
+			if c[1] - from > 0.4 then
+				table.insert(found, { from, math.min(c[1], to) })
+			end
+			from = math.max(from, c[2])
+		end
+		if to - from > 0.4 then
+			table.insert(found, { from, to })
+		end
+		return found
+	end
+
+	local spans: { [string]: Inside.Span } = {}
+	for _, wall in { "back", "low", "high" } :: { Inside.Wall } do
+		local best: Inside.Span? = nil
+		for _, stretch in free(wall) do
+			local u0, u1 = stretch[1], stretch[2]
+			-- The two side walls stop short of the back wall, so that their faces never share a plane.
+			local from = if wall ~= "back" and u0 == -deep then u0 + 0.1 else u0
+			local panel =
+				place("shop wall", wall, from, u1, y + 0.02, top - 0.02, 0, 0.08 + j / 4, kind.wall, DECOR)
+			Inside.wall(k, panel, face(wall), kind, u1 - from, top - y)
+			-- Room for props: away from the corners and, on the sides, from the front.
+			local p0 = u0 + (if wall == "back" then 2.3 else 0.3)
+			local p1 = u1 - (if wall == "back" then 2.3 else 1.8)
+			if wall == "back" and u1 < a1 then
+				p1 = u1 - 0.2
+			end
+			if wall == "back" and u0 > a0 then
+				p0 = u0 + 0.2
+			end
+			if p1 - p0 > 0 and (not best or p1 - p0 > best[2] - best[1]) then
+				best = { p0, p1 }
+			end
+		end
+		if best then
+			spans[wall] = best
+		end
+	end
+
+	local mid = (a0 + a1) / 2
+	local roof = box(
+		"shop ceiling",
+		a0 + 0.1,
+		a1 - 0.1,
+		top - 0.14,
+		top - 0.03,
+		-deep + 0.1,
+		-0.55,
+		kind.ceiling,
+		DECOR
+	)
+	Inside.ceiling(k, roof, kind, a1 - a0, deep, alongX)
+	box(
+		"shop lamp",
+		mid - 2.5,
+		mid + 2.5,
+		top - 0.32 - j,
+		top - 0.14,
+		-deep / 2 - 0.3,
+		-deep / 2 + 0.3,
+		kind.lamp,
+		GLOW
+	)
+
+	Inside.furnish(k, { place = place, face = face, y = y, seed = seed }, kind, spans)
+
 	-- The doorway, marked for the people who come and go and for the checks. Not seen, not solid.
-	local n = Layout.WAY[front.face]
 	local mark =
 		box("doorway", d0, d1, y, y + 8, -0.4, -0.2, look.trim, { clear = 1, solid = false, shadow = false })
 	mark:AddTag("ShopRoom")
 	local V = k.V
 	local ox, oz = world(front, (d0 + d1) / 2, 3)
+	mark:SetAttribute("Kind", look.kind)
 	mark:SetAttribute("Street", V.new(ox, y, oz))
 	local mx, mz = world(front, mid, -deep / 2)
 	mark:SetAttribute("Middle", V.new(mx, y, mz))
@@ -448,7 +485,8 @@ function Rooms.build(k: Kit.Kit, room: Room, look: Look, seed: number)
 	end
 end
 
--- A closed shutter for a front with no space behind it, or next to nothing to open into.
+-- A closed shutter for a front with no space behind it, or next to nothing to open into: ribs, guide tracks, a handle,
+-- and by the seed a grille, a poster or pipes.
 function Rooms.shutter(
 	k: Kit.Kit,
 	group: string,
@@ -457,11 +495,12 @@ function Rooms.shutter(
 	a1: number,
 	y: number,
 	high: number,
-	rgb: Rgb
+	rgb: Rgb,
+	seed: number
 )
-	local function box(name: string, p0, p1, y0, y1, d0, d1, colour: Rgb)
+	local function box(name: string, p0, p1, y0, y1, d0, d1, colour: Rgb): any
 		local r = rect(front, p0, p1, d0, d1)
-		k.box(
+		return k.box(
 			group,
 			name,
 			r[1],
@@ -474,12 +513,59 @@ function Rooms.shutter(
 			{ material = "Metal", solid = false, shadow = false }
 		)
 	end
-	local dark = { 62, 66, 76 }
-	box("shutter", a0, a1, y - 0.02, y + high, -0.06, 0.3, rgb)
-	for row = 1, 3 do
-		box("rib", a0 + 0.1, a1 - 0.1, y + row * high / 4, y + row * high / 4 + 0.2, 0.3, 0.42, dark)
+	local n = Layout.WAY[front.face]
+	local out = if n[1] > 0 then "Right" elseif n[1] < 0 then "Left" elseif n[2] > 0 then "Back" else "Front"
+	local dark = { 46, 50, 60 }
+	local wide = a1 - a0
+	local j = (seed % 5) * 0.005
+	local slats = box("shutter", a0, a1, y - 0.02, y + high, -0.06, 0.3 + j, rgb)
+	-- The slats, drawn: a shadow line and a lit edge each.
+	local gui = Inside.paint(k, slats, out, wide, high, 1)
+	Inside.rect(k, gui, 0, 0, 1, 1, rgb)
+	for row = 0, math.floor(high / 0.62) - 1 do
+		local at = row * 0.62 / high
+		Inside.rect(k, gui, 0, at, 1, 0.14 / high, Inside.mix(rgb, { 0, 0, 0 }, 0.45))
+		Inside.rect(k, gui, 0, at + 0.14 / high, 1, 0.09 / high, Inside.mix(rgb, { 255, 255, 255 }, 0.22))
 	end
-	box("shutter box", a0 - 0.25, a1 + 0.25, y + high, y + high + 0.8, -0.07, 0.75, dark)
+	-- The bottom bar and its handle.
+	Inside.rect(k, gui, 0, 1 - 0.65 / high, 1, 0.4 / high, dark)
+	Inside.rect(k, gui, 0.46, 1 - 0.55 / high, 0.08, 0.18 / high, { 190, 194, 204 })
+	for _, u in { a0 - 0.05, a1 - 0.3 } do
+		box("track", u, u + 0.35, y - 0.03, y + high, -0.08, 0.63 + j, dark)
+	end
+	box("shutter box", a0 - 0.25, a1 + 0.25, y + high, y + high + 0.8, -0.07, 0.75 + j, dark)
+	local mid = (a0 + a1) / 2
+	local look = seed % 3
+	if look == 0 and wide > 5 then
+		-- A poster: a shape and bars, no words.
+		local p0 = mid - 1.6 + (seed % 2) * 0.8
+		local sheet = box("poster", p0, p0 + 3, y + 2.2, y + 6, 0.3, 0.4 + j, { 224, 214, 190 })
+		local art = Inside.paint(k, sheet, out, 3, 3.8, 1)
+		local accent = { { 206, 80, 56 }, { 40, 130, 140 }, { 214, 150, 40 } }
+		local pick = accent[seed // 3 % 3 + 1]
+		Inside.rect(k, art, 0, 0, 1, 1, { 224, 214, 190 })
+		local disc = Inside.rect(k, art, 0.18, 0.08, 0.64, 0.5, pick)
+		k.effect(disc, "UICorner", { CornerRadius = k.r.UDim.new(if seed % 2 == 0 then 0.5 else 0.08, 0) })
+		for row, w in { 0.76, 0.5, 0.64 } do
+			Inside.rect(k, art, 0.12, 0.6 + row * 0.1, w, 0.055, { 44, 44, 52 })
+		end
+	elseif look == 1 then
+		-- A folding grille in front.
+		local bars = math.min(math.floor(wide / 2), 5)
+		for i = 1, bars do
+			local u = a0 + i * wide / (bars + 1)
+			box("grille", u - 0.08, u + 0.08, y + 0.65, y + 5.4, 0.52, 0.66, { 30, 32, 40 })
+		end
+		for _, at in { 5.2 } do
+			box("grille rail", a0 + 0.3, a1 - 0.3, y + at + 0.04, y + at + 0.27, 0.6, 0.76, { 30, 32, 40 })
+		end
+	else
+		-- Pipes up one side, with a valve box.
+		local u = if seed % 2 == 0 then a0 + 0.8 else a1 - 1.7
+		box("pipe", u, u + 0.3, y - 0.01, y + high, 0.3, 0.68, { 128, 92, 70 })
+		box("pipe", u + 0.55, u + 0.8, y - 0.02, y + high, 0.3, 0.6, { 96, 104, 116 })
+		box("valve box", u - 0.2, u + 1.1, y + 2.6 + j, y + 3.9, 0.3, 0.85, { 74, 80, 92 })
+	end
 end
 
 return Rooms

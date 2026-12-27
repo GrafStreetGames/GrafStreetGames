@@ -439,9 +439,16 @@ return function(k: Kit.Kit)
 			end
 		end
 		for _, segment in segments do
-			if not segment.room then
-				local front = { face = segment.face.name, at = segment.face.at }
+			local front = { face = segment.face.name, at = segment.face.at }
+			local room = segment.room
+			if not room then
 				table.insert(dressed, Rooms.rect(front, segment.a0 - 0.3, segment.a1 + 0.3, -1, 0))
+			else
+				for _, rest in { { segment.a0, room.a0 - 0.4 }, { room.a1 + 0.4, segment.a1 } } do
+					if rest[2] - rest[1] >= 3 then
+						table.insert(dressed, Rooms.rect(front, rest[1] - 0.3, rest[2] + 0.3, -1, 0))
+					end
+				end
 			end
 		end
 		Rooms.connect(site, taken, dressed)
@@ -566,7 +573,8 @@ return function(k: Kit.Kit)
 			UP + ground - 2.2 - j,
 			z0 - lip("-z", z0),
 			x1 + lip("+x", x1),
-			UP + ground + 0.4 + j,
+			-- West edge and the West row south of it overlap by their lips; 0.01 apart is still one plane.
+			UP + ground + 0.4 + j + (if b.name == "West edge" then 0.04 else 0),
 			z1 + lip("+z", z1),
 			family.trim
 		)
@@ -936,8 +944,8 @@ return function(k: Kit.Kit)
 						f.box(
 							"UpperGreen",
 							"service pipe",
-							a0 + 0.6 + q * 1.1 + j,
-							a0 + 1.1 + q * 1.1 + j,
+							a0 + 0.635 + q * 1.1 + j, -- off the end faces of the bays
+							a0 + 1.135 + q * 1.1 + j,
 							UP + ground + 0.4 + q,
 							top - q * 2,
 							-0.023,
@@ -1071,16 +1079,37 @@ return function(k: Kit.Kit)
 							floor = UP,
 							ceiling = top,
 							door = DOOR_HIGH,
-							floorRgb = look.floor,
-							floorMaterial = look.material,
-							lamp = look.lamp,
-							back = look.back,
+							kind = look.kind,
 							trim = Shop.FRAME,
-							goods = look.goods,
-							counter = Lib.TIMBER,
 						}, seed)
+						-- What the room leaves of its front is a closed bay, not bare wall.
+						for n2, rest in { { segment.a0, from - 0.4 }, { to + 0.4, segment.a1 } } do
+							if rest[2] - rest[1] >= 3 then
+								Rooms.shutter(
+									k,
+									"UpperShops",
+									front,
+									rest[1],
+									rest[2],
+									UP,
+									DOOR_HIGH - 0.6,
+									look.shutter,
+									seed + n2
+								)
+							end
+						end
 					else
-						Rooms.shutter(k, "UpperShops", front, from, to, UP, DOOR_HIGH - 0.6, look.shutter)
+						Rooms.shutter(
+							k,
+							"UpperShops",
+							front,
+							from,
+							to,
+							UP,
+							DOOR_HIGH - 0.6,
+							look.shutter,
+							seed
+						)
 					end
 					Shop.front(k, f, from, to, ground, seed, segment.turn, room ~= nil)
 				end
