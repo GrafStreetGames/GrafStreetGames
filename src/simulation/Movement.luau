@@ -77,6 +77,7 @@ end
 local function readSnapshot(root: BasePart, humanoid: Humanoid, now: number): Snapshot
 	local chain = humanoid:GetAttribute("MoveWallChain")
 	local runDir = humanoid:GetAttribute("MoveRunDir")
+	local wishDir = humanoid:GetAttribute("MoveGroundWishDir")
 	return {
 		State = readStringAttr(root, "MoveState", "Airborne"),
 		StateAt = readNumberAttr(root, "MoveStateAt", now),
@@ -104,6 +105,8 @@ local function readSnapshot(root: BasePart, humanoid: Humanoid, now: number): Sn
 		SlideQueued = humanoid:GetAttribute("MoveSlideQueued") == true,
 		SlideBufferUntil = humanoid:GetAttribute("MoveSlideBufferUntil") :: number?,
 		SlideTapUntil = humanoid:GetAttribute("MoveSlideTapUntil") :: number?,
+		GroundWishDir = if typeof(wishDir) == "Vector3" then wishDir else nil,
+		GroundTurnUntil = humanoid:GetAttribute("MoveGroundTurnUntil") :: number?,
 	}
 end
 
@@ -128,6 +131,12 @@ local function writeSnapshot(root: BasePart, humanoid: Humanoid, snapshot: Snaps
 	end
 	if humanoid:GetAttribute("MoveSlideTapUntil") ~= (snapshot.SlideTapUntil or -1) then
 		humanoid:SetAttribute("MoveSlideTapUntil", snapshot.SlideTapUntil or -1)
+	end
+	if humanoid:GetAttribute("MoveGroundWishDir") ~= (snapshot.GroundWishDir or Vector3.zero) then
+		humanoid:SetAttribute("MoveGroundWishDir", snapshot.GroundWishDir or Vector3.zero)
+	end
+	if humanoid:GetAttribute("MoveGroundTurnUntil") ~= (snapshot.GroundTurnUntil or -1) then
+		humanoid:SetAttribute("MoveGroundTurnUntil", snapshot.GroundTurnUntil or -1)
 	end
 	writeAttrIfChanged(root, "MoveState", snapshot.State)
 	writeAttrIfChanged(root, "MoveStateAt", snapshot.StateAt)
@@ -451,8 +460,12 @@ local function stepPlayer(player: Player, now: number, dt: number)
 			groundController.FrictionWeight = DEFAULT_GROUND_FRICTION_WEIGHT
 		end
 		root:ApplyImpulse(result.kick * mass)
-	elseif result.next.State == "Slide" then
-		-- Support via GroundController with propulsion/friction disabled; VectorForce owns slide speed.
+	elseif
+		result.next.State == "Slide"
+		or ((result.next.State == "Walk" or result.next.State == "Sprint") and result.accel.Magnitude > 0)
+	then
+		-- Support via GroundController with propulsion/friction disabled; VectorForce owns slide speed,
+		-- and turns the velocity on a hard change of direction.
 		manager.ActiveController = groundController
 		manager.MovingDirection = Vector3.zero
 		groundController.MoveSpeedFactor = 0

@@ -35,6 +35,9 @@ export type Snapshot = {
 	SlideBufferUntil: number?,
 	-- A tapped landing slide lasts until this without the key.
 	SlideTapUntil: number?,
+	-- The last direction wished on the ground, and how long a hard change from it may turn.
+	GroundWishDir: Vector3?,
+	GroundTurnUntil: number?,
 }
 export type Frame = {
 	now: number,
@@ -63,6 +66,12 @@ type Config = {
 	read WalkSpeed: number,
 	read SprintSpeed: number,
 	read MoveDeadzone: number,
+	read GroundTurnDegPerSec: number,
+	read GroundTurnTriggerDeg: number,
+	read GroundTurnDoneDeg: number,
+	read GroundTurnMaxDeg: number,
+	read GroundTurnTime: number,
+	read GroundTurnMinSpeed: number,
 	read JumpSpeed: number,
 	read CoyoteTime: number,
 	read JumpBuffer: number,
@@ -152,6 +161,27 @@ end
 function Rules.shouldBrake(horizVel: Vector3, targetDir: Vector3, groundDecel: number, dt: number): boolean
 	-- Skip braking when residual opposing speed clears within one simulation step.
 	return horizVel:Dot(targetDir) < -groundDecel * dt
+end
+
+-- Acceleration that turns the ground velocity toward the wished direction without losing speed.
+-- Nil leaves the step to the ground controller.
+function Rules.GroundTurn(velocity: Vector3, drive: Vector3, up: Vector3, dt: number, c: Config): Vector3?
+	local flat = velocity - up * velocity:Dot(up)
+	local speed = flat.Magnitude
+	if not (speed >= c.GroundTurnMinSpeed and speed <= c.SprintSpeed + 1 and drive.Magnitude > 0) then
+		return nil
+	end
+	local ahead = flat / speed
+	local want = drive.Unit
+	local cosine = math.clamp(ahead:Dot(want), -1, 1)
+	local angle = math.acos(cosine)
+	if angle <= math.rad(c.GroundTurnDoneDeg) or angle > math.rad(c.GroundTurnMaxDeg) then
+		return nil
+	end
+	local side = (want - ahead * cosine).Unit
+	local step = math.min(angle, math.rad(c.GroundTurnDegPerSec) * dt)
+	local turned = (ahead * math.cos(step) + side * math.sin(step)) * speed
+	return (turned - flat) / dt
 end
 
 function Rules.SlideAcceleration(
@@ -500,6 +530,7 @@ function Rules.Step(s: Snapshot, f: Frame, c: Config): Result
 	end
 	if not f.grounded then
 		n.SlideTapUntil = -1
+		n.GroundWishDir, n.GroundTurnUntil = zero, -1
 		if slidePressed then
 			n.SlideBufferUntil = f.now + c.SlideBuffer
 		end
@@ -724,6 +755,25 @@ function Rules.Step(s: Snapshot, f: Frame, c: Config): Result
 		else
 			n.State = if wish.Magnitude == 0 then "Idle" elseif f.sprint then "Sprint" else "Walk"
 			drive = wish * (if f.sprint then c.SprintSpeed else c.WalkSpeed)
+			if wish.Magnitude > 0 then
+				-- Only a jump in the wish turns, so steadily pushing into a wall stays with the controller.
+				local last = s.GroundWishDir
+				local dir = wish.Unit
+				if
+					last
+					and last.Magnitude > 0.5
+					and dir:Dot(last) < math.cos(math.rad(c.GroundTurnTriggerDeg))
+				then
+					n.GroundTurnUntil = f.now + c.GroundTurnTime
+				end
+				n.GroundWishDir = dir
+				if f.now < (n.GroundTurnUntil or -1) then
+					local turn = Rules.GroundTurn(f.velocity, drive, up, f.dt, c)
+					if turn then
+						accel = turn - f.passiveTangentAccel
+					end
+				end
+			end
 		end
 	end
 	if n.State ~= s.State then

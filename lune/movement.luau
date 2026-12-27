@@ -1338,6 +1338,70 @@ for _, hz in { 30, 60, 120 } do
 		)
 	end
 end
+-- A hard change of direction on the ground turns the velocity: old direction gone, speed kept.
+for _, hz in { 30, 60, 120 } do
+	local dt = 1 / hz
+	local function ground(s, velocity, wish, now, sprint)
+		return Rules.Step(s, {
+			now = now,
+			dt = dt,
+			velocity = velocity,
+			wish = wish,
+			normal = V(0, 1, 0),
+			up = V(0, 1, 0),
+			grounded = true,
+			buttons = 0,
+			sprint = sprint ~= false,
+			gravity = gravity,
+			passiveTangentAccel = zero,
+		}, config)
+	end
+	local base = {
+		State = "Sprint",
+		StateAt = 0,
+		PrevButtons = 0,
+		WasGrounded = true,
+		JumpAvailable = true,
+		CoyoteUntil = -1,
+		BufferUntil = -1,
+		SlideReadyAt = 0,
+		Fuel = 100,
+		JetReadyAt = 0,
+		JetArmed = true,
+		WallCount = 0,
+		WallReadyAt = 0,
+		LastWallNormal = zero,
+		RunNormal = zero,
+		RunUntil = -1,
+		WallSeenUntil = -1,
+		MantleTarget = zero,
+		MantleReadyAt = 0,
+	}
+	local forth, right, sprint = V(0, 0, 1), V(1, 0, 0), config.SprintSpeed
+	local s = ground(base, forth * sprint, forth, 10).next
+	local velocity, at = forth * sprint, 0
+	while at < 0.15 - 1e-9 do
+		local result = ground(s, velocity, right, 10 + dt + at)
+		assert(ground(s, velocity, right, 10 + dt + at).accel == result.accel, "turn replays the same")
+		s, velocity, at = result.next, velocity + result.accel * dt, at + dt
+		assert(velocity.Magnitude >= 0.85 * sprint, "turn keeps speed " .. velocity.Magnitude)
+	end
+	assert(math.abs(velocity.Z) < 5 and velocity.X > 0.85 * sprint, `90 degree turn left {velocity.Z}`)
+	-- A reversal and a steady push at an angle (a wall taking part of the speed) stay with the controller.
+	local s2 = ground(base, forth * sprint, forth, 10).next
+	assert(ground(s2, forth * sprint, -forth, 10 + dt).accel == zero, "reversal is braked, not turned")
+	local pushed = ground(base, forth * 29, V(1, 0, 1).Unit, 10).next
+	assert(ground(pushed, forth * 29, V(1, 0, 1).Unit, 10 + dt).accel == zero, "steady push is left alone")
+	assert(ground(s2, forth * 51, right, 10 + dt).accel == zero, "earned speed is not turned")
+	-- One step without the key or without sprint asks the controller for that step only.
+	assert(ground(s2, forth * sprint, zero, 10 + dt).drive == zero, "missing wish brakes one step")
+	assert(
+		ground(s2, forth * sprint, forth, 10 + dt, false).drive == forth * config.WalkSpeed,
+		"missing sprint asks for walk"
+	)
+	local after = ground(ground(s2, forth * sprint, zero, 10 + dt).next, forth * 33.5, forth, 10 + 2 * dt)
+	assert(after.drive == forth * sprint and after.accel == zero, "the key back resumes the sprint")
+end
 -- The wall probe itself, against one flat wall at x = distance: a face caught with the body at one
 -- angle is still held at any other, and a face not being run on gets no extra reach.
 do

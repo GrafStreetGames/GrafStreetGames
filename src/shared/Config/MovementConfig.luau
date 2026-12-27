@@ -5,6 +5,15 @@ return table.freeze({
 	MoveDeadzone = 0.10,
 	GroundAccel = 400,
 	GroundDecel = 450,
+	-- A hard change of direction on the ground turns the velocity at this rate and keeps its speed.
+	-- It starts when the wished direction jumps by the trigger angle and ends within the done angle.
+	-- Sharper than the max angle is a reversal, which brakes through zero instead.
+	GroundTurnDegPerSec = 660,
+	GroundTurnTriggerDeg = 20,
+	GroundTurnDoneDeg = 5,
+	GroundTurnMaxDeg = 135,
+	GroundTurnTime = 0.2,
+	GroundTurnMinSpeed = 8,
 	AirAccel = 56,
 	AirDecel = 0,
 	-- Sideways studs/s2 for steering earned speed. It turns the heading and never adds speed.
