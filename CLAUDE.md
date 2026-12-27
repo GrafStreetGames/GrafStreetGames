@@ -4,7 +4,7 @@ Fast voxel-based arena shooter with portals, in Roblox. Four developers work at 
 
 Design around voxels: worlds, models and any destruction (the ground is smooth).
 
-For any visual work (maps, models, props, weapons, characters, effects, UI), read `docs/ART_DIRECTION.md` first.
+For any visual work (maps, models, props, weapons, characters, effects, UI), read `docs/ART_DIRECTION.md` first. It is the only style guide. `docs/CITY_EXAMPLE.md` explains the example scene built in that style (not the final map).
 
 ## Always work in a worktree
 
@@ -30,6 +30,7 @@ lune run worktree done <lane> <short-name>   # after the PR merges, from the mai
 | `lune run check` | Everything CI checks. Run it before every push |
 | `lune run place` | Builds `build/<worktree>.rbxl` to open in Studio |
 | `lune run serve` | Live-syncs this worktree into Studio on its own port |
+| `lune run look` | Rebakes the example city into `assets/maps/CityLook.rbxm` |
 
 ## Files are the truth, Studio is a preview
 
