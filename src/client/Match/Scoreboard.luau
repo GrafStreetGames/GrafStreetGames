@@ -107,7 +107,7 @@ function Scoreboard.new(state: Folder)
 			return
 		end
 		local height = board.Size.Y.Offset
-		local lower = Style.barOffset()
+		local lower = Style.barOffset(viewport)
 		local size = math.min(1.2, (viewport.X - 16) / WIDTH, (viewport.Y - 110 - lower) / height)
 		scale.Scale = size
 		-- In the middle where there is room.

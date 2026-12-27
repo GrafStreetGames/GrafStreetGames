@@ -13,7 +13,7 @@ function KillFeed.new()
 	local list = Instance.new("Frame")
 	list.BackgroundTransparency = 1
 	list.AnchorPoint = Vector2.new(1, 0)
-	list.Position = UDim2.new(1, -12, 0, 72)
+	list.Position = UDim2.new(1, -12, 0, 78)
 	list.Size = UDim2.fromOffset(330, 150)
 	list.Parent = gui
 	local scale = Style.scaled(list)
@@ -84,7 +84,7 @@ function KillFeed.new()
 		-- On a narrow screen the feed sits under the top bar, smaller.
 		local size = math.min(Style.scale(viewport), viewport.X / 700)
 		scale.Scale = math.max(size, 0.6)
-		list.Position = UDim2.new(1, -12, 0, 72 + Style.barOffset())
+		list.Position = UDim2.new(1, -12, 0, 78 + Style.barOffset(viewport))
 		while rows[1] and os.clock() >= rows[1].ends do
 			(table.remove(rows, 1) :: any).frame:Destroy()
 		end

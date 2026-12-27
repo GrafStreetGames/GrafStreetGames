@@ -59,6 +59,7 @@ return {
 		mateNames = 60, -- teammate names only this close, near the crosshair
 	},
 	Feed = { rows = 5, seconds = 5 },
-	-- Where the top bar starts. On touch it sits lower, under the menu button that takes the top centre there.
-	TopBar = { y = 6, touchY = 80 },
+	-- Where the top bar starts. The menu's touch button takes the top right corner (`corner` wide); on a screen so
+	-- narrow that the bar would reach it, the bar sits at `touchY`, under the button and its line of text.
+	TopBar = { y = 6, touchY = 80, corner = 128 },
 }

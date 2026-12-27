@@ -38,19 +38,20 @@ function Style.side(player: Player): string
 	return if type(side) == "string" then side else ""
 end
 
--- The top of the match bar, and how far that is below its usual place.
-function Style.barY(): number
-	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
-	return if touch then Config.TopBar.touchY else Config.TopBar.y
-end
-
-function Style.barOffset(): number
-	return Style.barY() - Config.TopBar.y
-end
-
 -- The same formula as the combat HUD.
 function Style.scale(viewport: Vector2): number
 	return math.min(viewport.X / 370, math.clamp(viewport.Y / 850, 0.82, 1.35))
+end
+
+-- The top of the match bar, and how far that is below its usual place.
+function Style.barY(viewport: Vector2): number
+	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+	local right = viewport.X / 2 + 180 * Style.scale(viewport) -- half of the 360 wide bar
+	return if touch and right > viewport.X - Config.TopBar.corner then Config.TopBar.touchY else Config.TopBar.y
+end
+
+function Style.barOffset(viewport: Vector2): number
+	return Style.barY(viewport) - Config.TopBar.y
 end
 
 function Style.gui(name: string, order: number): ScreenGui

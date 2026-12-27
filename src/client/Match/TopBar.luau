@@ -129,7 +129,7 @@ function TopBar.new(state: Folder, tapped: () -> ())
 		local size = Style.scale(viewport)
 		scale.Scale = size
 		belowScale.Scale = size
-		local top = Style.barY()
+		local top = Style.barY(viewport)
 		bar.Position = UDim2.new(0.5, 0, 0, top)
 		below.Position = UDim2.new(0.5, 0, 0, top + 4 + 58 * size)
 
