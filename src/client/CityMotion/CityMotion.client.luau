@@ -13,6 +13,7 @@ local Config =
 local Drones = require("./Drones")
 local Group = require("./Group")
 local Shuttles = require("./Shuttles")
+local Sky = require("./Sky")
 
 local groups: { Group.Group } = {}
 local partList: { BasePart } = {}
@@ -54,6 +55,7 @@ end
 Shuttles.start()
 Ambience.start()
 Drones.start()
+Sky.start()
 
 -- Average script time of a frame in milliseconds, written on the script once a second, to be read while testing.
 local spent, frames, since = 0, 0, os.clock()
@@ -124,6 +126,7 @@ RunService.PreRender:Connect(function(step: number)
 	debug.profilebegin("CityLife")
 	Shuttles.step()
 	Drones.step()
+	Sky.step(step)
 	Ambience.step(step)
 	debug.profileend()
 	spent += os.clock() - before

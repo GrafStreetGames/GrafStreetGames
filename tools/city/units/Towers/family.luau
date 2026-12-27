@@ -27,7 +27,10 @@ local ZONE = {
 	{ rgb = { 132, 140, 152 }, material = "DiamondPlate" },
 	{ rgb = { 188, 144, 104 }, material = "WoodPlanks" },
 }
-local GLASS, BOARD = { 70, 112, 138 }, { 18, 20, 26 }
+local GLASS, BOARD = { 30, 40, 52 }, { 18, 20, 26 }
+-- Outside the towers are dark monoliths: greys from 40 to 60. Edges a player uses stay paler.
+local SHELL, FIN, CLOSED, CAP = { 42, 44, 50 }, { 58, 60, 66 }, { 50, 52, 58 }, { 68, 70, 76 }
+local EDGEPALE = { 150, 150, 154 }
 -- Lit windows in three strengths of pale amber, never white.
 local AMBER = { { 232, 184, 112 }, { 188, 142, 90 }, { 148, 122, 96 } }
 local STEP, FLANK, BACKLIT = { 196, 190, 180 }, { 160, 164, 176 }, { 112, 98, 86 }
@@ -40,65 +43,6 @@ Family.ROOF = 86 -- top of the terrace that the shaft stands on
 Family.INSET = 14 -- how far the shaft stands back from the footprint
 local LEVELS = { 28, 42, 56, 70, 86 } -- heights of the floors a player stands on
 local WALL = 2
-
-local FONT: { [string]: { string } } = {
-	A = { ".###.", "#...#", "#####", "#...#", "#...#" },
-	B = { "####.", "#...#", "####.", "#...#", "####." },
-	E = { "#####", "#....", "####.", "#....", "#####" },
-	I = { "#####", "..#..", "..#..", "..#..", "#####" },
-	K = { "#...#", "#..#.", "###..", "#..#.", "#...#" },
-	L = { "#....", "#....", "#....", "#....", "#####" },
-	M = { "#...#", "##.##", "#.#.#", "#...#", "#...#" },
-	N = { "#...#", "##..#", "#.#.#", "#..##", "#...#" },
-	O = { ".###.", "#...#", "#...#", "#...#", ".###." },
-	R = { "####.", "#...#", "####.", "#..#.", "#...#" },
-	S = { ".####", "#....", ".###.", "....#", "####." },
-	T = { "#####", "..#..", "..#..", "..#..", "..#.." },
-	U = { "#...#", "#...#", "#...#", "#...#", ".###." },
-	V = { "#...#", "#...#", "#...#", ".#.#.", "..#.." },
-}
-
--- The name in voxel letters on a dark board, `d` studs out from the wall, no wider than `wide`.
-function Family.name(
-	k: Kit.Kit,
-	frame: any,
-	text: string,
-	y: number,
-	wide: number,
-	d: number,
-	rgb: Rgb,
-	far: boolean
-)
-	local put = Common.put(k, frame)
-	local cols = #text * 6 - 1
-	local cell = math.min(1.8, (wide - 2) / cols)
-	local w, h = cols * cell, 5 * cell
-	local board: Kit.Options = { material = "Metal", solid = false, far = far }
-	local line: Kit.Options = { material = "Neon", solid = false, shadow = false, far = far }
-	put("Marks", "name board", -w / 2 - 1, w / 2 + 1, y - h / 2 - 1, y + h / 2 + 1, d, d + 0.8, BOARD, board)
-	local rows = {}
-	for row = 1, 5 do
-		local dots = {}
-		for i = 1, #text do
-			table.insert(dots, FONT[string.sub(text, i, i)][row])
-		end
-		table.insert(rows, table.concat(dots, "."))
-	end
-	Common.blocks(rows, function(a, b, first, last)
-		put(
-			"Marks",
-			"letter",
-			-w / 2 + a * cell,
-			-w / 2 + b * cell,
-			y + h / 2 - last * cell,
-			y + h / 2 - first * cell,
-			d + 0.8,
-			d + 1.4,
-			rgb,
-			line
-		)
-	end)
-end
 
 -- What is left of `rect` after the holes are cut out of it.
 local function rest(rect: Rect, holes: { Rect }): { Rect }
@@ -605,24 +549,24 @@ local function walls(k: Kit.Kit, t: Layout.Tower, glow: Rgb)
 			a[1] - (n[1] + before[1]) + 1,
 			89.2,
 			a[2] - (n[2] + before[2]) + 1,
-			PIER,
+			CLOSED,
 			{ material = "Metal", far = true }
 		)
 		if long < 16 then
-			put("Walls", "wall", -half + 2, half - 2, 54, 89, -WALL + 0.8, -0.02, BODY, Common.FAR_METAL)
+			put("Walls", "wall", -half + 2, half - 2, 54, 89, -WALL + 0.8, -0.02, SHELL, Common.FAR_METAL)
 			put("Walls", "liner", -half + 2, half - 2, 54, 89, -WALL, -WALL + 0.8, INNER, SMOOTH)
 			continue
 		end
 		local bays = math.floor(long / 11 + 0.5)
 		local wide = (long - 4) / bays
-		put("Walls", "slab edge", -half + 2, half - 2, 54, 56, -WALL, 0.3, BAND, Common.FAR_STONE)
-		put("Walls", "header", -half + 2, half - 2, 66, 70.02, -WALL, 0.2, BAND, Common.FAR_STONE)
-		put("Walls", "header", -half + 2, half - 2, 80, 85.9, -WALL, 0.25, BAND, Common.FAR_STONE)
+		put("Walls", "slab edge", -half + 2, half - 2, 54, 56, -WALL, 0.3, CAP, Common.FAR_STONE)
+		put("Walls", "header", -half + 2, half - 2, 66, 70.02, -WALL, 0.2, CLOSED, Common.FAR_STONE)
+		put("Walls", "header", -half + 2, half - 2, 80, 85.9, -WALL, 0.25, CLOSED, Common.FAR_STONE)
 		put("Walls", "accent", -half + 2, half - 2, 82.6, 83.4, 0.25, 0.45, glow, Common.FAR_LINE)
 		for bay = 0, bays do
 			local u = -half + 2 + bay * wide
 			local u0, u1 = math.max(-half + 2.05, u - 1.2), math.min(half - 2.05, u + 1.2)
-			put("Walls", "pier", u0, u1, 56, 80, -WALL + 0.03, 0, BODY, Common.FAR_METAL)
+			put("Walls", "pier", u0, u1, 56, 80, -WALL + 0.03, 0, SHELL, Common.FAR_METAL)
 		end
 		for bay = 0, bays - 1 do
 			local u0, u1 = -half + 2 + bay * wide + 1.2, -half + 2 + (bay + 1) * wide - 1.2
@@ -641,7 +585,7 @@ local function walls(k: Kit.Kit, t: Layout.Tower, glow: Rgb)
 						y - 0.03,
 						0.3,
 						4.5,
-						PIER,
+						FIN,
 						{ material = "Metal" }
 					)
 					put(
@@ -653,7 +597,7 @@ local function walls(k: Kit.Kit, t: Layout.Tower, glow: Rgb)
 						y + 3.5,
 						4.1,
 						4.5,
-						BAND,
+						EDGEPALE,
 						{ material = "Metal" }
 					)
 				elseif kind == 3 and not open then
@@ -689,7 +633,7 @@ local function walls(k: Kit.Kit, t: Layout.Tower, glow: Rgb)
 							y + 3,
 							4.15,
 							4.45,
-							BAND,
+							EDGEPALE,
 							Common.METAL
 						)
 					end
@@ -699,22 +643,27 @@ local function walls(k: Kit.Kit, t: Layout.Tower, glow: Rgb)
 		-- Air plant on the roof terrace: it breaks the view along the ledge.
 		for _, n_ in { -1, 1 } do
 			local u = n_ * long / 4 + 9
-			put("Walls", "air plant", u - 3, u + 3, 86, 93.5, -11, -4, BODY, Common.FAR_METAL)
+			put("Walls", "air plant", u - 3, u + 3, 86, 93.5, -11, -4, SHELL, Common.FAR_METAL)
 			put("Walls", "plant slot", u - 2, u + 2, 90, 90.6, -4, -3.8, glow, Common.LINE)
 		end
 		-- The parapet of the roof terrace, with a way off in the middle.
 		for _, e in { { -half + 2, -4 }, { 4, half - 2 } } do
-			put("Walls", "parapet", e[1], e[2], 86.03, 89, -1.2, 0, BAND, Common.FAR_STONE)
+			put("Walls", "parapet", e[1], e[2], 86.03, 89, -1.2, 0, EDGEPALE, Common.FAR_STONE)
 		end
 	end
 end
 
-export type Face = { corner: { number }?, slot: string? }
+-- `amber` names the sides that carry whole bands of lit windows.
+export type Face = { corner: { number }?, slot: string?, amber: { [string]: boolean }? }
 
-local SLOT, SLOTDEEP = 4.5, 7.5 -- half width and depth of the upright slot in one face
+local SLOT = 4.5 -- half width of the gap without fins in one face
+local DEEP = 4.6 -- how far the glass lies behind fins, closed walls and corner piers
+local CORNER = 4.2
+local CLOSEDSHARE = 0.27 -- of each face has no windows, the corner piers counted
+local AMBERBAND = { 204, 134, 58 }
 
--- One stretch of the shaft: a dark core, pale floor bands, steel piers, tall glass with runs of lit windows, a louvred
--- plant floor under its roof, one lit edge and perhaps a deep upright slot.
+-- One stretch of the shaft: a dark glass core set deep behind corner piers, a closed stretch of wall and upright
+-- fins, runs of lit windows in the recesses, a closed plant floor under its roof and perhaps one lit slot.
 function Family.shaft(k: Kit.Kit, rect: Rect, from: number, y1: number, glow: Rgb, seed: number, look: Face?)
 	-- Starts a little below the terrace, so that nothing shares its floor plane.
 	local y0 = from - 0.23
@@ -722,169 +671,155 @@ function Family.shaft(k: Kit.Kit, rect: Rect, from: number, y1: number, glow: Rg
 	local x0, z0, x1, z1 = rect[1], rect[2], rect[3], rect[4]
 	local cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
 	local slot = look and look.slot
-	if slot then
-		local frame, half = Common.face(k, rect, slot)
-		local deep = 2 * (if slot == "+x" or slot == "-x" then (x1 - x0) / 2 else (z1 - z0) / 2)
-		local put = Common.put(k, frame)
-		put(
-			"Shaft",
-			"core",
-			-half + 1.4,
-			-SLOT,
-			y0 + 0.04,
-			y1 - 0.22,
-			-deep + 1.4,
-			-1.4,
-			BODY,
-			Common.FAR_METAL
-		)
-		put(
-			"Shaft",
-			"core",
-			SLOT,
-			half - 1.4,
-			y0 + 0.04,
-			y1 - 0.22,
-			-deep + 1.4,
-			-1.4,
-			BODY,
-			Common.FAR_METAL
-		)
-		put(
-			"Shaft",
-			"core",
-			-SLOT,
-			SLOT,
-			y0 + 0.04,
-			y1 - 0.24,
-			-deep + 1.4,
-			-SLOTDEEP,
-			BODY,
-			Common.FAR_METAL
-		)
-		put(
-			"Shaft",
-			"slot line",
-			-0.5,
-			0.5,
-			y0 + 2,
-			y1 - 6,
-			-SLOTDEEP,
-			-SLOTDEEP + 0.2,
-			glow,
-			Common.FAR_LINE
-		)
-		for y = y0 + 26, y1 - 14, 42 do
-			put("Shaft", "slot deck", -SLOT, SLOT, y, y + 2, -SLOTDEEP, -0.6, PIER, Common.FAR_METAL)
-		end
-		for _, u in { -SLOT - 0.8, SLOT } do
-			put("Shaft", "slot jamb", u, u + 0.8, y0, y1 - 2.5, -1.4, 0.3, BAND, Common.FAR_STONE)
-		end
-	else
+	local amber = look and look.amber
+	k.box(
+		"Shaft",
+		"core",
+		x0 + DEEP,
+		y0 + 0.04,
+		z0 + DEEP,
+		x1 - DEEP,
+		y1 - 0.22,
+		z1 - DEEP,
+		GLASS,
+		{ material = "Glass", far = true, shine = 0.1 }
+	)
+	-- On the terrace the wall is flat up to well over a player's reach: nobody gets in between the fins.
+	if from == Family.ROOF then
 		k.box(
 			"Shaft",
-			"core",
-			x0 + 1.4,
-			y0 + 0.04,
-			z0 + 1.4,
-			x1 - 1.4,
-			y1 - 0.22,
-			z1 - 1.4,
-			BODY,
+			"plinth",
+			x0 + 0.5,
+			y0 + 0.02,
+			z0 + 0.5,
+			x1 - 0.5,
+			y0 + 19,
+			z1 - 0.5,
+			SHELL,
+			Common.FAR_STONE
+		)
+		foot = y0
+	end
+	for _, at in { { x0, z0 }, { x1 - CORNER, z0 }, { x0, z1 - CORNER }, { x1 - CORNER, z1 - CORNER } } do
+		k.box(
+			"Shaft",
+			"corner",
+			at[1],
+			foot,
+			at[2],
+			at[1] + CORNER,
+			y1 + 1,
+			at[2] + CORNER,
+			SHELL,
 			Common.FAR_METAL
 		)
-	end
-	for _, at in { { x0, z0 }, { x1 - 2.4, z0 }, { x0, z1 - 2.4 }, { x1 - 2.4, z1 - 2.4 } } do
-		k.box("Shaft", "corner", at[1], foot, at[2], at[1] + 2.4, y1 + 1, at[2] + 2.4, PIER, Common.FAR_METAL)
 		local sx, sz = if at[1] == x0 then -1 else 1, if at[2] == z0 then -1 else 1
 		local corner = look and look.corner
 		if corner and corner[1] == sx and corner[2] == sz then
+			local ex, ez = if sx < 0 then x0 else x1, if sz < 0 then z0 else z1
 			k.box(
 				"Shaft",
 				"corner light",
-				at[1] + (if sx < 0 then -0.3 else 2.0),
+				ex - 0.35,
 				foot + 0.3,
-				at[2] + (if sz < 0 then -0.3 else 2.0),
-				at[1] + (if sx < 0 then 0.4 else 2.7),
+				ez - 0.35,
+				ex + 0.35,
 				y1 - 1,
-				at[2] + (if sz < 0 then 0.4 else 2.7),
+				ez + 0.35,
 				glow,
 				Common.FAR_LINE
 			)
 		end
 	end
+	local bottom = if from == Family.ROOF then y0 + 19 else y0 + 1
+	local under = y1 - 8.5
 	for face, side in { "+x", "-x", "+z", "-z" } do
 		local frame, half = Common.face(k, rect, side)
 		local put = Common.put(k, frame)
-		local u0, u1 = -half + 2.4, half - 2.4
-		-- The runs of wall on this face: two of them round the slot.
-		local runs = if side == slot then { { u0, -SLOT - 0.8 }, { SLOT + 0.8, u1 } } else { { u0, u1 } }
-		for _, run in runs do
+		local u0, u1 = -half + CORNER, half - CORNER
+		local wide = CLOSEDSHARE * half * 2 - 2 * CORNER
+		local closed: { { number } } = {}
+		if side == slot then
+			local jamb = math.max(2, wide / 2)
+			closed = { { -SLOT - jamb, -SLOT }, { SLOT, SLOT + jamb } }
+			put(
+				"Shaft",
+				"slot line",
+				-0.5,
+				0.5,
+				bottom + 2,
+				under - 2,
+				-DEEP,
+				-DEEP + 0.3,
+				glow,
+				Common.FAR_LINE
+			)
+		elseif wide >= 3 then
+			-- Off the middle, a different way on each face and each stretch.
+			local mid = ((face + seed) % 3 - 1) * 0.36 * half
+			closed = { { mid - wide / 2, mid + wide / 2 } }
+		end
+		for _, c in closed do
+			put("Shaft", "closed wall", c[1], c[2], bottom, under, -DEEP, -0.05, CLOSED, Common.FAR_STONE)
+		end
+		-- The open runs between the corners and the closed wall.
+		local runs: { { number } } = {}
+		local at = u0
+		for _, c in closed do
+			-- The slot itself stays a clean gap with its one line.
+			if c[1] - at > 2 and not (side == slot and at < 0 and c[1] > 0) then
+				table.insert(runs, { at, c[1] })
+			end
+			at = c[2]
+		end
+		if u1 - at > 2 then
+			table.insert(runs, { at, u1 })
+		end
+		local warm = amber ~= nil and amber[side] == true
+		for index, run in runs do
 			local a, b = run[1], run[2]
-			local bays = math.max(1, math.floor((b - a) / 11 + 0.5))
-			local wide = (b - a) / bays
-			put("Shaft", "glass", a, b, y0 + 1, y1 - 8.5, -1.4, -1.15, GLASS, {
-				material = "Glass",
-				solid = false,
-				shine = 0.15,
-			})
-			for y = y0 + 12, y1 - 13, 14 do
-				put("Shaft", "floor band", a, b, y, y + 2, -1.15, -0.4, BAND, Common.FAR_STONE)
+			local bays = math.max(1, math.floor((b - a) / 7.5 + 0.5))
+			local step = (b - a) / bays
+			for i = 1, bays - 1 do
+				local u = a + i * step
+				put("Shaft", "fin", u - 0.6, u + 0.6, bottom, under, -DEEP, 0, FIN, Common.METAL)
 			end
-			-- The louvred plant floor.
-			put("Shaft", "plant floor", a, b, y1 - 8.5, y1 - 2.5, -1.4, -0.9, BOARD, Common.FAR_METAL)
-			for i = 0, 1 do
-				local y = y1 - 7.4 + i * 2.8
-				put("Shaft", "louvre", a, b, y, y + 0.7, -0.9, 0.35, PIER, Common.METAL)
+			for y = bottom + 20, under - 8, 28 do
+				put("Shaft", "floor band", a, b, y, y + 1.6, -DEEP, -DEEP + 0.7, CAP, Common.STONE)
 			end
-			put("Shaft", "cap", a, b, y1 - 2.5, y1 + 0.4, -1.4, 0.1, BAND, Common.FAR_STONE)
-			for bay = 0, bays - 1 do
-				local u = a + bay * wide
-				if bay > 0 then
-					put("Shaft", "pier", u - 0.9, u + 0.9, y0, y1 - 2.5, -1.15, 0, PIER, Common.FAR_METAL)
+			if warm then
+				for y = bottom + 3, math.min(under - 5, 262), 12 do
+					put("Windows", "amber band", a, b, y, y + 3.6, -1.8, -1.5, AMBERBAND, Common.LINE)
 				end
-				if from == Family.ROOF then
-					put(
-						"Shaft",
-						"mullion",
-						u + wide / 2 - 0.2,
-						u + wide / 2 + 0.2,
-						y0 + 1,
-						y1 - 8.5,
-						-1.15,
-						-0.55,
-						BODY,
-						Common.METAL
-					)
-				end
+				continue
 			end
-			-- Lit windows come in runs of one to three bays, floor by floor.
 			local row = 0
-			for y = y0 + 1.6, y1 - 15, 7 do
+			for y = bottom + 2, under - 5, 7 do
 				row += 1
-				local roll = Common.dice(seed + face, row, a)
-				if roll < 0.3 then
-					local first = math.floor(Common.dice(row, seed, face) * bays)
+				local roll = Common.dice(seed + face, row, index * 17)
+				if roll < 0.24 then
+					local first = math.floor(Common.dice(row, seed, face + index) * bays)
 					local long = math.min(bays - first, 1 + math.floor(Common.dice(face, row, seed) * 3))
 					put(
 						"Windows",
 						"window",
-						a + first * wide + 1.2,
-						a + (first + long) * wide - 1.2,
+						a + first * step + 0.9,
+						a + (first + long) * step - 0.9,
 						y,
-						y + 4,
-						-1.15,
-						-0.95,
+						y + 3.6,
+						-DEEP,
+						-DEEP + 0.3,
 						AMBER[math.floor(roll * 50) % 3 + 1],
 						Common.LINE
 					)
 				end
 			end
 		end
-		-- Pale fins above the roof edge: the top of the stretch reads as built, not as cut off.
+		put("Shaft", "plant floor", u0, u1, under, y1 - 2.5, -DEEP, -0.3, SHELL, Common.FAR_METAL)
+		put("Shaft", "cap", u0, u1, y1 - 2.5, y1 + 0.4, -DEEP, 0.3, CAP, Common.FAR_STONE)
 		do
 			local u = u0 + 1 + (face % 2) * (u1 - u0 - 3)
-			put("Shaft", "fin", u, u + 1, y1 + 0.4, y1 + 5, -1.2, -0.2, BAND, Common.FAR_STONE)
+			put("Shaft", "fin", u, u + 1.4, y1 + 0.4, y1 + 8, -2, -0.2, FIN, Common.FAR_STONE)
 		end
 	end
 	return cx, cz
@@ -917,18 +852,6 @@ function Family.inset(rect: Rect, by: { number }): Rect
 	return { rect[1] + by[1], rect[2] + by[2], rect[3] - by[3], rect[4] - by[4] }
 end
 
--- The roof terrace's signs, the name low on all four sides where the street sees it.
-local function streetNames(k: Kit.Kit, t: Layout.Tower, glow: Rgb)
-	for _, side in { "+x", "-x", "+z", "-z" } do
-		local frame = Common.face(k, t.box, side)
-		Family.name(k, frame, t.name, 93, 46, -1.4, glow, false)
-		local put = Common.put(k, frame)
-		for _, u in { -18, 18 } do
-			put("Marks", "sign leg", u - 0.5, u + 0.5, 86.04, 89.5, -1.3, -0.3, PIER, Common.METAL)
-		end
-	end
-end
-
 -- Everything that all towers share.
 function Family.build(k: Kit.Kit, t: Layout.Tower, glow: Rgb, mark: { string })
 	Common.footLight(k, t, glow)
@@ -936,7 +859,6 @@ function Family.build(k: Kit.Kit, t: Layout.Tower, glow: Rgb, mark: { string })
 	Neighbours(k, t.name, glow)
 	walls(k, t, glow)
 	bridge(k, t, glow)
-	streetNames(k, t, glow)
 end
 
 -- The footprint of the shaft.
