@@ -32,6 +32,7 @@ local ROOT_ATTRIBUTES: { [string]: any } = {
 	PortalTrips = 0,
 	PortalRefusedAt = 0,
 	PortalExit = "", -- see Travel
+	PortalExitUntil = 0,
 	PortalAHeld = false,
 	PortalBHeld = false,
 	PortalAReadyAt = 0,

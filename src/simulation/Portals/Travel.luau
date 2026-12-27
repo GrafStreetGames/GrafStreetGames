@@ -4,9 +4,9 @@
 -- The wall behind a portal is solid, so the trip happens just before the body would touch it: the character is
 -- moved from BodyRadius in front of one wall to BodyRadius in front of the other.
 --
--- The attribute PortalExit holds the name of the portal just left, which ignores the character until it stops
--- heading into it or moves away. Without that, keys still held from before the camera turned would send the
--- character straight back. Turning round and walking in again works.
+-- The attribute PortalExit holds the name of the portal just left. Until PortalExitUntil it ignores a character
+-- that keeps heading into it from close by, because keys still held from before the camera turned would send the
+-- character straight back. It is only a moment, so holding back on purpose returns through the portal.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -20,6 +20,7 @@ local HEAD_HEIGHT = 1.5
 
 local MIN_ENTRY_SPEED = 0.5 -- ignores the jitter of a body at rest
 local MIN_PUSH = 0.2 -- how directly the player must push at the wall, 0 to 1, when pressed against it
+local STALE_INPUT_TIME = 0.2 -- seconds for the camera turn to reach the movement keys, even at a low frame rate
 local AWAY = 1 -- distance from the portal just left at which it works again
 local SAME_DIRECTION = 1e-3
 local ALONG_WALL = Vector3.new(1, 1, 0) -- drops the part of a portal-space vector that points through the wall
@@ -108,6 +109,7 @@ local function go(
 	root.AssemblyLinearVelocity = through:VectorToWorldSpace(velocity)
 
 	root:SetAttribute("PortalExit", exitName)
+	root:SetAttribute("PortalExitUntil", time() + STALE_INPUT_TIME)
 	root:SetAttribute("PortalYaw", root:GetAttribute("PortalYaw") :: number + turn)
 	root:SetAttribute("PortalTrips", root:GetAttribute("PortalTrips") :: number + 1)
 end
@@ -131,7 +133,8 @@ function Travel.step(humanoid: Humanoid, root: BasePart, deltaTime: number)
 		local gap = PortalMath.signedDistance(portal, root.Position) - reach(portal, footDepth)
 
 		if portal.part.Name == ignored then
-			if gap < AWAY and (isPushing or inwardSpeed > MIN_ENTRY_SPEED) then
+			local isRecent = time() < root:GetAttribute("PortalExitUntil") :: number
+			if isRecent and gap < AWAY and (isPushing or inwardSpeed > MIN_ENTRY_SPEED) then
 				continue
 			end
 			root:SetAttribute("PortalExit", "")

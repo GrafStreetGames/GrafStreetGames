@@ -229,6 +229,29 @@ return function(): string
 	task.wait(0.3)
 	check("turning back at once", trips() - before == 2, `{trips() - before} trips`)
 
+	-- Holding back just before the crossing: carried through, then back again rather than stuck at the exit wall.
+	-- It takes 0.2 studs of run-up or less, and some tries still stop short of the portal.
+	local carried, returned = 0, 0
+	for _ = 1, 6 do
+		arrange(facing(30, FLOOR, -90, NORTH), north, exits[1].cframe)
+		before = trips()
+		keyboard:SendKey(true, Enum.KeyCode.W)
+		deadline = os.clock() + 2
+		while trips() == before and root.Position.Z + 100 > 1.95 and os.clock() < deadline do
+			RunService.PreRender:Wait()
+		end
+		keyboard:SendKey(false, Enum.KeyCode.W)
+		press(Enum.KeyCode.S, 0.7)
+		task.wait(0.15)
+		carried += if trips() > before then 1 else 0
+		returned += if trips() - before == 2 then 1 else 0
+	end
+	check(
+		"holding back while crossing",
+		carried > 0 and returned == carried,
+		`{returned} of {carried} returned`
+	)
+
 	-- Falling past the opening while pushing into the wall.
 	local high = facing(-30, 20, -100, SOUTH)
 	arrange(facing(-30, 55, -98.5, NORTH), high, exits[2].cframe)
