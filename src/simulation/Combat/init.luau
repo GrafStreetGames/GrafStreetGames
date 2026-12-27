@@ -7,10 +7,16 @@ local Accuracy = require(ReplicatedStorage.Shared.Config.Accuracy)
 local Ballistics = require(script.Ballistics)
 local Config = require(ReplicatedStorage.Shared.Config.Combat)
 local Health = require(script.Health)
+local HitRewind = require(ReplicatedStorage.Shared.Config.HitRewind)
 local Lean = require(script.Lean)
+local PortalRegistry = require(ReplicatedStorage.Shared.PortalRegistry)
+local PortalShots = require(ReplicatedStorage.Shared.PortalShots)
 local Range = require(script.Range_greybox)
+local Rewind = require(script.Rewind)
+local RewindMath = require(ReplicatedStorage.Shared.RewindMath)
 local StructureHits = require(script.StructureHits)
 local WeaponState = require(script.WeaponState)
+local portalState = require(ReplicatedStorage.Shared.PortalState)
 
 local bloomTuning = Config.Bloom
 local SLOT_COUNT = #Config.Weapons
@@ -91,6 +97,17 @@ local function installInputs(player: Player)
 	context.Parent = player
 end
 
+if HitRewind.Enabled then
+	-- The server time the client is looking at, for hit judging.
+	table.insert(
+		actions,
+		{ Name = "CombatView", Type = Enum.InputActionType.Direction1D, Keys = {}, Scriptable = true }
+	)
+end
+
+-- Server only, and nil with rewind off. Its "Time" tells clients how old their newest server state is.
+local clock: Folder? = nil
+
 local activeShots: { ActiveShot } = {}
 -- Keep a launch frame even at point-blank range. Newly fired shots first
 -- advance on the next simulation tick, after the world has had time to move.
@@ -119,6 +136,30 @@ local function aim(context: Instance): Vector3?
 	return nil
 end
 
+-- The aim, turned along with the body while the camera has yet to follow it through a portal.
+-- The last aim is only remembered where a trip can use it, so it isn't written on every step for everyone.
+local function throughAim(humanoid: Humanoid, root: BasePart, look: Vector3, placed: { any }): Vector3
+	local state = portalState(root)
+	local yaw = (state:GetAttribute("PortalYaw") :: number?) or 0
+	local isLeaving = time() < ((state:GetAttribute("PortalExitUntil") :: number?) or 0)
+	local seen = humanoid:GetAttribute("CombatLookSeen")
+	local seenYaw = humanoid:GetAttribute("CombatLookYaw")
+	if typeof(seen) == "Vector3" and typeof(seenYaw) == "number" and seenYaw ~= yaw and isLeaving then
+		local fresh, isOld = PortalShots.freshLook(look, seen, yaw - seenYaw)
+		if isOld then
+			return fresh
+		end
+	end
+	if isLeaving or PortalShots.isNear(placed, root.Position) then
+		humanoid:SetAttribute("CombatLookSeen", look)
+		humanoid:SetAttribute("CombatLookYaw", yaw)
+	elseif typeof(seen) == "Vector3" and seen ~= Vector3.zero then
+		-- Forgotten, so an old aim is never turned. Zero is never taken for an old one.
+		humanoid:SetAttribute("CombatLookSeen", Vector3.zero)
+	end
+	return look
+end
+
 local function isShotOwnerActive(shot: ActiveShot): boolean
 	return shot.attacker.Parent == Players
 		and shot.attacker.Character == shot.character
@@ -127,14 +168,16 @@ end
 
 local function stepShots(now: number, dt: number)
 	local keepShot = 1
+	local placed = if #activeShots > 0 then PortalRegistry.getPlaced() else {}
 	for _, shot in activeShots do
 		if not isShotOwnerActive(shot) then
 			continue
 		end
 		local hits: { [BasePart]: Ballistics.Hit } = {}
 		local remaining = 1
+		local portals = PortalShots.open(shot.attacker, placed)
 		for _, projectile in shot.projectiles do
-			local finished, victim, hit = Ballistics.advance(projectile, shot.weapon, dt)
+			local finished, victim, hit = Ballistics.advance(projectile, shot.weapon, dt, portals)
 			if victim and hit then
 				local aggregate = hits[victim]
 				if aggregate then
@@ -180,6 +223,7 @@ local function simulatePlayer(
 	humanoid: Humanoid,
 	root: BasePart,
 	context: Instance,
+	placed: { any },
 	dt: number
 )
 	local now = time()
@@ -202,7 +246,8 @@ local function simulatePlayer(
 		bloom = math.max(0, bloom - bloomTuning.recovery * dt)
 		humanoid:SetAttribute("CombatBloom", bloom)
 	end
-	local direction = aim(context)
+	local look = aim(context)
+	local direction = if look then throughAim(humanoid, root, look, placed) else nil
 	-- Separate weapon prediction from the character root's animation and health attributes.
 	local fired, rawShotADS = WeaponState.step(humanoid, Config.Weapons, {
 		fire = direction ~= nil and read(context, "CombatShoot") == true,
@@ -250,7 +295,6 @@ local function simulatePlayer(
 	local weapon = Config.Weapons[index]
 	local shotADS = rawShotADS == true
 	local shotBloom = bloom + Accuracy.movement(root.AssemblyLinearVelocity, shotADS)
-	humanoid:SetAttribute("CombatShotDirection", ray)
 	humanoid:SetAttribute("CombatShotADS", shotADS)
 	humanoid:SetAttribute("CombatShotBloom", shotBloom)
 	if weapon.automatic or weapon.burst > 1 then
@@ -265,6 +309,9 @@ local function simulatePlayer(
 	local origin = head.Position
 		+ Lean.offset(ray, amount)
 		- Vector3.yAxis * (if typeof(drop) == "number" then drop else 0)
+	-- With the eye already through a portal, the shot starts on the far side.
+	origin, ray = PortalShots.fromEye(PortalShots.open(player, placed), root.Position, origin, ray)
+	humanoid:SetAttribute("CombatShotDirection", ray)
 	humanoid:SetAttribute("CombatShotOrigin", origin)
 	if not RunService:IsServer() then
 		return
@@ -277,6 +324,15 @@ local function simulatePlayer(
 	if #projectiles == 0 then
 		return
 	end
+	if HitRewind.Enabled then
+		local seen = read(context, "CombatView")
+		-- One more step because a new shot first moves on the next one. Fixed for the whole flight.
+		local delay = RewindMath.delay(seen, now, player:GetNetworkPing(), HitRewind) + dt
+		local rewound = Rewind.view(character, delay)
+		for _, projectile in projectiles do
+			projectile.rewound = rewound
+		end
+	end
 	table.insert(pendingShots, {
 		attacker = player,
 		character = character,
@@ -287,6 +343,8 @@ local function simulatePlayer(
 end
 
 function Combat.Step(dt: number)
+	-- Portals has already stepped, so these are this step's.
+	local placed = PortalRegistry.getPlaced()
 	for _, player in Players:GetPlayers() do
 		local character = player.Character
 		local context = player:FindFirstChild("GameplayContext")
@@ -301,13 +359,19 @@ function Combat.Step(dt: number)
 		if RunService:GetPredictionStatus(root) == Enum.PredictionStatus.None then
 			continue
 		end
-		simulatePlayer(player, humanoid, root, context, dt)
+		simulatePlayer(player, humanoid, root, context, placed, dt)
 	end
 	if not RunService:IsServer() then
 		return
 	end
 	local now = time()
 	if dt > 0 then
+		if clock then
+			clock:SetAttribute("Time", now)
+		end
+		if HitRewind.Enabled then
+			Rewind.record(now)
+		end
 		stepShots(now, dt)
 		for _, shot in pendingShots do
 			table.insert(activeShots, shot)
@@ -327,6 +391,12 @@ function Combat.Setup()
 		end
 		Players.RespawnTime = Config.RespawnTime
 		RunService.PostSimulation:Connect(Health.mirror)
+		if HitRewind.Enabled then
+			local folder = Instance.new("Folder")
+			folder.Name = "CombatClock"
+			folder.Parent = ReplicatedStorage
+			clock = folder
+		end
 		if RunService:IsStudio() then
 			Range.Start()
 		end

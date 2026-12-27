@@ -145,6 +145,23 @@ for _, s in spawns do
 	end
 end
 
+-- Portals go only on what is tagged PortalWall: the gate panels and nothing else, and never inside a base.
+for _, p in model:GetDescendants() do
+	if not p:IsA("BasePart") or not p:HasTag("PortalWall") then
+		continue
+	end
+	local at = p.CFrame.Position
+	if not p:HasTag("PortalSurface") or p:GetAttribute("Moving") ~= false then
+		fail(p, "PortalWall on something that is not a gate panel")
+	end
+	if not p.CanCollide or not p.CanQuery or not p.Anchored then
+		fail(p, "a portal wall has to be solid, queryable and anchored")
+	end
+	if math.abs(at.X) <= 70 and math.abs(at.Z) >= 372 and math.abs(at.Z) <= 480 then
+		fail(p, "a portal wall inside a base")
+	end
+end
+
 local found = { ["gate panels"] = 0, ["shuttle panels"] = 0, ["wall runs"] = #runs, ["enabled spawns"] = 0 }
 for _, p in portals do
 	if p:GetAttribute("Moving") == true then
