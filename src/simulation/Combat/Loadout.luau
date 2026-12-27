@@ -31,6 +31,11 @@ local function chosen(player: Player, slot: "Primary" | "Sidearm"): number
 	return indices[name]
 end
 
+local function chosenGadget(player: Player): string
+	local value = player:GetAttribute("LoadoutNextGadget")
+	return if LoadoutInfo.isChoice(Config.Slots.Gadget, value) then value :: string else Config.Default.Gadget
+end
+
 -- Whether a new kit would reach this life. Reads only, so the menu can use it too.
 function Loadout.swapOpen(character: Model, humanoid: Humanoid, root: BasePart, now: number): boolean
 	local spawned = character:GetAttribute("LoadoutSpawn")
@@ -43,7 +48,7 @@ function Loadout.swapOpen(character: Model, humanoid: Humanoid, root: BasePart, 
 			number(character, "LoadoutDeadline"),
 			(root.Position - spawned).Magnitude,
 			Config.FreeSwap.distance,
-			number(humanoid, "CombatShot"),
+			number(humanoid, "CombatShot") + number(character, "GadgetUses"),
 			number(humanoid, "CombatHurtCount")
 		)
 end
@@ -72,8 +77,8 @@ end
 local function decide(player: Player, character: Model, humanoid: Humanoid, root: BasePart, now: number)
 	if character:GetAttribute("LoadoutPrimary") == nil then
 		equip(character, humanoid, chosen(player, "Primary"), chosen(player, "Sidearm"), 0)
+		character:SetAttribute("LoadoutGadget", chosenGadget(player))
 		character:SetAttribute("LoadoutSpawn", root.Position)
-		character:SetAttribute("LoadoutDeadline", now + Config.FreeSwap.seconds)
 		return
 	end
 	if Config.AllWeapons or character:GetAttribute("LoadoutLocked") == true then
@@ -82,6 +87,16 @@ local function decide(player: Player, character: Model, humanoid: Humanoid, root
 	if not Loadout.swapOpen(character, humanoid, root, now) then
 		character:SetAttribute("LoadoutLocked", true)
 		return
+	end
+	-- The clock only starts once they move off, so a slow loader keeps the swap.
+	local spawned = character:GetAttribute("LoadoutSpawn") :: Vector3
+	local moved = (root.Position - spawned) * Vector3.new(1, 0, 1)
+	if character:GetAttribute("LoadoutDeadline") == nil and moved.Magnitude > Config.FreeSwap.still then
+		character:SetAttribute("LoadoutDeadline", now + Config.FreeSwap.seconds)
+	end
+	local gadget = chosenGadget(player)
+	if character:GetAttribute("LoadoutGadget") ~= gadget then
+		character:SetAttribute("LoadoutGadget", gadget)
 	end
 	local primary, sidearm = chosen(player, "Primary"), chosen(player, "Sidearm")
 	if primary ~= number(character, "LoadoutPrimary") or sidearm ~= number(character, "LoadoutSidearm") then

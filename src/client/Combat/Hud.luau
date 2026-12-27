@@ -258,6 +258,13 @@ local function updateStatus(ui: View, weapon: Weapon, now: number)
 			elseif gamepad then "Y  "
 			else ""
 		ui.hint.Text = key .. name
+		local gadget = character and character:GetAttribute("LoadoutGadget")
+		if type(gadget) == "string" and gadget ~= "" then
+			local readyAt = character and character:GetAttribute("GadgetReadyAt")
+			local wait = if type(readyAt) == "number" then math.ceil(readyAt - now) else 0
+			local press = if keyboard then "[C] " elseif gamepad then "UP " else ""
+			ui.hint.Text ..= `   {press}{string.upper(gadget)}{if wait > 0 then ` {wait}` else ""}`
+		end
 	else
 		local count = #Combat.Weapons
 		ui.hint.Text = if keyboard

@@ -87,22 +87,23 @@ local function send(...)
 	clock += 2
 	remote.send(player, ...)
 end
-send("Zip", "Beacon", "")
+send("Zip", "Beacon", "Burst")
 assert(player.values.LoadoutNextPrimary == "Zip", "a good request is taken")
 local bad: { { any } } = {
 	{},
 	{ "Relay" },
 	{ "Relay", "Beacon" },
-	{ "Relay", "Beacon", "", "" },
-	{ 1, "Beacon", "" },
+	{ "Relay", "Beacon", "Burst", "" },
+	{ 1, "Beacon", "Burst" },
 	{ "Relay", true, "" },
-	{ { "Relay" }, "Beacon", "" },
-	{ "Beacon", "Beacon", "" },
+	{ { "Relay" }, "Beacon", "Burst" },
+	{ "Beacon", "Beacon", "Burst" },
 	{ "Relay", "Zip", "" },
-	{ "Rocket", "Beacon", "" },
-	{ "relay", "Beacon", "" },
-	{ string.rep("R", 100000), "Beacon", "" },
-	{ "Relay", "Beacon", "Burst" },
+	{ "Rocket", "Beacon", "Burst" },
+	{ "relay", "Beacon", "Burst" },
+	{ string.rep("R", 100000), "Beacon", "Burst" },
+	{ "Relay", "Beacon", "Rocket" },
+	{ "Relay", "Beacon", "" },
 }
 for index, request in bad do
 	send(table.unpack(request))
@@ -110,14 +111,14 @@ for index, request in bad do
 end
 clock += 2
 for call = 1, 100 do
-	remote.send(player, if call <= 4 then "Vesper" else "Cadence", "Beacon", "")
+	remote.send(player, if call <= 4 then "Vesper" else "Cadence", "Beacon", "Burst")
 end
 assert(player.values.LoadoutNextPrimary == "Vesper", "only four calls a second count")
 clock += 2
 for _ = 1, 4 do
 	remote.send(player, 1)
 end
-remote.send(player, "Relay", "Beacon", "")
+remote.send(player, "Relay", "Beacon", "Burst")
 assert(player.values.LoadoutNextPrimary == "Vesper", "malformed calls count toward the rate")
 
 -- The simulation side: spawn, free swap, latch, next life.
@@ -157,7 +158,13 @@ for label, spoil in
 		distance = function()
 			root.Position = roblox.Vector3.new(41, 5, 0)
 		end,
-		time = function() end,
+		time = function()
+			root.Position = roblox.Vector3.new(8, 5, 0)
+			step(101)
+		end,
+		gadget = function()
+			character:SetAttribute("GadgetUses", 1)
+		end,
 		damage = function()
 			humanoid:SetAttribute("CombatHurtCount", 1)
 		end,
@@ -171,13 +178,35 @@ do
 	step(100)
 	spoil()
 	player:SetAttribute("LoadoutNextPrimary", "Zip")
-	carry = step(if label == "time" then 116 else 101)
+	carry = step(if label == "time" then 120 else 101)
 	assert(carry.slots[1] == 1 and character.values.LoadoutLocked == true, label)
 	root.Position = roblox.Vector3.new(0, 5, 0)
 	assert(step(102).slots[1] == 1, `{label}: the latch stays shut`)
 end
 
 character, humanoid, root = spawn()
+player:SetAttribute("LoadoutNextPrimary", "Relay")
+step(300)
+player:SetAttribute("LoadoutNextPrimary", "Zip")
+player:SetAttribute("LoadoutNextGadget", "Barrier")
+assert(step(400).slots[1] == 2, "a late starter still gets the free swap")
+assert(character.values.LoadoutGadget == "Barrier", "the gadget swaps too")
+
+character, humanoid, root = spawn()
 assert(step(200).slots[1] == 2, "the next life takes the choice")
+
+-- The menu's bars have to agree with the tags on the cards.
+local bars = {}
+for _, weapon in weapons do
+	bars[weapon.name] = modules.Info.bars(weapon, weapons, 100)
+end
+for name, value in bars do
+	if name ~= "Vesper" then
+		assert(value.range < bars.Vesper.range, "the long range gun leads Range")
+	end
+	if name ~= "Zip" and name ~= "Breaker" then
+		assert(value.range > bars.Zip.range and value.range > bars.Breaker.range, "close guns are shortest")
+	end
+end
 
 print("Loadout server checks passed")

@@ -10,21 +10,45 @@ return {
 	Slots = {
 		Primary = { "Relay", "Zip", "Breaker", "Vesper", "Cadence" },
 		Sidearm = { "Beacon" },
-		Gadget = {},
+		Gadget = { "Burst", "Barrier" },
 	} :: { [string]: { string } },
 	-- The beginner kit: a new player spawns with it at once, with no forced menu.
-	Default = { Primary = "Relay", Sidearm = "Beacon", Gadget = "" } :: { [string]: string },
+	Default = { Primary = "Relay", Sidearm = "Beacon", Gadget = "Burst" } :: { [string]: string },
 
 	-- True carries all six guns and ignores the two weapon slots. For testing.
 	AllWeapons = false,
 	-- Two guns and no pickups would run dry, so reserve ammo never runs out.
 	InfiniteReserve = true,
-	-- A new kit applies at the next spawn. It also applies at once this soon after
-	-- spawning, this close to the spawn, until the player shoots or is hurt.
-	FreeSwap = { seconds = 15, distance = 40 },
+	-- A new kit applies at the next spawn. It also applies at once this close to
+	-- the spawn until the player shoots, uses a gadget or is hurt. The clock only
+	-- starts once they have moved `still` studs.
+	FreeSwap = { seconds = 15, distance = 40, still = 6 },
 	Requests = { perSecond = 4 },
 
+	Gadgets = {
+		Burst = {
+			cooldown = 18,
+			fuse = 1.6,
+			speed = 85,
+			gravity = 90,
+			bounce = 0.35,
+			radius = 14,
+			fullRadius = 4,
+			damage = 85,
+			edgeDamage = 25,
+		},
+		Barrier = { cooldown = 25, life = 12, size = Vector3.new(8, 5, 1), ahead = 6, portalClearance = 14 },
+	},
+
 	Text = {
+		Burst = {
+			tags = { "THROWN", "BLAST" },
+			line = "Bounces, then bursts after a moment. Cover stops it. 18 s to recharge.",
+		},
+		Barrier = {
+			tags = { "COVER", "PLACED" },
+			line = "A low wall in front of you that stops shots both ways. 25 s to recharge.",
+		},
 		Relay = {
 			tags = { "ALL-ROUND", "AUTOMATIC" },
 			line = "Steady automatic fire that works at most distances.",

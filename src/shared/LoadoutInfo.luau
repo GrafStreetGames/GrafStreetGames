@@ -16,12 +16,7 @@ export type Weapon = {
 	read equipTime: number,
 }
 
-export type Bars = { close: number, far: number, reach: number, handling: number }
-
--- Keeps a one-shot kill (zero seconds) from flattening every other bar.
-local KILL_TIME_FLOOR = 0.25
-local CLOSE = 15
-local FAR = 160
+export type Bars = { power: number, rate: number, range: number, handling: number }
 
 local LoadoutInfo = {}
 
@@ -83,12 +78,10 @@ function LoadoutInfo.sentence(weapon: Weapon, health: number): string
 	return `{text} up to {math.floor(hold)} studs, more beyond`
 end
 
--- Four values from 0 to 1, each measured against the best gun in the list.
+-- Four values from 0 to 1, each measured against the best gun in the list:
+-- damage per trigger pull, rounds a minute, how far it keeps its hit count,
+-- and how quickly it comes up.
 function LoadoutInfo.bars(weapon: Weapon, all: { Weapon }, health: number): Bars
-	local function speed(other: Weapon, distance: number): number
-		local time = LoadoutInfo.killTime(other, health, distance)
-		return if time then 1 / (KILL_TIME_FLOOR + time) else 0
-	end
 	local function against(score: (Weapon) -> number): number
 		local best = 0
 		for _, other in all do
@@ -97,14 +90,14 @@ function LoadoutInfo.bars(weapon: Weapon, all: { Weapon }, health: number): Bars
 		return if best > 0 then score(weapon) / best else 0
 	end
 	return {
-		close = against(function(other)
-			return speed(other, CLOSE)
+		power = against(function(other)
+			return other.damage * other.pellets * other.burst
 		end),
-		far = against(function(other)
-			return speed(other, FAR)
+		rate = against(function(other)
+			return other.rpm * other.burst
 		end),
-		reach = against(function(other)
-			return other.falloffStart
+		range = against(function(other)
+			return LoadoutInfo.holdRange(other, health)
 		end),
 		handling = against(function(other)
 			return 1 / other.equipTime
@@ -132,7 +125,8 @@ function LoadoutInfo.swapClosed(
 	shots: number,
 	hurts: number
 ): boolean
-	return now > deadline or walked > limit or shots > 0 or hurts > 0
+	-- A deadline of 0 means the clock has not started.
+	return (deadline > 0 and now > deadline) or walked > limit or shots > 0 or hurts > 0
 end
 
 return LoadoutInfo

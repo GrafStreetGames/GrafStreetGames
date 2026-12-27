@@ -35,7 +35,9 @@ local function action(parent: InputContext, name: string, keys: { Enum.KeyCode }
 end
 
 local toggles = context("LoadoutToggle", TOGGLE_PRIORITY, false)
-local toggle = action(toggles, "Toggle", { Enum.KeyCode.B, Enum.KeyCode.DPadDown })
+local toggle = action(toggles, "Toggle", { Enum.KeyCode.B })
+-- Only opens: while the menu is up, D-pad down moves the selection.
+local padOpen = action(toggles, "PadOpen", { Enum.KeyCode.DPadDown })
 
 local blocking = context("LoadoutBlock", BLOCK_PRIORITY, true)
 blocking.Enabled = false
@@ -52,6 +54,7 @@ local block = action(blocking, "Block", {
 	Enum.KeyCode.F,
 	Enum.KeyCode.G,
 	Enum.KeyCode.C,
+	Enum.KeyCode.DPadUp,
 	Enum.KeyCode.One,
 	Enum.KeyCode.Two,
 	Enum.KeyCode.Three,
@@ -74,9 +77,7 @@ hint.Name = "LoadoutHint"
 hint.ResetOnSpawn = false
 local open = Instance.new("TextButton")
 open.AnchorPoint = Vector2.new(0, 1)
--- Clear of the jetpack gauge in the same corner.
-open.Position = UDim2.new(0, 16, 1, -72)
-open.Size = UDim2.fromOffset(170, 44)
+open.Size = UDim2.fromOffset(196, 44)
 open.BackgroundColor3 = Color3.fromRGB(11, 19, 29)
 open.BackgroundTransparency = 0.18
 open.BorderSizePixel = 0
@@ -85,10 +86,35 @@ open.TextSize = 14
 open.TextColor3 = Color3.fromRGB(247, 252, 255)
 open.Selectable = false
 open.Parent = hint
+-- Reminds a locked player what they have already chosen.
+local pendingLine = Instance.new("TextLabel")
+pendingLine.BackgroundTransparency = 1
+pendingLine.Size = UDim2.fromOffset(300, 18)
+pendingLine.Font = Enum.Font.GothamBold
+pendingLine.TextSize = 14
+pendingLine.TextColor3 = Color3.fromRGB(84, 242, 206)
+pendingLine.TextStrokeTransparency = 0.4
+pendingLine.Text = ""
+pendingLine.Parent = hint
 hint.Parent = player:WaitForChild("PlayerGui")
 
 local function relabel()
 	local input = UserInputService.PreferredInput
+	if input == Enum.PreferredInput.Touch then
+		-- Away from the movement stick and the jump button.
+		open.AnchorPoint = Vector2.new(0.5, 0)
+		open.Position = UDim2.new(0.5, 0, 0, 8)
+		pendingLine.AnchorPoint = Vector2.new(0.5, 0)
+		pendingLine.Position = UDim2.new(0.5, 0, 0, 56)
+		pendingLine.TextXAlignment = Enum.TextXAlignment.Center
+	else
+		-- Clear of the jetpack gauge in the same corner.
+		open.AnchorPoint = Vector2.new(0, 1)
+		open.Position = UDim2.new(0, 16, 1, -72)
+		pendingLine.AnchorPoint = Vector2.new(0, 1)
+		pendingLine.Position = UDim2.new(0, 16, 1, -120)
+		pendingLine.TextXAlignment = Enum.TextXAlignment.Left
+	end
 	open.Text = if input == Enum.PreferredInput.KeyboardAndMouse
 		then "[B]  LOADOUT"
 		elseif input == Enum.PreferredInput.Gamepad then "D-PAD DOWN  LOADOUT"
@@ -119,6 +145,11 @@ toggle.Pressed:Connect(function()
 		show()
 	end
 end)
+padOpen.Pressed:Connect(function()
+	if not Menu.isOpen() then
+		show()
+	end
+end)
 back.Pressed:Connect(Menu.close)
 previous.Pressed:Connect(function()
 	Menu.turn(-1)
@@ -127,12 +158,29 @@ following.Pressed:Connect(function()
 	Menu.turn(1)
 end)
 
+local function reminder(): string
+	if Menu.appliesNow() then
+		return ""
+	end
+	local names = {}
+	for _, slot in { "Primary", "Sidearm", "Gadget" } :: { "Primary" | "Sidearm" | "Gadget" } do
+		local held = Menu.carried(slot)
+		if held and Menu.next(slot) ~= held then
+			table.insert(names, string.upper(Menu.next(slot)))
+		end
+	end
+	return if #names > 0 then "NEXT: " .. table.concat(names, ", ") else ""
+end
+
 RunService:BindToRenderStep("LoadoutMenu", Enum.RenderPriority.Camera.Value + 3, function(dt: number)
-	local camera = workspace.CurrentCamera
-	if Menu.isOpen() and camera then
+	Menu.pump(os.clock())
+	if Menu.isOpen() then
 		UserInputService.MouseIconEnabled = true
-		Menu.step(dt, camera.ViewportSize)
-	elseif blocking.Enabled and block:GetState() ~= true and back:GetState() ~= true then
+		Menu.step(dt)
+		return
+	end
+	pendingLine.Text = reminder()
+	if blocking.Enabled and block:GetState() ~= true and back:GetState() ~= true then
 		-- Keep blocking until every held button is let go, so closing never fires.
 		blocking.Enabled = false
 	end

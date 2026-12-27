@@ -54,7 +54,7 @@ return function(Info)
 					assert(value >= 0 and value <= 1)
 				end
 			end
-			assert(Info.bars(breaker, { relay, breaker }, 100).far == 0)
+			assert(Info.bars(breaker, { relay, breaker }, 100).range < 0.5)
 		end,
 		["only listed names are accepted"] = function()
 			local list = { "Relay", "Zip" }
@@ -71,6 +71,9 @@ return function(Info)
 			assert(Info.swapClosed(5, 15, 41, 40, 0, 0))
 			assert(Info.swapClosed(5, 15, 10, 40, 1, 0))
 			assert(Info.swapClosed(5, 15, 10, 40, 0, 1))
+			-- Not started: a late starter is still open, but the locks hold.
+			assert(not Info.swapClosed(500, 0, 3, 40, 0, 0))
+			assert(Info.swapClosed(500, 0, 3, 40, 1, 0))
 		end,
 	}
 end

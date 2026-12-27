@@ -1,5 +1,6 @@
 --!strict
--- The loadout panel. It only asks: the server decides what a character carries.
+-- The loadout panel: the weapon on a wide stage with a strip of choices under it.
+-- It only asks: the server decides what a character carries.
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -14,31 +15,45 @@ local Preview = require(script.Parent.Preview)
 local player = Players.LocalPlayer
 
 local ink = Color3.fromRGB(11, 19, 29)
-local panelColor = Color3.fromRGB(22, 34, 48)
+local panelColor = Color3.fromRGB(30, 45, 62)
 local white = Color3.fromRGB(247, 252, 255)
 local muted = Color3.fromRGB(177, 197, 209)
 local mint = Color3.fromRGB(84, 242, 206)
+local grey = Color3.fromRGB(48, 58, 70)
 
-local WIDTH, HEIGHT = 960, 520
-local SPIN = 0.6
+-- Design sizes. Screens too small for the wide one get the compact one.
+local WIDE = Vector2.new(960, 544)
+local COMPACT = Vector2.new(660, 290)
+local COMPACT_BELOW = 0.8
+local MAX_SCALE = 1.4
+local SWING_SPEED = 0.7
+local RESEND_AFTER = 0.5
+local SEND_GAP = 0.3
 
 type SlotName = "Primary" | "Sidearm" | "Gadget"
-type Card = { name: string, button: TextButton, edge: UIStroke, check: TextLabel }
+type Kit = { [SlotName]: string }
+type Card = { name: string, button: TextButton, edge: UIStroke, tag: TextLabel }
+
+local ALL_SLOTS: { SlotName } = { "Primary", "Sidearm", "Gadget" }
 
 local weapons: { [string]: Combat.Weapon } = {}
 for _, weapon in Combat.Weapons do
 	weapons[weapon.name] = weapon
 end
 
-local Menu = {}
-Menu.closed = function() end
-
+-- A slot with one item is not a choice: it is named, never opened.
 local slots: { SlotName } = {}
-for _, slot in { "Primary", "Sidearm", "Gadget" } :: { SlotName } do
-	if #Config.Slots[slot] > 0 then
+local fixed: { SlotName } = {}
+for _, slot in ALL_SLOTS do
+	if #Config.Slots[slot] > 1 then
 		table.insert(slots, slot)
+	elseif #Config.Slots[slot] == 1 then
+		table.insert(fixed, slot)
 	end
 end
+
+local Menu = {}
+Menu.closed = function() end
 
 local function make(className: string, parent: Instance, properties: { [string]: any }): any
 	local instance = Instance.new(className)
@@ -49,10 +64,8 @@ local function make(className: string, parent: Instance, properties: { [string]:
 	return instance
 end
 
-local function text(parent: Instance, x: number, y: number, w: number, h: number, size: number): TextLabel
+local function text(parent: Instance, size: number): TextLabel
 	return make("TextLabel", parent, {
-		Position = UDim2.fromOffset(x, y),
-		Size = UDim2.fromOffset(w, h),
 		BackgroundTransparency = 1,
 		Font = Enum.Font.GothamBold,
 		TextSize = size,
@@ -63,19 +76,49 @@ local function text(parent: Instance, x: number, y: number, w: number, h: number
 	})
 end
 
-local function button(parent: Instance, x: number, y: number, w: number, h: number): TextButton
-	local instance = make("TextButton", parent, {
-		Position = UDim2.fromOffset(x, y),
-		Size = UDim2.fromOffset(w, h),
-		BackgroundColor3 = panelColor,
+local function place(object: GuiObject, x: number, y: number, w: number, h: number)
+	object.Position = UDim2.fromOffset(x, y)
+	object.Size = UDim2.fromOffset(w, h)
+end
+
+-- AutoButtonColor darkens into the panel, so hover and press lighten instead.
+local function paint(target: TextButton, color: Color3)
+	target:SetAttribute("Base", color)
+	local lift = if target:GetAttribute("Pressed")
+		then 0.25
+		elseif target:GetAttribute("Hover") then 0.14
+		else 0
+	target.BackgroundColor3 = color:Lerp(white, lift)
+end
+
+local function button(parent: Instance): TextButton
+	local instance: TextButton = make("TextButton", parent, {
 		BorderSizePixel = 0,
-		AutoButtonColor = true,
+		AutoButtonColor = false,
 		Font = Enum.Font.GothamBold,
 		TextSize = 16,
 		TextColor3 = white,
 		Text = "",
 	})
 	make("UICorner", instance, { CornerRadius = UDim.new(0, 4) })
+	local function set(key: string, value: boolean)
+		instance:SetAttribute(key, value)
+		paint(instance, instance:GetAttribute("Base") :: Color3)
+	end
+	instance.MouseEnter:Connect(function()
+		set("Hover", true)
+	end)
+	instance.MouseLeave:Connect(function()
+		set("Pressed", false)
+		set("Hover", false)
+	end)
+	instance.MouseButton1Down:Connect(function()
+		set("Pressed", true)
+	end)
+	instance.MouseButton1Up:Connect(function()
+		set("Pressed", false)
+	end)
+	paint(instance, panelColor)
 	return instance
 end
 
@@ -97,100 +140,203 @@ local gui: ScreenGui = make("ScreenGui", player:WaitForChild("PlayerGui"), {
 local panel: Frame = make("Frame", gui, {
 	AnchorPoint = Vector2.new(0.5, 0.5),
 	Position = UDim2.fromScale(0.5, 0.5),
-	Size = UDim2.fromOffset(WIDTH, HEIGHT),
 	BackgroundColor3 = ink,
-	BackgroundTransparency = 0.06,
+	BackgroundTransparency = 0.04,
 	BorderSizePixel = 0,
+	SelectionGroup = true,
+	SelectionBehaviorUp = Enum.SelectionBehavior.Stop,
+	SelectionBehaviorDown = Enum.SelectionBehavior.Stop,
+	SelectionBehaviorLeft = Enum.SelectionBehavior.Stop,
+	SelectionBehaviorRight = Enum.SelectionBehavior.Stop,
 })
 local scale: UIScale = make("UIScale", panel, {})
-text(panel, 24, 14, 300, 30, 24).Text = "LOADOUT"
+
+local heading = text(panel, 24)
+heading.Text = "LOADOUT"
 
 -- Modal frees the mouse from the first-person lock while the panel is open.
-local close = button(panel, WIDTH - 140, 12, 120, 44)
+local close = button(panel)
 close.Text = "CLOSE"
 close.Modal = true
 
-local slotButtons: { [SlotName]: TextButton } = {}
-local slotEdges: { [SlotName]: UIStroke } = {}
-for index, slot in slots do
-	local row = button(panel, 24, 68 + (index - 1) * 76, 170, 64)
-	slotButtons[slot], slotEdges[slot] = row, edge(row)
+local tabs: { [SlotName]: TextButton } = {}
+local tabEdges: { [SlotName]: UIStroke } = {}
+for _, slot in slots do
+	tabs[slot] = button(panel)
+	tabEdges[slot] = edge(tabs[slot])
 end
-
-local grid: Frame = make("Frame", panel, {
-	Position = UDim2.fromOffset(212, 68),
-	Size = UDim2.fromOffset(408, 430),
-	BackgroundTransparency = 1,
-})
+local standard = text(panel, 14)
+standard.TextColor3 = muted
 
 local viewport: ViewportFrame = make("ViewportFrame", panel, {
-	Position = UDim2.fromOffset(640, 68),
-	Size = UDim2.fromOffset(296, 160),
 	BackgroundColor3 = panelColor,
 	BorderSizePixel = 0,
 	Ambient = Color3.fromRGB(150, 160, 175),
 	LightColor = white,
 	LightDirection = Vector3.new(-1, -1, -0.4),
 })
-local tags = text(panel, 640, 236, 296, 18, 13)
+local title = text(panel, 30)
+local tags = text(panel, 14)
 tags.TextColor3 = mint
-local line = text(panel, 640, 256, 296, 36, 14)
+local stats = text(panel, 16)
+stats.TextXAlignment = Enum.TextXAlignment.Right
+local headline = text(panel, 22)
+local line = text(panel, 16)
 line.TextColor3 = muted
-local sentence = text(panel, 640, 296, 296, 36, 14)
-local stats = text(panel, 640, 336, 296, 20, 14)
+local status = text(panel, 16)
+status.TextColor3 = muted
 
-local bars: { [string]: Frame } = {}
-for index, key in { "close", "far", "reach", "handling" } do
-	local y = 362 + (index - 1) * 20
-	local name = text(panel, 640, y, 90, 16, 12)
-	name.Text = string.upper(key)
+local barKeys = { "power", "rate", "range", "handling" }
+local barNames = { "POWER", "FIRE RATE", "RANGE", "HANDLING" }
+local bars: { [string]: { name: TextLabel, track: Frame, fill: Frame } } = {}
+for index, key in barKeys do
+	local name = text(panel, 14)
+	name.Text = barNames[index]
 	name.TextColor3 = muted
-	local track = make("Frame", panel, {
-		Position = UDim2.fromOffset(736, y + 5),
-		Size = UDim2.fromOffset(200, 6),
-		BackgroundColor3 = panelColor,
-		BorderSizePixel = 0,
-	})
-	bars[key] = make("Frame", track, { BackgroundColor3 = white, BorderSizePixel = 0 })
+	local track: Frame = make("Frame", panel, { BackgroundColor3 = panelColor, BorderSizePixel = 0 })
+	local fill: Frame = make("Frame", track, { BackgroundColor3 = white, BorderSizePixel = 0 })
+	bars[key] = { name = name, track = track, fill = fill }
 end
-local commit = button(panel, 640, 452, 296, 46)
+
+local grid: Frame = make("Frame", panel, { BackgroundTransparency = 1 })
+local commit = button(panel)
+commit.TextSize = 18
 
 local current: SlotName = slots[1]
 local viewed = ""
+local activated = ""
 local cards: { Card } = {}
 local spinning: Preview.Preview? = nil
-local angle = 0
+local clock = 0
+local compact = false
 local connections: { RBXScriptConnection } = {}
 
-local function chosen(slot: SlotName): string
+-- What the server has for the next spawn.
+local function confirmed(slot: SlotName): string
 	local value = player:GetAttribute("LoadoutNext" .. slot)
 	return if LoadoutInfo.isChoice(Config.Slots[slot], value) then value :: string else Config.Default[slot]
 end
 
-local function appliesNow(): boolean
+-- A request still on its way, so quick picks add up instead of undoing each other.
+local pending: Kit? = nil
+local sentAt = -math.huge
+local tries = 0
+
+function Menu.next(slot: SlotName): string
+	return if pending then pending[slot] else confirmed(slot)
+end
+
+local function living(): (Model?, Humanoid?, BasePart?)
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	if not character or not humanoid or not root or not root:IsA("BasePart") or humanoid.Health <= 0 then
+		return nil, nil, nil
+	end
+	return character, humanoid, root
+end
+
+-- What the living character holds in this slot.
+function Menu.carried(slot: SlotName): string?
+	local character = living()
+	local value = character and character:GetAttribute("Loadout" .. slot)
+	if type(value) == "number" then
+		local weapon = Combat.Weapons[value]
+		return if weapon then weapon.name else nil
+	end
+	return if type(value) == "string" then value else nil
+end
+
+function Menu.appliesNow(): boolean
+	local character, humanoid, root = living()
+	if not character or not humanoid or not root or Config.AllWeapons then
 		return false
 	end
-	return not Config.AllWeapons and CombatLoadout.swapOpen(character, humanoid, root, time())
+	return CombatLoadout.swapOpen(character, humanoid, root, time())
+end
+
+-- Sends the newest choice only, never faster than the server listens.
+function Menu.pump(now: number)
+	local wanted = pending
+	if not wanted then
+		return
+	end
+	local done = true
+	for _, slot in ALL_SLOTS do
+		done = done and confirmed(slot) == wanted[slot]
+	end
+	if done or tries >= 6 then
+		pending = nil
+		return
+	end
+	if now - sentAt < (if tries == 0 then SEND_GAP else RESEND_AFTER) then
+		return
+	end
+	local remote = ReplicatedStorage:FindFirstChild("LoadoutRequest")
+	if remote and remote:IsA("RemoteEvent") then
+		sentAt = now
+		tries += 1
+		remote:FireServer(wanted.Primary, wanted.Sidearm, wanted.Gadget)
+	end
+end
+
+local closeOn: { slot: SlotName, name: string, untilTime: number }? = nil
+local said = ""
+
+-- Whether pressing the button would change anything, and what it says.
+local function action(): (boolean, string)
+	local nextName = Menu.next(current)
+	local held = Menu.carried(current)
+	if Menu.appliesNow() then
+		if viewed == held and viewed == nextName then
+			return false, "EQUIPPED"
+		end
+		return true, "EQUIP NOW"
+	end
+	if viewed ~= nextName then
+		return true, "USE NEXT SPAWN"
+	end
+	return false, if viewed == held then "EQUIPPED" else "READY FOR NEXT SPAWN"
 end
 
 local function refresh()
-	for slot, row in slotButtons do
-		row.Text = `{string.upper(slot)}\n{string.upper(chosen(slot))}`
-		slotEdges[slot].Enabled = slot == current
+	for slot, tab in tabs do
+		tab.Text = `{string.upper(slot)}   {string.upper(Menu.next(slot))}`
+		tabEdges[slot].Enabled = slot == current
+		paint(tab, if slot == current then panelColor else ink)
 	end
+	local names = {}
+	for _, slot in fixed do
+		table.insert(names, `{string.upper(slot)}  {string.upper(Config.Slots[slot][1])}`)
+	end
+	standard.Text = if #names > 0 then table.concat(names, "   ") .. "\nSTANDARD" else ""
+
+	local nextName = Menu.next(current)
+	local held = Menu.carried(current)
 	for _, card in cards do
-		local picked = card.name == chosen(current)
-		-- A check mark as well as the edge, so colour is not the only sign.
-		card.check.Visible = picked
-		card.edge.Enabled = picked or card.name == viewed
-		card.edge.Color = if picked then mint else white
+		local isNext = card.name == nextName
+		local isHeld = card.name == held
+		-- Words as well as colour.
+		card.tag.Text = if isHeld and isNext
+			then "✓ IN HAND"
+			elseif isHeld then "IN HAND"
+			elseif isNext then "✓ NEXT SPAWN"
+			else ""
+		card.tag.TextColor3 = if isHeld then mint else white
+		card.edge.Enabled = card.name == viewed
+		paint(card.button, if card.name == viewed then panelColor:Lerp(white, 0.08) else panelColor)
 	end
-	local when = if appliesNow() then "EQUIP" else "NEXT SPAWN"
-	commit.Text = if viewed == chosen(current) then `CHOSEN  ({when})` else when
+
+	local enabled, label = action()
+	commit.Text = label
+	commit.TextColor3 = if enabled then ink else muted
+	paint(commit, if enabled then mint else grey)
+
+	status.Text = if said ~= ""
+		then said
+		elseif UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then "A SELECT    B CLOSE"
+			.. (if #slots > 1 then "    L1/R1 SLOT" else "")
+		else ""
 end
 
 local function view(name: string)
@@ -198,12 +344,18 @@ local function view(name: string)
 		return
 	end
 	viewed = name
-	spinning = Preview.mount(viewport, name, 296, 160)
+	said = ""
+	spinning = Preview.mount(viewport, name)
+	title.Text = string.upper(name)
 	local info = Config.Text[name]
 	tags.Text = if info then table.concat(info.tags, "   ") else ""
-	line.Text = if info then info.line else ""
 	local weapon = weapons[name]
-	sentence.Text = if weapon then LoadoutInfo.sentence(weapon, Combat.MaxHealth) else ""
+	-- A gun leads with how many hits it takes; a gadget with what it does.
+	headline.Text = if weapon
+		then LoadoutInfo.sentence(weapon, Combat.MaxHealth)
+		elseif info then info.line
+		else ""
+	line.Text = if weapon and info then info.line else ""
 	stats.Text = if weapon
 		then `DAMAGE {weapon.damage}{if weapon.pellets > 1 then ` x{weapon.pellets}` else ""}    `
 			.. `RPM {weapon.rpm}    MAG {weapon.magazine}`
@@ -212,82 +364,211 @@ local function view(name: string)
 		then LoadoutInfo.bars(weapon, Combat.Weapons :: { any }, Combat.MaxHealth)
 		else nil
 	for key, bar in bars do
-		bar.Size = UDim2.fromScale(if values then (values :: any)[key] else 0, 1)
+		bar.fill.Size = UDim2.fromScale(if values then (values :: any)[key] else 0, 1)
+		bar.name.Visible = values ~= nil and not compact
+		bar.track.Visible = bar.name.Visible
 	end
 	refresh()
+end
+
+local function press()
+	local enabled, label = action()
+	if not enabled or viewed == "" then
+		return
+	end
+	local wanted: Kit =
+		{ Primary = Menu.next("Primary"), Sidearm = Menu.next("Sidearm"), Gadget = Menu.next("Gadget") }
+	wanted[current] = viewed
+	pending, tries = wanted, 0
+	if label == "EQUIP NOW" then
+		-- Close once it is really in their hands.
+		closeOn = { slot = current, name = viewed, untilTime = os.clock() + 2 }
+		said = ""
+	else
+		said = `{string.upper(viewed)} IS SET FOR YOUR NEXT SPAWN`
+	end
+	Menu.pump(os.clock())
+	refresh()
+end
+
+local function focus()
+	if not gui.Enabled or UserInputService.PreferredInput ~= Enum.PreferredInput.Gamepad then
+		return
+	end
+	for _, card in cards do
+		if card.name == viewed then
+			GuiService.SelectedObject = card.button
+		end
+	end
+end
+
+local function layoutCards()
+	local count = #cards
+	if count == 0 then
+		return
+	end
+	local width, height = grid.Size.X.Offset, grid.Size.Y.Offset
+	-- Few choices do not stretch into wide slabs.
+	local each = math.min(math.floor((width - (count - 1) * 8) / count), if compact then 160 else 220)
+	for index, card in cards do
+		place(card.button, (index - 1) * (each + 8), 0, each, height)
+		local picture = card.button:FindFirstChildOfClass("ViewportFrame")
+		if picture then
+			place(picture, 4, 2, each - 8, height - 44)
+			Preview.mount(picture, card.name)
+		end
+		local name = card.button:FindFirstChild("Name") :: TextLabel
+		place(name, 8, height - 40, each - 12, 20)
+		place(card.tag, 8, height - 20, each - 12, 16)
+	end
 end
 
 local function showSlot(slot: SlotName)
 	current = slot
 	grid:ClearAllChildren()
 	table.clear(cards)
-	for index, name in Config.Slots[slot] do
-		local card = button(grid, ((index - 1) % 2) * 208, math.floor((index - 1) / 2) * 144, 198, 134)
-		local picture: ViewportFrame = make("ViewportFrame", card, {
-			Position = UDim2.fromOffset(9, 8),
-			Size = UDim2.fromOffset(180, 90),
-			BackgroundTransparency = 1,
-			Ambient = Color3.fromRGB(170, 180, 195),
-			LightColor = white,
-		})
-		Preview.mount(picture, name, 180, 90)
-		local title = text(card, 9, 104, 150, 22, 15)
-		title.Text = string.upper(name)
-		local check = text(card, 170, 104, 22, 22, 18)
-		check.Text = "✓"
-		check.TextColor3 = mint
-		table.insert(cards, { name = name, button = card, edge = edge(card), check = check })
-		card.Activated:Connect(function()
-			view(name)
-		end)
+	for _, name in Config.Slots[slot] do
+		local card = button(grid)
+		if weapons[name] then
+			make("ViewportFrame", card, {
+				BackgroundTransparency = 1,
+				Ambient = Color3.fromRGB(170, 180, 195),
+				LightColor = white,
+			})
+		end
+		local label = text(card, 16)
+		label.Name = "Name"
+		label.Text = string.upper(name)
+		local tag = text(card, 14)
+		table.insert(cards, { name = name, button = card, edge = edge(card), tag = tag })
 		card.SelectionGained:Connect(function()
 			view(name)
 		end)
-	end
-	viewed = ""
-	view(chosen(slot))
-	if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
-		for _, card in cards do
-			if card.name == viewed then
-				GuiService.SelectedObject = card.button
+		card.Activated:Connect(function(input: InputObject)
+			-- A on a focused card, or a second click, takes it.
+			local pad = input.UserInputType.Name:find("Gamepad") ~= nil
+			local again = activated == name
+			view(name)
+			activated = name
+			if pad or again then
+				press()
 			end
+		end)
+	end
+	layoutCards()
+	viewed = ""
+	activated = ""
+	view(Menu.next(slot))
+	focus()
+end
+
+local function layout(small: boolean)
+	compact = small
+	local design = if small then COMPACT else WIDE
+	panel.Size = UDim2.fromOffset(design.X, design.Y)
+	heading.Visible = not small
+	line.Visible = not small
+	stats.Visible = not small
+	tags.Visible = not small
+	standard.Visible = not small
+	if small then
+		for index, slot in slots do
+			place(tabs[slot], 12 + (index - 1) * 224, 6, 216, 44)
+			tabs[slot].TextSize = 14
 		end
+		place(close, 548, 6, 100, 44)
+		place(viewport, 408, 56, 240, 82)
+		place(title, 12, 56, 388, 24)
+		title.TextSize = 20
+		place(headline, 12, 84, 388, 54)
+		headline.TextSize = 16
+		place(grid, 12, 144, 636, 82)
+		place(status, 12, 232, 320, 48)
+		place(commit, 348, 232, 300, 48)
+	else
+		place(heading, 24, 12, 140, 44)
+		for index, slot in slots do
+			place(tabs[slot], 168 + (index - 1) * 232, 12, 224, 44)
+			tabs[slot].TextSize = 16
+		end
+		place(standard, 168 + #slots * 232 + 8, 12, 180, 44)
+		place(close, 836, 12, 100, 44)
+		place(viewport, 24, 68, 912, 206)
+		place(title, 40, 76, 300, 36)
+		title.TextSize = 30
+		place(tags, 40, 112, 300, 18)
+		place(stats, 540, 76, 380, 22)
+		place(headline, 24, 282, 912, 28)
+		headline.TextSize = 22
+		place(line, 24, 312, 912, 22)
+		for index, key in barKeys do
+			local x = 24 + (index - 1) * 232
+			place(bars[key].name, x, 340, 216, 18)
+			place(bars[key].track, x, 362, 216, 6)
+		end
+		place(grid, 24, 380, 912, 100)
+		place(status, 24, 488, 596, 44)
+		place(commit, 636, 488, 300, 44)
+	end
+	layoutCards()
+	local was = viewed
+	if was ~= "" then
+		viewed = ""
+		view(was)
+		focus()
 	end
 end
 
-for slot, row in slotButtons do
-	row.Activated:Connect(function()
+for slot, tab in tabs do
+	tab.Activated:Connect(function()
 		showSlot(slot)
 	end)
 end
-
-commit.Activated:Connect(function()
-	local remote = ReplicatedStorage:FindFirstChild("LoadoutRequest")
-	if not remote or not remote:IsA("RemoteEvent") or viewed == "" then
-		return
-	end
-	local wanted: { [SlotName]: string } =
-		{ Primary = chosen("Primary"), Sidearm = chosen("Sidearm"), Gadget = chosen("Gadget") }
-	wanted[current] = viewed
-	remote:FireServer(wanted.Primary, wanted.Sidearm, wanted.Gadget)
-end)
+commit.Activated:Connect(press)
 
 function Menu.isOpen(): boolean
 	return gui.Enabled
 end
 
 local selectedBefore: GuiObject? = nil
+local laidOut = false
+
+local function fit()
+	local size = gui.AbsoluteSize
+	if size.X <= 0 then
+		return
+	end
+	local wide = math.min(size.X / (WIDE.X + 24), size.Y / (WIDE.Y + 16))
+	local small = wide < COMPACT_BELOW
+	if not laidOut or small ~= compact then
+		laidOut = true
+		layout(small)
+	end
+	scale.Scale = math.min(
+		MAX_SCALE,
+		if small then math.min(size.X / (COMPACT.X + 12), size.Y / (COMPACT.Y + 8)) else wide
+	)
+end
 
 function Menu.open()
 	if gui.Enabled then
 		return
 	end
 	selectedBefore = GuiService.SelectedObject
+	said, closeOn = "", nil
 	gui.Enabled = true
-	for _, slot in slots do
+	for _, slot in ALL_SLOTS do
 		table.insert(connections, player:GetAttributeChangedSignal("LoadoutNext" .. slot):Connect(refresh))
 	end
-	showSlot(current)
+	table.insert(
+		connections,
+		UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(function()
+			focus()
+			refresh()
+		end)
+	)
+	showSlot(slots[1])
+	fit()
 end
 
 function Menu.close()
@@ -310,16 +591,24 @@ function Menu.turn(step: number)
 end
 
 local untilRefresh = 0
-function Menu.step(dt: number, viewportSize: Vector2)
-	scale.Scale = math.min(1, viewportSize.X / (WIDTH + 24), viewportSize.Y / (HEIGHT + 60))
-	angle += dt * SPIN
+function Menu.step(dt: number)
+	fit()
+	clock += dt
 	if spinning then
-		Preview.aim(spinning, angle)
+		Preview.aim(spinning, math.sin(clock * SWING_SPEED) * Preview.SWING)
+	end
+	local wait = closeOn
+	if wait and Menu.carried(wait.slot) == wait.name then
+		closeOn = nil
+		Menu.close()
+		return
+	elseif wait and os.clock() > wait.untilTime then
+		closeOn = nil
 	end
 	-- The free swap runs out on its own, so the button has to keep up.
 	untilRefresh -= dt
 	if untilRefresh <= 0 then
-		untilRefresh = 0.25
+		untilRefresh = 0.2
 		refresh()
 	end
 end

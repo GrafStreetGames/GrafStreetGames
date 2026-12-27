@@ -6,6 +6,7 @@ local RunService = game:GetService("RunService")
 local Accuracy = require(ReplicatedStorage.Shared.Config.Accuracy)
 local Ballistics = require(script.Ballistics)
 local Config = require(ReplicatedStorage.Shared.Config.Combat)
+local Gadgets = require(script.Gadgets)
 local Health = require(script.Health)
 local Lean = require(script.Lean)
 local Loadout = require(script.Loadout)
@@ -46,6 +47,7 @@ local slotKeys: { { Enum.KeyCode } } = {
 	{ Enum.KeyCode.Five, Enum.KeyCode.KeypadFive },
 	{ Enum.KeyCode.Six, Enum.KeyCode.KeypadSix },
 }
+button("CombatGadget", Enum.KeyCode.C, Enum.KeyCode.DPadUp)
 for index, keys in slotKeys do
 	button("CombatSlot" .. index, keys[1], keys[2])
 end
@@ -216,6 +218,7 @@ local function simulatePlayer(
 	then
 		return
 	end
+	Gadgets.step(player, character, root, head, read(context, "CombatGadget") == true, direction, now)
 	-- An in-progress burst may finish after the camera binding disappears.
 	local previous = humanoid:GetAttribute("CombatShotDirection")
 	local ray = direction or (if typeof(previous) == "Vector3" then previous else root.CFrame.LookVector)
@@ -298,6 +301,7 @@ function Combat.Step(dt: number)
 	local now = time()
 	if dt > 0 then
 		stepShots(now, dt)
+		Gadgets.simulate(now, dt)
 		for _, shot in pendingShots do
 			table.insert(activeShots, shot)
 		end
@@ -316,6 +320,7 @@ function Combat.Setup()
 		end
 		Players.RespawnTime = Config.RespawnTime
 		RunService.PostSimulation:Connect(Health.mirror)
+		Gadgets.start()
 		if RunService:IsStudio() then
 			Range.Start()
 		end
