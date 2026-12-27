@@ -1,6 +1,6 @@
 --!strict
 -- The column in the middle: a dark ribbed core with light climbing it, clear in front of its four gates, and on top the
--- projector of the hologram. It also dresses the sunken plaza and the two flights (Plaza.luau).
+-- projector of the holographic fish (src/client/HoloFish). It also dresses the sunken plaza and the two flights (Plaza.luau).
 local Kit = require("../../kit")
 local Layout = require("../../layout")
 local Palette = require("../../palette")
@@ -179,7 +179,7 @@ return function(k: Kit.Kit)
 			Segments = 1,
 			LightEmission = 1,
 			LightInfluence = 0,
-			Color = r.ColorSequence.new(k.C.fromRGB(150, 232, 242)),
+			Color = r.ColorSequence.new(k.C.fromRGB(226, 232, 170)),
 			Transparency = r.NumberSequence.new({
 				r.NumberSequenceKeypoint.new(0, layer[3]),
 				r.NumberSequenceKeypoint.new(1, 1),

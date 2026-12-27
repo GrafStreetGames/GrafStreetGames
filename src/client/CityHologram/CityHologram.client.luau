@@ -1,6 +1,6 @@
 --!strict
--- Colour of the hologram and of the light lines of the centre: every state of the hologram has its own light, and waves
--- run through the districts, up the column and round the rings. Cosmetic and client only. It writes Color alone, so it
+-- Colour of the light lines of the centre: every state of the projector has its own light, and waves run up the column
+-- and round the rings. Cosmetic and client only. It writes Color alone, so it
 -- never fights CityMotion, which moves and fades the same parts.
 local CollectionService = game:GetService("CollectionService")
 local GuiService = game:GetService("GuiService")
@@ -109,6 +109,10 @@ RunService.PreRender:Connect(function(step: number)
 		end
 		local item = items[at]
 		local level = levelOf(item, now, state, into, calm)
+		local lap = now % Config.flare.period
+		if item.role == "iris" and not calm and lap >= Config.flare.from and lap < Config.flare.to then
+			level *= Config.flare.gain
+		end
 		if math.abs(level - item.level) > Config.step then
 			item.level = level
 			item.part.Color = if level <= 1
