@@ -202,16 +202,9 @@ function Placement.find(
 	local refusal = Reason.NoRoom
 	for _ = 1, MAX_PASSES do
 		local before = attempt.centre
-		local vertical = fitAxis(attempt, Y, HALF.Y, X, HALF.X)
-		if not vertical then
-			break
-		end
-		attempt.centre += vertical
-		local horizontal = fitAxis(attempt, X, HALF.X, Y, HALF.Y)
-		if not horizontal then
-			break
-		end
-		attempt.centre += horizontal
+		-- One axis can have no room until the other has moved, as beside a gate's side rail. `validate` has the last word.
+		attempt.centre += fitAxis(attempt, Y, HALF.Y, X, HALF.X) or Vector3.zero
+		attempt.centre += fitAxis(attempt, X, HALF.X, Y, HALF.Y) or Vector3.zero
 		for _, other in others do
 			local away = moveOff(attempt, other)
 			if away ~= Vector3.zero then
