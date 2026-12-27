@@ -143,10 +143,10 @@ local function contact(root: BasePart, normal: Vector3): Vector3?
 end
 
 -- The runner's own bits sit low at the side of the view and keep pace, clear of the crosshair.
-local function ownSpot(root: BasePart, normal: Vector3, along: Vector3): (Vector3?, Vector3)
+local function ownSpot(root: BasePart, normal: Vector3, along: Vector3): (Vector3?, Vector3, number)
 	local camera = workspace.CurrentCamera
 	if not camera then
-		return nil, Vector3.zero
+		return nil, Vector3.zero, 1
 	end
 	local view = camera.CFrame
 	local out = normal.Unit
@@ -169,7 +169,7 @@ local function ownSpot(root: BasePart, normal: Vector3, along: Vector3): (Vector
 		if
 			seen and (math.abs(screen.X / size.X - 0.5) > 0.17 or math.abs(screen.Y / size.Y - 0.5) > 0.17)
 		then
-			return spot, out
+			return spot, out, 1
 		end
 	end
 	local side = if right then 1 else -1
@@ -181,10 +181,14 @@ local function ownSpot(root: BasePart, normal: Vector3, along: Vector3): (Vector
 	-- Keep them this side of the wall. Pulled in along the eye's line, they stay at the same place on screen.
 	local line = spot - eye
 	local blocked = workspace:Raycast(eye, line, params)
+	-- Shrunk by as much as they came closer, so they look no bigger.
+	local scale = 1
 	if blocked then
-		spot = eye + line.Unit * math.max(0.5, blocked.Distance - 0.4)
+		local pulled = math.max(0.5, blocked.Distance - 0.4)
+		spot = eye + line.Unit * pulled
+		scale = math.min(1, pulled / line.Magnitude)
 	end
-	return spot, view.RightVector * -side
+	return spot, view.RightVector * -side, scale
 end
 
 local function ownBurst(
@@ -196,7 +200,7 @@ local function ownBurst(
 	sparks: number,
 	color: Color3
 )
-	local spot, away = ownSpot(root, normal, along)
+	local spot, away, scale = ownSpot(root, normal, along)
 	if not spot then
 		return
 	end
@@ -205,15 +209,16 @@ local function ownBurst(
 		-- Riding with the camera holds them in view however the run climbs or the kick throws.
 		local made = spawnBit(
 			group,
-			spot + random:NextUnitVector() * 0.3,
-			away * random:NextNumber(0, 3) + random:NextUnitVector() * (if spark then 4 else 2),
-			if spark then 0.14 else random:NextNumber(config.ChipSize.Min, config.ChipSize.Max),
+			spot + random:NextUnitVector() * 0.3 * scale,
+			(away * random:NextNumber(0, 3) + random:NextUnitVector() * (if spark then 4 else 2)) * scale,
+			(if spark then 0.14 else random:NextNumber(config.ChipSize.Min, config.ChipSize.Max)) * scale,
 			if spark then config.SparkColor else color,
 			spark,
 			config.OwnLife * random:NextNumber(0.8, 1),
-			config.OwnGravity
+			config.OwnGravity * scale
 		)
-		made.carry = config.OwnCarry
+		-- The same for how far they fall behind the camera, or close ones rush the eye.
+		made.carry = 1 - (1 - config.OwnCarry) * scale
 	end
 end
 
