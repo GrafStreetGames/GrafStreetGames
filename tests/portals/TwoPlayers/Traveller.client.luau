@@ -37,6 +37,9 @@ end, Enum.StepFrequency.Hz60, 2001)
 task.wait(3)
 
 local ok = firstTrip == "predicted" and worst < 0.1
+local ping = Players.LocalPlayer:GetNetworkPing() * 1000
 report:FireServer(
-	string.format("%s, trip %s, worst correction %.2f studs", if ok then "ok" else "bad", firstTrip, worst)
+	`{if ok then "ok" else "bad"}, trip {firstTrip}, worst correction {string.format("%.2f", worst)} studs, ping {math.round(
+		ping
+	)} ms`
 )

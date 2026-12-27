@@ -2,7 +2,7 @@
 -- Checks with real key presses, seen from the client, with how far the server corrected the prediction.
 -- In a playtest, from the client's command bar (it needs plugin rights to press keys):
 --   print(require(game.ReplicatedStorage.KeyChecks)())
--- Takes about 40 seconds. Run it again with simulated lag (settings().Network) to compare the corrections.
+-- Takes about 50 seconds. Run it again with simulated lag (settings().Network) to compare the corrections.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -22,12 +22,17 @@ return function(): string
 	local keyboard = (UserInputService :: any):CreateVirtualInput()
 
 	-- What was predicted for each step, to compare with when the step runs again after a correction.
-	type Step = { position: Vector3, trips: number }
+	type Step = { position: Vector3, trips: number, portal: Vector3 }
 	local steps: { [number]: Step } = {}
-	local worst, corrected, tripsUndone = 0, 0, 0
+	local worst, corrected, tripsUndone, portalMoved, replayed = 0, 0, 0, 0, 0
+	local portalA = container:FindFirstChild(`{player.UserId}A`) :: BasePart
 	local probe = RunService:BindToSimulation(function()
 		local step = math.round(time() * 60)
-		local now = { position = root.Position, trips = root:GetAttribute("PortalTrips") :: number }
+		local now = {
+			position = root.Position,
+			trips = root:GetAttribute("PortalTrips") :: number,
+			portal = portalA.Position,
+		}
 		local predicted = steps[step]
 		if RunService:IsResimulating() and predicted then
 			local distance = (predicted.position - now.position).Magnitude
@@ -35,19 +40,26 @@ return function(): string
 			corrected += if distance > 0.1 then 1 else 0
 			tripsUndone += if predicted.trips ~= now.trips then 1 else 0
 		end
+		-- Any mismatch at all makes steps run again, in the portal parts or the attributes too.
+		replayed += if RunService:IsResimulating() then 1 else 0
+		if RunService:IsResimulating() and predicted then
+			portalMoved = math.max(portalMoved, (predicted.portal - now.portal).Magnitude)
+		end
 		steps[step] = now
 	end, Enum.StepFrequency.Hz60, 2001)
 
 	local function check(name: string, ok: boolean, detail: string)
 		failed += if ok then 0 else 1
 		local line = string.format(
-			"%s  %s: %s | worst correction %.2f studs, %d steps over 0.1, %d steps with a trip changed",
+			"%s  %s: %s | worst correction %.2f studs, %d steps over 0.1, %d steps with a trip changed, portal A off by %.2f, %d steps replayed",
 			if ok then "pass" else "FAIL",
 			name,
 			detail,
 			worst,
 			corrected,
-			tripsUndone
+			tripsUndone,
+			portalMoved,
+			replayed
 		)
 		print(line)
 		table.insert(lines, line)
@@ -56,7 +68,7 @@ return function(): string
 		setup:InvokeServer(at, a, b)
 		camera.CFrame = at
 		task.wait(1) -- the correction that this causes isn't what is being measured
-		worst, corrected, tripsUndone = 0, 0, 0
+		worst, corrected, tripsUndone, portalMoved, replayed = 0, 0, 0, 0, 0
 	end
 	local function trips(): number
 		return root:GetAttribute("PortalTrips") :: number
@@ -86,7 +98,7 @@ return function(): string
 		local part = container:FindFirstChild(`{player.UserId}{slot}`) :: BasePart
 		camera.CFrame = CFrame.lookAt(camera.CFrame.Position, aim)
 		task.wait(0.3)
-		worst, corrected, tripsUndone = 0, 0, 0
+		worst, corrected, tripsUndone, portalMoved, replayed = 0, 0, 0, 0, 0
 		local pressed = os.clock()
 		keyboard:SendKey(true, key)
 		while part:GetAttribute("Placed") ~= true and os.clock() - pressed < 1 do
@@ -108,6 +120,30 @@ return function(): string
 	task.wait(0.5)
 	local refusedAt = root:GetAttribute("PortalRefusedAt") :: number
 	check("Q at the floor is refused", refusedAt > refusedBefore, `PortalRefusedAt {refusedAt}`)
+
+	-- Placing on the move: strafing and turning, a new spot each time.
+	for round = 1, 3 do
+		arrange(facing(5 + 5 * round, FLOOR, -50, NORTH))
+		local last = os.clock()
+		RunService:BindToRenderStep("KeyChecksTurn", Enum.RenderPriority.Camera.Value - 1, function()
+			local now = os.clock()
+			camera.CFrame *= CFrame.Angles(0, -math.rad(120) * (now - last), 0)
+			last = now
+		end)
+		keyboard:SendKey(true, Enum.KeyCode.D)
+		task.wait(0.3)
+		press(Enum.KeyCode.Q, 0.1)
+		task.wait(0.4)
+		keyboard:SendKey(false, Enum.KeyCode.D)
+		RunService:UnbindFromRenderStep("KeyChecksTurn")
+		task.wait(0.6)
+		local placed = portalA:GetAttribute("Placed") == true
+		check(
+			`placing while strafing and turning, {round}`,
+			placed and portalMoved < 0.01,
+			`at {portalA.Position}`
+		)
+	end
 
 	-- Walking through while W stays down, so a character sent straight back would show.
 	local exits = {
@@ -200,7 +236,7 @@ return function(): string
 	setup:InvokeServer(facing(-30, 55, -98.5, NORTH), high, exits[2].cframe)
 	keyboard:SendKey(true, Enum.KeyCode.W)
 	task.wait(0.2)
-	worst, corrected, tripsUndone = 0, 0, 0
+	worst, corrected, tripsUndone, portalMoved, replayed = 0, 0, 0, 0, 0
 	task.wait(0.8)
 	keyboard:SendKey(false, Enum.KeyCode.W)
 	task.wait(0.5)

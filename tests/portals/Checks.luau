@@ -262,6 +262,13 @@ return function(): string
 		if trip.after.up < 0.99 then
 			table.insert(problems, `not upright ({trip.after.up})`)
 		end
+		-- What the camera does with PortalYaw has to match the way the body went. Vertical walls only.
+		local flat = Vector3.new(1, 0, 1)
+		local turned = CFrame.Angles(0, trip.after.yaw - trip.before.yaw, 0) * (trip.before.velocity * flat)
+		local isVertical = math.abs(a.LookVector.Y) + math.abs(b.LookVector.Y) < 1e-3
+		if isVertical and (turned - trip.after.velocity * flat).Magnitude > 0.1 then
+			table.insert(problems, "PortalYaw doesn't match")
+		end
 		if again ~= 0 then
 			table.insert(problems, `{again} more trips`)
 		end
