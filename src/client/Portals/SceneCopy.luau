@@ -53,6 +53,9 @@ local KEPT_IN_ACTOR = {
 }
 
 local function strip(copy: Instance, kept: { string })
+	for _, tag in copy:GetTags() do
+		copy:RemoveTag(tag) -- or code that looks things up by tag would find the copies
+	end
 	for _, child in copy:GetChildren() do
 		local keep = false
 		for _, class in kept do

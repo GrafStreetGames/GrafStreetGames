@@ -46,6 +46,9 @@ local shown: { [BasePart]: Shown } = {}
 local closing: { Shown } = {}
 local assigned: { BasePart | false } = table.create(#windows, false) -- which portal each window is showing
 
+-- The server's answer can differ from a predicted placement by rounding. That is not a new portal.
+local SAME_PLACE = 1e-3
+
 local SIGHT_POINTS = {
 	Vector2.zero,
 	Vector2.new(-0.95, -0.95),
@@ -69,7 +72,7 @@ local function updateLooks(portals: { PortalRegistry.PlacedPortal }, deltaTime: 
 	end
 	for part, visual in shown do
 		local portal = present[part]
-		if not portal or portal.cframe ~= visual.cframe then
+		if not portal or not portal.cframe:FuzzyEq(visual.cframe, SAME_PLACE) then
 			visual.look.setSurfaceHidden(false)
 			table.insert(closing, visual)
 			shown[part] = nil

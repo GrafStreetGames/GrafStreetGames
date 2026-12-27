@@ -53,12 +53,14 @@ function PortalWindow.new(parent: Instance): PortalWindow
 	local function show(entry: CFrame, exit: CFrame, sight: Projection.Sight)
 		-- Starting past the exit's own frame keeps that frame out of the picture.
 		local margin = PortalView.FrameDepth * 1.3
-		camera.CFrame = Projection.camera(sight, entry, exit, margin, -camera.NearPlaneZ)
+		-- The world camera's near plane, because a new ViewportFrame camera reports a wrong one until it has drawn.
+		local nearPlane = -workspace.CurrentCamera.NearPlaneZ
+		camera.CFrame = Projection.camera(sight, entry, exit, margin, nearPlane)
 
 		-- Growing the window away from the eye doesn't change what the player sees. Up close that keeps it out of
 		-- reach of the screen's near plane, which would otherwise cut a hole in it. It is then inside the wall,
 		-- so it has to be drawn on top.
-		local growth = math.max(1, -workspace.CurrentCamera.NearPlaneZ * 3 / sight.distance)
+		local growth = math.max(1, nearPlane * 3 / sight.distance)
 		local eye = sight.eye
 		local center = Vector3.new(sight.center.X, sight.center.Y, eye.Z + sight.distance)
 		part.Size = Vector3.new(sight.half.X * 2 * growth, sight.half.Y * 2 * growth, THICKNESS)
