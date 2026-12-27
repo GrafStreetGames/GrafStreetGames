@@ -105,7 +105,7 @@ return function(k: Kit.Kit)
 		on("UnderWalls", "arcade sill", front, mid, 0, GALLERY - 4.2, GALLERY - 3.5, 0, 1.1, 9.4, Shared.TRIM)
 		local kind = math.floor(hash(i, 4) * 4)
 		if kind == 0 then
-			-- A lit stall with depth: jambs, shelves of goods, a keeper, a lamp and a counter under an awning.
+			-- A lit stall with depth: jambs, shelves of goods, a lamp and a counter under an awning.
 			local cloth = Shared.CLOTH[i % 4 + 1]
 			on(
 				"Glow",
@@ -137,7 +137,7 @@ return function(k: Kit.Kit)
 				1.6,
 				6.8,
 				Shared.RUST,
-				{ material = "CorrodedMetal", solid = false }
+				{ material = "Metal", solid = false }
 			)
 			on(
 				"UnderWalls",
@@ -170,32 +170,6 @@ return function(k: Kit.Kit)
 					patch
 				)
 			end
-			on(
-				"UnderWalls",
-				"keeper",
-				front,
-				mid,
-				-1.3,
-				PLAZA + 2.7,
-				PLAZA + 4.8,
-				0.7,
-				0.7,
-				1.4,
-				{ 96, 118, 100 }
-			)
-			on(
-				"UnderWalls",
-				"keeper head",
-				front,
-				mid,
-				-1.3,
-				PLAZA + 4.8,
-				PLAZA + 5.7,
-				0.75,
-				0.55,
-				0.9,
-				{ 172, 128, 100 }
-			)
 			on(
 				"UnderWalls",
 				"lamp cord",
@@ -284,7 +258,7 @@ return function(k: Kit.Kit)
 					0.25 + p * 0.12,
 					3,
 					Shared.PATCH[(i + p) % 4 + 1],
-					{ material = "CorrodedMetal", solid = false }
+					{ material = "Metal", solid = false }
 				)
 			end
 		else
@@ -343,7 +317,7 @@ return function(k: Kit.Kit)
 				0.2,
 				7,
 				Shared.PATCH[i % 4 + 1],
-				{ material = "CorrodedMetal", solid = false }
+				{ material = "Metal", solid = false }
 			)
 		end
 		on("Glow", "kerb line", front2, mid, 0, -0.9, -0.7, 0, 0.2, 6.6, Shared.ORANGE, GLOW)

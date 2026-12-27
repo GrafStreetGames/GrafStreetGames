@@ -52,7 +52,7 @@ The rifts have a parapet 3 studs high, lit on top, on every edge of the under la
 | Walls, floors, parapets, stair flanks, gate frames, planters, columns | yes | yes |
 | Glass roof panes and floor grates (`Breakable` marks the panes for later) | yes | yes |
 | Visible stair steps (players and shots meet the smooth slope just above) | the slope | the slope |
-| Lamps, neon, signs, shop glass, people, trees, hedges, the hologram, markers (wall-run markers too) | no | no |
+| Lamps, neon, signs, shop glass, trees, the hologram, markers (wall-run markers too) | no | no |
 | Invisible map walls (made by the server, `src/server/MapRules.server.luau`) | yes | yes |
 
 The map walls run through the outermost buildings. A shot only meets one high above them, on its way out of the map.

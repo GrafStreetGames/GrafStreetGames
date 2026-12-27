@@ -10,7 +10,6 @@ local Interior = {}
 
 local TIMBER, WARMWOOD = { 150, 108, 72 }, { 184, 140, 96 }
 local PALE, DARK, STEEL = { 222, 218, 208 }, { 62, 68, 80 }, { 128, 134, 146 }
-local LEAF, LEAF2 = { 84, 134, 62 }, { 112, 160, 74 }
 local SCREEN = { 150, 196, 214 }
 
 local SOFT = { material = "SmoothPlastic" } :: Kit.Options
@@ -70,7 +69,7 @@ local function reception(k: Kit.Kit, rows: { string }, glow: Rgb, y: number, cx:
 		end
 		mark(k, frame, y + 8.4, 0.6, rows, glow)
 	end
-	-- Planted beds along both side walls.
+	-- Banks of lockers along both side walls.
 	for _, e in { -1, 1 } do
 		local put = Common.put(k, wall(k, cx, cz, e))
 		local a, b = FREE[e][1], FREE[e][2]
@@ -80,20 +79,18 @@ local function reception(k: Kit.Kit, rows: { string }, glow: Rgb, y: number, cx:
 		for i = 0, n - 1 do
 			local u = a + 0.5 + i * 5
 			local high = 3.4 + (i * 7 % 3) * 1.1
+			put("Inside", "locker", u, u + 3.6, y + 1.8, y + high, 0.2, 2.1, { 104, 108, 112 }, SOFT)
 			put(
 				"Inside",
-				"leaves",
-				u,
-				u + 3.6,
-				y + 1.8,
-				y + high,
-				0.2,
+				"locker light",
+				u + 0.5,
+				u + 3.1,
+				y + high - 0.7,
+				y + high - 0.4,
 				2.1,
-				if i % 2 == 0 then LEAF else LEAF2,
-				{
-					material = "Grass",
-					solid = false,
-				}
+				2.25,
+				glow,
+				LINE
 			)
 		end
 	end
