@@ -103,6 +103,8 @@ local function go(
 		* CFrame.Angles(0, turn, 0)
 		* root.CFrame.Rotation
 	root.AssemblyLinearVelocity = velocity
+	-- Speed out of a portal is earned: movement must not brake it.
+	root:SetAttribute("MovePlain", false)
 
 	portalState(root):SetAttribute("PortalExit", exit.part.Name)
 	portalState(root):SetAttribute("PortalExitUntil", time() + STALE_INPUT_TIME)

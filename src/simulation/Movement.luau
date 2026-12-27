@@ -94,6 +94,8 @@ local function readSnapshot(root: BasePart, now: number): Snapshot
 		WallSeenUntil = readNumberAttr(root, "MoveWallSeenUntil", -1),
 		MantleTarget = readVectorAttr(root, "MoveMantleTarget"),
 		MantleReadyAt = readNumberAttr(root, "MoveMantleReadyAt", 0),
+		WallChain = readNumberAttr(root, "MoveWallChain", 0),
+		Plain = readBoolAttr(root, "MovePlain", false),
 	}
 end
 
@@ -117,6 +119,8 @@ local function writeSnapshot(root: BasePart, snapshot: Snapshot)
 	writeAttrIfChanged(root, "MoveWallSeenUntil", snapshot.WallSeenUntil)
 	writeAttrIfChanged(root, "MoveMantleTarget", snapshot.MantleTarget)
 	writeAttrIfChanged(root, "MoveMantleReadyAt", snapshot.MantleReadyAt)
+	writeAttrIfChanged(root, "MoveWallChain", snapshot.WallChain or 0)
+	writeAttrIfChanged(root, "MovePlain", snapshot.Plain == true)
 end
 
 local function readInput(player: Player): (Vector3, number, boolean, boolean)
@@ -168,6 +172,21 @@ local function readInput(player: Player): (Vector3, number, boolean, boolean)
 	end
 
 	return wish, buttons, sprint, true
+end
+
+-- The aim the combat context already sends. Movement only needs its heading.
+local function readLook(player: Player): Vector3?
+	local context = player:FindFirstChild("GameplayContext")
+	local action = context and context:FindFirstChild("CombatLook")
+	if not action or not action:IsA("InputAction") then
+		return nil
+	end
+	local value = action:GetState()
+	if typeof(value) ~= "Vector3" or not isFiniteVector3(value) then
+		return nil
+	end
+	local flat = Vector3.new(value.X, 0, value.Z)
+	return if flat.Magnitude > 0.05 then flat.Unit else nil
 end
 
 local function getHipHeight(humanoid: Humanoid): number
@@ -319,6 +338,14 @@ local function stepPlayer(player: Player, now: number, dt: number)
 			Traversal.Probe(root, rootToSole, wish, params, previous.LastWallNormal, runNormal, jumpPressed)
 	end
 
+	-- How high the feet are, only for deciding whether a new run may start.
+	local height: number? = nil
+	if wallNormal and not running then
+		local reach = config.WallRunMinHeight + 1
+		local floor = workspace:Raycast(root.Position, -UP * (rootToSole + reach), params)
+		height = if floor then floor.Distance - rootToSole else reach
+	end
+
 	local gravity = Vector3.new(0, -workspace.Gravity, 0)
 	-- Measured in Studio: GroundController with Friction=0, FrictionWeight=100 passes free tangent gravity.
 	local passiveTangentAccel = gravity - normal * gravity:Dot(normal)
@@ -329,6 +356,8 @@ local function stepPlayer(player: Player, now: number, dt: number)
 		position = root.Position,
 		wallNormal = wallNormal,
 		mantleTarget = mantleTarget,
+		look = readLook(player) or (if wish.Magnitude > config.MoveDeadzone then wish else nil),
+		height = height,
 		velocity = velocity,
 		wish = wish,
 		normal = normal,
@@ -361,7 +390,13 @@ local function stepPlayer(player: Player, now: number, dt: number)
 	airController.MoveMaxForce = 0
 	airController.MoveSpeedFactor = 0
 
-	if result.kick.Magnitude > 0 then
+	if result.kick.Magnitude > 0 and result.next.State == "WallRun" then
+		-- An inner corner: turn once and keep running.
+		manager.ActiveController = airController
+		manager.MovingDirection = Vector3.zero
+		vectorForce.Force = result.accel * mass
+		root:ApplyImpulse(result.kick * mass)
+	elseif result.kick.Magnitude > 0 then
 		-- One-shot launch: clear continuous drives immediately.
 		manager.MovingDirection = Vector3.zero
 		vectorForce.Force = Vector3.zero

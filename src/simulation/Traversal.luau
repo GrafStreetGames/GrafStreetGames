@@ -87,7 +87,8 @@ function Traversal.Probe(
 			local h = (hit.Normal - up * hit.Normal.Y).Unit
 			if h:Dot(last) < config.SameWallDot then
 				-- Stay on the current face at corners, then favor travel along a wall over an end cap.
-				local alignment = if h:Dot(runNormal) >= config.SameWallDot then -1 else math.abs(h:Dot(wish))
+				local current = h:Dot(runNormal) >= config.SameWallDot and wish:Dot(h) <= config.WallRunIntent
+				local alignment = if current then -1 else math.abs(h:Dot(wish))
 				if alignment < bestAlignment or (alignment == bestAlignment and hit.Distance < nearest) then
 					best, bestAlignment, nearest = h, alignment, hit.Distance
 				end
