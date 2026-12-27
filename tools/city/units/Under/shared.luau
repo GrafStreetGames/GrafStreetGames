@@ -10,14 +10,14 @@ local Shared = {}
 
 -- Dark surfaces, but not black: under the upper city almost no sky light arrives, the lamps have to find them.
 Shared.BRICK = { 112, 68, 61 }
-Shared.CONCRETE = { 83, 83, 97 }
-Shared.SLATE = { 65, 76, 101 }
+Shared.CONCRETE = { 112, 112, 128 }
+Shared.SLATE = { 90, 104, 134 }
 Shared.RUST = { 133, 83, 61 }
 Shared.TRIM = { 43, 41, 52 }
 Shared.STEEL = { 90, 94, 108 }
 Shared.PIPE = { 166, 104, 79 }
 Shared.PIPE2 = { 94, 126, 137 }
-Shared.ROAD = { 64, 64, 74 }
+Shared.ROAD = { 112, 112, 126 }
 Shared.WET = { 28, 32, 46 }
 Shared.PAINT = { 128, 104, 58 }
 Shared.SHUTTER = { 104, 112, 122 }

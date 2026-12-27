@@ -13,6 +13,8 @@ type Rect = { number } -- x0, z0, x1, z1
 local Family = {}
 
 local BODY, PIER, BAND = { 46, 53, 68 }, { 126, 136, 152 }, { 214, 210, 200 }
+-- Indoors no sky light arrives: a player must still stand out against whatever is behind.
+local INBODY = { 116, 126, 146 }
 local GLASS, FLOOR, INNER = { 70, 112, 138 }, { 150, 150, 148 }, { 172, 176, 182 }
 local BOARD, LIT = { 18, 20, 26 }, { 240, 244, 236 }
 
@@ -213,7 +215,7 @@ local function inside(k: Kit.Kit, t: Layout.Tower, glow: Rgb, light: Rgb)
 			table.insert(holes[flight + 1], { cx - 14, z - 5, cx + 14, z + 5 })
 			-- A low wall along the open well: cover, and nobody walks off by chance.
 			local edge = z + side * 5
-			k.box("Inside", "well wall", cx - 14, y1, edge - 0.5, cx + 14, y1 + 3.4, edge + 0.5, BODY)
+			k.box("Inside", "well wall", cx - 14, y1, edge - 0.5, cx + 14, y1 + 3.4, edge + 0.5, INBODY)
 		end
 	end
 	for level = 2, #LEVELS do
@@ -231,7 +233,7 @@ local function inside(k: Kit.Kit, t: Layout.Tower, glow: Rgb, light: Rgb)
 		for _, sx in { -1, 1 } do
 			for _, sz in { -1, 1 } do
 				local x, z = cx + sx * 22, cz + sz * 18
-				k.box("Inside", "column", x - 2, y, z - 2, x + 2, top - 2, z + 2, BODY)
+				k.box("Inside", "column", x - 2, y, z - 2, x + 2, top - 2, z + 2, INBODY)
 				k.box(
 					"Inside",
 					"column light",
@@ -273,7 +275,7 @@ local function inside(k: Kit.Kit, t: Layout.Tower, glow: Rgb, light: Rgb)
 			end
 		end
 		if level == 1 then
-			k.box("Inside", "lobby spine", cx - 15, y, cz - 2.5, cx + 15, top - 1.2, cz + 2.5, BODY)
+			k.box("Inside", "lobby spine", cx - 15, y, cz - 2.5, cx + 15, top - 1.2, cz + 2.5, INBODY)
 		end
 		for _, sz in { -1, 1 } do
 			k.box(
@@ -290,21 +292,13 @@ local function inside(k: Kit.Kit, t: Layout.Tower, glow: Rgb, light: Rgb)
 			)
 		end
 	end
-	for _, level in { 1, 3 } do
-		local y = LEVELS[level]
-		local lamp = k.box(
-			"Inside",
-			"lamp",
-			cx - 1.5,
-			y + 11,
-			cz - 1.5,
-			cx + 1.5,
-			y + 11.5,
-			cz + 1.5,
-			LIT,
-			Common.LINE
-		)
-		k.light(lamp, light, 40, 0.8)
+	-- Two lamps on the lobby floor, one on each side of the spine, and one higher up.
+	for _, at in { { 1, -18 }, { 1, 18 }, { 3, 0 } } do
+		local y = LEVELS[at[1]]
+		local z = cz + at[2]
+		local lamp =
+			k.box("Inside", "lamp", cx - 1.5, y + 11, z - 1.5, cx + 1.5, y + 11.5, z + 1.5, LIT, Common.LINE)
+		k.light(lamp, light, 44, 1.1)
 	end
 end
 
