@@ -123,13 +123,33 @@ local function encode(solids)
 			if s.native or s.motion ~= motion then
 				continue
 			end
+			-- Dark environments flatten small facets. Give exposed machined chamfers
+			-- a brighter finish while retaining the deeper polymer and rubber values.
 			local c = s.color
-			triple(g.colors, c.R, c.G, c.B)
+			local metal = s.material == "Metal"
+			local base = #g.colors / 3 + 1
+			for band = 0, 2 do
+				local function channel(x)
+					if not metal then
+						return x
+					end
+					return math.min(0.84, x * 1.23 + 0.031 + band * 0.052)
+				end
+				triple(g.colors, channel(c.R), channel(c.G), channel(c.B))
+			end
 			for i, j in s.indices do
 				table.insert(g.faces, index(vertices, g.vertices, s.positions[j]))
 				table.insert(g.faces, index(normals, g.normals, s.normals[j]))
 				if i % 3 == 0 then
-					table.insert(g.faces, #g.colors / 3)
+					local a, b, d =
+						s.positions[s.indices[i - 2]], s.positions[s.indices[i - 1]], s.positions[j]
+					local n = (b - a):Cross(d - a).Unit
+					local slope = math.max(math.abs(n.X), math.abs(n.Y), math.abs(n.Z))
+					local edge = if slope < 0.96
+							and math.min((a - b).Magnitude, (b - d).Magnitude, (d - a).Magnitude) < 0.024
+						then 2
+						else 0
+					table.insert(g.faces, base + math.max(edge, if n.Y > 0.6 then 1 else 0))
 				end
 			end
 		end

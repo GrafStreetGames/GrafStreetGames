@@ -66,7 +66,7 @@ end
 
 local function pose(l: Limb, hand: CFrame, elbow: Vector3, up: Vector3)
 	l.hand:PivotTo(hand)
-	local wrist = hand:PointToWorldSpace(V(0, -0.12, 0.245))
+	local wrist = hand:PointToWorldSpace(V(0, -0.06, 0.22))
 	local span = (elbow - wrist).Magnitude
 	local frame = CFrame.lookAt(wrist, elbow, up)
 	l.sleeve.Size = V(0.42, 0.40, span)
@@ -76,9 +76,11 @@ local function pose(l: Limb, hand: CFrame, elbow: Vector3, up: Vector3)
 end
 
 function Arms.update(pair: Pair, view: CFrame, pivot: CFrame, fore: CFrame, mag: CFrame, reach: number)
-	local support = (fore * pair.rest):Lerp(mag * pair.mag, reach)
+	local palm = mag * pair.mag * CFrame.Angles(-0.26, 0.12, 0.23)
+	local arc = math.sin(reach * math.pi)
+	local support = (fore * pair.rest):Lerp(palm, reach) * CFrame.Angles(-0.16 * arc, 0.12 * arc, 0)
 	-- Route the glove around the outside of the magazine well.
-	support += pivot:VectorToWorldSpace(V(-0.15, -0.19, 0)) * math.sin(reach * math.pi)
+	support += pivot:VectorToWorldSpace(V(-0.21, -0.24, 0.07)) * arc
 	pose(pair.left, support, view:PointToWorldSpace(V(-0.53, -1.65, -0.18)), view.UpVector)
 	pose(
 		pair.right,

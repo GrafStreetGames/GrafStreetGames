@@ -1,4 +1,5 @@
 --!strict
+local Viewmodel = require(script.Parent.Viewmodel)
 local weaponAttribute = require(script.Parent.WeaponAttributes)
 
 local Players = game:GetService("Players")
@@ -63,6 +64,43 @@ local function mark(parent: Instance, name: string, w: number, h: number, angle:
 	return frame
 end
 
+local ember = Color3.fromRGB(255, 80, 37)
+local filament = Color3.fromRGB(255, 156, 93)
+local ice = Color3.fromRGB(145, 235, 245)
+
+local function round(frame: Frame)
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0.5, 0)
+	corner.Parent = frame
+end
+
+local function hologram(pivot: Frame)
+	local arcs: { { side: number, arc: Frame, lines: { Frame }, scale: UIScale } } = {}
+	for _, side in { -1, 1 } do
+		local arc = box(pivot, "Projection", 0, 0, ember)
+		local scale = Instance.new("UIScale")
+		scale.Parent = arc
+		local lines: { Frame } = {}
+		for _, edge in { -1, 1 } do
+			local segment = box(arc, "Arc", 2, 11, ember)
+			segment.AnchorPoint = center
+			segment.Position = UDim2.fromOffset(-side, edge * 7)
+			segment.Rotation = side * edge * 14
+			table.insert(lines, segment)
+			local tick = box(arc, "Etching", 3, 1, filament)
+			tick.AnchorPoint = center
+			tick.Position = UDim2.fromOffset(-side * 5, edge * 7)
+			table.insert(lines, tick)
+		end
+		local index = box(arc, "Index", 6, 1, filament)
+		index.AnchorPoint = center
+		index.Position = UDim2.fromOffset(-side * 3, 0)
+		table.insert(lines, index)
+		table.insert(arcs, { side = side, arc = arc, lines = lines, scale = scale })
+	end
+	return arcs
+end
+
 local function build(playerGui: PlayerGui, root: BasePart)
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "CombatHud"
@@ -94,7 +132,16 @@ local function build(playerGui: PlayerGui, root: BasePart)
 
 	local pivot = box(gui, "Aim", 0, 0, ink)
 	pivot.Position = UDim2.fromScale(0.5, 0.5)
+	local glass = box(pivot, "Glass", 0, 0, Color3.fromRGB(15, 181, 218))
+	glass.AnchorPoint = center
+	round(glass)
+	local halo = box(pivot, "Halo", 9, 9, ember)
+	halo.AnchorPoint = center
+	round(halo)
 	local dot = mark(pivot, "Dot", 3, 3, 0)
+	round(dot)
+	local arcs = hologram(pivot)
+	local etched: { Frame } = {}
 	local optic = box(pivot, "Scope", 0, 0, ink)
 	local opticalScale = Instance.new("UIScale")
 	opticalScale.Parent = optic
@@ -102,11 +149,13 @@ local function build(playerGui: PlayerGui, root: BasePart)
 	for _, side in { -1, 1 } do
 		local hair = mark(optic, "Hair", 56, 1, 0)
 		hair.Position = UDim2.fromOffset(side * 40, 0)
-		hair.BackgroundColor3 = muted
+		hair.BackgroundColor3 = ice
+		table.insert(etched, hair)
 		for tick = 1, 3 do
 			local index = mark(optic, "Windage", 1, if tick == 2 then 7 else 4, 0)
-			index.Position = UDim2.fromOffset(side * (12 + 16 * tick), 0)
-			index.BackgroundColor3 = mint
+			index.Position = UDim2.fromOffset(side * 16 * tick, 0)
+			index.BackgroundColor3 = ice
+			table.insert(etched, index)
 		end
 
 		local bracket = mark(pivot, "Spread", 2, 12, 0)
@@ -123,8 +172,9 @@ local function build(playerGui: PlayerGui, root: BasePart)
 	local elevation = box(optic, "Holdover", 0, 0, ink)
 	for tick = 1, 3 do
 		local bar = mark(elevation, "Elevation", 12 - tick * 2, 1, 0)
-		bar.Position = UDim2.fromOffset(0, tick * 14)
-		bar.BackgroundColor3 = mint
+		bar.Position = UDim2.fromOffset(0, tick * 16)
+		bar.BackgroundColor3 = ice
+		table.insert(etched, bar)
 	end
 	local hits: { Frame } = {}
 	for i = 1, 4 do
@@ -149,6 +199,10 @@ local function build(playerGui: PlayerGui, root: BasePart)
 		ammoBar = ammoBar,
 		status = status,
 		dot = dot,
+		glass = glass,
+		halo = halo,
+		arcs = arcs,
+		etched = etched,
 		reticle = reticle,
 		optic = optic,
 		elevation = elevation,
@@ -240,8 +294,6 @@ local function updateAim(ui: View, camera: Camera, weapon: Weapon, dt: number)
 	end
 	ui.shot = shot
 	local ads = weaponAttribute(ui.root, "CombatADS")
-	ui.optic.Visible = weapon.name == "Vesper" and ads == true and camera.FieldOfView < 31
-	ui.opticalScale.Scale = camera.ViewportSize.Y / 680
 	local bloom = (weaponAttribute(ui.root, "CombatBloom") :: number?) or 0
 	local spread = (if ads then weapon.adsSpread else weapon.spread)
 		+ bloom
@@ -251,18 +303,50 @@ local function updateAim(ui: View, camera: Camera, weapon: Weapon, dt: number)
 		+ math.min(20, focal * math.tan(math.rad(ui.kick)))
 	local busy = ((weaponAttribute(ui.root, "CombatReloadUntil") :: number?) or 0) > 0
 		or ((weaponAttribute(ui.root, "CombatEquipUntil") :: number?) or 0) > 0
-	local compact = ads and weapon.pellets == 1
-	local target = if busy or ui.optic.Visible then 1 elseif ads then 0.4 else 0
+	-- Use the same interpolation as the camera, including when lowering or reversing aim.
+	local aim = Viewmodel.aimFraction()
+	local sniper = weapon.name == "Vesper"
+	local start = if sniper then 0.93 else 0.78
+	local t = math.clamp((aim - start) / (1 - start), 0, 1)
+	local light = t * t * (3 - 2 * t)
+	local scope = if sniper then light else 0
+	local projection = if sniper then 0 else light
+	ui.dot.BackgroundColor3 = white:Lerp(filament, light)
+	ui.halo.BackgroundTransparency = 1 - 0.27 * light
+	-- The Vesper opening spans about 0.11 times the focal length in pixels.
+	ui.glass.Visible = scope > 0
+	ui.optic.Visible = scope > 0
+	if scope > 0 then
+		local diameter = math.round(focal * 0.108)
+		ui.glass.Size = UDim2.fromOffset(diameter, diameter)
+		ui.glass.BackgroundTransparency = 1 - 0.13 * scope
+		ui.opticalScale.Scale = focal / 1750
+		for _, line in ui.etched do
+			fadeMark(line, 1 - 0.91 * scope)
+		end
+	end
+
+	-- Expand with bloom and kick, but keep the projections inside the window.
+	local scale = math.clamp(focal / 670, 0.65, 2.4)
+	local offset = math.round(scale * (14 + 20 * radius / (radius + 24 * scale)))
+	for _, arm in ui.arcs do
+		arm.arc.Visible = projection > 0
+		if projection > 0 then
+			arm.arc.Position = UDim2.fromOffset(arm.side * offset, 0)
+			arm.scale.Scale = scale
+			for _, line in arm.lines do
+				line.BackgroundTransparency = 1 - 0.94 * projection
+			end
+		end
+	end
+	local target = if busy then 1 else 0.32 + 0.68 * aim
 	ui.reticleFade += (target - ui.reticleFade) * (1 - math.exp(-Combat.Viewmodel.aimSpeed * dt))
-	ui.dot.BackgroundColor3 = if ads then mint else white
-	ui.dot.Size = if ads then UDim2.fromOffset(2, 2) else UDim2.fromOffset(3, 3)
+	local fade = math.max(ui.reticleFade, light)
 	for _, arm in ui.reticle do
 		arm.bracket.Position = UDim2.fromOffset(arm.side * math.round(radius), 0)
-		arm.bracket.Size = if compact then UDim2.fromOffset(5, 2) else UDim2.fromOffset(2, 12)
-		fadeMark(arm.bracket, ui.reticleFade)
+		fadeMark(arm.bracket, fade)
 		for _, tip in arm.tips do
-			tip.Visible = not compact
-			fadeMark(tip, ui.reticleFade)
+			fadeMark(tip, fade)
 		end
 	end
 end
