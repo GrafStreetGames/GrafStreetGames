@@ -8,7 +8,8 @@ local Blink = require("./Blink")
 local Movers = require("./Movers")
 local Rain = require("./Rain")
 
-local city = Workspace:WaitForChild("CityLook")
+-- The example scene is not in every place (the game map has its own), so wait without a warning.
+local city = Workspace:WaitForChild("CityLook", math.huge) :: Instance
 
 local folder = Instance.new("Folder")
 folder.Name = "AmbientLocal"
