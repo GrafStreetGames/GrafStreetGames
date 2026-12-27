@@ -3,8 +3,8 @@ return table.freeze({
 	WalkSpeed = 27,
 	SprintSpeed = 41,
 	MoveDeadzone = 0.10,
-	GroundAccel = 225,
-	GroundDecel = 255,
+	GroundAccel = 400,
+	GroundDecel = 450,
 	AirAccel = 56,
 	AirDecel = 0,
 	-- Ordinary airtime (a plain jump or a ledge) turns and stops firmly. Earned speed keeps the two above.
@@ -57,6 +57,8 @@ return table.freeze({
 	WallChainFloor = 0.4,
 	WallRunPull = 1.5,
 	WallRunIntent = 0.4,
+	-- Mid run, turning the view this far off the wall keeps the run, so a kick can be aimed.
+	WallRunLookAway = 0.97,
 	WallRunBank = 7,
 	WallBankEase = 14,
 	WallMaxUpDot = 0.2,

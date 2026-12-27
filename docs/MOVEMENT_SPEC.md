@@ -4,11 +4,11 @@
 >
 > - A run accelerates to 44 studs/s, lifts at up to 12, then sags under 14 to 30 studs/s² (more the longer it lasts), capped at 14 down. It lasts 1.5 s. A fresh run needs the feet 2 studs off the floor. Holding slide refuses or drops a run.
 > - The kick turns toward the look, from 26 out up to 75 degrees from the wall. It redirects speed and never adds to it. Looking into the wall, or without a look, gives 26 out and 44 up. It stays available 0.18 s after the wall ends.
-> - Each kick since landing adds 3 to the next run (cap 52). A run of 0.25 s earns another kick past the limit of two. From the third kick on, lift fades by 12% a kick (floor 40%). The same face is still refused.
+> - Each kick since landing adds 3 to the next run (cap 52). A run of 0.25 s earns another kick past the limit of two. From the third kick on, lift fades by 12% a kick (floor 40%). The same face is still refused. Mid run, holding forward while turning the view up to about 75 degrees off the wall keeps the run, so the kick can be aimed. Strafing away still drops it.
 > - A held jetpack with fuel is never taken over by a run. An inner corner carries 85% of the speed onto the new face and keeps the old deadline.
 > - Ordinary airtime (a plain jump or a ledge) accelerates and brakes at 220 studs/s², so nothing drifts. Momentum from a wall run, wall kick, slide, jetpack, portal exit or any speed above 42 keeps the old rules (56 steering, no braking). `MovePlain` on the Humanoid records which, beside `MoveWallChain` (the root has no attribute budget left).
 > - Feedback: 7 degree bank and 7 to 10 extra FOV (less while aiming), a 0.25 stud contact dip, the free hand on a wall to the left, chips and sparks, and a sound hook with no audio yet. The local attribute `CameraMotion` (0 to 1) scales the camera moves. No settings menu exposes it.
-> - Ground acceleration and braking are unchanged at 225 and 255. Their real response in Studio has not been measured.
+> - Ground acceleration and braking are 400 and 450 (were 225 and 255), so a sprint stops in about a tenth of a second.
 
 > **First-person motion playtest.** In `city-motion-v2.rbxl`, first-person arms and weapons follow stride, wall side, slide, flight, mantle and landing. Aiming removes gait offsets. Slide from sprint at 41 studs/s to enter at 53 with 12 studs/s of added speed. On flat ground the ideal speed after half a second is 43. The slide lasts up to 1.05 s and has a 0.35 s cooldown. A speed-dependent field of view adds up to 8 degrees.
 

@@ -1027,6 +1027,22 @@ for _, hz in { 30, 60, 120 } do
 	assert(turned.next.State == "WallRun" and turned.next.RunUntil == ran.RunUntil, "corner inherits time")
 	assert((forth * 44 + turned.kick):Dot(-out) >= 0.8 * 44, "corner keeps speed")
 
+	-- Turning the view off the wall mid run aims the kick without dropping the run.
+	local function turned(degrees, wishDegrees)
+		local a, b = math.rad(degrees), math.rad(wishDegrees or degrees)
+		return run({
+			air = true,
+			now = 10.3,
+			wallNormal = out,
+			velocity = forth * 44,
+			wish = V(math.sin(b), 0, math.cos(b)),
+			look = V(math.sin(a), 0, math.cos(a)),
+		}, ran).next.State
+	end
+	assert(turned(45) == "WallRun" and turned(70) == "WallRun", "looking away keeps the run")
+	assert(turned(85) ~= "WallRun", "looking straight off lets go")
+	assert(turned(0, 90) ~= "WallRun" and turned(0, 45) ~= "WallRun", "strafing away lets go")
+
 	-- Ordinary airtime turns and stops firmly. Earned speed is left alone.
 	local hop = run({ buttons = 1 }).next
 	local function inAir(velocity, wish, snapshot)

@@ -97,6 +97,7 @@ type Config = {
 	read WallRunFall: number,
 	read WallRunPull: number,
 	read WallRunIntent: number,
+	read WallRunLookAway: number,
 	read WallMaxUpDot: number,
 	read SameWallDot: number,
 	read WallJumpImpulse: number,
@@ -247,10 +248,29 @@ local function wallDrive(s: Snapshot, n: Snapshot, f: Frame, wish: Vector3, c: C
 		return nil, nil
 	end
 	local h = (face - f.up * face.Y).Unit
-	if h:Dot(s.LastWallNormal) >= c.SameWallDot or wish:Dot(h) > c.WallRunIntent then
+	if h:Dot(s.LastWallNormal) >= c.SameWallDot then
+		return nil, nil
+	end
+	-- Forward held with the view turned away is aiming a kick. Strafe keys still steer off.
+	local look = if f.look then f.look - f.up * f.look.Y else nil
+	local aiming = s.State == "WallRun"
+		and h:Dot(s.RunNormal) >= c.SameWallDot
+		and look ~= nil
+		and look.Magnitude > 1e-3
+		and wish.Magnitude > 1e-3
+		and wish.Unit:Dot(look.Unit) > 0.9
+		and wish.Unit:Dot(h) <= c.WallRunLookAway
+	if wish:Dot(h) > c.WallRunIntent and not aiming then
 		return nil, nil
 	end
 	local along = wish - h * wish:Dot(h)
+	if aiming then
+		local travel = f.velocity - f.up * f.velocity.Y
+		along = travel - h * travel:Dot(h)
+		if along.Magnitude > 1 then
+			along = along.Unit
+		end
+	end
 	if along.Magnitude < c.WallRunIntent then
 		return nil, nil
 	end
