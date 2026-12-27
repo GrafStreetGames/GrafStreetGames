@@ -1,0 +1,56 @@
+--!strict
+-- Carries a character at a set speed into a portal and out of the other, identically on the server and the client,
+-- so that the portal is the only thing that can cause a correction or a jump.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local PortalMath = require(ReplicatedStorage.Shared.PortalMath)
+
+local AFTER = 12 -- steps to keep the speed after the trip
+
+export type Plan = {
+	step: number, -- when to start, in simulation steps
+	length: number, -- give up after this many steps without a trip
+	start: CFrame,
+	velocity: Vector3,
+	entry: CFrame,
+	exit: CFrame,
+}
+
+local Drive = {}
+
+function Drive.now(): number
+	return math.round(time() * 60)
+end
+
+-- Runs before the game's own simulation. Holds only the horizontal speed when the plan has no vertical one.
+function Drive.bind(root: BasePart, plan: Plan): RBXScriptConnection
+	return RunService:BindToSimulation(function()
+		local elapsed = Drive.now() - plan.step
+		if elapsed < 0 or elapsed > plan.length then
+			return
+		end
+		if elapsed == 0 then
+			root.CFrame = plan.start
+			root:SetAttribute("TestTrips", root:GetAttribute("PortalTrips"))
+			root:SetAttribute("TestTripStep", 0)
+		end
+		local velocity = plan.velocity
+		if root:GetAttribute("PortalTrips") ~= root:GetAttribute("TestTrips") then
+			if root:GetAttribute("TestTripStep") == 0 then
+				root:SetAttribute("TestTripStep", Drive.now())
+			end
+			if Drive.now() - root:GetAttribute("TestTripStep") :: number > AFTER then
+				return
+			end
+			velocity = PortalMath.transform(plan.entry, plan.exit):VectorToWorldSpace(velocity)
+		end
+		if plan.velocity.Y == 0 then
+			velocity += Vector3.yAxis * root.AssemblyLinearVelocity.Y
+		end
+		root.AssemblyLinearVelocity = velocity
+	end, Enum.StepFrequency.Hz60, 1999)
+end
+
+return Drive

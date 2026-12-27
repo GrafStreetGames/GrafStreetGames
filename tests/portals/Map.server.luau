@@ -5,6 +5,8 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local Drive = require(script.Parent.Drive)
+
 local map = Instance.new("Model")
 map.Name = "PortalTestMap_greybox"
 map.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
@@ -73,12 +75,9 @@ for _, player in Players:GetPlayers() do
 end
 
 -- Clients can't see ServerScriptService, so copy what they need. A client script starts running once it is there.
+local forClients = { KeyChecks = true, ViewChecks = true, SeamChecks = true, Drive = true }
 for _, child in script.Parent:GetChildren() do
-	if
-		child.Name == "KeyChecks"
-		or child.Name == "ViewChecks"
-		or (child:IsA("Script") and child.RunContext == Enum.RunContext.Client)
-	then
+	if forClients[child.Name] or (child:IsA("Script") and child.RunContext == Enum.RunContext.Client) then
 		child:Clone().Parent = ReplicatedStorage
 	end
 end
@@ -163,3 +162,17 @@ kick.OnServerInvoke = function(player: Player, velocity: Vector3): number
 	return kickStep
 end
 kick.Parent = ReplicatedStorage
+
+-- The server's half of Drive, for SeamChecks. Returns the step it starts in, half a second from now.
+local driving: RBXScriptConnection? = nil
+local drive = Instance.new("RemoteFunction")
+drive.Name = "PortalTestDrive"
+drive.OnServerInvoke = function(player: Player, plan: any): number
+	if driving then
+		driving:Disconnect()
+	end
+	plan.step = Drive.now() + 45
+	driving = Drive.bind((player.Character :: Model):FindFirstChild("HumanoidRootPart") :: BasePart, plan)
+	return plan.step
+end
+drive.Parent = ReplicatedStorage
