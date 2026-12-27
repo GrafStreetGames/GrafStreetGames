@@ -4,6 +4,7 @@
 local Kit = require("../../kit")
 local Layout = require("../../layout")
 local Lib = require("./Lib")
+local SkyTraffic = require("../../../../src/shared/Config/SkyTraffic")
 
 local TOP = 130
 local CASE, SHADE, PIPE = { 118, 120, 122 }, { 46, 50, 58 }, { 96, 82, 72 }
@@ -46,6 +47,12 @@ return function(k: Kit.Kit)
 			local wz0, wz1 = math.min(s * az, s * bz), math.max(s * az, s * bz)
 			if not Lib.clear(wx0, deck, wz0, wx1, deck + high, wz1) then
 				return false
+			end
+			-- The steam vents of the sky layer stand on open spots of these roofs.
+			for _, v in SkyTraffic.vents do
+				if wx0 < v[1] + 3 and wx1 > v[1] - 3 and wz0 < v[3] + 3 and wz1 > v[3] - 3 then
+					return false
+				end
 			end
 			for _, t in taken do
 				if
