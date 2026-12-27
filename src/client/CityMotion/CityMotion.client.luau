@@ -10,6 +10,7 @@ local Workspace = game:GetService("Workspace")
 local Ambience = require("./Ambience")
 local Config =
 	require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("CityMotion"))
+local Drones = require("./Drones")
 local Group = require("./Group")
 local Shuttles = require("./Shuttles")
 local Sky = require("./Sky")
@@ -53,6 +54,7 @@ end
 
 Shuttles.start()
 Ambience.start()
+Drones.start()
 Sky.start()
 
 -- Average script time of a frame in milliseconds, written on the script once a second, to be read while testing.
@@ -123,6 +125,7 @@ RunService.PreRender:Connect(function(step: number)
 	move()
 	debug.profilebegin("CityLife")
 	Shuttles.step()
+	Drones.step()
 	Sky.step(step)
 	Ambience.step(step)
 	debug.profileend()

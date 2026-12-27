@@ -1,6 +1,7 @@
 --!strict
 -- The raised terraces (plinth, cabled ledge, light line, coping, rails), the high walk between them, the elevated walk
--- that sweeps past on two sides from tower to tower, and the ring pavilions that mark the objectives A and C.
+-- that sweeps past on two sides from tower to tower. The courts of the objectives A and C are in Courts.luau.
+local Courts = require("./Courts")
 local Kit = require("../../kit")
 local Layout = require("../../layout")
 local Lib = require("./Lib")
@@ -34,7 +35,7 @@ return function(k: Kit.Kit)
 	for _, a in Layout.BRIDGES do
 		cells(2, -136, -136, 136, 136, function(x, z)
 			local d, o = Layout.radius(x, z), Layout.off(x, z, a)
-			return d > R_T0 + 1 and d < R_T1 - 1 and o < 27.4 and "terrace"
+			return d > R_T0 + 1.5 and d < R_T1 - 1.5 and o < 27.4 and "terrace"
 		end, function(_, x0, z0, x1, z1)
 			box("Terraces", "terrace", x0, UP, z0, x1, TERRACE, z1, Lib.STONE, {})
 		end)
@@ -111,6 +112,7 @@ return function(k: Kit.Kit)
 				end
 			end
 		end
+		-- The end wall is wide enough to close the steps of the floor blocks behind it (they stop at a saw-tooth edge).
 		for _, e in { -1, 1 } do
 			-- Wide enough to cover the steps of the terrace's 2-stud columns on one side and to meet the high walk.
 			part(
@@ -181,6 +183,63 @@ return function(k: Kit.Kit)
 				Lib.SOFT
 			)
 			part("Terraces", "pier head", { 8, 1, 4 }, polar(123, a + m, TERRACE - 2.6), Lib.STEEL, Lib.METAL)
+		end
+	end
+
+	-- A steel expansion plate closes each joint between a terrace and the turned deck of a high walk.
+	local joints = {}
+	for _, a in { 180, 0 } do
+		for _, mid in { a + 28, a + 62 } do
+			table.insert(joints, mid)
+			local plate = { material = "Metal", shadow = false }
+			part(
+				"Terraces",
+				"expansion plate",
+				{ 11.5, 0.6, 5 },
+				polar(122.75, mid, TERRACE - 0.1),
+				{ 112, 116, 124 },
+				plate
+			)
+			for _, e in { -1.9, 1.9 } do
+				part(
+					"Terraces",
+					"plate groove",
+					{ 11.5, 0.1, 0.35 },
+					polar(122.75, mid, TERRACE + 0.22) * CF.new(0, 0, e),
+					Lib.STEEL,
+					Lib.DECOR
+				)
+			end
+		end
+	end
+	-- The bake fails if a joint has a hole: every point of a fine grid across it needs a solid top near deck height.
+	local decks = {}
+	for _, p in k.unit:GetDescendants() do
+		if p:IsA("BasePart") and p.CanCollide then
+			local top = p.CFrame.Position.Y + p.Size.Y / 2
+			if top > TERRACE - 0.25 and top < TERRACE + 0.4 then
+				table.insert(decks, p)
+			end
+		end
+	end
+	local function floored(x: number, z: number): boolean
+		for _, p in decks do
+			local o = p.CFrame:PointToObjectSpace(k.V.new(x, p.CFrame.Position.Y, z))
+			if math.abs(o.X) <= p.Size.X / 2 and math.abs(o.Z) <= p.Size.Z / 2 then
+				return true
+			end
+		end
+		return false
+	end
+	for _, mid in joints do
+		for turn = -3, 3, 0.1 do
+			for r = 117.6, 128, 0.4 do
+				local at = on(r, mid + turn, 0)
+				assert(
+					floored(at[1], at[3]),
+					`hole in the high walk joint at {mid} degrees: {at[1]}, {at[3]}`
+				)
+			end
 		end
 	end
 
@@ -293,76 +352,6 @@ return function(k: Kit.Kit)
 		end
 	end
 
-	-- Objectives A and C: four slim masts carry a ring high above the opening.
-	for _, s in { -1, 1 } do
-		local x = s * 384
-		for _, a in { 45, 135, 225, 315 } do
-			local px, pz = x + 30 * cos(rad(a)), 30 * sin(rad(a))
-			box(
-				"Pavilions",
-				"mast",
-				px - 0.9,
-				UP,
-				pz - 0.9,
-				px + 0.9,
-				UP + 22,
-				pz + 0.9,
-				Lib.STEEL,
-				{ material = "Metal" }
-			)
-			box(
-				"Pavilions",
-				"mast foot",
-				px - 1.6,
-				UP,
-				pz - 1.6,
-				px + 1.6,
-				UP + 1.3,
-				pz + 1.6,
-				Lib.PLINTH,
-				Lib.SOFT
-			)
-			part(
-				"Pavilions",
-				"arm",
-				{ 10, 0.8, 0.8 },
-				CF.new(x, 0, 0) * polar(25.5, a, UP + 21.4),
-				Lib.STEEL,
-				Lib.METAL
-			)
-		end
-		for i = 0, 23 do
-			local q = rad(i * 15 + 7.5)
-			local function seg(name, r, y, h, wide, rgb, o)
-				part(
-					"Pavilions",
-					name,
-					{ wide, h, 2 * r * math.tan(rad(7.5)) + 0.25 },
-					CF.new(x + r * cos(q), y + i % 2 * 0.03, r * sin(q)) * CF.Angles(0, -q, 0),
-					rgb,
-					o
-				)
-			end
-			seg("crown ring", 21.5, UP + 22, 1.4, 2.4, Lib.EDGE, Lib.SOFT)
-			seg("crown light", 20.1, UP + 22.2, 0.35, 0.35, Lib.WARM_LINE, Lib.GLOW)
-		end
-		local lamp = part(
-			"Glow",
-			"pavilion lamp",
-			{ 1.4, 0.4, 1.4 },
-			CF.new(x + 21, UP + 21.4, 0),
-			Lib.WARM_LINE,
-			Lib.GLOW
-		)
-		k.light(lamp, { 255, 208, 150 }, 34, 0.8)
-		local other = part(
-			"Glow",
-			"pavilion lamp",
-			{ 1.4, 0.4, 1.4 },
-			CF.new(x - 21, UP + 21.4, 0),
-			Lib.WARM_LINE,
-			Lib.GLOW
-		)
-		k.light(other, { 255, 208, 150 }, 34, 0.8)
-	end
+	-- Objectives A and C: the two courts.
+	Courts(k)
 end

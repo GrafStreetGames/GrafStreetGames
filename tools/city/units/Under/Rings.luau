@@ -53,7 +53,7 @@ return function(k: Kit.Kit)
 		"arcade wall",
 		R_ARCADE - 1,
 		R_ARCADE + 2.5,
-		PLAZA,
+		PLAZA - 0.1, -- below the pit wall's underside, so the two do not share a plane
 		GALLERY - 2,
 		0,
 		360,
@@ -137,7 +137,7 @@ return function(k: Kit.Kit)
 				1.6,
 				6.8,
 				Shared.RUST,
-				{ material = "CorrodedMetal", solid = false }
+				{ material = "Metal", solid = false }
 			)
 			on(
 				"UnderWalls",
@@ -258,7 +258,7 @@ return function(k: Kit.Kit)
 					0.25 + p * 0.12,
 					3,
 					Shared.PATCH[(i + p) % 4 + 1],
-					{ material = "CorrodedMetal", solid = false }
+					{ material = "Metal", solid = false }
 				)
 			end
 		else
@@ -317,7 +317,7 @@ return function(k: Kit.Kit)
 				0.2,
 				7,
 				Shared.PATCH[i % 4 + 1],
-				{ material = "CorrodedMetal", solid = false }
+				{ material = "Metal", solid = false }
 			)
 		end
 		on("Glow", "kerb line", front2, mid, 0, -0.9, -0.7, 0, 0.2, 6.6, Shared.ORANGE, GLOW)
