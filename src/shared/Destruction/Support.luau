@@ -95,10 +95,11 @@ function Support.evaluate(pieces: { Piece }, rules: Rules): ({ string }, number?
 			end
 		end
 
-		-- Storey collapse: too few breakable piers left.
+		-- Storey collapse: too few supports left. Piers and core panels count as one; unbreakable ones count as
+		-- standing.
 		local total: { [number]: number }, standing: { [number]: number } = {}, {}
 		for _, p in pieces do
-			if p.role == "pier" and not p.unbreakable then
+			if p.role == "pier" or p.role == "core" then
 				total[p.storey] = (total[p.storey] or 0) + 1
 				if not failed[p.id] then
 					standing[p.storey] = (standing[p.storey] or 0) + 1

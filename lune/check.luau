@@ -19,6 +19,7 @@ local STEPS = {
 	{ "unit tests", "lune", { "run", "test" } },
 	{ "weapon art", "lune", { "run", "tests/WeaponArt.luau" } },
 	{ "destruction tests", "lune", { "run", "test-destruction" } },
+	{ "strength tests", "lune", { "run", "test-strength" } },
 	{ "rubble damage tests", "lune", { "run", "test-rubble-damage" } },
 	{ "city", "lune", { "run", "test-city" } },
 	{ "clip rules", "lune", { "run", "test-clip" } },

@@ -12,6 +12,7 @@ local Health = require(script.Parent.Health)
 local Models = require(script.Parent.GadgetModels_greybox)
 local PortalRegistry = require(ReplicatedStorage.Shared.PortalRegistry)
 local PortalSettings = require(ReplicatedStorage.Shared.Config.Portals)
+local StructureHits = require(script.Parent.StructureHits)
 
 local burst = Config.Gadgets.Burst
 local barrier = Config.Gadgets.Barrier
@@ -196,6 +197,7 @@ local function explode(grenade: Grenade, now: number)
 		}
 	end
 	Health.resolve(grenade.player, grenade.root, hits, now, "Burst")
+	StructureHits.blast(grenade.player, point) -- src/server/DestructionHits breaks what it may
 end
 
 -- Server only, inside the simulation step.
