@@ -4,6 +4,7 @@ local Ground = require("./ground")
 local Kit = require("./kit")
 local Palette = require("./palette")
 local Plan = require("./plan")
+local Rails = require("./rails")
 local merge = require("./merge")
 
 type Kit = Kit.Kit
@@ -154,8 +155,9 @@ function Blockout.Street(kit: Kit)
 		kit:group(name)
 		local long = road.z2 - road.z1
 		kit:box(road.x, road.top - road.thick, road.z1, road.w, road.thick, long, "trim")
-		kit:railing("z", road.x, road.top, road.z1, long, 8)
-		kit:railing("z", road.x + road.w - 0.8, road.top, road.z1, long, 8)
+		for _, x in { road.x + Rails.edge, road.x + road.w - Rails.edge } do
+			Rails.run(kit, { { x, road.top, road.z1 + 0.5 }, { x, road.top, road.z2 - 0.5 } })
+		end
 		for z = road.z1 + 20, road.z2, 40 do
 			local floor = if name == "viaduct" then 0 else Plan.floor.lower
 			kit:box(road.x + road.w / 2 - 2, floor, z, 4, road.top - road.thick - floor, 4, "steel")
@@ -176,8 +178,9 @@ function Blockout.Street(kit: Kit)
 	kit:group("bridge")
 	local b = Plan.bridge
 	kit:box(b.x1, b.top - b.thick, b.z, b.x2 - b.x1, b.thick, b.d, "trim")
-	kit:railing("x", b.x1, b.top, b.z, b.x2 - b.x1, 8)
-	kit:railing("x", b.x1, b.top, b.z + b.d - 0.8, b.x2 - b.x1, 8)
+	for _, z in { b.z + Rails.edge, b.z + b.d - Rails.edge } do
+		Rails.run(kit, { { b.x1 + 0.5, b.top, z }, { b.x2 - 0.5, b.top, z } })
+	end
 	kit:group("crane")
 	local c = Plan.crane
 	kit:box(c.x, c.base, c.z, 6, c.top - c.base, 6, "steelRed")

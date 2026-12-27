@@ -322,6 +322,10 @@ local function podium(kit: Kit)
 	kit:box(p.x + 1, p.bottom, p.z, p.w - 2, high, 1, "black")
 	kit:box(p.x + 1, p.bottom, south - 1, p.w - 2, high, 1, "black")
 	kit:box(p.x + 1, p.bottom, p.z + 1, p.w - 2, 1, p.d - 2, "black")
+	-- Beds that carry the plates of the yard and of the sidewalks, set back a little from every edge.
+	local west, inner = plaza.x + 0.1, KERB.x - 0.1
+	kit:box(west, -0.9, p.z + 0.1, plaza.w - 0.2, 0.42, plaza.z - p.z - 0.2, "groundDark")
+	kit:box(west, -0.4, KERB.north, inner - west, 0.45, south - KERB.north - 0.15, "groundDark")
 	-- North yard in front of the landmark: plates of three sizes and two inlaid light lines to the door.
 	local rowZ = p.z
 	local line = 0
@@ -376,7 +380,7 @@ local function podium(kit: Kit)
 	end
 	kit:box(east + 1.5, -9, -100, 1, 1, 160, "steelRed", Shapes.detail)
 	for _, z in { 52, 30, 2, -26, -54, -70, -95 } do
-		kit:glow(east + 1, -13, z, 0.4, 0.5, 3, "lampSoft", { detail = true })
+		kit:glow(east, -13, z, 1.4, 0.5, 3, "lampSoft", { detail = true })
 	end
 end
 

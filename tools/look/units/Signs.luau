@@ -168,9 +168,9 @@ local function corner(kit: Kit)
 	end
 	for _, u in { 3, 14, 27 } do
 		Parts.solid(south, u, 41.2, rail - 0.9, 0.7, 9, 0.5, "steel")
-		Parts.solid(south, u, 46, -3, 0.7, 0.7, rail + 2, "steel")
+		Parts.solid(south, u, 46, -3, 0.7, 0.7, rail + 2.5, "steel")
 	end
-	local long = Parts.word(south, { 2, 7, 4, 9, 11 }, 2, 43, rail + 0.3, 0.65, "white", nil, true)
+	local long = Parts.word(south, { 2, 7, 4, 9, 11 }, 2, 43, rail + 0.2, 0.65, "white", nil, true, true)
 	-- Offset blue copy behind the word gives the halo its colour.
 	Parts.word(south, { 2, 7, 4, 9, 11 }, 2.3, 42.7, rail - 0.2, 0.65, "blue", nil, true)
 	Parts.spill(south, 3, 43, -2.2, long, 5.2, 6, INK.blueHaze, 0.1)
@@ -210,7 +210,7 @@ local function arcade(kit: Kit)
 	local dome = along(-38)
 	local plate = Parts.board(east, dome - 2.5, 17, 2.5, 16.5, 15.5)
 	local function line(du: number, dv: number, lw: number, lh: number, colour: string)
-		Parts.tube(east, dome + du, 19 + dv, plate + 0.4, lw, lh, 0.4, colour, true)
+		Parts.tube(east, dome + du, 19 + dv, plate, lw, lh, 0.8, colour, true)
 	end
 	for _, piece in
 		{
@@ -248,7 +248,7 @@ local function arcade(kit: Kit)
 	kit:group("ArcadeRoof")
 	local south = wall(kit, "Arcade", "+z")
 	Parts.truss(south, 6, b.top, -4, 30, 11)
-	Parts.word(south, { 10, 1, 5, 8 }, 7.5, b.top + 2.4, -2.8, 0.85, "pink", nil)
+	Parts.word(south, { 10, 1, 5, 8 }, 7.5, b.top + 2.4, -3.05, 0.85, "pink", nil)
 	Parts.lamp(south, 20, b.top + 5, 3, "pink", 34, 0.7)
 end
 
@@ -260,15 +260,15 @@ local function west(kit: Kit)
 	local front = Parts.board(south, 9, 52, 0.6, w, h)
 	-- Struts back to the two set-back parts of the house.
 	for _, u in { 14, 29 } do
-		Parts.solid(south, u, 57.3, -4.5, 1, 1, 5, "steel")
-		Parts.solid(south, u, 84, -8.5, 1, 1, 9, "steel")
+		Parts.solid(south, u, 57.3, -4.5, 1, 1, 5.3, "steel")
+		Parts.solid(south, u, 84, -8.5, 1, 1, 9.3, "steel")
 	end
 	local panes: { Pane } = {}
 	Art.panes(panes, Art.umbrella(52, 72), 0, 0, 0.5)
 	Glyphs.text(panes, 21, 3, h - 2.6, 17, 2, 0.5, gui.white)
 	Parts.sheet(south, 9, 52, front, w, h, panes, { bright = 1.6 })
-	Parts.solid(south, 7, 50, -1, w + 4, 1, 3.4, "trim")
-	Parts.tube(south, 11, 51, front + 0.6, 14, 0.4, 0.4, "cyanHot")
+	Parts.solid(south, 7, 50, -1, w + 4, 1.6, 3.4, "trim")
+	Parts.tube(south, 11, 51.6, front + 0.6, 14, 0.4, 0.4, "cyanHot")
 	Parts.spill(south, 9, 52, -3.4, w, 14, 6, INK.blueHaze, 0.1)
 	Parts.lamp(south, 22, 66, 14, "blue", 52, 1)
 	kit:haze(-108, 46, -90, 34, 30, 8, "blue", 34, 12, 0.92)
@@ -276,7 +276,7 @@ local function west(kit: Kit)
 	-- Lantern on the roof: a block of pale blue slats that swallows the roof clutter below it.
 	kit:group("Lantern")
 	local x, z = -99.3, -136.2
-	kit:box(x, 96.7, z, 20, 12.8, 22, "black", { detail = true })
+	kit:box(x, 95.8, z, 20, 13.7, 22, "black", { detail = true })
 	kit:box(x - 1, 109.5, z - 1, 22, 1, 24, "trim", { detail = true })
 	kit:box(x - 1, 98.5, z - 1, 22, 1, 24, "trim", { detail = true })
 	for index, side in
@@ -309,8 +309,11 @@ local function west(kit: Kit)
 		Parts.tube(tower, u, v, -1.6, across + 1.2, 1.2, 0.6, "amberHot")
 		u += across
 	end
+	local side = wall(kit, "T12", "+x")
 	Parts.tube(tower, 2, 197, FAR_OFF, 40, 1, 0.6, "blue")
-	Parts.tube(wall(kit, "T12", "+x"), 2, 197, FAR_OFF, 56, 1, 0.6, "blue")
+	Parts.stays(tower, 2, 197, 40, -9, FAR_OFF)
+	Parts.tube(side, 2, 197, FAR_OFF, 56, 1, 0.6, "blue")
+	Parts.stays(side, 2, 197, 56, -9, FAR_OFF)
 end
 
 -- North: marks on the middle and far towers. Large pixels, few shapes, readable through the haze.
@@ -339,6 +342,7 @@ local function skyline(kit: Kit)
 	Glyphs.text(lines, 31, 2, 44, 36, 7, 1, gui.mint, 0.05)
 	Parts.sheet(page, 5, 118, FAR_OFF, 40, 46, lines, { bright = 1.9 })
 	Parts.tube(page, 5, 166, FAR_OFF, 26, 1, 0.6, "mint")
+	Parts.stays(page, 5, 166, 26, -9, FAR_OFF)
 
 	-- Amber plate high on the northern tower.
 	local plate = wall(kit, "T03", "+z")
@@ -347,10 +351,15 @@ local function skyline(kit: Kit)
 	Parts.outline(0, 0, 14, 18, 1, function(u, v, w, h)
 		table.insert(high, { u = u, v = v, w = w, h = h, colour = gui.orange })
 	end, 3)
+	Parts.solid(plate, 4, 229, FAR_OFF - 0.4, 14, 18, 0.4, "black")
+	Parts.stays(plate, 4, 238, 14, -9, FAR_OFF - 0.4)
 	Parts.sheet(plate, 4, 229, FAR_OFF, 14, 18, high, { bright = 1.6 })
 
 	-- Two lit rails on the cyan tower, one broken.
 	local rails = wall(kit, "T01", "+x")
+	for _, v in { 72, 94, 112, 144 } do
+		Parts.solid(rails, 16.5, v, -9, 5, 0.6, 5.3, "steel")
+	end
 	Parts.tube(rails, 17, 68, -3.8, 1, 80, 0.6, "cyanHot")
 	Parts.tube(rails, 20, 68, -3.8, 1, 30, 0.6, "cyanHot")
 	Parts.tube(rails, 20, 108, -3.8, 1, 40, 0.6, "cyanHot")
@@ -365,6 +374,7 @@ local function shops(kit: Kit)
 
 	-- Door at the end of the link bridge.
 	local door = Plan.deckLink.z1 - b.z
+	Parts.solid(west_, door + 0.8, deck + 8.6, -1.3, 5.4, 0.8, 3.4, "black")
 	Parts.tube(west_, door + 1, deck + 8.8, 2, 5, 0.4, 0.4, "cyanHot")
 	local face = Parts.board(west_, door - 1, deck + 13, STANDOFF - 0.5, 10, 3.4)
 	local name: { Pane } = {}
@@ -386,6 +396,7 @@ local function shops(kit: Kit)
 
 	-- Small amber advert on the set-back upper floors.
 	local poster = Parts.board(south, 22, 49.8, -3, 9, 12.5)
+	Parts.stays(south, 22, 57, 9, -9, -3)
 	local advert: { Pane } = {}
 	Art.panes(advert, Art.kettle(36, 50), 0, 0, 0.25)
 	Glyphs.text(advert, 5, 1.2, 12, 5, 2, 0.25, gui.cream)
@@ -395,7 +406,7 @@ local function shops(kit: Kit)
 	-- Blue roof word on a lattice, facing the walkway.
 	kit:group("ShopsRoof")
 	Parts.truss(west_, 1, b.top + 0.6, -5.4, 24, 9)
-	Parts.word(west_, { 6, 3, 11, 8 }, 2.2, b.top + 3, -4.4, 0.68, "blue", nil)
+	Parts.word(west_, { 6, 3, 11, 8 }, 2.2, b.top + 3, -4.45, 0.68, "blue", nil)
 	Parts.lamp(west_, 13, b.top + 5, -1, "blue", 30, 0.8)
 
 	-- Landing pad: a big cream light box in a deep tray. The tray hides it from the walkway below.
@@ -450,8 +461,10 @@ local function shops(kit: Kit)
 	Parts.outline(2, 2, inW - 4, inD - 4, 0.8, mark, 6)
 	Glyphs.panes(marks, Glyphs.set[11], 4, 3.6, 1.1, gui.amber)
 	kit:panel("+y", inX, base + high + 0.8, inZ, inW, inD, marks, { bright = 1.2 })
+	kit:group("Parked")
 	Vehicles.place(kit, "bubble", inX + 9, base + high + 1.1, inZ + 5, "-x")
 	Vehicles.place(kit, "saloon", inX + 20, base + high + 1.1, inZ + 11, "+z")
+	kit:group("Pad")
 	kit:light(inX - 4, base + 3, inZ + inD + 4, "white", 30, 0.6)
 end
 
@@ -472,7 +485,7 @@ local function machine(kit: Kit)
 
 	-- Mint page of script above the roof: two sheets, one behind the other.
 	local emitter = Parts.mount(kit, "-x", b.x + 8, b.top, b.z + 16)
-	Parts.solid(emitter, 23, 0, -2, 11, 3, 3, "steel")
+	Parts.solid(emitter, 23, -2.5, -2, 11, 5.5, 3, "steel")
 	Parts.tube(emitter, 24, 3, -1, 9, 0.4, 1, "teal")
 	local near: { Pane } = {}
 	Glyphs.text(near, 41, 0, 25, 35, 4, 1, gui.mint, 0.1)

@@ -29,7 +29,7 @@ end
 local function pull(side: Side, gap: number)
 	local fields = side.box :: any
 	local size, start = "s" .. AXES[side.axis], AXES[side.axis]
-	local by = if fields[size] > THIN then -gap else gap
+	local by = if fields[size] > THIN + gap then -gap else gap
 	fields[size] += by
 	if not side.far then
 		fields[start] -= by
@@ -40,6 +40,9 @@ local function pass(boxes: { Box }, gap: number): number
 	local planes: { [string]: { Side } } = {}
 	local moved = 0
 	for _, box in boxes do
+		if box.options.turn or box.options.transparency == 1 then
+			continue -- a tilted bar has no face in any of these planes, an invisible part none that flickers
+		end
 		for axis = 1, 3 do
 			for _, far in { false, true } do
 				local at = low(box, axis) + (if far then long(box, axis) else 0)
