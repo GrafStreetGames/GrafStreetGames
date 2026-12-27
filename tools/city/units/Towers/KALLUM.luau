@@ -154,8 +154,8 @@ return function(k: Kit.Kit, t: Layout.Tower)
 		for y = 94, TOP, 10 do
 			put("Hoist", "hoist rung", 16.5, 23.5, y, y + 0.5, 5.2, 5.8, STEEL, Common.METAL)
 		end
-		for y = 100, TOP - 10, 40 do
-			put("Hoist", "hoist tie", 19.5, 20.5, y - 0.5, y + 0.5, -4.6, 5.2, STEEL, Common.METAL)
+		for y = 104, TOP - 10, 40 do -- on the heights of rungs, so that they hold the hoist
+			put("Hoist", "hoist tie", 19.5, 20.5, y - 0.56, y + 0.56, -4.6, 5.2, STEEL, Common.METAL)
 		end
 		local car = k.mover(
 			"Kallum hoist",
