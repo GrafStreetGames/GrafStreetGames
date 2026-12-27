@@ -23,7 +23,7 @@ The rifts have a parapet 3 studs high, lit on top, on every edge of the under la
 - **Working assumptions, not decided:** A and C above with B below, 12 gate pairs, and a glass roof that starts closed (the greybox still has 12 of 60 panes open).
 - **Bases:** north and south ends (z = ±450), two storeys, 15 neutral spawns each, facing the plaza. The match switches them off and makes its own 15 team pads per base (`Config/Maps/CityMatch.luau`).
 - **Ways between levels:** stairs in wells, stairs to the gallery and plaza, two long flights through the open gap, the tunnel ramps, the court openings, open panes in the glass roof and the rifts.
-- **Towers:** four, standing on the plaza's edge, named in the model.
+- **Towers:** four dark monoliths on the plaza's edge, 360 to 410 studs high, with deep fins and closed wall. Each is told apart by its crown (two slants, ring and mast, crane, sails), its colour of light and one picture sign with its name, facing the plaza side. TESSUM carries whole amber window bands towards the plaza. Heights are visual only; `top` in `tools/city/plan.json` is the old value.
 
 ## Contracts for other lanes
 
