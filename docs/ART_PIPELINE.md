@@ -4,7 +4,7 @@ Goal: original models that look like they belong to one game.
 
 ## Before modelling
 
-Agree on a one-page style guide: palette, materials, shape language, and reference images we have the right to use. Until then, make greyboxes only.
+Follow [art direction](ART_DIRECTION.md), our style guide. Don't commit reference images we have no right to use.
 
 ## Steps
 

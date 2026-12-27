@@ -1,6 +1,10 @@
 # GrafStreetGames
 
-Fast arena shooter with portals, in Roblox. Four developers work at once, each often with several Claude sessions. The quality bar is high: custom models, crisp feel, no placeholder work presented as finished.
+Fast voxel-based arena shooter with portals, in Roblox. Four developers work at once, each often with several Claude sessions. The quality bar is high: custom models, crisp feel, no placeholder work presented as finished.
+
+Design around voxels: worlds, models and any destruction (the ground is smooth).
+
+For any visual work (maps, models, props, weapons, characters, effects, UI), read `docs/ART_DIRECTION.md` first.
 
 ## Always work in a worktree
 
@@ -16,6 +20,8 @@ lune run worktree done <lane> <short-name>   # after the PR merges, from the mai
 - Only touch files in your own worktree. Never clean up, stash, reset or remove someone else's.
 - Never force-push a shared branch, and never push to `main`. Open a PR.
 - Stay in your lane's files. For shared files, follow `docs/WORKFLOW.md`.
+- Get the latest `main` before starting a task, before opening a PR, and whenever you need something a teammate just merged. Commit your work, then `git fetch origin` and `git rebase origin/main` (if the branch is already pushed, `git merge origin/main`, so no force-push is needed). Re-read `CLAUDE.md` and any docs that changed.
+- In the main clone, the command is `git pull --ff-only`.
 
 ## Commands
 
@@ -48,4 +54,4 @@ Roblox changes faster than model training. Before writing engine code, call the 
 
 ## This repo is public
 
-No secrets, keys, cookies or personal details, ever. We're inspired by Splitgate 2 but ship original work: never copy its (or any game's) names, maps, models, sounds, logos or UI.
+No secrets, keys, cookies or personal details, ever. We're inspired by Splitgate 2 and, for the look, Cloudpunk, but ship original work: never copy their (or any game's) names, maps, models, sounds, logos or UI.
