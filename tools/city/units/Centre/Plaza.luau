@@ -101,7 +101,8 @@ return function(k: Kit.Kit)
 			name,
 			r - wide / 2,
 			r + wide / 2,
-			PLAZA - 0.2,
+			-- The bed's underside is not in the plane of the lips' undersides.
+			PLAZA - (if name == "ring bed" then 0.17 else 0.2),
 			PLAZA + top,
 			0,
 			360,

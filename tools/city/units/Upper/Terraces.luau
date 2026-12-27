@@ -118,8 +118,9 @@ return function(k: Kit.Kit)
 			part(
 				"Terraces",
 				"terrace end",
-				{ R_T1 - R_T0 - 1, TERRACE - UP, 3.2 },
-				polar(122, a + e * 27.35, (UP + TERRACE) / 2),
+				-- A hair below the floor blocks of the terrace, so that the two tops do not fight.
+				{ R_T1 - R_T0 - 1, TERRACE - UP - 0.03, 3.2 },
+				polar(122, a + e * 27.35, (UP + TERRACE - 0.03) / 2),
 				Lib.STONE,
 				{}
 			)
