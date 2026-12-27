@@ -1,6 +1,8 @@
 --!strict
 -- Greybox test range for the portals lane. Only in portals-test.project.json, never in the game.
 local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local map = Instance.new("Model")
 map.Name = "PortalTestMap_greybox"
@@ -59,3 +61,19 @@ spawn.Neutral = true
 spawn.Parent = map
 
 map.Parent = workspace
+
+-- Portals are made for first person. The real camera belongs to the movement lane.
+local function lockFirstPerson(player: Player)
+	player.CameraMode = Enum.CameraMode.LockFirstPerson
+end
+Players.PlayerAdded:Connect(lockFirstPerson)
+for _, player in Players:GetPlayers() do
+	lockFirstPerson(player)
+end
+
+-- Client scripts only run from somewhere clients can see.
+for _, child in script.Parent:GetChildren() do
+	if child:IsA("Script") and child.RunContext == Enum.RunContext.Client then
+		child:Clone().Parent = ReplicatedStorage
+	end
+end

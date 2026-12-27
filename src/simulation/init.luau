@@ -28,7 +28,7 @@ export type Group = {
 local CONTEXT_NAME = "GameplayContext"
 
 -- Groups run in this order every step.
-local GROUPS: { Group } = {}
+local GROUPS: { Group } = { require(script.Portals) :: any }
 
 local Simulation = {}
 
