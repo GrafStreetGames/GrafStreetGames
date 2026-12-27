@@ -1,0 +1,218 @@
+--!strict
+-- Finds clipping in the baked map without Studio. Usage: lune run clip-check [file] [--all]
+--   flicker   faces of two parts in one plane that look different
+--   stuck     props, signs, lamps and people inside walls, floors or each other
+--   floating  parts that touch nothing
+--   gaps      slots one can see through between two decks
+--   moving    moving groups, people and shuttles whose path goes through something
+-- Writes build/clip.json (every finding, with a place to look from). Exits 1 on flicker or gaps.
+local fs = require("@lune/fs")
+local process = require("@lune/process")
+local roblox = require("@lune/roblox")
+local serde = require("@lune/serde")
+
+local Clip = require("../tools/city/check/Clip")
+
+local path, all = "assets/maps/City.rbxm", false
+for _, word in process.args do
+	if word == "--all" then
+		all = true
+	else
+		path = word
+	end
+end
+local started = os.clock()
+local model = (roblox.deserializeModel(fs.readFile(path)) :: any)[1]
+
+local parts: { Clip.P } = {}
+local groups: { Clip.Group } = {}
+local function walk(item: any, unit: string, group: Clip.Group?)
+	if item.ClassName == "Model" or item.ClassName == "Folder" then
+		local name = item.Name
+		local kind = if item:HasTag("CityWalker")
+			then "walker"
+			elseif item:HasTag("Shuttle") then "shuttle"
+			elseif item:HasTag("CityMotion") then "motion"
+			else nil
+		if kind then
+			local attributes = item:GetAttributes()
+			attributes.Kind = kind
+			group = {
+				root = unit .. "/" .. name,
+				attributes = attributes,
+				pivot = item:GetAttribute("Pivot"),
+				parts = {},
+			}
+			table.insert(groups, group :: Clip.Group)
+		end
+	end
+	if item:IsA("BasePart") then
+		local cf, size, colour = item.CFrame, item.Size, item.Color
+		local p, r, u, l = cf.Position, cf.RightVector, cf.UpVector, cf.LookVector
+		local shape = if item.ClassName == "Part" then item.Shape.Name else "Block"
+		local made = Clip.make({
+			at = { p.X, p.Y, p.Z },
+			size = { size.X, size.Y, size.Z },
+			r = { r.X, r.Y, r.Z },
+			u = { u.X, u.Y, u.Z },
+			b = { -l.X, -l.Y, -l.Z },
+			wedge = item.ClassName == "WedgePart",
+			round = shape == "Ball" or shape == "Cylinder",
+			solid = item.CanCollide,
+			clear = item.Transparency,
+			look = `{math.floor(colour.R * 255 + 0.5)},{math.floor(colour.G * 255 + 0.5)},{math.floor(
+				colour.B * 255 + 0.5
+			)} {item.Material.Name}`,
+			name = item.Name,
+			unit = unit,
+			owner = group,
+		})
+		table.insert(parts, made)
+		if group then
+			table.insert(group.parts, made)
+		end
+	end
+	for _, child in item:GetChildren() do
+		walk(child, unit, group)
+	end
+end
+for _, unit in model:GetChildren() do
+	walk(unit, unit.Name, nil)
+end
+
+-- Where a name is written in the generators, so that a finding leads to its line.
+local sources: { [string]: { string } } = {}
+local function read(folder: string)
+	for _, entry in fs.readDir(folder) do
+		local file = `{folder}/{entry}`
+		if fs.isDir(file) then
+			if entry ~= "check" then
+				read(file)
+			end
+		elseif entry:match("%.luau$") then
+			sources[file] = string.split(fs.readFile(file), "\n")
+		end
+	end
+end
+read("tools/city")
+local function line(unit: string, name: string): string
+	local word = `"{name}"`
+	local found = {}
+	for file, lines in sources do
+		for index, text in lines do
+			if string.find(text, word, 1, true) then
+				table.insert(
+					found,
+					{ file = file, index = index, own = string.find(file, "/" .. unit .. "/", 1, true) ~= nil }
+				)
+			end
+		end
+	end
+	table.sort(found, function(a, b)
+		if a.own ~= b.own then
+			return a.own
+		end
+		return if a.file == b.file then a.index < b.index else a.file < b.file
+	end)
+	local first = found[1]
+	return if first
+		then `{string.gsub(first.file, "tools/city/", "")}:{first.index}{if #found > 1 then "+" else ""}`
+		else "?"
+end
+
+local results: { [string]: { Clip.Finding } } = {}
+local times = {}
+local function run(name: string, make: () -> { Clip.Finding })
+	local before = os.clock()
+	results[name] = make()
+	table.insert(times, string.format("%s %.1f s", name, os.clock() - before))
+end
+run("flicker", function()
+	return Clip.flicker(parts)
+end)
+run("stuck", function()
+	return Clip.stuck(parts)
+end)
+run("floating", function()
+	return Clip.floating(parts)
+end)
+run("gaps", function()
+	local found = {}
+	for _, level in { -24, -8, 0, 28, 36, 40 } do
+		for _, item in Clip.gaps(parts, level) do
+			table.insert(found, item)
+		end
+	end
+	return found
+end)
+local unknown: { string } = {}
+run("moving", function()
+	local found, missed = Clip.moving(parts, groups)
+	unknown = missed
+	return found
+end)
+
+local out = {}
+local summary = {}
+for _, kind in { "flicker", "stuck", "floating", "gaps", "moving" } do
+	local list = results[kind]
+	table.sort(list, function(a, b)
+		return a.area > b.area
+	end)
+	out[kind] = list
+	local byKey: { [string]: { count: number, area: number, top: Clip.Finding } } = {}
+	local order = {}
+	for _, item in list do
+		local id = `{item.unit}|{item.name}|{item.other}`
+		local entry = byKey[id]
+		if not entry then
+			entry = { count = 0, area = 0, top = item }
+			byKey[id] = entry
+			table.insert(order, entry)
+		end
+		entry.count += 1
+		entry.area += item.area
+	end
+	table.sort(order, function(a, b)
+		return a.area > b.area
+	end)
+	table.insert(summary, `{kind} {#list} ({#order} kinds)`)
+	print(`\n== {kind}: {#list} findings, {#order} kinds`)
+	for index, entry in order do
+		if index > 40 and not all then
+			print(`  ... {#order - 40} more kinds (--all, or build/clip.json)`)
+			break
+		end
+		local t = entry.top
+		print(
+			string.format(
+				"  %8.1f %4dx %s/%s | %s | at %.1f %.1f %.1f | %s",
+				entry.area,
+				entry.count,
+				t.unit,
+				t.name,
+				t.other,
+				t.at[1],
+				t.at[2],
+				t.at[3],
+				line(t.unit, t.name)
+			)
+		)
+	end
+end
+local seen = {}
+for _, why in unknown do
+	if not seen[why] then
+		seen[why] = true
+		print("UNCHECKED: " .. why)
+	end
+end
+if not fs.isDir("build") then
+	fs.writeDir("build")
+end
+fs.writeFile("build/clip.json", serde.encode("json", out))
+print(`\n{path}: {#parts} parts; {table.concat(summary, ", ")}`)
+print(string.format("%.1f s (%s)", os.clock() - started, table.concat(times, ", ")))
+if #results.flicker + #results.gaps > 0 then
+	process.exit(1)
+end
