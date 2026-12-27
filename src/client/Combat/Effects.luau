@@ -10,6 +10,8 @@ local Ballistics = require(ReplicatedStorage.Simulation.Combat.Ballistics)
 local Combat = require(ReplicatedStorage.Shared.Config.Combat)
 local PortalRegistry = require(ReplicatedStorage.Shared.PortalRegistry)
 local PortalShots = require(ReplicatedStorage.Shared.PortalShots)
+local Pose = require(ReplicatedStorage.Shared.AvatarPose)
+local avatar = require(ReplicatedStorage.Shared.Config.Avatar)
 type Weapon = Combat.Weapon
 type Projectile = Ballistics.Projectile
 local Sculta = require(script.Parent.Sculta)
@@ -633,7 +635,14 @@ local function observe(
 		local facing = if typeof(aim) == "Vector3" and aim.Magnitude > 0.5
 			then aim
 			else root.CFrame.LookVector
-		state.model:PivotTo(lookAlong(torso.Position, facing) * CFrame.new(tuning.hold.grip))
+		local clock = ReplicatedStorage:FindFirstChild("CombatClock")
+		local now: number = if clock then (clock:GetAttribute("Time") :: number?) or time() else time()
+		local reload = ((weaponAttribute(root, "CombatReloadUntil") or 0) - now) / weapon.reloadTime
+		local drawing = ((weaponAttribute(root, "CombatEquipUntil") or 0) - now) / weapon.equipTime
+		local firedAt = (weaponAttribute(root, "CombatNextFire") or 0) - 60 / weapon.rpm
+		local kick = if shot > 0 then 1 - (now - firedAt) / avatar.kickDuration else 0
+		local hold = Pose.hold(reload, drawing, kick, weaponAttribute(root, "CombatADS") == true)
+		state.model:PivotTo(lookAlong(torso.Position, facing) * CFrame.new(tuning.hold.grip) * hold)
 		muzzle = state.muzzle.WorldPosition
 		local grip = state.model.PrimaryPart
 		if grip then
