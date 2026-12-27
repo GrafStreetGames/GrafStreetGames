@@ -1,7 +1,7 @@
 --!strict
 -- The layers of the air (Config/SkyTraffic): craft on two lanes high over the streets, an airship far out, steam off
 -- roof vents and small lights deep in the rifts. Cosmetic and client only. Places come from the server's clock, so
--- everybody sees the same. Reduced motion and low quality show half of the craft without streaks or blinking.
+-- everybody sees the same. Reduced motion and low quality show 6 of the 10 craft, without streaks or blinking.
 local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -78,8 +78,8 @@ local function vent(at: Vector3)
 	puffs.Color = ColorSequence.new(Color3.fromRGB(226, 222, 218))
 	puffs.LightInfluence = 0.85
 	puffs.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.55),
-		NumberSequenceKeypoint.new(0.5, 0.75),
+		NumberSequenceKeypoint.new(0, 0.4),
+		NumberSequenceKeypoint.new(0.5, 0.68),
 		NumberSequenceKeypoint.new(1, 1),
 	})
 	puffs.Parent = mouth
