@@ -87,6 +87,9 @@ type Rig = {
 	tuck: number,
 	tuckUntil: number,
 	tuckSide: number,
+	-- The wall being run on and how far the eye is from what stands out of it.
+	wallNormal: Vector3?,
+	wallReach: number,
 	aim: number,
 	follow: CFrame,
 }
@@ -297,6 +300,8 @@ local function equip(camera: Camera, root: BasePart, weapon: Weapon): Rig?
 		tuck = 0,
 		tuckUntil = 0,
 		tuckSide = 1,
+		wallNormal = nil,
+		wallReach = 0,
 		follow = camera:GetRenderCFrame().Rotation,
 	}
 end
@@ -340,6 +345,46 @@ local function updateAim(rig: Rig, target: number, zoom: number, dt: number, swa
 	rig.lastSensitivity = UserInputService.MouseDeltaSensitivity
 end
 
+-- The wall beside the runner, as far out as anything on it gets between just behind the eye and past
+-- the muzzle. Comes in at once and goes back slowly.
+local function beside(rig: Rig, view: CFrame, normal: Vector3, dt: number): Arms.Wall?
+	local flat = view.LookVector - Vector3.yAxis * view.LookVector.Y
+	local along = flat - normal * flat:Dot(normal)
+	along = if along.Magnitude > 0.1 then along.Unit else normal:Cross(Vector3.yAxis)
+	local exclude: { Instance } = { rig.root.Parent :: Instance, rig.camera :: Instance }
+	local nearest = 3
+	for _, ahead in { -0.2, 0.8, 1.8, 2.8 } do
+		for _, below in { 0.2, 1.1 } do
+			local from = view.Position + along * ahead - Vector3.yAxis * below
+			local hit = Traversal.Surface(from, -normal * 3, exclude)
+			if hit then
+				nearest = math.min(nearest, hit.Distance)
+			end
+		end
+	end
+	rig.wallReach = math.min(nearest, rig.wallReach + 6 * dt)
+	return { normal = normal, plane = view.Position:Dot(normal) - rig.wallReach + 0.02 }
+end
+
+-- How far the gun has to move out of the wall.
+local function sunk(rig: Rig, wall: Arms.Wall): number
+	local low = math.huge
+	for _, part in rig.model:GetDescendants() do
+		if
+			part:IsA("BasePart")
+			and part.Transparency < 1
+			and part.Name ~= "Sleeve"
+			and part.Name ~= "Cuff"
+			and part.Parent
+			and part.Parent.Name ~= "SupportHand"
+			and part.Parent.Name ~= "TriggerHand"
+		then
+			low = math.min(low, Arms.lowest(part.CFrame, part.Size, wall.normal))
+		end
+	end
+	return math.clamp(wall.plane - low, 0, 1.2)
+end
+
 -- Where the free hand rests on a wall to the left, palm to it.
 local function wallTouch(rig: Rig, view: CFrame, normal: Vector3): CFrame?
 	local flat = Vector3.new(view.LookVector.X, 0, view.LookVector.Z)
@@ -354,7 +399,8 @@ local function wallTouch(rig: Rig, view: CFrame, normal: Vector3): CFrame?
 	if not hit then
 		return nil
 	end
-	return CFrame.lookAlong(hit.Position + normal * 0.18, along + Vector3.yAxis * 0.35, -Vector3.yAxis)
+	local turn = CFrame.lookAlong(Vector3.zero, along + Vector3.yAxis * 0.35, -Vector3.yAxis)
+	return Arms.rest(rig.arms, turn, hit.Position, normal)
 end
 
 local function motion(rig: Rig, view: CFrame, dt: number): CFrame
@@ -627,6 +673,25 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 	for part, rest in rig.action do
 		part.CFrame = action * rest
 	end
+	-- Nothing of the gun or the arms goes into the wall being run on.
+	local wall: Arms.Wall? = nil
+	if mode == "WallRun" and typeof(normal) == "Vector3" and normal.Magnitude > 0.5 then
+		rig.wallNormal = normal.Unit
+	end
+	if now < rig.tuckUntil and rig.wallNormal then
+		wall = beside(rig, view, rig.wallNormal, dt)
+	else
+		rig.wallNormal, rig.wallReach = nil, 0
+	end
+	if wall then
+		local shift = wall.normal * sunk(rig, wall)
+		if shift.Magnitude > 0 then
+			pivot += shift
+			mag += shift
+			action += shift
+			rig.model:PivotTo(rig.model:GetPivot() + shift)
+		end
+	end
 	-- The hand leaves the gun only when nothing else needs it.
 	local free = not aiming
 		and reloadEnd <= now
@@ -659,7 +724,8 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 		math.clamp(rig.inspection, 0, 1),
 		if rig.touchPose then view * rig.touchPose else nil,
 		ease(0, 1, rig.touch),
-		if rig.tuckSide < 0 then 0.45 * out else 0
+		if rig.tuckSide < 0 then 0.45 * out else 0,
+		wall
 	)
 	GadgetGesture.step(root, rig.arms, view, rig.model)
 	return rig.muzzle.WorldPosition
