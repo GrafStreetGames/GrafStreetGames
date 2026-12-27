@@ -137,7 +137,7 @@ return function(k: Kit.Kit)
 				1.6,
 				6.8,
 				Shared.RUST,
-				{ material = "CorrodedMetal", solid = false }
+				{ material = "Metal", solid = false }
 			)
 			on(
 				"UnderWalls",
@@ -284,7 +284,7 @@ return function(k: Kit.Kit)
 					0.25 + p * 0.12,
 					3,
 					Shared.PATCH[(i + p) % 4 + 1],
-					{ material = "CorrodedMetal", solid = false }
+					{ material = "Metal", solid = false }
 				)
 			end
 		else
@@ -343,7 +343,7 @@ return function(k: Kit.Kit)
 				0.2,
 				7,
 				Shared.PATCH[i % 4 + 1],
-				{ material = "CorrodedMetal", solid = false }
+				{ material = "Metal", solid = false }
 			)
 		end
 		on("Glow", "kerb line", front2, mid, 0, -0.9, -0.7, 0, 0.2, 6.6, Shared.ORANGE, GLOW)
@@ -356,12 +356,12 @@ return function(k: Kit.Kit)
 		end)
 	end
 
+	-- The rift is a deadly drop beside the running routes: a solid parapet 3 studs high all round it, lit on top.
 	for _, d in { 150, 177 } do
-		curve("Edges", "rift edge", d, d + 3, -1.4, 0.5, 0, 360, 3, Shared.CONCRETE, nil, function(mid)
+		curve("Edges", "rift edge", d, d + 2, -1.4, 3, 0, 360, 3, Shared.CONCRETE, nil, function(mid)
 			return not rift(165 * cos(rad(mid)), 165 * sin(rad(mid)))
 		end)
-		-- A long unbroken light rail shows where one can fall.
-		curve("Glow", "rift line", d + 1.2, d + 1.7, 0.5, 0.68, 0, 360, 3, Shared.PALE, GLOW, function(mid)
+		curve("Glow", "rift line", d + 0.8, d + 1.2, 3.05, 3.22, 0, 360, 3, Shared.PALE, GLOW, function(mid)
 			return not rift(165 * cos(rad(mid)), 165 * sin(rad(mid)))
 		end)
 	end
@@ -369,8 +369,8 @@ return function(k: Kit.Kit)
 		part(
 			"Edges",
 			"rift edge",
-			{ 30, 2, 3 },
-			CF.new(165 * cos(rad(a)), -0.38, 165 * sin(rad(a))) * CF.Angles(0, -rad(a), 0),
+			{ 30, 4.34, 2 },
+			CF.new(165 * cos(rad(a)), 0.8, 165 * sin(rad(a))) * CF.Angles(0, -rad(a), 0),
 			Shared.CONCRETE,
 			{}
 		)

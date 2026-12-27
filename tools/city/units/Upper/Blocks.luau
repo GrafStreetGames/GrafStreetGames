@@ -809,7 +809,7 @@ return function(k: Kit.Kit)
 								"bed foot",
 								a - 5.2,
 								a + 5.2,
-								UP - 0.07,
+								UP - 0.03,
 								UP + 0.9 + j,
 								6,
 								9.2,

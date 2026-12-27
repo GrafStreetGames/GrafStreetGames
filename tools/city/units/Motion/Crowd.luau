@@ -2,6 +2,7 @@
 -- Where the people are: strolling along shop fronts and round the terraces, talking by the doors, looking into windows,
 -- sitting on benches and drinking at counters. Never in the open ground between the bases, the stairs, the gates and the
 -- objectives: every lane and spot is checked here against the finished map. They flee into the doors (see Walkers).
+local Gatherings = require("./Gatherings")
 local Kit = require("../../kit")
 local Layout = require("../../layout")
 local Person = require("./Person")
@@ -364,6 +365,13 @@ return function(k: Kit.Kit, site: Site.Site)
 			end
 		end
 	end
+	Gatherings(k, site, {
+		allowed = allowed,
+		free = free,
+		open = open,
+		near = near,
+		spare = spare,
+	})
 	print(
 		`  people: {number} ({#doors} doors, {#lanes} lanes, {sat} sitting, {drinking} drinking, {talks} talks, {lookers} looking, {doorless} with no door)`
 	)

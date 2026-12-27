@@ -10,6 +10,8 @@ local Workspace = game:GetService("Workspace")
 local Ambience = require("./Ambience")
 local Config =
 	require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("CityMotion"))
+local Crowd = require("./Crowd")
+local Drones = require("./Drones")
 local Group = require("./Group")
 local Gunfire = require("./Gunfire")
 local Shuttles = require("./Shuttles")
@@ -55,6 +57,8 @@ end
 Shuttles.start()
 Walkers.start()
 Ambience.start()
+Crowd.start()
+Drones.start()
 
 -- Average script time of a frame in milliseconds, written on the script once a second, to be read while testing.
 local spent, frames, since = 0, 0, os.clock()
@@ -125,7 +129,9 @@ RunService.PreRender:Connect(function(step: number)
 	debug.profilebegin("CityLife")
 	Shuttles.step()
 	Gunfire.step()
+	Crowd.step(step)
 	Walkers.step(step)
+	Drones.step()
 	Ambience.step(step)
 	debug.profileend()
 	spent += os.clock() - before

@@ -61,6 +61,9 @@ type Walker = {
 	parts: { BasePart },
 	offsets: { CFrame }, -- as if standing straight
 	joints: { string },
+	-- What was written last, so that a joint that holds still costs nothing.
+	whole: CFrame?,
+	written: { [string]: CFrame },
 }
 
 local walkers: { Walker } = {}
@@ -143,6 +146,7 @@ local function take(walker: Walker, item: Instance)
 		table.insert(walker.parts, item)
 		table.insert(walker.offsets, baked:Inverse() * walker.pivot:ToObjectSpace(bases[item]))
 		table.insert(walker.joints, item.Name)
+		walker.whole = nil -- it stands where it was baked: write everything again
 		item.Transparency = if walker.state == "inside" then 1 else clear[item]
 	end
 end
@@ -200,6 +204,7 @@ local function add(root: Instance)
 		parts = {},
 		offsets = {},
 		joints = {},
+		written = {},
 	}
 	walker.hold = root:GetAttribute("Hold") == true
 	table.insert(walkers, walker)
@@ -316,7 +321,8 @@ end
 
 -- What someone does who stays in one place.
 local function idle(walker: Walker, p: Angles, t: number)
-	p.roll = math.sin(t * 0.55) * 2.5
+	-- Those who stay keep the body still: only head and arms move, which is what one sees.
+	p.roll = if walker.speed == 0 then 0 else math.sin(t * 0.55) * 2.5
 	if walker.task == "talk" then
 		local mine = smooth(math.sin(t * 0.8) * 2 + 0.4) -- whose turn it is to speak
 		p.armR += mine * (26 + math.sin(t * 3.1) * 12)
@@ -523,7 +529,12 @@ function Walkers.step(step: number)
 			continue
 		end
 		local far = (walker.place - eye).Magnitude
-		if far > Config.range or (far > Config.near and (frame + at) % 3 ~= 0) then
+		local resting = walker.speed == 0 and walker.state == "calm" and walker.until_ < clock
+		local every = if far > Config.near then 3 else 1
+		if resting then
+			every = if far > Config.calmNear then 4 else 2
+		end
+		if far > Config.range or (frame + at) % every ~= 0 then
 			continue
 		end
 		if #partList > 0 and #partList + #walker.parts > Config.partsPerFrame then
@@ -533,10 +544,19 @@ function Walkers.step(step: number)
 		local whole, p = posed(walker, now, clock)
 		walker.place = whole.Position
 		local joints = frames(walker.size, p)
+		local moved = whole ~= walker.whole
+		walker.whole = whole
+		local written = walker.written
 		for i, part in walker.parts do
-			local joint = joints[walker.joints[i]]
-			table.insert(partList, part)
-			table.insert(cframeList, whole * (joint or joints.torso) * walker.offsets[i])
+			local name = walker.joints[i]
+			local joint = joints[name] or joints.torso
+			if moved or joint ~= written[name] then
+				table.insert(partList, part)
+				table.insert(cframeList, whole * joint * walker.offsets[i])
+			end
+		end
+		for name, joint in joints do
+			written[name] = joint
 		end
 	end
 	if #partList > 0 then

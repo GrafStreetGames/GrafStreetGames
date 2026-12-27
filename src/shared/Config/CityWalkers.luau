@@ -9,6 +9,7 @@ CityWalkers.tag = "CityWalker"
 CityWalkers.range = 300 -- studs from the camera beyond which they stand still
 CityWalkers.near = 140 -- closer: every frame; farther: every third
 CityWalkers.partsPerFrame = 900
+CityWalkers.calmNear = 40 -- those who stay and are farther than this move every other frame
 CityWalkers.stride = 2.4 -- studs walked for one step of each leg
 
 -- Heights of the joints above the feet, and how far to the side, for a person of size 1.
@@ -29,5 +30,29 @@ CityWalkers.runSpeed = 17
 CityWalkers.hideSeconds = 8 -- shortest stay inside a shop after the last fright
 CityWalkers.duck = 1.3 -- studs those with nowhere to go bend down
 CityWalkers.shotsPerSecond = 5 -- the most shots that are listened to
+
+-- The gatherings (./Crowd): the bake marks far more places than are ever filled, and each client fills those round its
+-- camera. So the streets are busy where one looks, without that many people in the place.
+CityWalkers.crowd = {
+	full = 150, -- studs: groups this near are whole, moving people
+	drop = 185, -- and stay so until this far away
+	most = 46, -- whole people at once
+	far = 520, -- beyond `full`, out to here: simple standing figures
+	mostFar = 200,
+	buildPerFrame = 2, -- whole people built in one frame
+	farPerFrame = 6,
+	aside = 1.6, -- a group beside the view counts as this much farther away
+	behind = 2.8, -- and one behind the camera
+	think = 0.25, -- seconds between two choices
+}
+CityWalkers.farCoats = {
+	{ 176, 214, 190 },
+	{ 242, 190, 160 },
+	{ 214, 190, 120 },
+	{ 232, 170, 178 },
+	{ 144, 184, 208 },
+	{ 238, 226, 198 },
+	{ 206, 130, 106 },
+}
 
 return CityWalkers
