@@ -1,0 +1,135 @@
+{
+  "name": "GrafStreetGames",
+  "emitLegacyScripts": false,
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Simulation": {
+        "$path": "src/simulation"
+      },
+      "Shared": {
+        "$path": "src/shared"
+      },
+      "Client": {
+        "$path": "src/client"
+      },
+      "Assets": {
+        "$className": "Folder",
+        "characters": {
+          "$path": "assets/characters"
+        },
+        "props": {
+          "$path": "assets/props"
+        },
+        "ui": {
+          "$path": "assets/ui"
+        },
+        "vfx": {
+          "$path": "assets/vfx"
+        },
+        "weapons": {
+          "$path": "assets/weapons"
+        }
+      }
+    },
+    "ServerScriptService": {
+      "Server": {
+        "$path": "src/server"
+      }
+    },
+    "Workspace": {
+      "$properties": {
+        "AuthorityMode": "Server",
+        "StreamingEnabled": true
+      },
+      "KeepsCombatRangeOut": {
+        "$className": "Part",
+        "$properties": {
+          "Anchored": true,
+          "CanCollide": false,
+          "CanQuery": false,
+          "CanTouch": false,
+          "Transparency": 1,
+          "Size": [
+            1,
+            1,
+            1
+          ],
+          "Position": [
+            0,
+            -400,
+            0
+          ]
+        }
+      },
+      "SignsStage": {
+        "$path": {
+          "optional": "build/signs-stage.rbxm"
+        }
+      }
+    },
+    "Lighting": {
+      "$properties": {
+        "Technology": "Future",
+        "LightingStyle": "Realistic",
+        "PrioritizeLightingQuality": true,
+        "GlobalShadows": true,
+        "ClockTime": 14.4,
+        "GeographicLatitude": 20,
+        "Brightness": 2.6,
+        "Ambient": [
+          0.42,
+          0.4,
+          0.46
+        ],
+        "OutdoorAmbient": [
+          0.56,
+          0.54,
+          0.54
+        ],
+        "EnvironmentDiffuseScale": 0.25,
+        "EnvironmentSpecularScale": 0.4,
+        "ExposureCompensation": 0,
+        "ShadowSoftness": 0.15,
+        "FogColor": [
+          0.72,
+          0.8,
+          0.88
+        ],
+        "FogStart": 250,
+        "FogEnd": 2200,
+        "ColorShift_Top": [
+          0.1,
+          0.06,
+          0
+        ]
+      },
+      "Sky": {
+        "$className": "Sky",
+        "$properties": {
+          "StarCount": 0,
+          "CelestialBodiesShown": false
+        }
+      },
+      "Bloom": {
+        "$className": "BloomEffect",
+        "$properties": {
+          "Intensity": 0.3,
+          "Size": 20,
+          "Threshold": 1.6
+        }
+      },
+      "ColorCorrection": {
+        "$className": "ColorCorrectionEffect",
+        "$properties": {
+          "Brightness": 0,
+          "Contrast": 0.06,
+          "Saturation": 0.08
+        }
+      }
+    }
+  },
+  "globIgnorePaths": [
+    "src/server/Match/**"
+  ]
+}

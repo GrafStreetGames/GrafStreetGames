@@ -22,6 +22,7 @@ local STEPS = {
 	{ "map", "lune", { "run", "map-check" } },
 	{ "destruction map contract", "lune", { "run", "destruction-check" } },
 	{ "destruction contract tests", "lune", { "run", "test-destruction-check" } },
+	{ "signs and rails", "lune", { "run", "test-signs" } },
 	{ "build", "rojo", { "build", "--output", "build/check.rbxl" } },
 	{ "sourcemap", "rojo", { "sourcemap", "--include-non-scripts", "--output", "sourcemap.json" } },
 	{
