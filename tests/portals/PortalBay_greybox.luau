@@ -6,14 +6,14 @@
 --   * Around it the wall steps OUT towards the player in thin layers, so the energy sits at the back of a recess.
 --   * Nothing covers the oval opening, 6.5 by 9, and nothing stands in the 4 studs in front of it.
 --   * The sill is level with the floor outside, so nobody trips on the way in.
---   * The light line is cool white. Violet comes only from the portal itself.
+--   * The light line is a dim cool white, so the portal stays the brightest thing. Violet comes only from the portal itself.
 
 local CollectionService = game:GetService("CollectionService")
 
 local PANEL = Vector2.new(9, 11)
 -- Each layer: how much wider the hole is than the last one on each side, and how far the layer stands out.
 local LAYERS = { { 0, 0.5 }, { 0.5, 0.5 }, { 0.5, 0.6 }, { 0.75, 0.6 } }
-local LINE = Color3.fromRGB(190, 225, 240)
+local LINE = Color3.fromRGB(105, 125, 135)
 local TRIM = Color3.fromRGB(92, 98, 108)
 
 -- `foot` is on the building's face at floor level, looking out. The bay stands in front of the face.

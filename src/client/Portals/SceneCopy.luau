@@ -169,6 +169,11 @@ local function remoteness(item: Scenery, exit: CFrame): number?
 	return if value < PortalView.Detail then value else nil
 end
 
+-- With streaming, the place an exit is at may not have reached this client yet. Its wall tells.
+local function isLoaded(exit: CFrame): boolean
+	return #workspace:GetPartBoundsInBox(exit, Vector3.new(4, 4, 1)) > 0
+end
+
 -- `targets` are the ViewportFrames to fill.
 function SceneCopy.new(targets: { ViewportFrame }): SceneCopy
 	local self = setmetatable(
@@ -490,7 +495,7 @@ function SceneCopy._build(self: SceneCopy)
 		if view.exit and not view.ready and not view.mustChoose then
 			budget = PortalView.CopyTimeWaiting
 			work(index, view.enough)
-			view.ready = #view.queue <= view.enough and next(self.pending) == nil
+			view.ready = #view.queue <= view.enough and next(self.pending) == nil and isLoaded(view.exit)
 		end
 	end
 	for index in self.views do

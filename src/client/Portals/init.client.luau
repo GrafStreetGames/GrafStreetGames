@@ -53,6 +53,8 @@ local assigned: { BasePart | false } = table.create(#windows, false) -- which po
 
 -- The server's answer can differ from a predicted placement by rounding. That is not a new portal.
 local SAME_PLACE = 1e-3
+-- Further than the disc stands off the wall, plus what a fast player covers in a frame.
+local PASSING_DEPTH = 3
 
 local SIGHT_POINTS = {
 	Vector2.zero,
@@ -183,6 +185,12 @@ local function findCandidates(portals: { PortalRegistry.PlacedPortal }, camera: 
 	return candidates
 end
 
+-- Whether the eye is passing through an opening, on either side of it.
+local function isInside(portal: PortalRegistry.PlacedPortal, eye: Vector3): boolean
+	local at = portal.cframe:PointToObjectSpace(eye)
+	return math.abs(at.Z) < PASSING_DEPTH and (at.X / portal.size.X) ^ 2 + (at.Y / portal.size.Y) ^ 2 < 0.25
+end
+
 local function updateWindows(portals: { PortalRegistry.PlacedPortal }, deltaTime: number)
 	if not scene then
 		return
@@ -233,6 +241,14 @@ local function updateWindows(portals: { PortalRegistry.PlacedPortal }, deltaTime
 		local step = deltaTime / PortalView.CoverTime
 		visual.cover = math.clamp(visual.cover + (if clear[part] then -step else step), 0, 1)
 		visual.look.setCover(visual.cover)
+	end
+	-- A player comes out through the exit's disc, which has no window when other portals took them all.
+	for _, portal in portals do
+		local visual = shown[portal.part]
+		if portal.exit and visual and isInside(portal, workspace.CurrentCamera.CFrame.Position) then
+			visual.cover = 0
+			visual.look.setCover(0)
+		end
 	end
 end
 
