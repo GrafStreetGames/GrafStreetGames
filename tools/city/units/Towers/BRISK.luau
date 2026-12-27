@@ -26,8 +26,8 @@ return function(k: Kit.Kit, t: Layout.Tower)
 	Family.stack(k, t, core, {
 		{ top = 210, inset = { 0, 0, 0, 0 }, slot = true },
 		{ top = 262, inset = { 0, 6, 0, 6 }, slot = true },
-		{ top = 300, inset = { 5, 8, 5, 8 } },
-	}, c.glow, 5, "+z")
+		{ top = 300, inset = { 5, 8, 0, 8 } },
+	}, c.glow, 5, "+x")
 	for n, x in { -49, 49 } do
 		Tech.roof(k, cx + x - 6, Family.ROOF, cz - 30, cx + x + 6, cz + 28, n)
 	end
@@ -114,7 +114,7 @@ return function(k: Kit.Kit, t: Layout.Tower)
 		k.part(sail, "sail tip", { 2.4, 2.4, 2.4 }, foot * CF.new(0, high + 1, 0), c.glow, Common.LINE)
 	end
 	-- A lit edge under the roof, and the one picture sign, towards the north for the south tower.
-	local top = Family.inset(core, { 5, 8, 5, 8 })
+	local top = Family.inset(core, { 5, 8, 0, 8 })
 	for _, side in { "+x", "-x", "+z", "-z" } do
 		local frame, half = Common.face(k, top, side)
 		Common.put(k, frame)(

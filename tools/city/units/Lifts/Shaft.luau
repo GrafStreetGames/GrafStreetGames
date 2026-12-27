@@ -1,0 +1,480 @@
+--!strict
+-- The four tower lifts, last of the pieces: cuts their shafts, the hall under each and the open gallery out of what
+-- the other pieces built, then puts in the shaft, the car, the doors, the gallery and the roof.
+local Config = require("../../../../src/shared/Config/Lifts")
+local Kit = require("../../kit")
+local Layout = require("../../layout")
+
+local DARK, EDGE, PALE, FLOOR = { 42, 44, 50 }, { 68, 70, 76 }, { 150, 150, 154 }, { 164, 162, 156 }
+local GLASS = { 120, 150, 170 }
+local ACCENT: { [string]: { number } } = {
+	ORVANE = { 140, 205, 245 },
+	TESSUM = { 196, 112, 34 },
+	KALLUM = { 235, 96, 60 },
+	BRISK = { 92, 176, 66 },
+}
+
+return function(k: Kit.Kit)
+	local r, V, CF, C = k.r, k.V, k.CF, k.C
+
+	-- Takes the box lo..hi out of every axis-aligned part built before. `keep` spares a part by name.
+	local function carve(lo: any, hi: any, keep: string?)
+		local found = {}
+		for _, item in k.unit.Parent:GetDescendants() do
+			if item:IsA("BasePart") and not item:IsDescendantOf(k.unit) and item.Name ~= keep then
+				table.insert(found, item)
+			end
+		end
+		for _, item in found do
+			local cf, size = item.CFrame, item.Size
+			local x, y, z = cf.RightVector, cf.UpVector, cf.LookVector
+			local half = V.new(
+				math.abs(x.X) * size.X + math.abs(y.X) * size.Y + math.abs(z.X) * size.Z,
+				math.abs(x.Y) * size.X + math.abs(y.Y) * size.Y + math.abs(z.Y) * size.Z,
+				math.abs(x.Z) * size.X + math.abs(y.Z) * size.Y + math.abs(z.Z) * size.Z
+			) / 2
+			local a = { cf.Position.X - half.X, cf.Position.Y - half.Y, cf.Position.Z - half.Z }
+			local b = { cf.Position.X + half.X, cf.Position.Y + half.Y, cf.Position.Z + half.Z }
+			local from, to = { lo.X, lo.Y, lo.Z }, { hi.X, hi.Y, hi.Z }
+			local over = true
+			for i = 1, 3 do
+				if a[i] >= to[i] - 0.02 or b[i] <= from[i] + 0.02 then
+					over = false
+				end
+			end
+			if not over then
+				continue
+			end
+			local straight = true
+			for _, v in { x, y, z } do
+				if math.max(math.abs(v.X), math.abs(v.Y), math.abs(v.Z)) < 0.999 then
+					straight = false
+				end
+			end
+			if not straight or not item:IsA("Part") or item.Shape ~= r.Enum.PartType.Block then
+				-- A slanted or round thing that reaches in goes as a whole if nothing can stand on it.
+				if item.CanCollide then
+					print(`  lifts: {item:GetFullName()} reaches into a shaft and was left`)
+				else
+					item:Destroy()
+				end
+				continue
+			end
+			local rest = {}
+			for i = 1, 3 do
+				if a[i] < from[i] then
+					local top = table.clone(b)
+					top[i] = from[i]
+					table.insert(rest, { table.clone(a), top })
+					a[i] = from[i]
+				end
+				if b[i] > to[i] then
+					local bottom = table.clone(a)
+					bottom[i] = to[i]
+					table.insert(rest, { bottom, table.clone(b) })
+					b[i] = to[i]
+				end
+			end
+			for _, piece in rest do
+				local p, q = piece[1], piece[2]
+				local whole = V.new(q[1] - p[1], q[2] - p[2], q[3] - p[3])
+				if math.min(whole.X, whole.Y, whole.Z) < 0.05 then
+					continue
+				end
+				local made = item:Clone()
+				made.Size = V.new(
+					math.abs(x.X) * whole.X + math.abs(x.Y) * whole.Y + math.abs(x.Z) * whole.Z,
+					math.abs(y.X) * whole.X + math.abs(y.Y) * whole.Y + math.abs(y.Z) * whole.Z,
+					math.abs(z.X) * whole.X + math.abs(z.Y) * whole.Y + math.abs(z.Z) * whole.Z
+				)
+				made.CFrame = cf.Rotation + V.new((p[1] + q[1]) / 2, (p[2] + q[2]) / 2, (p[3] + q[3]) / 2)
+				made.Parent = item.Parent
+			end
+			item:Destroy()
+		end
+	end
+
+	for _, t in Layout.towers do
+		local set = (Config.towers :: any)[t.name]
+		local stops = Config.stops(t.name)
+		local accent = ACCENT[t.name]
+		local side = set.side
+		local cx, cz = (t.box[1] + t.box[3]) / 2, (t.box[2] + t.box[4]) / 2
+		local mx = cx + side * set.at
+		local H, D = Config.hole, Config.doorHalf
+		local roof, gallery = set.roof, set.gallery
+		local top = roof + Config.height + 2
+
+		-- The shaft stands this far out from the middle of the tower; the rectangle of the roof is the tower's own.
+		local inset = 14
+		local rx0, rx1 = t.box[1] + inset, t.box[3] - inset
+		local rz0, rz1 = t.box[2] + inset, t.box[4] - inset
+		if t.name == "ORVANE" then
+			rx0, rz0, rz1 = rx0 + 7, rz0 + 7, rz1 - 7
+		elseif t.name == "KALLUM" then
+			rx1, rz0, rz1 = rx1 - 8, rz0 + 11, rz1
+		elseif t.name == "BRISK" then
+			rx0, rz0, rz1 = rx0 + 5, rz0 + 8, rz1 - 8
+		else
+			rx1 = cx - 10
+		end
+		if t.name == "KALLUM" then
+			rz0, rz1 = t.box[2] + inset + 11, t.box[4] - inset
+		end
+
+		-- The gallery and the roof deck first, then the hall and the shaft through everything.
+		carve(V.new(rx0, gallery - 2, rz0), V.new(rx1, roof, rz1), "corner")
+		-- The hall under the tower: along the outer side of the shaft, out to the notch or the tower's edge.
+		local way = if cz < 0 then -1 else 1
+		local edge = if way < 0 then t.box[2] else t.box[4]
+		if t.notch then
+			edge = if way < 0 then t.notch[4] else t.notch[2]
+		end
+		-- TESSUM's notch and BRISK's lie towards the middle of the map, so their halls run that way.
+		if t.notch then
+			way = -way
+		end
+		local hx0, hx1 = mx + side * H, mx + side * (H + 12)
+		hx0, hx1 = math.min(hx0, hx1), math.max(hx0, hx1)
+		local back = cz - way * H
+		local hz0, hz1 = math.min(back, edge), math.max(back, edge)
+		carve(V.new(hx0, 1, hz0), V.new(hx1, 12, hz1))
+		carve(V.new(mx - H, 0, cz - H), V.new(mx + H, top, cz + H))
+
+		local function box(name, x0, y0, z0, x1, y1, z1, rgb, material: string?, solid: boolean?)
+			return k.box(
+				"Lifts",
+				name,
+				math.min(x0, x1),
+				y0,
+				math.min(z0, z1),
+				math.max(x0, x1),
+				y1,
+				math.max(z0, z1),
+				rgb,
+				{
+					material = material or "Metal",
+					solid = solid,
+					far = true,
+				}
+			)
+		end
+		local function glow(name, x0, y0, z0, x1, y1, z1, rgb)
+			local made = box(name, x0, y0, z0, x1, y1, z1, rgb or accent, "Neon", false)
+			made.CastShadow = false
+			return made
+		end
+		local function lamp(x, y, z, rgb)
+			k.light(glow("lift lamp", x - 1.5, y, z - 1.5, x + 1.5, y + 0.3, z + 1.5, rgb), rgb, 32, 1)
+		end
+
+		-- The hall: floor, a ramp at the mouth, two fins that break the view through it, two light lines.
+		box("lift hall floor", hx0, 0, hz0, hx1, 1, hz1, EDGE, "Concrete")
+		local mouth = CF.lookAt(
+			V.new((hx0 + hx1) / 2, 0.5, edge + way * 2),
+			V.new((hx0 + hx1) / 2, 0.5, edge + way * 9)
+		)
+		k.part(
+			"Lifts",
+			"lift hall ramp",
+			{ hx1 - hx0, 1, 4 },
+			mouth,
+			EDGE,
+			{ class = "WedgePart", far = true }
+		)
+		local long = math.abs(edge - cz)
+		for index, share in { 0.4, 0.7 } do
+			local z = cz + way * (long * share + 2)
+			local from = if index == 1 then hx0 else hx1
+			local to = from + (if index == 1 then 6 else -6)
+			box("lift hall fin", from, 1, z - 0.6, to, 12, z + 0.6, DARK)
+		end
+		for _, x in { hx0 + 0.15, hx1 - 0.15 } do
+			glow("lift hall line", x - 0.15, 9, hz0 + 0.5, x + 0.15, 9.4, hz1 - 0.5)
+		end
+		lamp((hx0 + hx1) / 2, 11.6, cz, accent)
+
+		-- The shaft: glass between frames, open for a door at each stop, and two light lines up its height.
+		local outer, innerX = mx + side * H, mx - side * H
+		local function wall(x0, z0, x1, z1, y0, y1)
+			if y1 - y0 > 0.05 then
+				local made = box("lift shaft", x0, y0, z0, x1, y1, z1, GLASS, "Glass")
+				made.Transparency, made.CastShadow = 0.7, false
+				made.CollisionGroup = Config.group
+			end
+		end
+		for _, e in { -1, 1 } do
+			local z = cz + e * H
+			wall(mx - H, z - e * 0.3, mx + H, z, 0, top)
+			for _, x in { mx - H + 0.3, mx + H - 0.3 } do
+				box("lift frame", x - 0.35, 0, z - e * 0.7, x + 0.35, top, z, DARK, "Metal", false)
+			end
+			glow("lift line", mx - 0.2, 1, z - e * 0.45, mx + 0.2, top, z - e * 0.3)
+		end
+		box("lift head", mx - H - 0.5, top, cz - H - 0.5, mx + H + 0.5, top + 1.2, cz + H + 0.5, DARK)
+		glow(
+			"lift head light",
+			mx - H - 0.52,
+			top + 0.3,
+			cz - H - 0.52,
+			mx + H + 0.52,
+			top + 0.7,
+			cz + H + 0.52
+		)
+
+		local model = r.Instance.new("Model")
+		model.Name = `Lift {t.name}`
+		model:SetAttribute("Lift", t.name)
+		model:AddTag(Config.tag)
+		model.ModelStreamingMode = r.Enum.ModelStreamingMode.Persistent
+		model.Parent = k.unit
+
+		for _, face in { "o", "i" } do
+			local x = if face == "o" then outer else innerX
+			local into = if x > mx then -1 else 1 -- towards the middle of the shaft
+			local open = {}
+			for index, y in stops do
+				if table.find(Config.doors[index], face) then
+					table.insert(open, { index = index, y = y })
+				end
+			end
+			for _, e in { -1, 1 } do
+				wall(x, cz + e * D, x + into * 0.3, cz + e * H, 0, top)
+			end
+			local low = 0
+			for _, stop in open do
+				local y = stop.y
+				wall(x, cz - D, x + into * 0.3, cz + D, low, y - 1)
+				box("lift sill", x, y - 1, cz - D, x + into * 0.3, y, cz + D, DARK)
+				low = y + Config.height
+				local door = box(
+					"lift door",
+					x + into * 0.05,
+					y,
+					cz - D,
+					x + into * 0.25,
+					y + Config.height,
+					cz + D,
+					GLASS,
+					"Glass"
+				)
+				door.Transparency, door.CastShadow, door.CollisionGroup = 0.55, false, Config.group
+				door:SetAttribute("LiftStop", stop.index)
+				door:SetAttribute("Home", door.CFrame)
+				door.Parent = model
+				local out = x - into * 0.5
+				for _, e in { -1, 1 } do
+					box(
+						"lift jamb",
+						x,
+						y,
+						cz + e * D,
+						out,
+						y + Config.height,
+						cz + e * (D + 0.7),
+						DARK,
+						"Metal",
+						false
+					)
+				end
+				glow("lift door light", x, y + Config.height, cz - D, out, y + Config.height + 0.6, cz + D)
+				-- The call post beside the door, off the way in.
+				local post = box(
+					"lift call",
+					out - into * 0.3,
+					y + 2.6,
+					cz + D + 0.9,
+					out,
+					y + 4.4,
+					cz + D + 1.9,
+					EDGE,
+					"Metal",
+					false
+				)
+				post:SetAttribute("LiftCall", stop.index)
+				post.Parent = model
+				glow(
+					"lift call light",
+					out - into * 0.42,
+					y + 3.6,
+					cz + D + 1.1,
+					out - into * 0.3,
+					y + 4.1,
+					cz + D + 1.7
+				)
+			end
+			wall(x, cz - D, x + into * 0.3, cz + D, low, top)
+		end
+
+		-- The car, parked at the street. Open towards the doors, glazed on the other two sides.
+		local y = stops[Config.street]
+		local h = Config.half
+		local function car(name, x0, y0, z0, x1, y1, z1, rgb, material: string?, solid: boolean?)
+			local made = box(name, x0, y0, z0, x1, y1, z1, rgb, material, solid)
+			made:SetAttribute("Home", made.CFrame)
+			made.Parent = model
+			return made
+		end
+		car("lift floor", mx - h, y - 1, cz - h, mx + h, y, cz + h, DARK, "DiamondPlate"):SetAttribute(
+			"LiftState",
+			true
+		)
+		car("lift roof", mx - h, y + Config.height, cz - h, mx + h, y + Config.height + 0.6, cz + h, DARK)
+		for _, sx in { -1, 1 } do
+			for _, sz in { -1, 1 } do
+				car(
+					"lift post",
+					mx + sx * h,
+					y,
+					cz + sz * h,
+					mx + sx * (h - 0.8),
+					y + Config.height,
+					cz + sz * (h - 0.8),
+					EDGE
+				)
+			end
+		end
+		for _, e in { -1, 1 } do
+			car("lift kick", mx - h + 0.8, y, cz + e * h, mx + h - 0.8, y + 1.5, cz + e * (h - 0.3), EDGE)
+			local pane = car(
+				"lift pane",
+				mx - h + 0.8,
+				y + 1.5,
+				cz + e * (h - 0.05),
+				mx + h - 0.8,
+				y + Config.height,
+				cz + e * (h - 0.2),
+				GLASS,
+				"Glass"
+			)
+			pane.Transparency, pane.CastShadow, pane.CollisionGroup = 0.75, false, Config.group
+			local band = car(
+				"lift band",
+				mx - h + 0.8,
+				y + 8.2,
+				cz + e * (h - 0.4),
+				mx + h - 0.8,
+				y + 8.7,
+				cz + e * (h - 0.25),
+				accent,
+				"Neon",
+				false
+			)
+			band.CastShadow = false
+		end
+		for _, b in { { "up", -1.6 }, { "down", 1.6 } } do
+			local u = b[2] :: number
+			local button = car(
+				"lift button",
+				mx + u - 0.6,
+				y + 3,
+				cz - h + 0.3,
+				mx + u + 0.6,
+				y + 4.2,
+				cz - h + 0.6,
+				accent,
+				"Neon",
+				false
+			)
+			button.CastShadow = false
+			button:SetAttribute("LiftButton", b[1])
+		end
+
+		-- The gallery, 12 clear: a floor, piers, a sill to crouch behind with wide gaps, and two stairs to the roof.
+		local rcx, rcz = (rx0 + rx1) / 2, (rz0 + rz1) / 2
+		local alongX = t.name ~= "TESSUM"
+		local holes = {}
+		for _, e in { -1, 1 } do
+			local low, dir, xs, zs
+			if alongX then
+				local z = cz + e * (if t.name == "KALLUM" then 16 else 18)
+				local d = -e
+				low, dir = { rcx - d * 14, z }, { d, 0 }
+				xs, zs = { rcx - 14, rcx + 14 }, { z - 5, z + 5 }
+			else
+				local x = rcx - 8
+				low, dir = { x, cz + e * 36 }, { 0, -e }
+				xs, zs =
+					{ x - 5, x + 5 }, { math.min(cz + e * 36, cz + e * 8), math.max(cz + e * 36, cz + e * 8) }
+			end
+			k.stair("lift stair", low, dir, gallery, roof - gallery, 28, 10, PALE, EDGE)
+			table.insert(holes, { xs[1], zs[1], xs[2], zs[2] })
+		end
+		table.insert(holes, { mx - H, cz - H, mx + H, cz + H })
+		-- A slab over the whole rectangle with the holes left out, in strips along x.
+		local function slab(name, y0, y1, without, rgb)
+			local cuts = { rz0, rz1 }
+			for _, hole in without do
+				table.insert(cuts, math.clamp(hole[2], rz0, rz1))
+				table.insert(cuts, math.clamp(hole[4], rz0, rz1))
+			end
+			table.sort(cuts)
+			for i = 1, #cuts - 1 do
+				local za, zb = cuts[i], cuts[i + 1]
+				if zb - za < 0.05 then
+					continue
+				end
+				local gaps = {}
+				for _, hole in without do
+					if hole[2] < zb - 0.01 and hole[4] > za + 0.01 then
+						table.insert(gaps, { hole[1], hole[3] })
+					end
+				end
+				table.sort(gaps, function(p, q)
+					return p[1] < q[1]
+				end)
+				local at = rx0
+				for _, gap in gaps do
+					if gap[1] - at > 0.05 then
+						box(name, at, y0, za, math.min(gap[1], rx1), y1, zb, rgb, "Concrete")
+					end
+					at = math.max(at, gap[2])
+				end
+				if rx1 - at > 0.05 then
+					box(name, at, y0, za, rx1, y1, zb, rgb, "Concrete")
+				end
+			end
+		end
+		slab("gallery floor", gallery - 2, gallery, { { mx - H, cz - H, mx + H, cz + H } }, FLOOR)
+		slab("roof deck", roof - 2.4, roof, holes, DARK)
+		for _, sx in { rx0 + 1.5, rx1 - 1.5 } do
+			for _, sz in { rz0 + 1.5, rz1 - 1.5, rcz } do
+				-- None where the shaft stands.
+				if math.abs(sx - mx) > H + 1.5 or math.abs(sz - cz) > H + 1.5 then
+					box("gallery pier", sx - 1.5, gallery, sz - 1.5, sx + 1.5, roof - 2.4, sz + 1.5, DARK)
+				end
+			end
+		end
+		-- The edge of the gallery and of the roof: cover, with two lit gaps on the roof for whoever wants to look down.
+		local function rim(name, y0, y1, deep, gaps: boolean)
+			for _, z in { rz0, rz1 } do
+				local into = if z == rz0 then deep else -deep
+				if gaps then
+					for _, run in { { rx0, rcx - 4 }, { rcx + 4, rx1 } } do
+						box(name, run[1], y0, z, run[2], y1, z + into, EDGE, "Concrete")
+					end
+					glow("lookout light", rcx - 4, y0, z + into, rcx + 4, y0 + 0.2, z + into * 1.2)
+				else
+					box(name, rx0, y0, z, rx1, y1, z + into, EDGE, "Concrete")
+				end
+			end
+			for _, x in { rx0, rx1 } do
+				local into = if x == rx0 then deep else -deep
+				local runs = { { rz0 + deep, rz1 - deep } }
+				if math.min(x, x + into) < mx + H and math.max(x, x + into) > mx - H then
+					runs = { { rz0 + deep, cz - H - 1 }, { cz + H + 1, rz1 - deep } }
+				end
+				for _, run in runs do
+					box(name, x, y0, run[1], x + into, y1, run[2], EDGE, "Concrete")
+				end
+			end
+		end
+		rim("gallery sill", gallery, gallery + 3, 1, false)
+		rim("roof parapet", roof, roof + 3.4, 3, true)
+		-- Two wing walls, so that whoever arrives is not seen from the whole roof.
+		for _, e in { -1, 1 } do
+			box("lift wing", innerX, roof, cz + e * H, innerX - side * 5, roof + 6, cz + e * (H + 1), DARK)
+		end
+		lamp(rcx, roof - 2.7, cz, { 255, 222, 182 })
+	end
+end

@@ -144,6 +144,7 @@ end
 -- ago. Whichever is nearer wins.
 function Rewind.view(shooter: Model, delay: number): Ballistics.Rewound
 	local world = RaycastParams.new()
+	world.CollisionGroup = "Shots"
 	local past: Past = { recorded = -1, at = 0, bodies = {} }
 	-- What `world` was last built from: the shot's own list only ever grows (hats met on the way).
 	local builtFor: RaycastParams?, builtCount, builtAt = nil, 0, -1

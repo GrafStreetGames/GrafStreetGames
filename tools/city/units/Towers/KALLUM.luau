@@ -21,16 +21,16 @@ return function(k: Kit.Kit, t: Layout.Tower)
 	local cx, cz = (t.box[1] + t.box[3]) / 2, (t.box[2] + t.box[4]) / 2
 	local FAR = Common.FAR_METAL
 	local centre = CF.new(cx, 0, cz)
-	local HALF, TOP = 32, 332
+	local TOP = 332
 	local UPBY = TOP - 276 -- the crane was drawn for a roof at 276
 	local MARK = Marks.KALLUM
 	Family.build(k, t, c.glow, MARK)
 	local core = Family.shaftRect(t)
-	-- Steps back twice towards the plaza and the sides; the face of the hoist stays one line.
+	-- Steps back twice towards the plaza and the sides; the face of the lift stays one line.
 	local stages = {
 		{ top = 196, inset = { 0, 0, 0, 0 }, slot = true },
-		{ top = 266, inset = { 5, 5, 5, 0 }, slot = true },
-		{ top = TOP, inset = { 8, 11, 8, 0 } },
+		{ top = 266, inset = { 0, 5, 5, 0 }, slot = true },
+		{ top = TOP, inset = { 0, 11, 8, 0 } },
 	}
 	Family.stack(k, t, core, stages, c.glow, 4, "-x")
 	local function faceAt(y: number): { number }
@@ -144,37 +144,7 @@ return function(k: Kit.Kit, t: Layout.Tower)
 		})
 	end
 
-	-- The outside hoist on the south face: guide mast, ties and a car that rides it.
-	do
-		local frame = centre * CF.new(0, 0, HALF)
-		local put = Common.put(k, frame)
-		for _, u in { 16, 24 } do
-			put("KALLUM", "hoist mast", u - 0.5, u + 0.5, 90, TOP + 8, 5, 6, BOLT, Common.METAL)
-		end
-		for y = 94, TOP, 10 do
-			put("Hoist", "hoist rung", 16.5, 23.5, y, y + 0.5, 5.2, 5.8, STEEL, Common.METAL)
-		end
-		for y = 100, TOP - 10, 40 do
-			put("Hoist", "hoist tie", 19.5, 20.5, y - 0.5, y + 0.5, -4.6, 5.2, STEEL, Common.METAL)
-		end
-		local car = k.mover(
-			"Kallum hoist",
-			frame * CF.new(20, 93, 9),
-			{ { "lift", Studs = 228, Seconds = 30, Wait = 4 } },
-			Common.SEEN
-		)
-		put(car, "car floor", 14.5, 25.5, 92, 93.4, 6.2, 12.6, PLATE, Common.METAL)
-		put(car, "car roof", 14.5, 25.5, 102, 103.4, 6.2, 12.6, PLATE, Common.METAL)
-		put(car, "car wall", 15, 25, 93.4, 96.6, 11.4, 12.2, ORANGE, Common.METAL)
-		for _, u in { 15, 24.2 } do
-			put(car, "car post", u, u + 0.8, 93.4, 102, 6.4, 7.2, BOLT, Common.METAL)
-			put(car, "car post", u, u + 0.8, 96.6, 102, 11.4, 12.2, BOLT, Common.METAL)
-		end
-		put(car, "car lamp", 18, 22, 101.4, 102, 8, 10, ORANGE, Common.LINE)
-	end
-
-	-- Roof deck and the crane: a lattice mast, and a jib that turns with cab, counterweight, trolley and load.
-	k.box("KALLUM", "roof deck", cx - 23, TOP + 0.4, cz - 20, cx + 23, TOP + 2.4, cz + 30, PLATE, FAR)
+	-- The crane: a lattice mast, and a jib that turns with cab, counterweight, trolley and load.
 	for _, sx in { -1, 1 } do
 		for _, sz in { -1, 1 } do
 			local x, z = cx + sx * 4.5, cz + sz * 4.5
