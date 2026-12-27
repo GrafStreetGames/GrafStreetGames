@@ -34,6 +34,10 @@ Use these to settle arguments. If a feature doesn't serve one, cut it.
 | Neon signs | Animated. Breaking any part of a sign switches the whole sign off | 2026-12-27 |
 | Do buildings have interiors? | Buildings that players can reach do | 2026-12-27 |
 | Loadouts | Players have loadouts, modelled on the structure of Voxel Wars (its structure only: our own names, models, sounds and UI) | 2026-12-27 |
+| Are enemies outlined? | By default, enemies you can see have a thin outline. Never through walls, floors or rubble dust. Switch: `EnemyOutline` in `src/shared/Config/Match.luau` | 2026-12-27 |
+| Do portals close when their owner dies? | By default, yes, and when the owner leaves. A pair someone is passing through waits for them, at most 1 s. Switch: `CloseOnOwnerDeath` in `src/shared/Config/Portals.luau` | 2026-12-27 |
+| How does a team score? | By holding objectives A, B and C. The first to 600 wins | 2026-12-27 |
+| Is there spawn protection? | Yes, short, and it ends when you shoot | 2026-12-27 |
 
 These are decisions, not working features. `main` has an [example scene](CITY_EXAMPLE.md) that shows the style. It is not the game's map. The map exists only as a [greybox](MAP.md).
 
@@ -47,7 +51,7 @@ The [greybox map](MAP.md) uses these. **Nobody has decided them.**
 
 ### The match (working assumption)
 
-`src/server/Match` runs a conquest-style match so the map can be played. **Nobody has decided any of this**, and every number is in `src/shared/Config/Match.luau`.
+`src/server/Match` runs a conquest-style match so the map can be played. Apart from what [Decided](#decided) lists (A, B and C, 600 points, short spawn protection, the enemy outline), **nobody has decided any of this**, and every number is in `src/shared/Config/Match.luau`.
 
 - Two teams, North and South, up to 15 each, assigned automatically. No team damage.
 - Stand in A, B or C to capture it. Both teams inside: contested, nothing moves. More players capture faster, up to four (10 s alone, 5 s with four). An enemy objective goes neutral first.
@@ -66,10 +70,9 @@ Open questions, with the default in use:
 
 | Question | Default |
 |---|---|
-| First mode, target score and length | Conquest, 600, 15 min |
+| First mode and length | Conquest, 15 min |
 | Points for kills | None |
 | Respawn time, and spawning at held objectives | 5 s; not built |
-| Outline on visible enemies (`EnemyOutline`) | Off |
 | Team names and colours | North blue, South orange, the same for everyone |
 | Teammate markers through walls | Yes |
 | Moving players to balance; choosing a team or staying with a party | Moved; not built |
@@ -102,7 +105,6 @@ The code uses these. **Nobody has decided them.** Each is open.
 
 - Shots pass through everybody's portals (`ShotsThrough` in `src/shared/Config/Portals.luau`).
 - A taken gate stays taken: the first portal keeps its place.
-- Portals stay after their owner dies.
 - Building interiors other than bases may have portal spots, where the map tags one.
 - Gates 7 and 8 stay where they are, though shots through them reach the base doorways.
 
