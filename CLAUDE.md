@@ -1,6 +1,8 @@
 # GrafStreetGames
 
-Fast arena shooter with portals, in Roblox. Four developers work at once, each often with several Claude sessions. The quality bar is high: custom models, crisp feel, no placeholder work presented as finished.
+Fast voxel-based arena shooter with portals, in Roblox. Four developers work at once, each often with several Claude sessions. The quality bar is high: custom models, crisp feel, no placeholder work presented as finished.
+
+Design around voxels: worlds, models and any destruction.
 
 ## Always work in a worktree
 
