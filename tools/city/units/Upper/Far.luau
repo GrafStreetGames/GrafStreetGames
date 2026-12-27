@@ -37,6 +37,16 @@ return function(k: Kit.Kit)
 		return d * x, d * z * 1.05
 	end
 
+	-- The skyline stands in clusters, with a gap to the west for the low sun and the same gap turned half round.
+	local GAP = 17 -- degrees each side of due west and due east
+	local function gap(a: number): boolean
+		return math.abs((a + 90) % 180 - 90) < GAP
+	end
+	-- How much taller than drawn: 1.3 to 1.6, by cluster.
+	local function cluster(a: number): number
+		return 1.3 + 0.3 * math.abs(sin(rad((a % 180) * 3)))
+	end
+
 	local function tower(
 		x: number,
 		z: number,
@@ -44,15 +54,24 @@ return function(k: Kit.Kit)
 		top: number,
 		haze: number,
 		detail: number,
-		seed: number
+		seed: number,
+		value: number?
 	)
-		local wall = Lib.mix(TONES[seed % #TONES + 1], Lib.HAZE, haze)
-		local glass = Lib.mix({ 52, 76, 96 }, Lib.HAZE, haze)
-		local pale = Lib.mix({ 226, 222, 212 }, Lib.HAZE, haze)
+		-- The near row is dark against the pale rows behind it.
+		local function toned(rgb: Rgb): Rgb
+			local c, v = Lib.mix(rgb, Lib.HAZE, haze), value or 1
+			return { c[1] * v, c[2] * v, c[3] * v }
+		end
+		local wall = toned(TONES[seed % #TONES + 1])
+		local glass = toned({ 52, 76, 96 })
+		local pale = toned({ 226, 222, 212 })
 		local h = w / 2
 		local step = top - (top - 30) * (0.12 + Lib.noise(seed) * 0.16)
 		box("Beyond", "body", x - h, BASE, z - h, x + h, step, z + h, wall, outline)
 		if detail < 1 then
+			if seed % 3 == 0 then
+				box("Beyond", "mast", x - 1.2, top, z - 1.2, x + 1.2, top + 38, z + 1.2, wall, plain)
+			end
 			box(
 				"Beyond",
 				"cap",
@@ -144,25 +163,34 @@ return function(k: Kit.Kit)
 	for i = 0, 27 do
 		local a = i * 360 / 28 + (i % 3) * 2.5
 		local x, z = around(a, 610 + (i % 4) * 26)
-		tower(x, z, 46 + (i * 17) % 40, 90 + (i * 53) % 130, 0.16, 2, i)
+		if not gap(a) then
+			tower(x, z, 46 + (i * 17) % 40, 90 + (i * 53) % 130, 0.16, 2, i, 0.6)
+		end
 	end
 	-- Middle row.
 	for i = 0, 29 do
 		local a = i * 12 + 6 + (i % 4) * 2
 		local x, z = around(a, 790 + (i % 3) * 45)
-		tower(x, z, 60 + (i * 23) % 46, 130 + (i * 71) % 170, 0.45, 1, i + 3)
+		if not gap(a) then
+			local top = math.min((130 + (i * 71) % 170) * cluster(a), 390)
+			tower(x, z, 60 + (i * 23) % 46, top, 0.45, 1, i + 3)
+		end
 	end
 	-- Far row: silhouettes.
 	for i = 0, 29 do
 		local a = i * 12 + 1.5
 		local x, z = around(a, 1010 + (i % 3) * 70)
-		tower(x, z, 80 + (i * 31) % 60, 150 + (i * 97) % 210, 0.72, 0, i + 1)
+		if not gap(a) then
+			local top = math.min((150 + (i * 97) % 210) * cluster(a), 450)
+			tower(x, z, 80 + (i * 31) % 60, top, 0.72, 0, i + 1)
+		end
 	end
 	-- Low blocks between the map and the first row, so that no bare ground shows.
 	for i = 0, 27 do
 		local x, z = around(i * 360 / 28 + 6, 532)
 		local seed = i + 11
-		local wall = Lib.mix(TONES[seed % #TONES + 1], Lib.HAZE, 0.1)
+		local c = Lib.mix(TONES[seed % #TONES + 1], Lib.HAZE, 0.1)
+		local wall = { c[1] * 0.6, c[2] * 0.6, c[3] * 0.6 }
 		box("Beyond", "low block", x - 26, BASE, z - 26, x + 26, 16 + (seed * 29) % 46, z + 26, wall, plain)
 	end
 
