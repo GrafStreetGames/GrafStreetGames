@@ -683,7 +683,8 @@ function Clip.gaps(parts: { P }, level: number, wide: number?): { Finding }
 		local area = #queue * STEP * STEP
 		local x, z = (first[1] + 0.5) * STEP, (first[2] + 0.5) * STEP
 		local one, two = first[3] :: P, first[4] :: P
-		if area >= 0.5 and not Allow.gap(x, level, z) then
+		-- One raster cell counts: the notches of a saw-tooth edge lie too far apart to join into one finding.
+		if area >= STEP * STEP and not Allow.gap(x, level, z) then
 			table.insert(found, {
 				unit = one.unit,
 				name = one.name,

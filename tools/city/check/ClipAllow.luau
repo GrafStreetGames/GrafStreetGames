@@ -4,7 +4,7 @@ local Allow = {}
 
 -- Parts that are things put into the world, by words in their name. Everything else is structure.
 Allow.props = {
-	{ kind = "person", words = { "^torso$", "^head$", "^thigh", "^shin", "^arm [LR]", "^fore " } },
+	{ kind = "person", words = { "^torso$", "^thigh", "^shin", "^arm [LR]", "^fore " } },
 	{ kind = "seat", words = { "bench", "stool", "chair", "table" } },
 	{ kind = "stand", words = { "crate", "barrel", "bin$", "stall", "cart", "vending", "bollard", "kiosk" } },
 	{ kind = "hung", words = { "sign", "blade", "awning", "lamp", "lantern", "screen", "banner", "flag" } },
