@@ -108,11 +108,14 @@ function Traversal.Probe(
 		end
 	end
 	for _, dir in directions do
-		local radius = halfWidth(dir)
-		local hit = workspace:Raycast(root.Position, dir * (radius + config.WallReach), params)
+		local reach = halfWidth(dir) + config.WallReach
+		local hit = workspace:Raycast(root.Position, dir * (reach + config.WallHoldReach), params)
 		if hit and math.abs(hit.Normal.Y) <= config.WallMaxUpDot then
 			local h = (hit.Normal - up * hit.Normal.Y).Unit
-			if h:Dot(last) < config.SameWallDot then
+			-- The face already being run on holds a little further: turning the body changes its
+			-- width, and a catch at the edge of reach must not drop and count as a second run.
+			local held = h:Dot(runNormal) >= config.SameWallDot
+			if h:Dot(last) < config.SameWallDot and (held or hit.Distance <= reach) then
 				-- Stay on the current face at corners, then favor travel along a wall over an end cap.
 				local current = h:Dot(runNormal) >= config.SameWallDot and wish:Dot(h) <= config.WallRunIntent
 				local alignment = if current then -1 else math.abs(h:Dot(wish))

@@ -92,6 +92,7 @@ type Config = {
 	read JetRiseSpeed: number,
 	read JetAccel: number,
 	read WallReach: number,
+	read WallHoldReach: number,
 	read WallRunSpeed: number,
 	read WallRunMinSpeed: number,
 	read WallRunDuration: number,

@@ -41,6 +41,8 @@ return table.freeze({
 	JetRiseSpeed = 19,
 	JetAccel = 180,
 	WallReach = 1.25,
+	-- Extra reach for the face being run on only. More than the body turning can take away.
+	WallHoldReach = 0.25,
 	-- A first run ramps from the speed it was entered with up to this.
 	WallRunSpeed = 48,
 	WallRunRampTime = 0.6,

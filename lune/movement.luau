@@ -1338,4 +1338,59 @@ for _, hz in { 30, 60, 120 } do
 		)
 	end
 end
+-- The wall probe itself, against one flat wall at x = distance: a face caught with the body at one
+-- angle is still held at any other, and a face not being run on gets no extra reach.
+do
+	local roblox = require("@lune/roblox")
+	local fs, luau = require("@lune/fs"), require("@lune/luau")
+	local distance = 0
+	local world = {
+		Raycast = function(_, from, ray)
+			local t = if ray.X > 1e-6 then (distance - from.X) / ray.Unit.X else math.huge
+			return if t <= ray.Magnitude then { Distance = t, Normal = V(-1, 0, 0) } else nil
+		end,
+	}
+	local Traversal = luau.load(fs.readFile("src/simulation/Traversal.luau"), {
+		injectGlobals = true,
+		environment = {
+			Vector3 = roblox.Vector3,
+			workspace = world,
+			game = {
+				GetService = function()
+					return { Shared = { Config = { MovementConfig = "config" } } }
+				end,
+			},
+			require = function()
+				return config
+			end,
+		},
+	})()
+	local function probe(degrees: number, runNormal)
+		local root = {
+			Position = zero,
+			Size = V(2, 2, 1),
+			CFrame = roblox.CFrame.Angles(0, math.rad(degrees), 0),
+		}
+		return (Traversal.Probe(root, 3, V(0, 0, -1), nil, zero, runNormal, false, nil))
+	end
+	for caught = 0, 90, 5 do
+		-- The furthest a first catch reaches with the body at this angle.
+		local near_, far = 1, 4
+		for _ = 1, 30 do
+			distance = (near_ + far) / 2
+			if probe(caught, zero) then
+				near_ = distance
+			else
+				far = distance
+			end
+		end
+		distance = near_
+		-- A run turns the body along the wall; on the way there it is within 60 degrees of it.
+		for turned = 0, 60, 5 do
+			assert(probe(turned, V(-1, 0, 0)), `run dropped: caught at {caught}, turned to {turned}`)
+		end
+	end
+	distance = 1.12 + config.WallReach + 0.05
+	assert(not probe(0, zero) and not probe(0, V(1, 0, 0)), "extra reach caught a new wall")
+end
 print("Movement rules passed at 30/60/120 Hz")
