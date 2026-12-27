@@ -7,6 +7,7 @@ local Config = require(ReplicatedStorage.Shared.Config.StructureDamage)
 local DestructionBody = require(script.Parent.DestructionBody)
 local DestructionPanes = require(script.Parent.DestructionPanes)
 local DestructionService = require(script.Parent.DestructionService)
+local SignPower = require(script.Parent.Signs.SignPower)
 local StructureHits = require(ReplicatedStorage.Simulation.Combat.StructureHits)
 local Wear = require(ReplicatedStorage.Shared.Destruction.Wear)
 
@@ -69,6 +70,10 @@ local round = 0
 RunService.PostSimulation:Connect(function(delta: number)
 	local hits = StructureHits.drain()
 	local enabled = DestructionService.Enabled()
+	-- A living sign goes dark at the first bullet, whether or not anything can break right now.
+	for _, hit in hits do
+		SignPower.PartBroken(hit.part, hit.position, hit.attacker)
+	end
 	if not enabled or round ~= DestructionService.Round() then
 		round = DestructionService.Round()
 		wear = Wear.new()
