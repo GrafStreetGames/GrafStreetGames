@@ -27,8 +27,6 @@ local CameraTurn = {}
 
 local turnedRoot: BasePart? = nil
 local turnedYaw = 0
--- The portal the drawn camera looks out of from inside its wall, if any. Whatever fills its opening must not show.
-CameraTurn.outOf = nil :: BasePart?
 
 local own: CFrame? = nil -- the camera's real CFrame while another is being drawn
 
@@ -70,7 +68,6 @@ end
 
 -- Call every frame after the camera script.
 function CameraTurn.carryEye()
-	CameraTurn.outOf = nil
 	local root = getRoot()
 	if not root then
 		return
@@ -106,7 +103,6 @@ function CameraTurn.carryEye()
 			and isInOpening(portal, drawn.Position)
 		then
 			drawn = PortalMath.transform(portal.cframe, portal.exit.cframe) * drawn
-			CameraTurn.outOf = (portal.exit :: PortalRegistry.PlacedPortal).part
 			break
 		end
 	end

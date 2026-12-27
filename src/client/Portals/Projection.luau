@@ -7,9 +7,11 @@ export type Sight = {
 	eye: Vector3,
 	-- From the eye to the window's plane, never quite 0: see `sight`.
 	distance: number,
-	-- The visible part of the opening: a rectangle on the window's plane.
+	-- A rectangle on the window's plane that holds everything visible of the opening. It is the whole opening while any
+	-- of its curved edge is in sight, because only a whole ViewportFrame can be cut to an oval.
 	center: Vector2,
 	half: Vector2,
+	isWhole: boolean,
 }
 
 local PortalMath = require(game:GetService("ReplicatedStorage").Shared.PortalMath)
@@ -51,7 +53,7 @@ function Projection.sight(entry: CFrame, size: Vector2, camera: CFrame, tangent:
 	local view = entry:ToObjectSpace(camera)
 	local eye = view.Position
 	local x, y = size.X / 2, size.Y / 2
-	if eye.Z > 0 and (eye.Z > OVERSHOOT or math.abs(eye.X) > x or math.abs(eye.Y) > y) then
+	if eye.Z > 0 and (eye.Z > OVERSHOOT or (eye.X / x) ^ 2 + (eye.Y / y) ^ 2 > 1) then
 		return nil -- behind the portal
 	end
 	local distance = math.max(-eye.Z - Projection.WindowOffset, MINIMUM_DISTANCE)
@@ -87,11 +89,15 @@ function Projection.sight(entry: CFrame, size: Vector2, camera: CFrame, tangent:
 	if right - left < 1e-3 or top - bottom < 1e-3 then
 		return nil
 	end
+	local half = Vector2.new(right - left, top - bottom) / 2
+	local center = Vector2.new(eye.X + (left + right) / 2, eye.Y + (bottom + top) / 2)
+	local isWhole = ((math.abs(center.X) + half.X) / x) ^ 2 + ((math.abs(center.Y) + half.Y) / y) ^ 2 > 1
 	return {
 		eye = eye,
 		distance = distance,
-		center = Vector2.new(eye.X, eye.Y) + Vector2.new(left + right, bottom + top) / 2,
-		half = Vector2.new(right - left, top - bottom) / 2,
+		center = if isWhole then Vector2.zero else center,
+		half = if isWhole then Vector2.new(x, y) else half,
+		isWhole = isWhole,
 	}
 end
 

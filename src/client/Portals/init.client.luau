@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local CameraTurn = require(script.CameraTurn)
+local PortalEnergy = require(script.PortalEnergy)
 local PortalLook = require(script.PortalLook)
 local PortalMath = require(ReplicatedStorage.Shared.PortalMath)
 local PortalRegistry = require(ReplicatedStorage.Shared.PortalRegistry)
@@ -22,12 +23,16 @@ type Shown = {
 	cframe: CFrame,
 	size: Vector2,
 	openness: number, -- 0 closed, 1 open
+	scale: number, -- how wide it is now, as a part of its full width
+	cover: number, -- how solid the disc is, which hides that there is no view yet
 }
 type Candidate = {
 	portal: PortalRegistry.PlacedPortal,
 	exit: PortalMath.Portal,
-	sight: Projection.Sight,
+	exitPart: BasePart,
+	sight: Projection.Sight?, -- nil while out of sight
 	distance: number,
+	rank: number, -- the lowest get a window
 }
 
 local folder = Instance.new("Folder")
@@ -48,20 +53,29 @@ local assigned: { BasePart | false } = table.create(#windows, false) -- which po
 
 -- The server's answer can differ from a predicted placement by rounding. That is not a new portal.
 local SAME_PLACE = 1e-3
+-- Further than the disc stands off the wall, plus what a fast player covers in a frame.
+local PASSING_DEPTH = 3
 
 local SIGHT_POINTS = {
 	Vector2.zero,
-	Vector2.new(-0.95, -0.95),
-	Vector2.new(0.95, -0.95),
-	Vector2.new(0.95, 0.95),
-	Vector2.new(-0.95, 0.95),
+	Vector2.new(-0.65, -0.65),
+	Vector2.new(0.65, -0.65),
+	Vector2.new(0.65, 0.65),
+	Vector2.new(-0.65, 0.65),
 }
 local sightParams = RaycastParams.new()
 sightParams.FilterType = Enum.RaycastFilterType.Exclude
 
--- The opening grows sideways from its centre line.
-local function resize(visual: Shown)
-	visual.look.resize(visual.cframe, Vector2.new(visual.size.X * visual.openness, visual.size.Y))
+local function smooth(value: number): number
+	return value * value * (3 - 2 * value)
+end
+
+-- Bursts out from the centre, springs a little past full size and settles, with a flash that fades behind it.
+local function open(visual: Shown)
+	local burst = smooth(math.min(visual.openness * 1.7, 1))
+	local spring = math.sin(math.clamp(visual.openness * 1.7 - 0.7, 0, 1) * math.pi) * PortalView.Overshoot
+	visual.scale = burst + spring
+	visual.look.place(visual.cframe, visual.size, visual.scale, 1 - visual.openness)
 end
 
 -- Keeps one look per placed portal. A portal that moved closes where it was and opens again at the new place.
@@ -73,7 +87,7 @@ local function updateLooks(portals: { PortalRegistry.PlacedPortal }, deltaTime: 
 	for part, visual in shown do
 		local portal = present[part]
 		if not portal or not portal.cframe:FuzzyEq(visual.cframe, SAME_PLACE) then
-			visual.look.setSurfaceHidden(false)
+			visual.look.setCover(1)
 			table.insert(closing, visual)
 			shown[part] = nil
 		end
@@ -81,22 +95,28 @@ local function updateLooks(portals: { PortalRegistry.PlacedPortal }, deltaTime: 
 	for part, portal in present do
 		local visual = shown[part]
 		if not visual then
-			local slot: PortalLook.Slot = if part:GetAttribute("Slot") == "B" then "B" else "A"
+			local slot: PortalEnergy.Slot = if part:GetAttribute("Slot") == "B" then "B" else "A"
 			local look = PortalLook.new(slot, folder)
-			visual = { look = look, cframe = portal.cframe, size = portal.size, openness = 0 }
+			visual = {
+				look = look,
+				cframe = portal.cframe,
+				size = portal.size,
+				openness = 0,
+				scale = 0,
+				cover = 1,
+			}
 			shown[part] = visual
 		end
-		visual.look.setLinked(portal.exit ~= nil)
 		if visual.openness < 1 then
 			visual.openness = math.min(1, visual.openness + deltaTime / PortalView.OpenTime)
-			resize(visual)
+			open(visual)
 		end
 	end
 	for index = #closing, 1, -1 do
 		local visual = closing[index]
 		visual.openness -= deltaTime / PortalView.CloseTime
 		if visual.openness > 0 then
-			resize(visual)
+			visual.look.place(visual.cframe, visual.size, smooth(visual.openness), 0)
 		else
 			visual.look.model:Destroy()
 			table.remove(closing, index)
@@ -108,7 +128,7 @@ end
 local function inSight(eye: Vector3, entry: CFrame, sight: Projection.Sight): boolean
 	for _, corner in SIGHT_POINTS do
 		local at = sight.center + sight.half * corner
-		local target = entry * Vector3.new(at.X, at.Y, -PortalView.FrameDepth)
+		local target = entry * Vector3.new(at.X, at.Y, -0.1)
 		local hit = workspace:Raycast(eye, target - eye, sightParams)
 		if not hit or hit.Instance.Transparency > 0 then
 			return true
@@ -136,38 +156,54 @@ local function findCandidates(portals: { PortalRegistry.PlacedPortal }, camera: 
 		if not exit or not visual then
 			continue
 		end
-		local size = Vector2.new(portal.size.X * visual.openness, portal.size.Y)
+		local size = portal.size * visual.scale
 		local distance = (portal.cframe.Position - eye).Magnitude
-		local sight = if distance < PortalView.MaxLiveDistance
+		-- A little further than needed, because the disc takes a moment to cover the view again.
+		local sight = if distance < PortalView.MaxLiveDistance * 1.1
 			then Projection.sight(portal.cframe, size, camera.CFrame, tangent)
 			else nil
-		if sight and inSight(eye, portal.cframe, sight) then
-			if table.find(assigned, portal.part) then
-				distance *= PortalView.LiveBias
-			end
-			table.insert(candidates, { portal = portal, exit = exit, sight = sight, distance = distance })
+		if sight and not inSight(eye, portal.cframe, sight) then
+			sight = nil
 		end
+		-- Portals out of sight take the windows left over, so their view is ready when the player turns round.
+		local rank = if sight then distance else distance + 1e6
+		if table.find(assigned, portal.part) then
+			rank *= PortalView.LiveBias
+		end
+		table.insert(candidates, {
+			portal = portal,
+			exit = exit,
+			exitPart = (exit :: PortalRegistry.PlacedPortal).part,
+			sight = sight,
+			distance = distance,
+			rank = rank,
+		})
 	end
 	table.sort(candidates, function(a: Candidate, b: Candidate)
-		return a.distance < b.distance
+		return a.rank < b.rank
 	end)
 	return candidates
 end
 
-local function updateWindows(portals: { PortalRegistry.PlacedPortal })
+-- Whether the eye is passing through an opening, on either side of it.
+local function isInside(portal: PortalRegistry.PlacedPortal, eye: Vector3): boolean
+	local at = portal.cframe:PointToObjectSpace(eye)
+	return math.abs(at.Z) < PASSING_DEPTH and (at.X / portal.size.X) ^ 2 + (at.Y / portal.size.Y) ^ 2 < 0.25
+end
+
+local function updateWindows(portals: { PortalRegistry.PlacedPortal }, deltaTime: number)
 	if not scene then
 		return
 	end
-	local camera = workspace.CurrentCamera
 	local chosen: { [BasePart]: Candidate } = {}
-	for index, candidate in findCandidates(portals, camera) do
+	for index, candidate in findCandidates(portals, workspace.CurrentCamera) do
 		if index > #windows then
 			break
 		end
 		chosen[candidate.portal.part] = candidate
 	end
 
-	-- Portals that are already live keep their window; new ones take whatever is free.
+	-- Portals that already have a window keep it; new ones take whatever is free.
 	local free: { number } = {}
 	local waiting = table.clone(chosen)
 	for index = 1, #windows do
@@ -183,19 +219,36 @@ local function updateWindows(portals: { PortalRegistry.PlacedPortal })
 		assigned[table.remove(free) :: number] = part
 	end
 
+	local clear: { [BasePart]: boolean } = {}
 	for index, window in windows do
 		local part = assigned[index]
-		if part then
-			local candidate = chosen[part]
-			ViewLighting.apply(window.viewport)
-			window.show(candidate.portal.cframe, candidate.exit.cframe, candidate.sight)
-			scene:follow(index)
-		else
-			window.hide()
+		local candidate = if part then chosen[part] else nil
+		if part and candidate then
+			local exitLook = shown[candidate.exitPart]
+			scene:look(index, candidate.exit.cframe, if exitLook then exitLook.look.model else nil)
+			local isReady = scene:isReady(index)
+			clear[part] = isReady and candidate.distance < PortalView.MaxLiveDistance
+			if isReady and candidate.sight then
+				ViewLighting.apply(window.viewport)
+				window.show(candidate.portal.cframe, candidate.exit.cframe, candidate.sight)
+				scene:follow(index)
+				continue
+			end
 		end
+		window.hide()
 	end
 	for part, visual in shown do
-		visual.look.setSurfaceHidden(chosen[part] ~= nil)
+		local step = deltaTime / PortalView.CoverTime
+		visual.cover = math.clamp(visual.cover + (if clear[part] then -step else step), 0, 1)
+		visual.look.setCover(visual.cover)
+	end
+	-- A player comes out through the exit's disc, which has no window when other portals took them all.
+	for _, portal in portals do
+		local visual = shown[portal.part]
+		if portal.exit and visual and isInside(portal, workspace.CurrentCamera.CFrame.Position) then
+			visual.cover = 0
+			visual.look.setCover(0)
+		end
 	end
 end
 
@@ -205,10 +258,13 @@ RunService:BindToRenderStep("PortalEye", Enum.RenderPriority.Camera.Value + 1, C
 RunService:BindToRenderStep("PortalView", Enum.RenderPriority.Last.Value, function(deltaTime: number)
 	local portals = PortalRegistry.getPlaced()
 	updateLooks(portals, deltaTime)
-	updateWindows(portals)
-	local outOf = CameraTurn.outOf
-	if outOf and shown[outOf] then
-		shown[outOf].look.setSurfaceHidden(true)
+	updateWindows(portals, deltaTime)
+	if #portals > 0 or #closing > 0 then
+		local hasDiscs = #closing > 0
+		for _, visual in shown do
+			hasDiscs = hasDiscs or visual.cover > 0
+		end
+		PortalLook.animate(os.clock(), hasDiscs)
 	end
 	RefusedCue.update()
 end)

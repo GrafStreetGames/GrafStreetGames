@@ -1,7 +1,7 @@
 --!strict
 -- Checks that what portals show keeps up with characters. In a playtest, from the client's command bar:
 --   print(require(game.ReplicatedStorage.ViewChecks)())
--- Takes about 5 seconds.
+-- Place a pair of portals near yourself first: views only copy what is around their exits. Takes about 5 seconds.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -16,12 +16,17 @@ return function(): string
 
 	local prop = ReplicatedStorage:FindFirstChild("PortalTestProp") :: RemoteFunction
 	local views: { Instance } = {}
+	local inUse: { Instance } = {} -- the ones that look out of a portal, so they hold scenery
 	for _, descendant in (Players.LocalPlayer :: any).PlayerGui:GetDescendants() do
 		if descendant:IsA("ViewportFrame") then
 			table.insert(views, descendant)
+			if descendant:FindFirstChildWhichIsA("BasePart") then
+				table.insert(inUse, descendant)
+			end
 		end
 	end
 	check("there are views", #views > 0, `{#views}`)
+	check("portals are placed", #inUse > 0, `{#inUse} views in use`)
 
 	-- Copies of the test prop in every view.
 	local function copies(): { BasePart }
@@ -46,7 +51,7 @@ return function(): string
 			{ "a weapon taken out shows", "equip", #views },
 			{ "a weapon put away goes", "unequip", 0 },
 			{ "taken out again", "equip", #views },
-			{ "a dropped weapon shows once", "drop", #views },
+			{ "a dropped weapon shows once", "drop", #inUse },
 			{ "a destroyed weapon goes", "destroy", 0 },
 			{ "something welded on shows", "weld", #views },
 		}
