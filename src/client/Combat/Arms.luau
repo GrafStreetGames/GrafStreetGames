@@ -10,7 +10,7 @@ local V = Vector3.new
 local C = CFrame.new
 -- Brown leather and a green sleeve: warm against the blue-grey guns, so the
 -- hands stay apart from them under bright and dim light.
-local glove = Color3.fromRGB(150, 100, 74)
+local glove = Color3.fromRGB(128, 94, 78)
 local cloth = Color3.fromRGB(66, 80, 68)
 local trim = Color3.fromRGB(36, 42, 40)
 local chamfer = 0.05
@@ -271,7 +271,8 @@ function Arms.update(
 	local trigger = pivot
 		* C(0.01, -0.035, 0.045)
 		* CFrame.Angles(-0.23 - 0.22 * swing + 0.04 * m.air, 0, 0.04 * m.slide - 0.3 * lean)
-	pose(pair.right, trigger, view, rightElbow, arm.wrist, arm.behind)
+	local wrist = arm.wrist + (arm.inspectWrist - arm.wrist) * inspection
+	pose(pair.right, trigger, view, rightElbow, wrist, arm.behind)
 end
 
 return Arms

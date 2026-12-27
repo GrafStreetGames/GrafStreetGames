@@ -133,12 +133,16 @@ local function hipLens(model: Model, sight: CFrame): { BasePart }
 	local unit = 1 / 40
 	local blue, pale = Color3.fromRGB(46, 104, 150), Color3.fromRGB(130, 196, 224)
 	-- Width, height, offset across and up, depth, roll and colour, in art units.
+	-- Narrower strips above and below step the corners in to follow the ring.
 	local pieces: { { any } } = {
-		{ 17, 10, 0, 0, 6, 0, blue },
-		{ 14, 1.6, 0, 5.8, 6, 0, blue },
-		{ 14, 1.6, 0, -5.8, 6, 0, blue },
-		{ 2.4, 9, -3.5, 0.5, 5.6, -40, pale },
+		{ 16, 10, 0, 0, 3.5, 0, blue },
+		{ 2.4, 9, -3.5, 0.5, 3.1, -40, pale },
 	}
+	for step, width in { 15.2, 14.4, 13.6 } do
+		for _, side in { -1, 1 } do
+			table.insert(pieces, { width, 0.4, 0, side * (4.8 + 0.4 * step), 3.5, 0, blue })
+		end
+	end
 	for _, piece in pieces do
 		local part = Instance.new("Part")
 		part.Name = "HipLens"

@@ -9,8 +9,8 @@ local r = require("@lune/roblox")
 local pins = {
 	Relay = { { 27, 8, -12 }, { 85.2, 0, 17 }, { -2, 0, 31 }, { 44, 11, 8 } },
 	Zip = { { -1, 9, -21 }, { 54.2, 0, 17 }, { -2, 0, 29 }, { 28, 10, 5 } },
-	Breaker = { { 21, 9, -3 }, { 78.2, 0, 17 }, { -2, 0, 30 }, { 46, 11, 7 } },
-	Vesper = { { 21, 9, -1 }, { 168.2, 0, 17 }, { -5, 0, 35 }, { 56, 11, 8 } },
+	Breaker = { { 21, 9, -9 }, { 78.2, 0, 17 }, { -2, 0, 30 }, { 42, 11, 3 } },
+	Vesper = { { 21, 9, -8 }, { 168.2, 0, 17 }, { -5, 0, 35 }, { 56, 11, 8 } },
 	Cadence = { { -18, 6, -12 }, { 80.2, 0, 17 }, { 2, 0, 32 }, { 39, 11, 5 } },
 	Beacon = { { -1, 9, -13 }, { 33.2, 0, 17 }, { -6, 0, 25.55 }, { -1, 9, -1 } },
 }
@@ -151,10 +151,10 @@ local function arm(weapon: string, source: string)
 	local pose = ArmPose[weapon] or ArmPose.default
 	local rest = CF.lookAt(V(0.81, -1.17, -1.5), V(0, -17 / 40, -12), V(0, 1, 0))
 	local shown = CF.new(0.64, -0.76, -1.85) * CF.Angles(0.16, 1.04, -0.18)
-	for _, case in { { rest, pose.elbow }, { shown, pose.inspectElbow } } do
+	for _, case in { { rest, pose.elbow, pose.wrist }, { shown, pose.inspectElbow, pose.inspectWrist } } do
 		local carry, elbow = case[1], case[2]
 		local hand = carry * CF.new(0.01, -0.035, 0.045) * CF.Angles(-0.23, 0, 0)
-		local wrist = hand:PointToWorldSpace(V(pose.wrist, -0.05, 0.18))
+		local wrist = hand:PointToWorldSpace(V(case[3], -0.05, 0.18))
 		local anchor = V(elbow.X, math.min(elbow.Y, wrist.Y - 0.32), math.max(elbow.Z, wrist.Z + pose.behind))
 		local span = (anchor - wrist).Magnitude
 		local sleeve = CF.lookAt(wrist, anchor, V(0, 1, 0)) * CF.Angles(0, 0, -0.42 * hand.RightVector.Y)
