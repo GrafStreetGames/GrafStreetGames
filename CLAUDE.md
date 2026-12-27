@@ -18,6 +18,8 @@ lune run worktree done <lane> <short-name>   # after the PR merges, from the mai
 - Only touch files in your own worktree. Never clean up, stash, reset or remove someone else's.
 - Never force-push a shared branch, and never push to `main`. Open a PR.
 - Stay in your lane's files. For shared files, follow `docs/WORKFLOW.md`.
+- Get the latest `main` before starting a task, before opening a PR, and whenever you need something a teammate just merged. Commit your work, then `git fetch origin` and `git rebase origin/main` (if the branch is already pushed, `git merge origin/main`, so no force-push is needed). Re-read `CLAUDE.md` and any docs that changed.
+- In the main clone, the command is `git pull --ff-only`.
 
 ## Commands
 
