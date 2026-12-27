@@ -73,15 +73,17 @@ local function guide(root: BasePart, cframe: CFrame, size: Vector2, footDepth: n
 	local next = (at + velocity * deltaTime) * ACROSS
 	local off = Opening.fit(size, next, footDepth) - next
 	-- On the way out, a steep fall may cut the rim. Stopping it would take the player's speed.
-	local isCut = velocity.Z < 0 and math.abs(off.X) < Config.EntryForgiveness and math.abs(off.Y) < RIM_CUT
+	local isCut = velocity.Z < -MIN_ENTRY_SPEED
+		and math.abs(off.X) < Config.EntryForgiveness
+		and math.abs(off.Y) < RIM_CUT
 	if isCut or off.Magnitude < 1e-3 then
 		return
 	end
+	-- To the edge and no further, or gently back to it from outside.
 	local inward = off.Unit
-	-- Stop it from going further out, then bring it back gently.
-	local speed = math.max(velocity:Dot(inward), math.min(off.Magnitude / deltaTime, GUIDE_SPEED))
-	root.AssemblyLinearVelocity =
-		cframe:VectorToWorldSpace(velocity + inward * (speed - velocity:Dot(inward)))
+	local speed = velocity:Dot(inward)
+	local wanted = math.min(speed + off.Magnitude / deltaTime, math.max(speed, GUIDE_SPEED))
+	root.AssemblyLinearVelocity = cframe:VectorToWorldSpace(velocity + inward * (wanted - speed))
 end
 
 local function go(
@@ -181,13 +183,11 @@ function Travel.step(humanoid: Humanoid, root: BasePart, deltaTime: number)
 		end
 		local gap = PortalMath.signedDistance(nearest, root.Position)
 		local outSpeed = root.AssemblyLinearVelocity:Dot(nearest.cframe.LookVector)
+		root:SetAttribute("PortalInside", if gap < OVERLAP then nearest.cframe else CFrame.identity)
 		if gap + outSpeed * deltaTime < -REST then
 			go(root, nearest, exit, shift :: Vector3, move)
 		elseif gap < OVERLAP then
-			root:SetAttribute("PortalInside", nearest.cframe)
 			guide(root, nearest.cframe, nearest.size, footDepth, deltaTime)
-		else
-			root:SetAttribute("PortalInside", CFrame.identity)
 		end
 		return
 	end

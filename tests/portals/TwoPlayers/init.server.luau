@@ -5,6 +5,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local StudioTestService = game:GetService("StudioTestService")
 
 if StudioTestService:GetTestArgs() ~= "portals" then
@@ -40,8 +41,13 @@ local function run()
 	report.Name = "PortalTwoPlayersReport"
 	report.Parent = ReplicatedStorage
 	local fromClient: string? = nil
+	local fromWatcher: string? = nil
 	report.OnServerEvent:Connect(function(_, text: string)
-		fromClient = text
+		if text:find("^seen") then
+			fromWatcher = text
+		else
+			fromClient = text
+		end
 	end)
 
 	local joined = waitFor(function()
@@ -68,9 +74,15 @@ local function run()
 		part:SetAttribute("Placed", true)
 	end
 	local root = rootOf(traveller) :: BasePart
-	root.CFrame = CFrame.lookAlong(Vector3.new(30, 3.43, -93), -Vector3.zAxis)
+	root.CFrame = CFrame.lookAlong(Vector3.new(30, 3.43, -96), -Vector3.zAxis)
 	task.wait(1)
 
+	local watcher = script.Watcher:Clone()
+	watcher:SetAttribute("UserId", owner.UserId)
+	watcher:SetAttribute("Traveller", traveller.UserId)
+	watcher:SetAttribute("Entry", Vector3.new(30, CENTRE, -100))
+	watcher:SetAttribute("Exit", Vector3.new(100, CENTRE, 30))
+	watcher.Parent = ReplicatedStorage
 	local client = script.Traveller:Clone()
 	client:SetAttribute("UserId", traveller.UserId)
 	client.Parent = ReplicatedStorage
@@ -84,8 +96,37 @@ local function run()
 		fromClient ~= nil and fromClient:find("^ok") ~= nil,
 		fromClient or "no answer"
 	)
+	check(
+		"the owner never sees them in between",
+		fromWatcher ~= nil and fromWatcher:find("^seen: 0 ") ~= nil,
+		fromWatcher or "no answer"
+	)
 	local ownerRoot = rootOf(owner) :: BasePart
 	check("the owner stays put", ownerRoot:GetAttribute("PortalTrips") == 0, `at {ownerRoot.Position}`)
+
+	-- The owner stands right in the exit. Nobody may end up in a wall or under the floor.
+	ownerRoot.CFrame = CFrame.lookAlong(Vector3.new(98.5, 3.43, 30), -Vector3.xAxis)
+	root.CFrame = CFrame.lookAlong(Vector3.new(30, 3.43, -93), -Vector3.zAxis)
+	task.wait(0.7)
+	local tripsBefore = root:GetAttribute("PortalTrips") :: number
+	local pushUntil = os.clock() + 0.6
+	local push = RunService.PreSimulation:Connect(function()
+		if os.clock() < pushUntil and root:GetAttribute("PortalTrips") == tripsBefore then
+			root.AssemblyLinearVelocity = Vector3.new(0, 0, -40)
+		end
+	end)
+	task.wait(2)
+	push:Disconnect()
+	local function isInRoom(at: Vector3): boolean
+		return math.abs(at.X) < 100 and math.abs(at.Z) < 100 and at.Y > 3 -- half in an open portal is fine
+	end
+	check(
+		"an occupied exit leaves both in the room",
+		root:GetAttribute("PortalTrips") > tripsBefore
+			and isInRoom(root.Position)
+			and isInRoom(ownerRoot.Position),
+		`{root:GetAttribute("PortalTrips") :: number - tripsBefore} trips, traveller at {root.Position}, owner at {ownerRoot.Position}`
+	)
 
 	owner:Kick("test")
 	waitFor(function()

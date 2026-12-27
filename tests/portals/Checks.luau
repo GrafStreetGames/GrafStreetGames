@@ -258,7 +258,9 @@ return function(): string
 		local again = root:GetAttribute("PortalTrips") :: number - tripsThen
 		local at = b:PointToObjectSpace(trip.after.position)
 		local expected = b:PointToObjectSpace(PortalMath.transform(a, b) * trip.before.position)
-		local flatAt = Vector3.new(at.X, at.Y, 0)
+		-- Where it comes through the plane. It starts this step a little behind it.
+		local out = b:VectorToObjectSpace(trip.after.velocity)
+		local flatAt = (at - out * (at.Z / out.Z)) * Vector3.new(1, 1, 0)
 		local problems = {}
 		if math.abs(speedIn - speedOut) > 0.1 then
 			table.insert(problems, "speed changed")
@@ -269,7 +271,7 @@ return function(): string
 		end
 		if
 			(at - expected).Magnitude > Config.EntryForgiveness + 0.01
-			or (flatAt - Opening.fit(Config.Size, flatAt, footDepth)).Magnitude > 0.35 -- it moves a little in one step
+			or (flatAt - Opening.fit(Config.Size, flatAt, footDepth)).Magnitude > 0.1
 		then
 			table.insert(problems, `came out at {at} in the opening`)
 		end
@@ -325,9 +327,9 @@ return function(): string
 			travel(name, north, exit[2] :: CFrame, math.max(6, speed / 10), 0, Vector3.new(0, 0, -speed))
 		end
 	end
-	for _, speed in { 16, 50, 100 } do -- faster, and the drift meets the wall above or below
-		-- Falling past the opening while drifting into the wall. The drift arrives during the fall.
-		local drift, room = 16, 1
+	for _, speed in SPEEDS do
+		-- Falling into the opening at a slant. Steeper ones land on the lower rim, like on a window sill.
+		local drift, room = math.max(16, speed * 0.6), 1
 		local time = (Config.BodyRadius + room) / drift
 		travel(
 			`falling at {speed}, opposite`,
@@ -400,11 +402,125 @@ return function(): string
 	task.wait(0.6)
 	check("standing at a portal stays put", entered == nil, `at {root.Position}`)
 
+	-- Beside the opening is wall. Just inside its edge isn't, and just outside guides you in.
+	local standing = Opening.fit(Config.Size, Vector3.new(0, -HALF.Y + footDepth, 0), footDepth).Y
+	local edge = Opening.fit(Config.Size, Vector3.new(HALF.X, standing, 0), footDepth).X
+	for _, case in
+		{
+			{ name = "just inside", x = edge - 0.1, enters = true },
+			{ name = "a little outside", x = edge + 0.5, enters = true },
+			{ name = "well outside", x = edge + 1.1, enters = false },
+		}
+	do
+		for _, side in { -1, 1 } do
+			entered = nil
+			launch = function()
+				root.CFrame =
+					CFrame.lookAlong(north * Vector3.new(case.x * side, standing, -6), -north.LookVector)
+				drive = north.LookVector * -40
+			end
+			task.wait(0.5)
+			drive = nil
+			local wentIn = entered ~= nil
+			check(`the edge, {case.name}, side {side}`, wentIn == case.enters, `at {root.Position}`)
+		end
+	end
+
+	-- Standing half in the wall. `disturb` runs then, and the body must end up in the room or through the portal.
+	local function halfIn(name: string, disturb: () -> (), expect: (Vector3) -> boolean)
+		setPortal("A", north)
+		setPortal("B", south)
+		launch = function()
+			root.CFrame = CFrame.lookAlong(north * Vector3.new(0, standing, -0.3), -north.LookVector)
+			root.AssemblyLinearVelocity = Vector3.zero
+		end
+		task.wait(0.3)
+		local depth = PortalMath.signedDistance({ cframe = north, size = Config.Size }, root.Position)
+		entered = nil
+		disturb()
+		task.wait(0.6)
+		local at = root.Position
+		local isInRoom = math.abs(at.X) < 99.5
+			and math.abs(at.Z) < 99.5
+			and at.Y > footDepth - 0.2
+			and root.CollisionGroup == "Default"
+		check(
+			name,
+			depth < 1 and expect(at) and isInRoom,
+			string.format("%.2f from the wall, then at %s", depth, tostring(at))
+		)
+	end
+	local function outFront(at: Vector3): boolean
+		return entered == nil and at.Z > -99 and at.Z < -90
+	end
+	halfIn("moving the portal while half in", function()
+		setPortal("A", northToo)
+	end, outFront)
+	halfIn("closing the exit while half in", function()
+		setPortal("B", nil)
+	end, outFront)
+	halfIn("closing the portal while half in", function()
+		setPortal("A", nil)
+	end, outFront)
+	halfIn("sitting down while half in", function()
+		humanoid.Sit = true
+		task.wait(0.3)
+		humanoid.Sit = false
+		humanoid.Jump = false
+	end, function(at)
+		return at.Z > -99.5 and at.Z < -90
+	end)
+	for _, side in { -1, 1 } do
+		local furthest = 0
+		halfIn(`running sideways while half in, side {side}`, function()
+			drive = Vector3.new(60 * side, 0, 0)
+			for _ = 1, 20 do
+				task.wait()
+				if root.Position.Z < -99 then
+					furthest = math.max(furthest, math.abs(root.Position.X - north.Position.X))
+				end
+			end
+			drive = Vector3.new(0, 0, 30)
+			task.wait(0.2)
+			drive = nil
+		end, function()
+			return furthest > 1 and furthest < edge + 0.3
+		end)
+		print(string.format("  furthest sideways %.2f, the edge is at %.2f", furthest, edge))
+	end
+
+	-- Something solid right behind a thin exit wall. A fast body starts its step there.
+	local solid = Instance.new("Part")
+	solid.Anchored = true
+	solid.Size = Vector3.new(20, 20, 8)
+	solid.CFrame = CFrame.new(40, 10, -45)
+	solid.Parent = workspace
+	local thin = wall(Vector3.new(40, 10, -20), Vector3.new(40, 2, -39))
+	for _, speed in SPEEDS do
+		if speed > 16 then
+			travel(
+				`out of a thin wall with a solid behind, {speed}`,
+				south,
+				thin,
+				math.max(6, speed / 10),
+				0,
+				Vector3.new(0, 0, speed)
+			)
+			check(
+				"  and ends in the room",
+				root.Position.Z > -39 and root.Position.Y > 3,
+				`at {root.Position}`
+			)
+		end
+	end
+	solid:Destroy()
+
 	first:Disconnect()
 	last:Disconnect()
 
 	---------------------------------------------------------------- lifetime
 
+	setPortal("A", north)
 	local old = root
 	player:LoadCharacterAsync()
 	task.wait(1)

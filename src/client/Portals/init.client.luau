@@ -206,5 +206,9 @@ RunService:BindToRenderStep("PortalView", Enum.RenderPriority.Last.Value, functi
 	local portals = PortalRegistry.getPlaced()
 	updateLooks(portals, deltaTime)
 	updateWindows(portals)
+	local outOf = CameraTurn.outOf
+	if outOf and shown[outOf] then
+		shown[outOf].look.setSurfaceHidden(true)
+	end
 	RefusedCue.update()
 end)

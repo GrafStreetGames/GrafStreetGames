@@ -17,7 +17,9 @@ local PortalMath = require(ReplicatedStorage.Shared.PortalMath)
 
 local SPEEDS = { 16, 36, 64, 100, 300 }
 local WINDOW = 0.35 -- seconds around the crossing that count
-local MAX_JUMP = 0.25 -- studs
+-- Studs. One step at walking speed: the default Humanoid brakes in the step of the trip, where the keys held still
+-- point the way they did before it.
+local MAX_JUMP = 0.3
 local MAX_TURN = 0.5 -- degrees
 
 type Frame = { camera: CFrame, time: number, trips: number, delta: number, velocity: Vector3 }

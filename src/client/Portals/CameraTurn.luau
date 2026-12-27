@@ -17,11 +17,19 @@ local PortalMath = require(ReplicatedStorage.Shared.PortalMath)
 local PortalRegistry = require(ReplicatedStorage.Shared.PortalRegistry)
 
 local PAST_PLANE = 0.2
+local NEAR_BODY = 3 -- the eye is never further from the body than this
+-- Closer than about 0.45 studs the picture in the opening no longer shows. This also has to be more than how far the
+-- eye trails the body (0.5), or the picture would show the back of your own head. No larger than needed, because
+-- beyond the ring it shows air instead of wall.
+local CUT_DISTANCE = 0.6
 
 local CameraTurn = {}
 
 local turnedRoot: BasePart? = nil
 local turnedYaw = 0
+-- The portal the drawn camera looks out of from inside its wall, if any. Whatever fills its opening must not show.
+CameraTurn.outOf = nil :: BasePart?
+
 local own: CFrame? = nil -- the camera's real CFrame while another is being drawn
 
 local function getRoot(): BasePart?
@@ -55,24 +63,57 @@ function CameraTurn.update()
 	turnedRoot, turnedYaw = root, yaw -- a new root starts from its own value, so respawning doesn't turn
 end
 
+local function isInOpening(portal: PortalMath.Portal, eye: Vector3): boolean
+	local at = portal.cframe:PointToObjectSpace(eye)
+	return (at.X / portal.size.X) ^ 2 + (at.Y / portal.size.Y) ^ 2 <= 0.25
+end
+
 -- Call every frame after the camera script.
 function CameraTurn.carryEye()
+	CameraTurn.outOf = nil
 	local root = getRoot()
-	local camera = workspace.CurrentCamera
 	if not root then
 		return
 	end
-	local body = root.Position
-	local eye = camera.CFrame.Position
-	body = Vector3.new(body.X, eye.Y, body.Z) -- only being ahead of the body counts, not being above its middle
-	for _, portal in PortalRegistry.getPlaced() do
-		-- The body itself can rest slightly past the plane, see Travel.
-		local from = body + portal.cframe.LookVector * PAST_PLANE
-		if portal.exit and PortalMath.crossing(portal, from, eye - from) then
-			own = camera.CFrame
-			camera.CFrame = PortalMath.transform(portal.cframe, portal.exit.cframe) * camera.CFrame
-			return
+	local camera = workspace.CurrentCamera
+	local drawn = camera.CFrame
+	local portals = PortalRegistry.getPlaced()
+
+	-- The body itself can rest slightly past the plane, see Travel.
+	for _, portal in portals do
+		if
+			portal.exit
+			and PortalMath.signedDistance(portal, root.Position) > -PAST_PLANE
+			and PortalMath.signedDistance(portal, root.Position) < NEAR_BODY
+			and PortalMath.signedDistance(portal, drawn.Position) < 0
+			and isInOpening(portal, drawn.Position)
+		then
+			drawn = PortalMath.transform(portal.cframe, portal.exit.cframe) * drawn
+			break
 		end
+	end
+
+	-- This close, the camera would cut through the picture in the opening and show the wall behind it. The opening
+	-- fills the screen by now, so draw the other side itself, from just inside the exit's wall. Walls aren't drawn
+	-- from the inside.
+	for _, portal in portals do
+		local distance = PortalMath.signedDistance(portal, drawn.Position)
+		if
+			portal.exit
+			and distance >= 0
+			and distance < CUT_DISTANCE
+			and drawn.LookVector:Dot(portal.cframe.LookVector) < 0
+			and isInOpening(portal, drawn.Position)
+		then
+			drawn = PortalMath.transform(portal.cframe, portal.exit.cframe) * drawn
+			CameraTurn.outOf = (portal.exit :: PortalRegistry.PlacedPortal).part
+			break
+		end
+	end
+
+	if drawn ~= camera.CFrame then
+		own = camera.CFrame
+		camera.CFrame = drawn
 	end
 end
 
