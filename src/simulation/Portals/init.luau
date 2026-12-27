@@ -1,5 +1,5 @@
 --!strict
--- Placing portals and travelling through them. Q places A and E places B.
+-- Placing portals and travelling through them. Q places A and F places B.
 -- The parts and attributes other code can read are documented in PortalRegistry.
 --
 -- Attributes on the HumanoidRootPart that the client shows:
@@ -21,9 +21,23 @@ local PortalMath = require(ReplicatedStorage.Shared.PortalMath)
 local PortalRegistry = require(ReplicatedStorage.Shared.PortalRegistry)
 local Travel = require(script.Travel)
 
+local CONTEXT_NAME = "PortalContext"
+
 local SLOTS = {
-	{ name = "A", action = "PortalAAction", held = "PortalAHeld", readyAt = "PortalAReadyAt" },
-	{ name = "B", action = "PortalBAction", held = "PortalBHeld", readyAt = "PortalBReadyAt" },
+	{
+		name = "A",
+		action = "PortalAAction",
+		key = Enum.KeyCode.Q,
+		held = "PortalAHeld",
+		readyAt = "PortalAReadyAt",
+	},
+	{
+		name = "B",
+		action = "PortalBAction",
+		key = Enum.KeyCode.F,
+		held = "PortalBHeld",
+		readyAt = "PortalBReadyAt",
+	},
 }
 
 -- Created together, so that names and types never change afterwards.
@@ -109,17 +123,34 @@ local function createPair(container: Model, player: Player)
 	end
 end
 
+local function createInput(player: Player)
+	local context = Instance.new("InputContext")
+	context.Name = CONTEXT_NAME
+	for _, slot in SLOTS do
+		local action = Instance.new("InputAction")
+		action.Name = slot.action
+		action.Type = Enum.InputActionType.Bool
+		local binding = Instance.new("InputBinding")
+		binding.KeyCode = slot.key
+		binding.Parent = action
+		action.Parent = context
+	end
+	context.Parent = player
+end
+
 local function startServer()
 	local container = Instance.new("Model")
 	container.Name = PortalRegistry.ContainerName
 	container.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
 	container.Parent = workspace
 
-	Players.PlayerAdded:Connect(function(player)
+	local function join(player: Player)
 		createPair(container, player)
-	end)
+		createInput(player)
+	end
+	Players.PlayerAdded:Connect(join)
 	for _, player in Players:GetPlayers() do
-		createPair(container, player)
+		join(player)
 	end
 	Players.PlayerRemoving:Connect(function(player)
 		for _, slot in SLOTS do
@@ -145,28 +176,28 @@ local function startClient()
 	end
 end
 
-local Portals = {
-	Actions = {
-		{ Name = "PortalAAction", Type = Enum.InputActionType.Bool, Keys = { Enum.KeyCode.Q } },
-		{ Name = "PortalBAction", Type = Enum.InputActionType.Bool, Keys = { Enum.KeyCode.E } },
-	},
-}
+local Portals = {}
 
-function Portals.Start()
+-- Runs once on each side, before the simulation starts.
+function Portals.Setup()
 	if RunService:IsServer() then
 		startServer()
 	else
-		task.spawn(startClient) -- It waits, and Start must not.
+		task.spawn(startClient) -- It waits, and Setup must not.
 	end
 end
 
-function Portals.SimulatePlayer(
-	player: Player,
-	humanoid: Humanoid,
-	root: BasePart,
-	context: InputContext,
-	deltaTime: number
-)
+local function stepPlayer(player: Player, deltaTime: number)
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local context = player:FindFirstChild(CONTEXT_NAME) :: InputContext?
+	if not root or not humanoid or not context then
+		return -- Not ready yet.
+	end
+	if RunService:GetPredictionStatus(root) == Enum.PredictionStatus.None then
+		return
+	end
 	for name, default in ROOT_ATTRIBUTES do
 		if root:GetAttribute(name) == nil then
 			root:SetAttribute(name, default)
@@ -181,6 +212,12 @@ function Portals.SimulatePlayer(
 	end
 	if not humanoid.Sit then
 		Travel.step(humanoid, root, deltaTime)
+	end
+end
+
+function Portals.Step(deltaTime: number)
+	for _, player in Players:GetPlayers() do
+		stepPlayer(player, deltaTime)
 	end
 end
 

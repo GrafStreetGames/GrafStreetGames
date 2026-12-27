@@ -93,7 +93,7 @@ return function(): string
 	task.wait(0.5)
 	check("walking, no portal", true, `at {root.Position}`)
 
-	-- Placing with Q and E.
+	-- Placing with Q and F.
 	local function place(name: string, key: Enum.KeyCode, slot: string, aim: Vector3, expected: Vector3)
 		local part = container:FindFirstChild(`{player.UserId}{slot}`) :: BasePart
 		camera.CFrame = CFrame.lookAt(camera.CFrame.Position, aim)
@@ -112,7 +112,7 @@ return function(): string
 	end
 	arrange(facing(30, FLOOR, -70, NORTH))
 	place("Q places A", Enum.KeyCode.Q, "A", Vector3.new(30, 3, -100), north.Position)
-	place("E places B", Enum.KeyCode.E, "B", Vector3.new(60, 3, -100), Vector3.new(60, 4.02, -100))
+	place("F places B", Enum.KeyCode.F, "B", Vector3.new(60, 3, -100), Vector3.new(60, 4.02, -100))
 	camera.CFrame = CFrame.lookAt(camera.CFrame.Position, Vector3.new(30, 0, -90))
 	task.wait(0.3)
 	local refusedBefore = root:GetAttribute("PortalRefusedAt") :: number
