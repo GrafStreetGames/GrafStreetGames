@@ -121,6 +121,7 @@ return function(only: string?, frameTime: number?): string
 		from: CFrame,
 		entry: CFrame,
 		high: boolean?,
+		lift: number?,
 		keys: () -> (),
 		state: string?, -- what it has to be before the trip and right after it
 		enters: boolean?,
@@ -204,8 +205,9 @@ return function(only: string?, frameTime: number?): string
 			-- Kicked off the north wall into a portal in the east wall.
 			name = "wall jump",
 			from = wall(50, FLOOR, -98, EAST),
-			entry = wall(100, HALF.Y + 11.5, -92, WEST),
+			entry = wall(100, HALF.Y + 9.5, -92, WEST),
 			high = true,
+			lift = 12, -- so it does not land, and brake, while it is looked at
 			keys = function()
 				down(Key.LeftShift)
 				down(Key.W)
@@ -276,7 +278,11 @@ return function(only: string?, frameTime: number?): string
 			if case.enters == false and exit.name ~= "opposite" then
 				continue
 			end
-			setup:InvokeServer(case.from, case.entry, if case.high then exit.high else exit.at)
+			setup:InvokeServer(
+				case.from,
+				case.entry,
+				(if case.high then exit.high else exit.at) + Vector3.yAxis * (case.lift or 0)
+			)
 			camera.CFrame = case.from
 			task.wait(0.8)
 			table.clear(steps)
