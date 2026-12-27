@@ -15,6 +15,7 @@ for _, weapon in Combat.Weapons do
 	end
 end
 local Arms = require(script.Parent.Arms)
+local GadgetGesture = require(script.Parent.GadgetGesture)
 local Lean = require(ReplicatedStorage.Simulation.Combat.Lean)
 local Motion = require(script.Parent.Motion)
 local tracks = script.Parent.Flair
@@ -619,6 +620,7 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 		if rig.touchPose then view * rig.touchPose else nil,
 		ease(0, 1, rig.touch)
 	)
+	GadgetGesture.step(root, rig.arms, view, rig.model)
 	return rig.muzzle.WorldPosition
 end
 

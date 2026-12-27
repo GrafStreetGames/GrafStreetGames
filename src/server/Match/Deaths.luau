@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local shared = ReplicatedStorage:WaitForChild("Shared")
 local Combat = require(shared.Config.Combat)
 local Config = require(shared.Config.Match)
+local Loadout = require(shared.Config.Loadout)
 local MatchRules = require(shared.MatchRules)
 local Roster = require(script.Parent.Roster)
 local State = require(script.Parent.State)
@@ -98,7 +99,7 @@ function Deaths.record(victim: Player, character: Model, live: boolean, left: bo
 	end
 	-- A shot with a weapon that no longer exists shows no name.
 	if weapon then
-		local known = false
+		local known = (Loadout.Gadgets :: any)[weapon] ~= nil
 		for _, entry in Combat.Weapons do
 			known = known or entry.name == weapon
 		end

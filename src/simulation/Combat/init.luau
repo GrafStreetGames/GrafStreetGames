@@ -6,9 +6,11 @@ local RunService = game:GetService("RunService")
 local Accuracy = require(ReplicatedStorage.Shared.Config.Accuracy)
 local Ballistics = require(script.Ballistics)
 local Config = require(ReplicatedStorage.Shared.Config.Combat)
+local Gadgets = require(script.Gadgets)
 local Health = require(script.Health)
 local HitRewind = require(ReplicatedStorage.Shared.Config.HitRewind)
 local Lean = require(script.Lean)
+local Loadout = require(script.Loadout)
 local PortalRegistry = require(ReplicatedStorage.Shared.PortalRegistry)
 local PortalShots = require(ReplicatedStorage.Shared.PortalShots)
 local Range = require(script.Range_greybox)
@@ -52,6 +54,13 @@ local slotKeys: { { Enum.KeyCode } } = {
 	{ Enum.KeyCode.Five, Enum.KeyCode.KeypadFive },
 	{ Enum.KeyCode.Six, Enum.KeyCode.KeypadSix },
 }
+button("CombatGadget", Enum.KeyCode.C, Enum.KeyCode.DPadUp)
+-- Set by the loadout menu. Sinking keys does not release one already held, so
+-- the step ignores the weapon controls while this is true.
+table.insert(
+	actions,
+	{ Name = "CombatMenuOpen", Type = Enum.InputActionType.Bool, Keys = {}, Scriptable = true }
+)
 for index, keys in slotKeys do
 	button("CombatSlot" .. index, keys[1], keys[2])
 end
@@ -245,9 +254,6 @@ local function simulatePlayer(
 		return
 	end
 	local previousSlot = humanoid:GetAttribute("CombatWeapon")
-	if previousSlot == nil then
-		humanoid:SetAttribute("CombatWeapon", Config.StarterIndex)
-	end
 	local rawBloom = humanoid:GetAttribute("CombatBloom")
 	local bloom = if typeof(rawBloom) == "number" and rawBloom > 0 then rawBloom else 0
 	if bloom > 0 and dt > 0 then
@@ -264,14 +270,19 @@ local function simulatePlayer(
 		end
 	end
 	-- Separate weapon prediction from the character root's animation and health attributes.
-	local fired, rawShotADS = WeaponState.step(humanoid, Config.Weapons, {
-		fire = direction ~= nil and read(context, "CombatShoot") == true,
-		ads = read(context, "CombatZoom") == true,
-		reload = read(context, "CombatReload") == true,
-		slot = 0,
-		slotMask = selectedSlotMask(context),
-		nextWeapon = read(context, "CombatNext") == true,
-	}, now, character)
+	local carry = Loadout.step(player, character, humanoid, root, now)
+	local quiet = read(context, "CombatMenuOpen") == true
+	local fired, rawShotADS = false, false
+	if carry then
+		fired, rawShotADS = WeaponState.step(humanoid, Config.Weapons, {
+			fire = not quiet and direction ~= nil and read(context, "CombatShoot") == true,
+			ads = not quiet and read(context, "CombatZoom") == true,
+			reload = not quiet and read(context, "CombatReload") == true,
+			slot = 0,
+			slotMask = if quiet then 0 else selectedSlotMask(context),
+			nextWeapon = not quiet and read(context, "CombatNext") == true,
+		}, now, character, carry)
+	end
 	-- Heat belongs to the weapon being fired. Switching to a precision
 	-- weapon must never inherit spread from the previous automatic.
 	local index = humanoid:GetAttribute("CombatWeapon") :: number
@@ -287,6 +298,8 @@ local function simulatePlayer(
 	then
 		return
 	end
+	local use = not quiet and read(context, "CombatGadget") == true
+	Gadgets.step(player, character, root, head, use, direction, now)
 	-- An in-progress burst may finish after the camera binding disappears.
 	local previous = humanoid:GetAttribute("CombatShotDirection")
 	local ray = direction or (if typeof(previous) == "Vector3" then previous else root.CFrame.LookVector)
@@ -388,6 +401,7 @@ function Combat.Step(dt: number)
 			Rewind.record(now)
 		end
 		stepShots(now, dt)
+		Gadgets.simulate(now, dt)
 		for _, shot in pendingShots do
 			table.insert(activeShots, shot)
 		end
@@ -412,6 +426,7 @@ function Combat.Setup()
 			folder.Parent = ReplicatedStorage
 			clock = folder
 		end
+		Gadgets.start()
 		if RunService:IsStudio() then
 			Range.Start()
 		end

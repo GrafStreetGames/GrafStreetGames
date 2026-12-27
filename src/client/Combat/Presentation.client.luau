@@ -39,8 +39,13 @@ local function render(dt: number)
 		end
 		return
 	end
+	-- Draw nothing until the server has said what this character carries.
 	local slot = weaponAttribute(root, "CombatWeapon")
-	local weapon = Config.Weapons[if type(slot) == "number" then slot else Config.StarterIndex]
+	if type(slot) ~= "number" then
+		clear()
+		return
+	end
+	local weapon = Config.Weapons[slot]
 	if root ~= previousRoot then
 		clear()
 		previousRoot = root
