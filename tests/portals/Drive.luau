@@ -7,6 +7,7 @@ local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config.Portals)
 local PortalMath = require(ReplicatedStorage.Shared.PortalMath)
+local portalState = require(game:GetService("ReplicatedStorage").Shared.PortalState)
 
 local AFTER = 12 -- steps to keep the speed after the trip
 
@@ -43,11 +44,11 @@ function Drive.bind(root: BasePart, plan: Plan): RBXScriptConnection
 		end
 		if elapsed == 0 then
 			root.CFrame = plan.start
-			root:SetAttribute("TestTrips", root:GetAttribute("PortalTrips"))
+			root:SetAttribute("TestTrips", portalState(root):GetAttribute("PortalTrips"))
 			root:SetAttribute("TestTripStep", 0)
 		end
 		local velocity = plan.velocity
-		if root:GetAttribute("PortalTrips") ~= root:GetAttribute("TestTrips") then
+		if portalState(root):GetAttribute("PortalTrips") ~= root:GetAttribute("TestTrips") then
 			if root:GetAttribute("TestTripStep") == 0 then
 				root:SetAttribute("TestTripStep", Drive.now())
 			end

@@ -10,6 +10,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage.Shared.Config.Portals)
+local portalState = require(game:GetService("ReplicatedStorage").Shared.PortalState)
 
 return function(): string
 	local lines: { string } = {}
@@ -32,7 +33,7 @@ return function(): string
 		local step = math.round(time() * 60)
 		local now = {
 			position = root.Position,
-			trips = root:GetAttribute("PortalTrips") :: number,
+			trips = portalState(root):GetAttribute("PortalTrips") :: number,
 			portal = portalA.Position,
 		}
 		local predicted = steps[step]
@@ -73,7 +74,7 @@ return function(): string
 		worst, corrected, tripsUndone, portalMoved, replayed = 0, 0, 0, 0, 0
 	end
 	local function trips(): number
-		return root:GetAttribute("PortalTrips") :: number
+		return portalState(root):GetAttribute("PortalTrips") :: number
 	end
 	local function press(key: Enum.KeyCode, seconds: number)
 		keyboard:SendKey(true, key)
@@ -120,16 +121,16 @@ return function(): string
 	check("the wall can let bodies in", wall.CollisionGroup == Config.WallGroup, wall.CollisionGroup)
 	camera.CFrame = CFrame.lookAt(camera.CFrame.Position, Vector3.new(30, 0, -90))
 	task.wait(0.3)
-	local refusedBefore = root:GetAttribute("PortalRefusedAt") :: number
+	local refusedBefore = portalState(root):GetAttribute("PortalRefusedAt") :: number
 	press(Enum.KeyCode.F, 0.1)
 	task.wait(0.5)
-	local refusedAt = root:GetAttribute("PortalRefusedAt") :: number
+	local refusedAt = portalState(root):GetAttribute("PortalRefusedAt") :: number
 	check("Q at the floor is refused", refusedAt > refusedBefore, `PortalRefusedAt {refusedAt}`)
 
 	-- Placing on the move: strafing and turning, a new spot each time.
 	for round = 1, 3 do
 		arrange(facing(5 + 5 * round, FLOOR, -50, NORTH))
-		local refused = root:GetAttribute("PortalRefusedAt")
+		local refused = portalState(root):GetAttribute("PortalRefusedAt")
 		-- A set angle per frame. By the clock, one long frame could swing the aim onto a pillar.
 		RunService:BindToRenderStep("KeyChecksTurn", Enum.RenderPriority.Camera.Value - 1, function()
 			camera.CFrame *= CFrame.Angles(0, -math.rad(2), 0)
@@ -145,7 +146,7 @@ return function(): string
 		check(
 			`placing while strafing and turning, {round}`,
 			placed and portalMoved < 0.01,
-			`at {portalA.Position}, refused {root:GetAttribute("PortalRefusedAt") ~= refused}`
+			`at {portalA.Position}, refused {portalState(root):GetAttribute("PortalRefusedAt") ~= refused}`
 		)
 	end
 

@@ -14,6 +14,7 @@ end
 
 local Config = require(ReplicatedStorage.Shared.Config.Portals)
 local Drive = require(script.Parent.Drive)
+local portalState = require(game:GetService("ReplicatedStorage").Shared.PortalState)
 
 local CENTRE = Config.Size.Y / 2 + 0.02 -- of a portal on the floor
 local TIMEOUT = 75
@@ -89,7 +90,7 @@ local function run()
 	waitFor(function()
 		return fromClient
 	end)
-	local trips = root:GetAttribute("PortalTrips")
+	local trips = portalState(root):GetAttribute("PortalTrips")
 	check("the other player goes through", trips == 1, `{trips} trips, now at {root.Position}`)
 	check(
 		"their client predicted it",
@@ -102,16 +103,20 @@ local function run()
 		fromWatcher or "no answer"
 	)
 	local ownerRoot = rootOf(owner) :: BasePart
-	check("the owner stays put", ownerRoot:GetAttribute("PortalTrips") == 0, `at {ownerRoot.Position}`)
+	check(
+		"the owner stays put",
+		portalState(ownerRoot):GetAttribute("PortalTrips") == 0,
+		`at {ownerRoot.Position}`
+	)
 
 	-- The owner stands right in the exit. Nobody may end up in a wall or under the floor.
 	ownerRoot.CFrame = CFrame.lookAlong(Vector3.new(98.5, 3.43, 30), -Vector3.xAxis)
 	root.CFrame = CFrame.lookAlong(Vector3.new(30, 3.43, -93), -Vector3.zAxis)
 	task.wait(0.7)
-	local tripsBefore = root:GetAttribute("PortalTrips") :: number
+	local tripsBefore = portalState(root):GetAttribute("PortalTrips") :: number
 	local pushUntil = os.clock() + 0.6
 	local push = RunService.PreSimulation:Connect(function()
-		if os.clock() < pushUntil and root:GetAttribute("PortalTrips") == tripsBefore then
+		if os.clock() < pushUntil and portalState(root):GetAttribute("PortalTrips") == tripsBefore then
 			root.AssemblyLinearVelocity = Vector3.new(0, 0, -40)
 		end
 	end)
@@ -122,10 +127,10 @@ local function run()
 	end
 	check(
 		"an occupied exit leaves both in the room",
-		root:GetAttribute("PortalTrips") > tripsBefore
+		portalState(root):GetAttribute("PortalTrips") > tripsBefore
 			and isInRoom(root.Position)
 			and isInRoom(ownerRoot.Position),
-		`{root:GetAttribute("PortalTrips") :: number - tripsBefore} trips, traveller at {root.Position}, owner at {ownerRoot.Position}`
+		`{portalState(root):GetAttribute("PortalTrips") :: number - tripsBefore} trips, traveller at {root.Position}, owner at {ownerRoot.Position}`
 	)
 
 	owner:Kick("test")

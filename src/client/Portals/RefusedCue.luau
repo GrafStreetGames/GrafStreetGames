@@ -5,6 +5,7 @@ local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 
 local PortalView = require(game:GetService("ReplicatedStorage").Shared.Config.PortalView)
+local portalState = require(game:GetService("ReplicatedStorage").Shared.PortalState)
 
 local RefusedCue = {}
 
@@ -56,7 +57,7 @@ function RefusedCue.update()
 	if not root then
 		return
 	end
-	local at = (root:GetAttribute("PortalRefusedAt") :: number?) or 0
+	local at = (portalState(root):GetAttribute("PortalRefusedAt") :: number?) or 0
 	if root == seenRoot and at ~= seenAt then
 		fade:Cancel()
 		group.GroupTransparency = 0

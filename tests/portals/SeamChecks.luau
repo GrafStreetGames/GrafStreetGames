@@ -14,6 +14,7 @@ local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage.Shared.Config.Portals)
 local Drive = require(ReplicatedStorage:WaitForChild("Drive") :: ModuleScript) :: any
 local PortalMath = require(ReplicatedStorage.Shared.PortalMath)
+local portalState = require(game:GetService("ReplicatedStorage").Shared.PortalState)
 
 local SPEEDS = { 16, 36, 64, 100, 300 }
 local WINDOW = 0.35 -- seconds around the crossing that count
@@ -128,7 +129,7 @@ return function(speeds: { number }?): string
 							table.insert(frames, {
 								camera = camera.CFrame,
 								time = time(),
-								trips = root:GetAttribute("PortalTrips") :: number,
+								trips = portalState(root):GetAttribute("PortalTrips") :: number,
 								delta = delta,
 								velocity = root.AssemblyLinearVelocity,
 							})

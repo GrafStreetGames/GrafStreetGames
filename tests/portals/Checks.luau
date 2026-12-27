@@ -13,6 +13,7 @@ local Drive = require(script.Parent.Drive)
 local Opening = require(ReplicatedStorage.Simulation.Portals.Opening)
 local Placement = require(ReplicatedStorage.Simulation.Portals.Placement)
 local PortalMath = require(ReplicatedStorage.Shared.PortalMath)
+local portalState = require(game:GetService("ReplicatedStorage").Shared.PortalState)
 
 local HALF = Config.Size / 2
 local SPEEDS = { 16, 50, 100, 300 }
@@ -199,9 +200,9 @@ return function(): string
 		return {
 			position = root.Position,
 			velocity = root.AssemblyLinearVelocity,
-			trips = root:GetAttribute("PortalTrips") :: number,
+			trips = portalState(root):GetAttribute("PortalTrips") :: number,
 			up = root.CFrame.UpVector.Y,
-			yaw = root:GetAttribute("PortalYaw") :: number,
+			yaw = portalState(root):GetAttribute("PortalYaw") :: number,
 		}
 	end
 	local first = RunService:BindToSimulation(function()
@@ -255,7 +256,7 @@ return function(): string
 			trip.after.trips, trip.before.velocity.Magnitude, trip.after.velocity.Magnitude
 		task.wait(0.1)
 		local speedLater = root.AssemblyLinearVelocity.Magnitude
-		local again = root:GetAttribute("PortalTrips") :: number - tripsThen
+		local again = portalState(root):GetAttribute("PortalTrips") :: number - tripsThen
 		local at = b:PointToObjectSpace(trip.after.position)
 		local expected = b:PointToObjectSpace(PortalMath.transform(a, b) * trip.before.position)
 		-- Where it comes through the plane. It starts this step a little behind it.
@@ -531,7 +532,7 @@ return function(): string
 		newRoot ~= old
 			and part:GetAttribute("Placed") == true
 			and (part.CFrame.Position - north.Position).Magnitude < 0.01,
-		`placed {part:GetAttribute("Placed")}, trips now {newRoot:GetAttribute("PortalTrips")}`
+		`placed {part:GetAttribute("Placed")}, trips now {portalState(newRoot):GetAttribute("PortalTrips")}`
 	)
 	setPortal("A", nil)
 	setPortal("B", nil)

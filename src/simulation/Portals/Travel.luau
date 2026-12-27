@@ -19,6 +19,7 @@ local Config = require(ReplicatedStorage.Shared.Config.Portals)
 local Opening = require(script.Parent.Opening)
 local PortalMath = require(ReplicatedStorage.Shared.PortalMath)
 local PortalRegistry = require(ReplicatedStorage.Shared.PortalRegistry)
+local portalState = require(game:GetService("ReplicatedStorage").Shared.PortalState)
 
 local STALE_INPUT_TIME = 0.2 -- seconds for the camera turn to reach the movement keys, even at a low frame rate
 local OVERLAP = 1 -- closer to the plane than this the body is partly inside the wall
@@ -103,33 +104,33 @@ local function go(
 		* root.CFrame.Rotation
 	root.AssemblyLinearVelocity = velocity
 
-	root:SetAttribute("PortalExit", exit.part.Name)
-	root:SetAttribute("PortalExitUntil", time() + STALE_INPUT_TIME)
-	root:SetAttribute("PortalExitVelocity", velocity)
-	root:SetAttribute("PortalStaleMove", move)
-	root:SetAttribute("PortalInside", exit.cframe)
-	root:SetAttribute("PortalYaw", root:GetAttribute("PortalYaw") :: number + turn)
-	root:SetAttribute("PortalTrips", root:GetAttribute("PortalTrips") :: number + 1)
+	portalState(root):SetAttribute("PortalExit", exit.part.Name)
+	portalState(root):SetAttribute("PortalExitUntil", time() + STALE_INPUT_TIME)
+	portalState(root):SetAttribute("PortalExitVelocity", velocity)
+	portalState(root):SetAttribute("PortalStaleMove", move)
+	portalState(root):SetAttribute("PortalInside", exit.cframe)
+	portalState(root):SetAttribute("PortalYaw", portalState(root):GetAttribute("PortalYaw") :: number + turn)
+	portalState(root):SetAttribute("PortalTrips", portalState(root):GetAttribute("PortalTrips") :: number + 1)
 end
 
 -- Whether held keys still point the way they did before the trip out of this portal.
 local function isStale(root: BasePart, portal: PortalRegistry.PlacedPortal, move: Vector3): boolean
-	return portal.part.Name == root:GetAttribute("PortalExit")
-		and time() < root:GetAttribute("PortalExitUntil") :: number
+	return portal.part.Name == portalState(root):GetAttribute("PortalExit")
+		and time() < portalState(root):GetAttribute("PortalExitUntil") :: number
 		and move:Dot(portal.cframe.LookVector) < 0
-		and move:FuzzyEq(root:GetAttribute("PortalStaleMove") :: Vector3, 0.05)
+		and move:FuzzyEq(portalState(root):GetAttribute("PortalStaleMove") :: Vector3, 0.05)
 end
 
 -- Makes every wall solid to this body again.
 function Travel.stop(root: BasePart)
 	setGroup(root, "Default")
-	root:SetAttribute("PortalInside", CFrame.identity)
+	portalState(root):SetAttribute("PortalInside", CFrame.identity)
 end
 
 function Travel.step(humanoid: Humanoid, root: BasePart, deltaTime: number)
 	local footDepth = humanoid.HipHeight + root.Size.Y / 2
 	local move = humanoid.MoveDirection
-	local was = root:GetAttribute("PortalInside") :: CFrame
+	local was = portalState(root):GetAttribute("PortalInside") :: CFrame
 
 	-- The opening the body is at. The one reached first, and by name when two are reached together, as in a
 	-- corner. The order of getPlaced can differ between client and server.
@@ -179,11 +180,14 @@ function Travel.step(humanoid: Humanoid, root: BasePart, deltaTime: number)
 		local exit = nearest.exit :: PortalRegistry.PlacedPortal
 		setGroup(root, Config.BodyGroup)
 		if isStale(root, nearest, move) then
-			root.AssemblyLinearVelocity = root:GetAttribute("PortalExitVelocity") :: Vector3
+			root.AssemblyLinearVelocity = portalState(root):GetAttribute("PortalExitVelocity") :: Vector3
 		end
 		local gap = PortalMath.signedDistance(nearest, root.Position)
 		local outSpeed = root.AssemblyLinearVelocity:Dot(nearest.cframe.LookVector)
-		root:SetAttribute("PortalInside", if gap < OVERLAP then nearest.cframe else CFrame.identity)
+		portalState(root):SetAttribute(
+			"PortalInside",
+			if gap < OVERLAP then nearest.cframe else CFrame.identity
+		)
 		if gap + outSpeed * deltaTime < -REST then
 			go(root, nearest, exit, shift :: Vector3, move)
 		elseif gap < OVERLAP then

@@ -3,6 +3,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local portalState = require(game:GetService("ReplicatedStorage").Shared.PortalState)
 
 if script:GetAttribute("UserId") ~= Players.LocalPlayer.UserId then
 	return
@@ -30,7 +31,7 @@ RunService:BindToSimulation(function()
 		worst = math.max(worst, (predicted[step] - root.Position).Magnitude)
 	end
 	predicted[step] = root.Position
-	if firstTrip == "never" and root:GetAttribute("PortalTrips") == 1 then
+	if firstTrip == "never" and portalState(root):GetAttribute("PortalTrips") == 1 then
 		firstTrip = if RunService:IsResimulating() then "in a correction" else "predicted"
 	end
 end, Enum.StepFrequency.Hz60, 2001)

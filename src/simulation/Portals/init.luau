@@ -21,6 +21,7 @@ local Placement = require(script.Placement)
 local PortalMath = require(ReplicatedStorage.Shared.PortalMath)
 local PortalRegistry = require(ReplicatedStorage.Shared.PortalRegistry)
 local Travel = require(script.Travel)
+local portalState = require(game:GetService("ReplicatedStorage").Shared.PortalState)
 
 local CONTEXT_NAME = "PortalContext"
 
@@ -102,15 +103,15 @@ local function simulatePlacing(player: Player, root: BasePart, context: InputCon
 	for _, slot in SLOTS do
 		local action = context:FindFirstChild(slot.action) :: InputAction?
 		local held = action ~= nil and action:GetState() == true
-		local pressed = held and not root:GetAttribute(slot.held)
-		root:SetAttribute(slot.held, held)
-		if not pressed or time() < root:GetAttribute(slot.readyAt) :: number then
+		local pressed = held and not portalState(root):GetAttribute(slot.held)
+		portalState(root):SetAttribute(slot.held, held)
+		if not pressed or time() < portalState(root):GetAttribute(slot.readyAt) :: number then
 			continue
 		end
 		if place(player, root, slot.name) then
-			root:SetAttribute(slot.readyAt, time() + Config.PlaceCooldown)
+			portalState(root):SetAttribute(slot.readyAt, time() + Config.PlaceCooldown)
 		else
-			root:SetAttribute("PortalRefusedAt", time())
+			portalState(root):SetAttribute("PortalRefusedAt", time())
 		end
 	end
 end
@@ -212,8 +213,8 @@ local function stepPlayer(player: Player, deltaTime: number)
 		return
 	end
 	for name, default in ROOT_ATTRIBUTES do
-		if root:GetAttribute(name) == nil then
-			root:SetAttribute(name, default)
+		if portalState(root):GetAttribute(name) == nil then
+			portalState(root):SetAttribute(name, default)
 		end
 	end
 	if humanoid.Health <= 0 then

@@ -15,6 +15,7 @@ local RunService = game:GetService("RunService")
 
 local PortalMath = require(ReplicatedStorage.Shared.PortalMath)
 local PortalRegistry = require(ReplicatedStorage.Shared.PortalRegistry)
+local portalState = require(game:GetService("ReplicatedStorage").Shared.PortalState)
 
 local PAST_PLANE = 0.2
 local NEAR_BODY = 3 -- the eye is never further from the body than this
@@ -49,7 +50,7 @@ function CameraTurn.update()
 	if not root then
 		return
 	end
-	local yaw = (root:GetAttribute("PortalYaw") :: number?) or 0
+	local yaw = (portalState(root):GetAttribute("PortalYaw") :: number?) or 0
 	if root == turnedRoot and yaw ~= turnedYaw then
 		local camera = workspace.CurrentCamera
 		local position = camera.CFrame.Position
