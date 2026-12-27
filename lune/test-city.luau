@@ -347,7 +347,7 @@ for _, part in parts do
 end
 check(
 	"shop rooms",
-	(rooms.upper or 0) >= 100 and #roomFaults == 0,
+	(rooms.upper or 0) >= 100 and (rooms.under or 0) >= 20 and #roomFaults == 0,
 	`{rooms.upper or 0} above, {rooms.under or 0} below; {if #roomFaults > 0
 		then `{#roomFaults} faults: {table.concat(roomFaults, "; ", 1, math.min(#roomFaults, 12))}`
 		else "all have a way in and a second way out"}`

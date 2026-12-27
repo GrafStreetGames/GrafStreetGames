@@ -25,7 +25,21 @@ return function(k: Kit.Kit, site: Site.Site)
 	local counts: { [string]: number } = {}
 	local lamps, made = 0, 0
 
+	-- The doorways of the shop rooms and the passages between them stay bare.
+	local openings: { any } = {}
+	for _, item in k.unit.Parent:GetDescendants() do
+		if item:IsA("BasePart") and (item.Name == "shop passage" or item:HasTag("ShopRoom")) then
+			table.insert(openings, item)
+		end
+	end
+
 	local function marked(p: any, out: any): boolean
+		for _, o in openings do
+			local d = p - o.CFrame.Position
+			if abs(d.Y) < 9 and abs(d.X) < o.Size.X / 2 + 4 and abs(d.Z) < o.Size.Z / 2 + 4 then
+				return true
+			end
+		end
 		for _, run in Layout.runs do
 			local axis = if string.sub(run.face, 2) == "x" then p.X else p.Z
 			local along = if string.sub(run.face, 2) == "x" then p.Z else p.X
