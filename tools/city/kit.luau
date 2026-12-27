@@ -9,7 +9,6 @@ local Layout = require("./layout")
 local LookPalette = require("../look/palette")
 local Motion = require("./motion")
 local Palette = require("./palette")
-local Walking = require("../../src/shared/Config/CityWalkers")
 
 type Rgb = Palette.Rgb
 export type Options = {
@@ -26,7 +25,7 @@ export type Options = {
 local CELL = 160
 local V, C, I, CF = r.Vector3, r.Color3, r.Instance, r.CFrame
 local cos, sin, rad, abs = math.cos, math.sin, math.rad, math.abs
-local UP, UNDER, GREEN, EDGE, LEAF2 = Layout.UP, Layout.UNDER, Palette.GREEN, Palette.EDGE, Palette.LEAF2
+local UP, UNDER = Layout.UP, Layout.UNDER
 
 local Kit = {}
 
@@ -50,9 +49,7 @@ function Kit.new(unitName: string, root: any)
 	end
 	local function home(where: string, at: any, o: Options): any
 		if movers[where] then
-			if not movers[where]:HasTag(Walking.tag) then
-				count.moving += 1
-			end
+			count.moving += 1
 			return movers[where]
 		end
 		if o.far then
@@ -78,23 +75,6 @@ function Kit.new(unitName: string, root: any)
 		model.Name = name
 		model.Parent = child(unit, "Folder", "Moving", "moving")
 		Motion.write(model, pivot, moves, options)
-		movers[key] = model
-		return key
-	end
-	-- A person (src/client/CityMotion/Walkers). `values` are its attributes: Pivot, and Path or Radius and Middle,
-	-- At, Speed, Phase. Returns the name to use as `where` for its parts.
-	local function walker(values: { [string]: any }): string
-		local key = "walker"
-		while movers[key] do
-			key ..= "'"
-		end
-		local model = I.new("Model")
-		model.Name = "walker"
-		model.Parent = child(unit, "Folder", "Walkers", "walkers")
-		for name, value in values do
-			model:SetAttribute(name, value)
-		end
-		model:AddTag(Walking.tag)
 		movers[key] = model
 		return key
 	end
@@ -285,49 +265,6 @@ function Kit.new(unitName: string, root: any)
 			)
 		end
 	end
-	local trees = 0
-	local function tree(x, y, z, small)
-		trees += 1
-		local w = if small then 2 else 3.5
-		box("Green", "planter", x - w, y, z - w, x + w, y + 1.6, z + w, EDGE)
-		box(
-			"Green",
-			"trunk",
-			x - 0.6,
-			y + 1.6,
-			z - 0.6,
-			x + 0.6,
-			y + 9,
-			z + 0.6,
-			{ 104, 78, 56 },
-			{ solid = false }
-		)
-		local g = 4 + trees % 3 * 0.5
-		box(
-			"Green",
-			"leaves",
-			x - g,
-			y + 9,
-			z - g,
-			x + g,
-			y + 12.5,
-			z + g,
-			GREEN,
-			{ material = "Grass", solid = false }
-		)
-		box(
-			"Green",
-			"leaves",
-			x - g + 1.5,
-			y + 12.5,
-			z - g + 1.5,
-			x + g - 1.5,
-			y + 15.5,
-			z + g - 1.5,
-			{ 96, 146, 76 },
-			{ material = "Grass", solid = false }
-		)
-	end
 	-- Lets the rail and stair kit (tools/look/rails.luau) and other box-only pieces of tools/look build into this map:
 	-- Rails.run(k.look("Rails"), points). Boxes there are given by their lowest corner and size.
 	local function look(where: string): any
@@ -369,7 +306,6 @@ function Kit.new(unitName: string, root: any)
 		unit = unit,
 		look = look,
 		mover = mover,
-		walker = walker,
 		effect = effect,
 		part = part,
 		box = box,
@@ -380,7 +316,6 @@ function Kit.new(unitName: string, root: any)
 		cells = cells,
 		curve = curve,
 		stair = stair,
-		tree = tree,
 	}
 end
 

@@ -105,7 +105,7 @@ return function(k: Kit.Kit)
 		on("UnderWalls", "arcade sill", front, mid, 0, GALLERY - 4.2, GALLERY - 3.5, 0, 1.1, 9.4, Shared.TRIM)
 		local kind = math.floor(hash(i, 4) * 4)
 		if kind == 0 then
-			-- A lit stall with depth: jambs, shelves of goods, a keeper, a lamp and a counter under an awning.
+			-- A lit stall with depth: jambs, shelves of goods, a lamp and a counter under an awning.
 			local cloth = Shared.CLOTH[i % 4 + 1]
 			on(
 				"Glow",
@@ -170,32 +170,6 @@ return function(k: Kit.Kit)
 					patch
 				)
 			end
-			on(
-				"UnderWalls",
-				"keeper",
-				front,
-				mid,
-				-1.3,
-				PLAZA + 2.7,
-				PLAZA + 4.8,
-				0.7,
-				0.7,
-				1.4,
-				{ 96, 118, 100 }
-			)
-			on(
-				"UnderWalls",
-				"keeper head",
-				front,
-				mid,
-				-1.3,
-				PLAZA + 4.8,
-				PLAZA + 5.7,
-				0.75,
-				0.55,
-				0.9,
-				{ 172, 128, 100 }
-			)
 			on(
 				"UnderWalls",
 				"lamp cord",

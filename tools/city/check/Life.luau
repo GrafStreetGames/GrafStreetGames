@@ -7,7 +7,6 @@ local Rules = require("../../../src/client/CityMotion/Rules")
 local Shuttles = require("../../../src/shared/Config/Shuttles")
 local Space = require("./Space")
 local Timetable = require("../../../src/shared/ShuttleTimetable")
-local Walking = require("../../../src/shared/Config/CityWalkers")
 
 export type Result = { name: string, ok: boolean, detail: string }
 
@@ -90,25 +89,6 @@ return function(model: any, parts: { Space.Part }): { Result }
 		name = "no violet light",
 		ok = #violet == 0,
 		detail = if #violet == 0 then "hue 245 to 310 is free for portals" else table.concat(violet, ", "),
-	})
-
-	-- People may be walked through and shot through.
-	local people, solid = 0, {}
-	for _, item in model:GetDescendants() do
-		if item:HasTag(Walking.tag) then
-			people += 1
-			for _, part in item:GetDescendants() do
-				if part:IsA("BasePart") and (part.CanCollide or part.CanQuery or part.CanTouch) then
-					table.insert(solid, part.Name)
-					break
-				end
-			end
-		end
-	end
-	table.insert(results, {
-		name = "people",
-		ok = #solid == 0 and people > 0,
-		detail = `{people} of them, {#solid} solid`,
 	})
 
 	-- The shuttles: where the bake put them is where the timetable starts, they stop at their stops, never jump, and

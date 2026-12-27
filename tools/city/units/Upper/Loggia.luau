@@ -1,9 +1,10 @@
 --!strict
--- The garden walls round the terraces: stone beds with timber seats, clipped hedges and a slatted pergola hung with
--- climbing plants; the radial walls carry timber panels and a warm line. Places and heights come from Layout.gardens.
+-- The screen walls round the terraces: stone blocks with seats, grilles and cooling boxes on top and a slatted canopy
+-- hung with screens; the radial walls carry timber panels and a warm line. Places and heights come from Layout.gardens.
 local Kit = require("../../kit")
 local Layout = require("../../layout")
 local Lib = require("./Lib")
+local Tech = require("../../tech")
 
 local UP = Layout.UP
 
@@ -28,13 +29,23 @@ return function(k: Kit.Kit)
 			k.part("Loggia", "plinth", { deep + 0.6, 1.3, 3.6 }, at3(0, 0.65, 0), Lib.PLINTH, Lib.SOFT)
 			k.part("Loggia", "coping", { deep + 1, 0.8, 4 }, at3(0, w.high + 0.4, 0), Lib.EDGE)
 			k.part(
-				"Green",
-				"wall hedge",
-				{ deep - 2, 1.4, 2.4 },
-				at3(0, w.high + 1.5, 0),
-				Lib.LEAF,
-				{ material = "Grass", solid = false }
+				"Loggia",
+				"vent rail",
+				{ deep - 2, 0.35, 1.8 },
+				at3(0, w.high + 0.95, 0),
+				Tech.DARK,
+				Tech.GRATE
 			)
+			for _, s in { -1, 1 } do
+				k.part(
+					"Loggia",
+					"cooling box",
+					{ 3.2, 1.2, 2.2 },
+					at3(s * deep / 4, w.high + 1.7, 0),
+					Tech.WORN,
+					Tech.METAL
+				)
+			end
 			for _, side in { -1, 1 } do
 				for s = -1, 1 do
 					k.part(
@@ -100,22 +111,35 @@ return function(k: Kit.Kit)
 			timber
 		)
 		k.curve(
-			"Green",
-			"bed hedge",
+			"Loggia",
+			"bed grille",
 			w.r0 + 0.7,
 			w.r1 - 0.7,
 			UP + w.high + 0.3,
-			UP + w.high + 1.8,
+			UP + w.high + 0.6,
 			w.from + 0.4,
 			w.to - 0.4,
 			(wide - 0.8) / steps,
-			Lib.LEAF,
-			{ material = "Grass", solid = false }
+			Tech.DARK,
+			Tech.GRATE
 		)
+		for i = 0, math.floor(wide / 7) do
+			local a = w.from + 1.6 + i * 7
+			if a < w.to - 1 then
+				k.part(
+					"Loggia",
+					"cooling box",
+					{ 2.6, 1.1 + i % 2 * 0.4, 2.4 },
+					polar(middle, a, UP + w.high + 1.15 + i % 2 * 0.2),
+					Tech.WORN,
+					Tech.METAL
+				)
+			end
+		end
 		if wide < 5 then
 			continue
 		end
-		-- Pergola: posts in the bed carry a curved beam; slats lie across it and plants climb up some posts.
+		-- Canopy: posts carry a curved beam; slats lie across it, with a screen under some and a solar plate on top.
 		k.curve(
 			"Loggia",
 			"pergola",
@@ -149,20 +173,28 @@ return function(k: Kit.Kit)
 			)
 			if (i + index) % 3 == 0 then
 				k.part(
-					"Green",
-					"climber",
-					{ 1.6 + index % 7 * 0.03, 5 + i % 3 + i % 4 * 0.03, 1.6 },
-					polar(middle, a, UP + w.high + 3.4 + i % 3 / 2),
-					Lib.LEAF2,
-					{ material = "Grass", solid = false }
+					"Loggia",
+					"hung screen",
+					{ 0.3, 3.2 + i % 2, 2.6 },
+					polar(middle, a, UP + 10.4 - i % 2 / 2),
+					Tech.DARK,
+					Tech.METAL
 				)
 				k.part(
-					"Green",
-					"climber",
-					{ 3.4 + i % 2 + index % 7 * 0.03, 1.2 + i % 5 * 0.03, 2.2 },
-					polar(middle, a, UP + 14.2),
-					Lib.LEAF3,
-					{ material = "Grass", solid = false }
+					"Glow",
+					"screen stripe",
+					{ 0.4, 0.5, 1.8 },
+					polar(middle, a, UP + 10.8 - i % 2 / 2),
+					if i % 2 == 0 then Tech.TEAL else Tech.WARM,
+					Lib.GLOW
+				)
+				k.part(
+					"Loggia",
+					"solar plate",
+					{ 3.4, 0.3, 2.6 },
+					polar(middle, a, UP + 14.1),
+					{ 44, 66, 108 },
+					Tech.METAL
 				)
 			end
 		end
