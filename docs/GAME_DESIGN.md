@@ -76,6 +76,18 @@ Open questions, with the default in use:
 | Does the match start with a respawn and closed portals? (`ReloadAtLive`) | Yes |
 | May enemies enter your base? | Yes |
 
+### Hits under lag (working assumption)
+
+The server favours the shooter: a hit is judged against where the other player was on the shooter's screen. **Nobody has decided any of this**; the numbers are in `src/shared/Config/HitRewind.luau`.
+
+| Question | Default |
+|---|---|
+| Favour the shooter, and for how long at most | Yes, 0.30 s (about 0.16 s at no ping). Someone can be hit that long after reaching cover: 8 studs at a walk, 12 at a sprint |
+| Lead a moving player for bullet flight | Yes. Bullets still take time to arrive |
+| Hit someone who has just gone through a portal | No |
+| A barrier or wall that stands now stops a shot aimed before it stood | Yes |
+| Rewind for Burst grenades | No |
+
 ### Proposed interfaces from the map work
 
 Neither is final. The map carries both tags. The map's own server rules (`src/server/MapRules.server.luau`) read `PortalSurface` to open the wall behind each gate panel. The portal code reads a tag of its own, `PortalWall`, and only parts with it take portals; gate panels carry it.

@@ -8,6 +8,7 @@ local UserInputService = game:GetService("UserInputService")
 local Config = require(ReplicatedStorage.Shared.Config.Combat)
 local Effects = require(script.Parent.Effects)
 local Hud = require(script.Parent.Hud)
+local ViewClock = require(script.Parent.ViewClock)
 local Viewmodel = require(script.Parent.Viewmodel)
 
 local player = Players.LocalPlayer
@@ -52,6 +53,9 @@ local function render(dt: number)
 	local source = look and look:FindFirstChild("Source")
 	if source and source:IsA("InputBinding") then
 		source:Fire(camera.CFrame.LookVector)
+	end
+	if context then
+		ViewClock(context, dt)
 	end
 	Hud.update(dt, camera, root, weapon, now)
 	Effects.update(root, weapon, muzzle, dt)

@@ -6,6 +6,7 @@ local Combat = require(ReplicatedStorage.Shared.Config.Combat)
 local PortalConfig = require(ReplicatedStorage.Shared.Config.Portals)
 local PortalMath = require(ReplicatedStorage.Shared.PortalMath)
 local Profiles = require(ReplicatedStorage.Shared.Config.Projectile)
+local Rewind = require(script.Parent.Rewind)
 
 type Weapon = Combat.Weapon
 export type Hit = {
@@ -33,6 +34,7 @@ export type Projectile = {
 	excluded: { Instance },
 	age: number, -- seconds flown
 	crossings: { Crossing },
+	rewound: Rewind.View?, -- server only: judge players where the shooter saw them
 }
 
 -- Match the server's 60 Hz sweep even when a renderer drops frames.
@@ -50,11 +52,25 @@ end
 
 -- The body part, if any, that `point` on an exit's plane is inside of: someone standing in the opening. A shot
 -- coming out there starts inside that part, so an ordinary ray never sees it. Walls don't count.
-local function bodyAt(point: Vector3, direction: Vector3, excluded: { Instance }): RaycastResult?
+local function bodyAt(
+	point: Vector3,
+	direction: Vector3,
+	excluded: { Instance },
+	rewound: Rewind.View?
+): RaycastResult?
 	local reach = PortalConfig.ExitProbe
 	local behind = point - direction * reach
 	-- A list of our own: what is skipped here still stops the rest of the shot.
 	local skipped = table.clone(excluded)
+	if rewound then
+		-- The first thing excluded is the shooter.
+		local held = rewound.holding(point, direction, excluded[1] :: Model)
+		if held then
+			return held
+		end
+		local bodies = rewound.bodies()
+		table.move(bodies, 1, #bodies, #skipped + 1, skipped)
+	end
 	local params = RaycastParams.new()
 	local alone = RaycastParams.new()
 	alone.FilterType = Enum.RaycastFilterType.Include
@@ -93,11 +109,14 @@ local function resolvePath(
 	displacement: Vector3,
 	params: RaycastParams,
 	excluded: { Instance },
-	maxHops: number
+	maxHops: number,
+	rewound: Rewind.View?
 ): PortalMath.CastResult
 	local function raycast(from: Vector3, along: Vector3): RaycastResult?
 		while true do
-			local result = workspace:Raycast(from, along, params)
+			local result = if rewound
+				then (rewound :: Rewind.View).cast(from, along, params)
+				else workspace:Raycast(from, along, params)
 			local accessory = result and result.Instance:FindFirstAncestorWhichIsA("Accessory")
 			if not accessory then
 				return result
@@ -110,7 +129,7 @@ local function resolvePath(
 		end
 	end
 	local function atExit(point: Vector3, direction: Vector3): RaycastResult?
-		return bodyAt(point, direction, excluded)
+		return bodyAt(point, direction, excluded, rewound)
 	end
 	return PortalMath.cast(portals, origin, displacement, raycast, maxHops, atExit)
 end
@@ -200,7 +219,8 @@ local function sweep(
 		displacement / stepDistance * castDistance,
 		projectile.params,
 		projectile.excluded,
-		PortalConfig.MaxShotHops - #projectile.crossings
+		PortalConfig.MaxShotHops - #projectile.crossings,
+		projectile.rewound
 	)
 	local result, distance, incident = path.hit, path.distance, path.direction
 	local part = if result then result.Instance else nil

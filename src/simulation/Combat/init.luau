@@ -7,10 +7,13 @@ local Accuracy = require(ReplicatedStorage.Shared.Config.Accuracy)
 local Ballistics = require(script.Ballistics)
 local Config = require(ReplicatedStorage.Shared.Config.Combat)
 local Health = require(script.Health)
+local HitRewind = require(ReplicatedStorage.Shared.Config.HitRewind)
 local Lean = require(script.Lean)
 local PortalRegistry = require(ReplicatedStorage.Shared.PortalRegistry)
 local PortalShots = require(ReplicatedStorage.Shared.PortalShots)
 local Range = require(script.Range_greybox)
+local Rewind = require(script.Rewind)
+local RewindMath = require(ReplicatedStorage.Shared.RewindMath)
 local WeaponState = require(script.WeaponState)
 local portalState = require(ReplicatedStorage.Shared.PortalState)
 
@@ -92,6 +95,17 @@ local function installInputs(player: Player)
 	end
 	context.Parent = player
 end
+
+if HitRewind.Enabled then
+	-- The server time the client is looking at, for hit judging.
+	table.insert(
+		actions,
+		{ Name = "CombatView", Type = Enum.InputActionType.Direction1D, Keys = {}, Scriptable = true }
+	)
+end
+
+-- Server only, and nil with rewind off. Its "Time" tells clients how old their newest server state is.
+local clock: Folder? = nil
 
 local activeShots: { ActiveShot } = {}
 -- Keep a launch frame even at point-blank range. Newly fired shots first
@@ -297,6 +311,15 @@ local function simulatePlayer(
 	if #projectiles == 0 then
 		return
 	end
+	if HitRewind.Enabled then
+		local seen = read(context, "CombatView")
+		-- One more step because a new shot first moves on the next one. Fixed for the whole flight.
+		local delay = RewindMath.delay(seen, now, player:GetNetworkPing(), HitRewind) + dt
+		local rewound = Rewind.view(character, delay)
+		for _, projectile in projectiles do
+			projectile.rewound = rewound
+		end
+	end
 	table.insert(pendingShots, {
 		attacker = player,
 		character = character,
@@ -330,6 +353,12 @@ function Combat.Step(dt: number)
 	end
 	local now = time()
 	if dt > 0 then
+		if clock then
+			clock:SetAttribute("Time", now)
+		end
+		if HitRewind.Enabled then
+			Rewind.record(now)
+		end
 		stepShots(now, dt)
 		for _, shot in pendingShots do
 			table.insert(activeShots, shot)
@@ -349,6 +378,12 @@ function Combat.Setup()
 		end
 		Players.RespawnTime = Config.RespawnTime
 		RunService.PostSimulation:Connect(Health.mirror)
+		if HitRewind.Enabled then
+			local folder = Instance.new("Folder")
+			folder.Name = "CombatClock"
+			folder.Parent = ReplicatedStorage
+			clock = folder
+		end
 		if RunService:IsStudio() then
 			Range.Start()
 		end
