@@ -28,7 +28,7 @@ Taken from Roblox's best practices (December 2026). Change one through a PR that
 
 Every part tagged `PortalWall` shows a sheet, drawn only on the client (`src/client/Effects/PortalSheets`, numbers in `Config/PortalSurface.luau`). It follows a part that moves and works on any face, down included. It has no collision or queries.
 
-- **Texture:** one `EditableImage` of voxel cells redrawn `TEXTURE_RATE` times a second, shared by every sheet, plus one on a faster clock for the sheet aimed at. `STYLE` picks `Blocks` (default) or `Smooth`.
+- **Texture:** one `EditableImage` of voxel cells redrawn a quarter a frame, shared by every sheet, plus one on a faster clock for the sheet aimed at. `STYLE` picks `Smooth` (default: small cells, rounded bands) or `Blocks` (half-stud voxels).
 - **Relief:** far sheets of one size share a few moving `EditableMesh`es; the nearest few, the one aimed at and those with portals get their own.
 - **A published game needs "Allow Mesh / Image APIs"** (Game Settings, Security). Without it, or when memory runs out, the wall is painted violet with drifting bands.
 

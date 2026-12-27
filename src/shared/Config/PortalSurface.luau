@@ -76,9 +76,8 @@ return table.freeze({
 	-- How strongly the shade follows each wave, in the order of WAVES.
 	SHADE_WAVES = { 1, 0.3, 0.3, 0 },
 
-	-- Studs covered by one repeat of the texture, and how often a second it is redrawn: a voxel look likes steps.
+	-- Studs covered by one repeat of the texture. It is redrawn a quarter a frame, so 15 times a second at 60.
 	TEXTURE_SPAN = 16,
-	TEXTURE_RATE = 15,
 	TEXTURE_PIXELS = 256,
 
 	-- The flat tones from trough to crest, the neon edge in front of each band and the few brightest cells. The red of
@@ -93,10 +92,10 @@ return table.freeze({
 	LINE = Color3.fromRGB(255, 150, 214),
 	SPARK = Color3.fromRGB(255, 206, 236),
 
-	EMISSIVE = Color3.fromRGB(255, 225, 245),
+	EMISSIVE = Color3.fromRGB(222, 214, 255),
 	GLOW_IDLE = 1.0,
 	-- Aimed at with a portal ready.
-	GLOW_LIVE = 1.8,
+	GLOW_LIVE = 1.3,
 	-- Aimed at where no portal fits.
 	GLOW_REFUSED = 0.5,
 	-- 0 is a mirror, 1 is matte. Metal reflects in the sheet's own violet instead of a milky grey.

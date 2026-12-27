@@ -73,7 +73,7 @@ local BASE = CFrame.new(0, 0, Config.BASE)
 local folder: Folder
 -- One moving texture for every sheet at rest and one for the sheet aimed at.
 local textures: { calm: Cells.Cells, live: Cells.Cells }? = nil
-local drawTimer = 0
+local drawingLive = false
 -- Single-colour images for roughness and metalness.
 local finish: { roughness: EditableImage, metalness: EditableImage }? = nil
 local plainOnly = false
@@ -689,12 +689,12 @@ local function step(dt: number)
 	end
 
 	local maps = textures
-	drawTimer += dt
-	if maps and drawTimer >= 1 / Config.TEXTURE_RATE then
-		drawTimer = 0
-		maps.calm.draw(clock)
-		if aimed and aimed.aim > 0 then
-			maps.live.draw(clock + aimed.ahead)
+	if maps and (not low or frameCount % 2 == 0) then
+		-- A quarter of one picture a frame; the aimed one takes turns with the calm one.
+		local lively = aimed ~= nil and aimed.aim > 0
+		local map = if drawingLive then maps.live else maps.calm
+		if map.step(clock + (if drawingLive and aimed then aimed.ahead else 0)) then
+			drawingLive = lively and not drawingLive
 		end
 	end
 
@@ -751,8 +751,12 @@ function PortalSheets.start()
 		try:Destroy()
 		local style = assert(Config.STYLES[Config.STYLE], "no such portal sheet style")
 		textures = { calm = Cells.new(style), live = Cells.new(style) }
-		textures.calm.draw(0)
-		textures.live.draw(0)
+		for _, map in { textures.calm, textures.live } do
+			repeat
+				local whole = map.step(0)
+				task.wait()
+			until whole
+		end
 		finish = {
 			roughness = solidImage(Config.ROUGHNESS),
 			metalness = solidImage(Config.METALNESS),
