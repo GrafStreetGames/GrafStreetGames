@@ -209,11 +209,11 @@ local function build(playerGui: PlayerGui, root: BasePart)
 		warning = warning,
 		shot = (weaponAttribute(root, "CombatShot") :: number?) or 0,
 		kick = 0,
-		hit = (root:GetAttribute("CombatHitCount") :: number?) or 0,
+		hit = (weaponAttribute(root, "CombatHitCount") :: number?) or 0,
 		hitUntil = 0,
 		hitDuration = 0,
 		reticleFade = 0,
-		hurt = (root:GetAttribute("CombatHurtCount") :: number?) or 0,
+		hurt = (weaponAttribute(root, "CombatHurtCount") :: number?) or 0,
 		hurtUntil = 0,
 	}
 end
@@ -349,11 +349,11 @@ end
 
 local function updateFeedback(ui: View, camera: Camera, now: number)
 	local root = ui.root
-	local hit = (root:GetAttribute("CombatHitCount") :: number?) or 0
+	local hit = (weaponAttribute(root, "CombatHitCount") :: number?) or 0
 	if hit > ui.hit then
-		local head = root:GetAttribute("CombatHeadshot")
-		local kill = root:GetAttribute("CombatKill")
-		local damage = math.round((root:GetAttribute("CombatHitDamage") :: number?) or 0)
+		local head = weaponAttribute(root, "CombatHeadshot")
+		local kill = weaponAttribute(root, "CombatKill")
+		local damage = math.round((weaponAttribute(root, "CombatHitDamage") :: number?) or 0)
 		ui.hitDuration = if kill then 0.85 else 0.4
 		ui.hitUntil = now + ui.hitDuration
 		ui.result.TextColor3 = if kill then mint elseif head then amber else white
@@ -380,7 +380,7 @@ local function updateFeedback(ui: View, camera: Camera, now: number)
 		end
 	end
 
-	local hurt = (root:GetAttribute("CombatHurtCount") :: number?) or 0
+	local hurt = (weaponAttribute(root, "CombatHurtCount") :: number?) or 0
 	if hurt ~= ui.hurt then
 		ui.hurtUntil = if hurt > ui.hurt then now + 0.75 else 0
 		ui.hurt = hurt
@@ -389,7 +389,7 @@ local function updateFeedback(ui: View, camera: Camera, now: number)
 		ui.warning.Visible = false
 		return
 	end
-	local direction: Vector3 = (root:GetAttribute("CombatHurtDirection") :: Vector3?) or Vector3.zero
+	local direction: Vector3 = (weaponAttribute(root, "CombatHurtDirection") :: Vector3?) or Vector3.zero
 	local right = camera.CFrame.RightVector
 	local sideways = direction:Dot(right)
 	local forward = direction:Dot(Vector3.new(right.Z, 0, -right.X))

@@ -18,7 +18,7 @@ end
 
 local weapons = { weapon(true, 1), weapon(false, 1), weapon(false, 3) }
 
-local function fixture()
+local function fixture(loadout: { typeof(weapons[1]) }?)
 	local attrs: { [string]: any } = {}
 	local root = {}
 	function root:GetAttribute(key: string)
@@ -27,11 +27,34 @@ local function fixture()
 	function root:SetAttribute(key: string, value: any)
 		attrs[key] = value
 	end
+	local saved: { [string]: any } = {}
+	local inventory = {}
+	function inventory:GetAttribute(key: string)
+		return saved[key]
+	end
+	function inventory:SetAttribute(key: string, value: any)
+		saved[key] = value
+	end
 	local input = { fire = false, reload = false, ads = false, slot = 0, nextWeapon = false }
 	local function step(now: number)
-		return WeaponState.step(root, weapons, input, now)
+		return WeaponState.step(root, loadout or weapons, input, now, inventory)
 	end
-	return attrs, input, step
+	return attrs, input, step, saved
+end
+
+do
+	local active, input, step, saved = fixture(table.create(6, weapon(true, 1)))
+	input.fire = true
+	assert(step(0))
+	input.fire = false
+	for slot = 2, 7 do
+		input.slot = if slot == 7 then 1 else slot
+		step(slot)
+		assert(active.CombatWeapon == input.slot)
+		assert(active[`CombatAmmo{slot - 1}`] == nil, "inactive ammo must not fill the Humanoid")
+		assert(saved[`CombatReserve{slot - 1}`] == 10)
+	end
+	assert(active.CombatAmmo == 59 and saved.CombatReady1 > 0, "preserve ammo and cooldown across six swaps")
 end
 
 do

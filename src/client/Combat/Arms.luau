@@ -12,6 +12,16 @@ local pad = Color3.fromRGB(93, 105, 108)
 
 type Limb = { hand: Model, sleeve: Part, cuff: Part, band: Part, fingers: { Part }, thumb: Part }
 export type Pair = { left: Limb, right: Limb, rest: CFrame, mag: CFrame }
+export type PoseMotion = {
+	swing: number,
+	stride: number,
+	sprint: number,
+	slide: number,
+	air: number,
+	brace: number,
+	wall: number,
+	mantle: number,
+}
 
 local function block(parent: Instance, name: string, size: Vector3, pos: CFrame, color: Color3): Part
 	local part = Instance.new("Part")
@@ -99,7 +109,33 @@ local function pose(l: Limb, hand: CFrame, view: CFrame, elbow: Vector3)
 	l.band.CFrame = frame * C(0, 0, -0.15)
 end
 
-function Arms.update(pair: Pair, view: CFrame, pivot: CFrame, fore: CFrame, mag: CFrame, reach: number)
+function Arms.update(
+	pair: Pair,
+	view: CFrame,
+	pivot: CFrame,
+	fore: CFrame,
+	mag: CFrame,
+	reach: number,
+	poseMotion: PoseMotion
+)
+	local m = poseMotion
+	-- Drive both arms from the weapon stride. The elbows travel in opposing arcs
+	-- while each palm rotates in place around its contact with the weapon.
+	local swing = m.swing * (0.075 + 0.065 * m.sprint)
+	local lift = 0.045 * m.stride + 0.055 * m.swing * m.swing
+	local tuck = 0.09 * m.sprint + 0.14 * m.slide + 0.08 * m.brace
+	local lean = 0.1 * m.wall
+	local leftElbow = V(
+		-0.53 + tuck + lean - 0.09 * m.mantle,
+		-1.65 + lift + 0.55 * swing + 0.16 * m.slide - 0.1 * m.air,
+		-0.18 - swing - 0.13 * m.mantle - 0.07 * m.brace
+	)
+	local rightElbow = V(
+		1.19 - tuck + lean + 0.05 * m.air,
+		-1.35 + lift - 0.45 * swing - 0.12 * m.slide + 0.08 * m.brace,
+		-0.16 + 0.8 * swing - 0.1 * m.sprint - 0.06 * m.mantle
+	)
+
 	local t = math.clamp(reach, 0, 1)
 	-- A bell curve with exact zeroes at both grips. During extraction and
 	-- seating, the closed glove inherits every movement of the magazine.
@@ -109,13 +145,21 @@ function Arms.update(pair: Pair, view: CFrame, pivot: CFrame, fore: CFrame, mag:
 	local support = (fore * pair.rest):Lerp(palm, t)
 		* CFrame.Angles(-0.32 * arc, 0.18 * arc + 0.2 * turn, -0.43 * arc)
 	support += pivot:VectorToWorldSpace(V(-0.32 * arc, -0.31 * arc, 0.11 * arc + 0.15 * turn))
+	support *= CFrame.Angles(
+		(0.34 * swing - 0.08 * m.slide + 0.07 * m.mantle) * (1 - t),
+		0,
+		(0.06 * m.sprint + 0.45 * lean - 0.05 * m.brace) * (1 - t)
+	)
 	local left = pair.left
-	pose(left, support, view, V(-0.53 - 0.24 * arc - 0.16 * t, -1.65 - 0.12 * arc, -0.18))
+	pose(left, support, view, leftElbow + V(-0.24 * arc - 0.16 * t, -0.12 * arc, 0))
 	left.thumb.CFrame = support * thumbPose(-1, arc)
 	for index, finger in left.fingers do
 		finger.CFrame = support * fingerPose(-1, index - 1, arc)
 	end
-	pose(pair.right, pivot * C(0.195, -0.02, 0.025) * CFrame.Angles(-0.16, 0, 0), view, V(1.19, -1.35, -0.16))
+	local trigger = pivot
+		* C(0.195, -0.02, 0.025)
+		* CFrame.Angles(-0.16 - 0.22 * swing + 0.04 * m.air, 0, 0.04 * m.slide - 0.3 * lean)
+	pose(pair.right, trigger, view, rightElbow)
 end
 
 return Arms
