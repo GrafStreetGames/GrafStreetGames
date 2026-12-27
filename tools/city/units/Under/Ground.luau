@@ -125,7 +125,10 @@ return function(k: Kit.Kit)
 			if bed then y1 - DEEP else y1,
 			z1,
 			if bed then Shared.BED else Shared.ROAD,
-			{ material = if bed then "SmoothPlastic" else Shared.ROAD_MATERIAL }
+			{
+				material = if bed then "SmoothPlastic" else Shared.ROAD_MATERIAL,
+				shine = if bed then nil else Shared.ROAD_SHINE,
+			}
 		)
 	end
 	for _, p in puddles do
