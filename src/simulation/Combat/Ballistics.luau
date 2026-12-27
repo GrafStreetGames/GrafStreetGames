@@ -3,6 +3,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Combat = require(ReplicatedStorage.Shared.Config.Combat)
+local LoadoutInfo = require(ReplicatedStorage.Shared.LoadoutInfo)
 local Profiles = require(ReplicatedStorage.Shared.Config.Projectile)
 
 type Weapon = Combat.Weapon
@@ -66,15 +67,6 @@ local function resolvePath(
 		table.insert(excluded, accessory)
 		params.ExcludeInstances = excluded
 	end
-end
-
-local function damageAt(weapon: Weapon, distance: number, headshot: boolean): number
-	local base = weapon.damage * (if headshot then weapon.headMultiplier else 1)
-	if distance <= weapon.falloffStart then
-		return base
-	end
-	local progress = math.clamp((distance - weapon.falloffStart) / (weapon.range - weapon.falloffStart), 0, 1)
-	return base * (1 - progress * (1 - weapon.minFactor))
 end
 
 -- Shared deterministic projectile launch for both authoritative simulation
@@ -175,7 +167,7 @@ local function sweep(projectile: Projectile, weapon: Weapon, dt: number): (boole
 	end
 
 	local headshot = part == model:FindFirstChild("Head")
-	local damage = damageAt(weapon, projectile.traveled, headshot)
+	local damage = LoadoutInfo.damageAt(weapon, projectile.traveled, headshot)
 	return true, root, { damage = damage, headshot = headshot, direction = -incident }
 end
 
