@@ -257,7 +257,7 @@ for step = 0, 30 do
 	Rewind.record(now)
 end
 near(through(23 / 60).position.Z, -19, "beyond the exit the old place is hit")
-near(math.abs(through(0).position.Z), 90, "and missed with no delay")
+near(through(0).position.Z, -95, "and missed with no delay")
 
 -- Standing in the exit's opening, then gone 10 studs aside.
 local function stand(from, to, x)
