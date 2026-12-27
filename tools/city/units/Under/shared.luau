@@ -524,7 +524,8 @@ function Shared.fan(k: Kit.Kit, name: string, cf: any, seconds: number)
 			shadow = false,
 		})
 	end
-	piece("Pipes", 0, 0, -0.15, { 5, 5, 0.3 }, { 10, 10, 13 })
+	-- The back plate reaches 0.5 behind `cf`, to meet a wall that lies behind the courses of its pier.
+	piece("Pipes", 0, 0, 0.1, { 5, 5, 0.8 }, { 10, 10, 13 })
 	for _, s in { -1, 1 } do
 		piece("Pipes", s * 2.75, 0, -0.55, { 0.5, 6, 1.1 }, Shared.STEEL)
 		piece("Pipes", 0, s * 2.75, -0.53, { 5, 0.5, 1.06 }, Shared.STEEL)

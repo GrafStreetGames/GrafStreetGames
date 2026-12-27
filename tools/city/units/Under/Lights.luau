@@ -18,7 +18,8 @@ return function(k: Kit.Kit)
 
 	-- `cf` is on the wall at lamp height, its -Z looking away from the wall.
 	local function lamp(cf: any, colour: { Shared.Rgb }, range: number, bright: number, drop: number)
-		part("Lamps", "bracket", { 0.5, 0.5, 1.6 }, cf * CF.new(0, 0.5, -0.8), Shared.STEEL, DECOR)
+		-- Its back end runs into the wall or column, which lies up to 0.5 behind `cf`.
+		part("Lamps", "bracket", { 0.5, 0.5, 2.2 }, cf * CF.new(0, 0.5, -0.5), Shared.STEEL, DECOR)
 		part("Lamps", "hood", { 2.6, 0.5, 1.6 }, cf * CF.new(0, 0.15, -1.9), Shared.TRIM, DECOR)
 		local lens = part("Glow", "lens", { 2, 0.3, 1.1 }, cf * CF.new(0, -0.25, -1.9), colour[2], GLOW)
 		Shared.down(k, lens, colour[1], range, bright)
