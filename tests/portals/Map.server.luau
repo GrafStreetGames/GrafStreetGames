@@ -92,6 +92,7 @@ setup.OnServerInvoke = function(player: Player, root: CFrame?, a: CFrame?, b: CF
 			) :: BasePart
 		if cframe then
 			part.CFrame = cframe
+			Drive.hold(cframe)
 		end
 		part:SetAttribute("Placed", cframe ~= false)
 	end

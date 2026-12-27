@@ -5,6 +5,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local Config = require(ReplicatedStorage.Shared.Config.Portals)
 local PortalMath = require(ReplicatedStorage.Shared.PortalMath)
 
 local AFTER = 12 -- steps to keep the speed after the trip
@@ -14,11 +15,20 @@ export type Plan = {
 	length: number, -- give up after this many steps without a trip
 	start: CFrame,
 	velocity: Vector3,
+	walk: boolean?, -- the keys move the character, and `velocity` is only what is expected
 	entry: CFrame,
 	exit: CFrame,
 }
 
 local Drive = {}
+
+-- Puts the wall behind a portal in the group that lets bodies in, as Placement does. For portals put down directly.
+function Drive.hold(portal: CFrame)
+	local hit = workspace:Raycast(portal * Vector3.new(0, 0, -1), portal.LookVector * -2)
+	if hit then
+		hit.Instance.CollisionGroup = Config.WallGroup
+	end
+end
 
 function Drive.now(): number
 	return math.round(time() * 60)
@@ -45,6 +55,9 @@ function Drive.bind(root: BasePart, plan: Plan): RBXScriptConnection
 				return
 			end
 			velocity = PortalMath.transform(plan.entry, plan.exit):VectorToWorldSpace(velocity)
+		end
+		if plan.walk then
+			return
 		end
 		if plan.velocity.Y == 0 then
 			velocity += Vector3.yAxis * root.AssemblyLinearVelocity.Y

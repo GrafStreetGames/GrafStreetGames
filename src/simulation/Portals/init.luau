@@ -11,6 +11,7 @@
 -- streams needs the walls and floor around every placed portal to be loaded for everyone, by making its
 -- collision Persistent or by calling Player:AddReplicationFocus on the portals.
 
+local PhysicsService = game:GetService("PhysicsService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -47,6 +48,9 @@ local ROOT_ATTRIBUTES: { [string]: any } = {
 	PortalRefusedAt = 0,
 	PortalExit = "", -- see Travel
 	PortalExitUntil = 0,
+	PortalExitVelocity = Vector3.zero,
+	PortalStaleMove = Vector3.zero,
+	PortalInside = CFrame.identity,
 	-- Held until seen released, so a key kept down through a respawn doesn't place a portal.
 	PortalAHeld = true,
 	PortalBHeld = true,
@@ -79,10 +83,15 @@ local function place(player: Player, root: BasePart, slot: string): boolean
 	end
 
 	local origin, direction = Placement.aim(player:GetCameraState().CFrame, root, characters)
-	local cframe = direction
-		and Placement.find(origin, direction, others, characters, Config.RequireMarkedWalls)
-	if not cframe then
+	if not direction then
 		return false
+	end
+	local cframe, walls = Placement.find(origin, direction, others, characters, Config.RequireMarkedWalls)
+	if not cframe or not walls then
+		return false
+	end
+	for wall in walls do
+		wall.CollisionGroup = Config.WallGroup -- changes nothing except for a body in a portal, so it can stay
 	end
 	part.CFrame = cframe
 	part:SetAttribute("Placed", true)
@@ -139,6 +148,10 @@ local function createInput(player: Player)
 end
 
 local function startServer()
+	PhysicsService:RegisterCollisionGroup(Config.WallGroup)
+	PhysicsService:RegisterCollisionGroup(Config.BodyGroup)
+	PhysicsService:CollisionGroupSetCollidable(Config.WallGroup, Config.BodyGroup, false)
+
 	local container = Instance.new("Model")
 	container.Name = PortalRegistry.ContainerName
 	container.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
@@ -204,13 +217,16 @@ local function stepPlayer(player: Player, deltaTime: number)
 		end
 	end
 	if humanoid.Health <= 0 then
+		Travel.stop(root)
 		return
 	end
 	-- A client only knows its own player's camera and keys.
 	if RunService:IsServer() or player == Players.LocalPlayer then
 		simulatePlacing(player, root, context)
 	end
-	if not humanoid.Sit then
+	if humanoid.Sit then
+		Travel.stop(root)
+	else
 		Travel.step(humanoid, root, deltaTime)
 	end
 end

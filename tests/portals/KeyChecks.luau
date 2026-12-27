@@ -9,6 +9,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
+local Config = require(ReplicatedStorage.Shared.Config.Portals)
+
 return function(): string
 	local lines: { string } = {}
 	local failed = 0
@@ -83,9 +85,10 @@ return function(): string
 	end
 
 	local NORTH, SOUTH, EAST = Vector3.new(0, 0, -1), Vector3.new(0, 0, 1), Vector3.new(1, 0, 0)
+	local CENTRE = Config.Size.Y / 2 + 0.02 -- of a portal on the floor
 	local FLOOR = 3.43 -- the root's height when standing
 	local start = facing(30, FLOOR, -85, NORTH)
-	local north = facing(30, 4.02, -100, SOUTH)
+	local north = facing(30, CENTRE, -100, SOUTH)
 
 	-- Baseline: the same walk with no portals.
 	arrange(facing(30, FLOOR, -50, NORTH))
@@ -112,7 +115,9 @@ return function(): string
 	end
 	arrange(facing(30, FLOOR, -70, NORTH))
 	place("Q places A", Enum.KeyCode.Q, "A", Vector3.new(30, 3, -100), north.Position)
-	place("F places B", Enum.KeyCode.F, "B", Vector3.new(60, 3, -100), Vector3.new(60, 4.02, -100))
+	place("F places B", Enum.KeyCode.F, "B", Vector3.new(60, 3, -100), Vector3.new(60, CENTRE, -100))
+	local wall = workspace:FindFirstChild("North_red", true) :: BasePart
+	check("the wall can let bodies in", wall.CollisionGroup == Config.WallGroup, wall.CollisionGroup)
 	camera.CFrame = CFrame.lookAt(camera.CFrame.Position, Vector3.new(30, 0, -90))
 	task.wait(0.3)
 	local refusedBefore = root:GetAttribute("PortalRefusedAt") :: number
@@ -124,11 +129,10 @@ return function(): string
 	-- Placing on the move: strafing and turning, a new spot each time.
 	for round = 1, 3 do
 		arrange(facing(5 + 5 * round, FLOOR, -50, NORTH))
-		local last = os.clock()
+		local refused = root:GetAttribute("PortalRefusedAt")
+		-- A set angle per frame. By the clock, one long frame could swing the aim onto a pillar.
 		RunService:BindToRenderStep("KeyChecksTurn", Enum.RenderPriority.Camera.Value - 1, function()
-			local now = os.clock()
-			camera.CFrame *= CFrame.Angles(0, -math.rad(120) * (now - last), 0)
-			last = now
+			camera.CFrame *= CFrame.Angles(0, -math.rad(2), 0)
 		end)
 		keyboard:SendKey(true, Enum.KeyCode.D)
 		task.wait(0.3)
@@ -141,16 +145,16 @@ return function(): string
 		check(
 			`placing while strafing and turning, {round}`,
 			placed and portalMoved < 0.01,
-			`at {portalA.Position}`
+			`at {portalA.Position}, refused {root:GetAttribute("PortalRefusedAt") ~= refused}`
 		)
 	end
 
 	-- Walking through while W stays down, so a character sent straight back would show.
 	local exits = {
-		{ name = "opposite", cframe = facing(-60, 4.02, 100, NORTH) },
-		{ name = "same wall", cframe = facing(60, 4.02, -100, SOUTH) },
-		{ name = "perpendicular", cframe = facing(100, 4.02, 30, -EAST) },
-		{ name = "high ledge", cframe = facing(0, 44.02, -100, SOUTH) },
+		{ name = "opposite", cframe = facing(-60, CENTRE, 100, NORTH) },
+		{ name = "same wall", cframe = facing(60, CENTRE, -100, SOUTH) },
+		{ name = "perpendicular", cframe = facing(100, CENTRE, 30, -EAST) },
+		{ name = "high ledge", cframe = facing(0, 40 + CENTRE, -100, SOUTH) },
 	}
 	for _, exit in exits do
 		arrange(start, north, exit.cframe)
@@ -175,7 +179,7 @@ return function(): string
 
 	-- At speeds a movement kit may reach.
 	for _, speed in { 100, 300 } do
-		arrange(facing(30, FLOOR, if speed == 300 then -80 else -93, NORTH), north, exits[3].cframe)
+		arrange(facing(30, FLOOR, if speed == 300 then -80 else -96, NORTH), north, exits[3].cframe)
 		local before = trips()
 		local step = kick:InvokeServer(Vector3.new(0, 0, -speed))
 		local push = RunService:BindToSimulation(function()
@@ -230,14 +234,14 @@ return function(): string
 	check("turning back at once", trips() - before == 2, `{trips() - before} trips`)
 
 	-- Holding back just before the crossing: carried through, then back again rather than stuck at the exit wall.
-	-- It takes 0.2 studs of run-up or less, and some tries still stop short of the portal.
+	-- Braking takes about a step, so some tries stop short of the portal.
 	local carried, returned = 0, 0
 	for _ = 1, 6 do
 		arrange(facing(30, FLOOR, -90, NORTH), north, exits[1].cframe)
 		before = trips()
 		keyboard:SendKey(true, Enum.KeyCode.W)
 		deadline = os.clock() + 2
-		while trips() == before and root.Position.Z + 100 > 1.95 and os.clock() < deadline do
+		while trips() == before and root.Position.Z + 100 > 0.3 and os.clock() < deadline do
 			RunService.PreRender:Wait()
 		end
 		keyboard:SendKey(false, Enum.KeyCode.W)

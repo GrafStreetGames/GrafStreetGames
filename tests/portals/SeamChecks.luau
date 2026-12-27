@@ -38,13 +38,15 @@ return function(speeds: { number }?): string
 	local setup = ReplicatedStorage:FindFirstChild("PortalTestSetup") :: RemoteFunction
 	local drive = ReplicatedStorage:FindFirstChild("PortalTestDrive") :: RemoteFunction
 
+	local keyboard = (game:GetService("UserInputService") :: any):CreateVirtualInput()
+
 	local half = Config.Size.Y / 2
 	local feet = humanoid.HipHeight + root.Size.Y / 2
 	local function wall(x: number, y: number, z: number, look: Vector3): CFrame
 		return CFrame.lookAlong(Vector3.new(x, y, z), look)
 	end
 	local NORTH, SOUTH, WEST = -Vector3.zAxis, Vector3.zAxis, -Vector3.xAxis
-	local low, high = half + 0.02, 30
+	local low, high = half + 0.02, 50
 	local exits = {
 		{
 			name = "opposite",
@@ -66,33 +68,48 @@ return function(speeds: { number }?): string
 		},
 	}
 	local ways = {
+		{ name = "walking with W", height = low, direction = NORTH, key = Enum.KeyCode.W, look = NORTH },
+		{ name = "backing in with S", height = low, direction = NORTH, key = Enum.KeyCode.S, look = SOUTH },
+		{
+			name = "sidestepping in with A",
+			height = low,
+			direction = NORTH,
+			key = Enum.KeyCode.A,
+			look = Vector3.xAxis,
+		},
 		{ name = "running", height = low, direction = NORTH },
+		{ name = "running at the ring's edge", height = low, direction = NORTH, across = 2 },
 		{ name = "strafing", height = low, direction = Vector3.new(0.5, 0, -0.866) },
 		{ name = "falling", height = high, direction = Vector3.new(0, -0.8, -0.6) },
 	}
 
-	for _, way in ways do
+	for _, way: any in ways do
 		for _, exitCase in exits do
-			for _, speed in speeds or SPEEDS do
+			for _, speed in if way.key then { humanoid.WalkSpeed } else speeds or SPEEDS do
 				local entry, exit = wall(30, way.height, -100, SOUTH), exitCase.at(way.height)
 				local velocity = way.direction * speed
-				local lead = math.min(0.5, 20 / speed)
-				-- The root passes through the plane at standing height, or in the middle when falling.
-				local through = entry * Vector3.new(0, if way.height == low then feet - half else 0.5, 0)
-				local start = CFrame.lookAlong(through - velocity * lead, NORTH)
+				local lead = if way.key then 0.8 else math.min(0.5, 20 / speed)
+				local look = way.look or NORTH
+				-- The root passes through the plane at standing height, or higher when falling, as gravity adds to it.
+				local through = entry
+					* Vector3.new(way.across or 0, if way.height == low then feet - half else 2, 0)
+				local start = CFrame.lookAlong(through - velocity * lead, look)
 				setup:InvokeServer(nil, entry, exit)
 				local plan = {
 					step = 0,
 					length = 90,
 					start = start,
 					velocity = velocity,
+					walk = way.key ~= nil,
 					entry = entry,
 					exit = exit,
 				}
 				plan.step = drive:InvokeServer(plan)
 				local bound = Drive.bind(root, plan)
-				camera.CFrame = CFrame.lookAlong(camera.CFrame.Position, NORTH)
+				camera.CFrame = CFrame.lookAlong(camera.CFrame.Position, look)
 
+				local warmUp = if way.key then 25 else 2 -- steps, for the Humanoid to reach its speed
+				local pressed = false
 				local frames: { Frame } = {}
 				RunService:BindToRenderStep(
 					"SeamChecks",
@@ -100,8 +117,12 @@ return function(speeds: { number }?): string
 					function(delta: number)
 						local elapsed = Drive.now() - plan.step
 						local tripStep = root:GetAttribute("TestTripStep") :: number?
-						local isOver = tripStep and tripStep > plan.step and Drive.now() - tripStep > 12
-						if elapsed > 2 and elapsed < plan.length and not isOver then
+						local isOver = tripStep and tripStep > plan.step and Drive.now() - tripStep > 8
+						if way.key and elapsed >= 0 and not pressed then
+							pressed = true
+							keyboard:SendKey(true, way.key)
+						end
+						if elapsed > warmUp and elapsed < plan.length and not isOver then
 							table.insert(frames, {
 								camera = camera.CFrame,
 								time = time(),
@@ -120,12 +141,16 @@ return function(speeds: { number }?): string
 				end
 				task.wait(0.3)
 				RunService:UnbindFromRenderStep("SeamChecks")
+				if way.key then
+					keyboard:SendKey(false, way.key)
+				end
 				bound:Disconnect()
 
 				-- The frame that first shows the trip, and each frame's eye in the space of the entry side.
 				local back = PortalMath.transform(exit, entry)
 				local crossing: number? = nil
 				local unfolded: { CFrame } = {}
+				local wasHere, switches = true, 0
 				for index, frame in frames do
 					if not crossing and frame.trips ~= frames[1].trips then
 						crossing = index
@@ -134,6 +159,8 @@ return function(speeds: { number }?): string
 					local last = if index > 1 then unfolded[index - 1].Position else start.Position
 					local isHere = (here.Position - last).Magnitude < (there.Position - last).Magnitude
 					unfolded[index] = if isHere then here else there
+					switches += if isHere ~= wasHere then 1 else 0
+					wasHere = isHere
 				end
 				local name = `{way.name} at {speed}, {exitCase.name}`
 				if not crossing then
@@ -164,12 +191,13 @@ return function(speeds: { number }?): string
 					end
 				end
 				local usual = median(jumps)
-				local ok = jump - usual < MAX_JUMP and turn < MAX_TURN
+				local ok = jump - usual < MAX_JUMP and turn < MAX_TURN and switches == 1
 				failed += if ok then 0 else 1
 				local line = string.format(
-					"%s  %s: eye jump %.2f (median %.2f) studs, turn %.2f degrees, slowest frame %.1f (median %.1f) ms",
+					"%s  %s: %d switch, eye jump %.2f (median %.2f) studs, turn %.2f degrees, slowest frame %.1f (median %.1f) ms",
 					if ok then "pass" else "FAIL",
 					name,
+					switches,
 					jump,
 					usual,
 					turn,

@@ -2,7 +2,7 @@
 -- Decides where a portal goes. Nothing here keeps state, so it can run again after a misprediction.
 --
 -- `find` starts at the aim point and slides the opening away from whatever is in its way: floors, corners, the
--- wall's edges and other portals. Then `isValid` has the only say on whether the result is allowed.
+-- wall's edges and other portals. Then `validate` has the only say on whether the result is allowed.
 -- It only uses ray and block casts, which follow the real shape of a mesh. Bounding box queries don't.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -19,7 +19,8 @@ local SKIN = 0.1 -- distance from the wall at which casts along it run
 local EDGE = 0.02 -- how far inside the opening its edges are tested, so touching something isn't overlapping
 local SETTLED = 1e-3
 local MAX_PASSES = 4
-local COLUMNS, ROWS = 6, 8 -- one probe per stud: gaps in a wall narrower than that go unnoticed
+-- At least one probe per stud: gaps in a wall narrower than that go unnoticed.
+local COLUMNS, ROWS = math.ceil(Config.Size.X), math.ceil(Config.Size.Y)
 
 local X, Y = Vector3.new(1, 0, 0), Vector3.new(0, 1, 0)
 
@@ -27,6 +28,8 @@ local Placement = {}
 
 -- A spot on a wall being tried. `centre` is relative to `wall`, whose LookVector points into the room (-Z).
 type Attempt = { wall: CFrame, centre: Vector3, params: RaycastParams, requireMarked: boolean }
+
+type Walls = { [BasePart]: true }
 
 -- The one rule for which surfaces take portals.
 local function canHoldPortal(hit: RaycastResult, requireMarked: boolean): boolean
@@ -42,13 +45,14 @@ local function cast(attempt: Attempt, from: Vector3, displacement: Vector3): Ray
 	return workspace:Raycast(wall * from, wall:VectorToWorldSpace(displacement), attempt.params)
 end
 
--- Whether a ray at `point` reaches allowed, flush wall from `depth` in front of it.
-local function isWallAt(attempt: Attempt, point: Vector3, depth: number): boolean
+-- The allowed, flush wall that a ray at `point` reaches from `depth` in front of it, if any.
+local function wallAt(attempt: Attempt, point: Vector3, depth: number): BasePart?
 	local hit = cast(attempt, point - Vector3.zAxis * depth, Vector3.zAxis * (depth + SKIN))
-	return hit ~= nil
+	local isFlush = hit ~= nil
 		and hit.Distance > depth - EDGE
 		and hit.Normal:Dot(attempt.wall.LookVector) > FLAT
 		and canHoldPortal(hit, attempt.requireMarked)
+	return if hit and isFlush then hit.Instance :: BasePart else nil
 end
 
 -- How far the opening has to move away from `direction` for that side to fit. `across` is the other axis.
@@ -79,7 +83,7 @@ local function overlap(
 	-- The end of the wall, found by looking back at it from just beneath its surface.
 	for side = -1, 1 do
 		local edge = attempt.centre + direction * furthest + across * side * (halfAcross - EDGE)
-		if not isWallAt(attempt, edge, SKIN) then
+		if not wallAt(attempt, edge, SKIN) then
 			local wallEnd = cast(attempt, edge + Vector3.zAxis * SKIN / 2, -direction * furthest)
 			if wallEnd then
 				moveBy = math.max(moveBy, wallEnd.Distance + 2 * EDGE)
@@ -121,39 +125,44 @@ local function moveOff(attempt: Attempt, other: PortalMath.Portal): Vector3
 	return Y * (if offset.Y > 0 then -overlapY else overlapY)
 end
 
-local function isValid(attempt: Attempt, others: { PortalMath.Portal }): boolean
+-- The parts that would hold the portal here, or nil if it may not go here.
+local function validate(attempt: Attempt, others: { PortalMath.Portal }): Walls?
 	local wall, centre, front = attempt.wall, attempt.centre, -Vector3.zAxis
 	if centre.Magnitude > Config.MaxSlide + EDGE then
-		return false
+		return nil
 	end
 	-- Nothing between here and the aim point. This also rules out having slid inside something.
 	if cast(attempt, front * SKIN, centre) then
-		return false
+		return nil
 	end
 	-- Room in front.
 	local size = Vector3.new(2 * (HALF.X - EDGE), 2 * (HALF.Y - EDGE), EDGE)
 	local out = wall:VectorToWorldSpace(front * Config.Clearance)
 	if workspace:Blockcast(wall * CFrame.new(centre + front * SKIN), size, out, attempt.params) then
-		return false
+		return nil
 	end
 	-- Allowed, flat wall behind the whole opening.
+	local walls: Walls = {}
 	for column = 0, COLUMNS do
 		for row = 0, ROWS do
 			local x, y = (column / COLUMNS - 0.5) * size.X, (row / ROWS - 0.5) * size.Y
-			if not isWallAt(attempt, centre + Vector3.new(x, y, 0), Config.Clearance) then
-				return false
+			local part = wallAt(attempt, centre + Vector3.new(x, y, 0), Config.Clearance)
+			if not part then
+				return nil
 			end
+			walls[part] = true
 		end
 	end
 	for _, other in others do
 		if moveOff(attempt, other) ~= Vector3.zero then
-			return false
+			return nil
 		end
 	end
-	return true
+	return walls
 end
 
--- Where the portal would go when aiming from `origin` along `direction`, or nil if there is no room.
+-- Where the portal would go when aiming from `origin` along `direction`, or nil if there is no room, and the wall parts it
+-- would be on.
 -- `others` are the portals to keep clear of. Characters never block a portal: other players are shown slightly
 -- in the past, so the client and the server would disagree about them.
 function Placement.find(
@@ -162,14 +171,14 @@ function Placement.find(
 	others: { PortalMath.Portal },
 	characters: { Instance },
 	requireMarked: boolean
-): CFrame?
+): (CFrame?, Walls?)
 	local params = RaycastParams.new()
 	params.FilterDescendantsInstances = characters
 	params.RespectCanCollide = true
 	params.IgnoreWater = true
 	local hit = workspace:Raycast(origin, direction * Config.PlaceRange, params)
 	if not hit or not canHoldPortal(hit, requireMarked) then
-		return nil
+		return nil, nil
 	end
 
 	local attempt: Attempt = {
@@ -182,22 +191,23 @@ function Placement.find(
 		local before = attempt.centre
 		local vertical = fitAxis(attempt, Y, HALF.Y, X, HALF.X)
 		if not vertical then
-			return nil
+			return nil, nil
 		end
 		attempt.centre += vertical
 		local horizontal = fitAxis(attempt, X, HALF.X, Y, HALF.Y)
 		if not horizontal then
-			return nil
+			return nil, nil
 		end
 		attempt.centre += horizontal
 		for _, other in others do
 			attempt.centre += moveOff(attempt, other)
 		end
 		if (attempt.centre - before).Magnitude < SETTLED then
-			return if isValid(attempt, others) then attempt.wall * CFrame.new(attempt.centre) else nil
+			local walls = validate(attempt, others)
+			return if walls then attempt.wall * CFrame.new(attempt.centre) else nil, walls
 		end
 	end
-	return nil
+	return nil, nil
 end
 
 -- Where a player is aiming from and in which direction, or no direction if their camera makes no sense.

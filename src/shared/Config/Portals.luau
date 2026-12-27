@@ -1,8 +1,8 @@
 --!strict
 -- Every tuning number for portals.
 return table.freeze({
-	-- Opening, in studs. Characters are about 5 tall and 4 wide with arms.
-	Size = Vector2.new(6, 8),
+	-- Opening, in studs: an upright oval that fits this box. Characters are about 5 tall and 4 wide with arms.
+	Size = Vector2.new(6.5, 9),
 
 	-- Maps choose where portals go by tagging wall parts with this CollectionService tag.
 	WallTag = "PortalWall",
@@ -14,19 +14,24 @@ return table.freeze({
 	PlaceRange = 500,
 	-- Seconds between two placements of the same portal.
 	PlaceCooldown = 0.25,
-	-- How far a portal may slide from the aim point to find room. 5 reaches the corner of a 6 by 8 opening.
-	MaxSlide = 5,
+	-- How far a portal may slide from the aim point to find room. It has to reach a corner
+	-- of the box: 5.6 for 6.5 by 9.
+	MaxSlide = 6,
 	-- Free space needed in front of an opening, so whoever comes out has somewhere to stand.
 	Clearance = 4,
 	-- How far the camera may be from the head before the aim starts at the head instead.
 	-- First person needs little. More would let a modified client aim around corners.
 	MaxAimOffset = 3,
 
-	-- Travel happens this far from the wall, because the wall behind a portal is solid. It has to be more than
-	-- how close a character's middle can get: 1.51 when running at a wall, where the head leans forward.
+	-- The wall behind a linked opening lets a body through from this distance. It has to be more than how close a
+	-- body can get to a solid wall: 1.51 when running at one, where the head leans forward.
 	BodyRadius = 1.75,
-	-- How far outside the opening a body may be and still get pulled in.
-	EntryForgiveness = 1,
+	-- How far a body may miss the opening and still be guided in.
+	EntryForgiveness = 0.75,
+	-- Walls that hold portals, and bodies passing through one, are in these collision groups. They ignore each
+	-- other and collide with everything else.
+	WallGroup = "PortalWall",
+	BodyGroup = "InPortal",
 
 	-- How many portals one shot can pass through.
 	MaxShotHops = 4,

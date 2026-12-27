@@ -9,9 +9,12 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config.Portals)
+local Drive = require(script.Parent.Drive)
+local Opening = require(ReplicatedStorage.Simulation.Portals.Opening)
 local Placement = require(ReplicatedStorage.Simulation.Portals.Placement)
 local PortalMath = require(ReplicatedStorage.Shared.PortalMath)
 
+local HALF = Config.Size / 2
 local SPEEDS = { 16, 50, 100, 300 }
 
 type Sample = { position: Vector3, velocity: Vector3, trips: number, up: number, yaw: number }
@@ -80,31 +83,42 @@ return function(): string
 	places("unanchored part is refused", Vector3.new(0, 30, 30), Vector3.new(0, 30, 49))
 	loose:Destroy()
 
-	places("slides up off the floor", eye, Vector3.new(20, 1, -100), Vector3.new(20, 4, -100))
+	places("slides up off the floor", eye, Vector3.new(20, 1, -100), Vector3.new(20, HALF.Y, -100))
 	places(
 		"slides out of a corner",
 		Vector3.new(80, 20, 0),
 		Vector3.new(99, 1, -100),
-		Vector3.new(97, 4, -100)
+		Vector3.new(100 - HALF.X, HALF.Y, -100)
 	)
-	places("slides down from the top edge", eye, Vector3.new(20, 59, -100), Vector3.new(20, 56, -100))
-	places("slides under the ledge", eye, Vector3.new(5, 36, -100), Vector3.new(5, 34, -100))
+	places(
+		"slides down from the top edge",
+		eye,
+		Vector3.new(20, 59, -100),
+		Vector3.new(20, 60 - HALF.Y, -100)
+	)
+	places("slides under the ledge", eye, Vector3.new(5, 36, -100), Vector3.new(5, 38 - HALF.Y, -100))
 	places(
 		"slides onto the ledge",
 		Vector3.new(0, 45, -50),
 		Vector3.new(5, 41, -100),
-		Vector3.new(5, 44, -100)
+		Vector3.new(5, 40 + HALF.Y, -100)
 	)
 	local unmarked = Vector3.new(40, 10, -39)
 	places(
 		"slides in from the edge of a free wall",
 		unmarked + Vector3.zAxis * 20,
 		unmarked + Vector3.new(9, 0, 0),
-		unmarked + Vector3.new(7, 0, 0)
+		unmarked + Vector3.new(10 - HALF.X, 0, 0)
 	)
 
 	local taken = { cframe = CFrame.lookAlong(Vector3.new(20, 20, -100), Vector3.zAxis), size = Config.Size }
-	places("slides off another portal", eye, Vector3.new(24, 20, -100), Vector3.new(26, 20, -100), { taken })
+	places(
+		"slides off another portal",
+		eye,
+		Vector3.new(24, 20, -100),
+		Vector3.new(20 + Config.Size.X, 20, -100),
+		{ taken }
+	)
 	places(
 		"on top of another portal and too far to slide is refused",
 		eye,
@@ -126,7 +140,7 @@ return function(): string
 	local cframe = find(eye, Vector3.new(20, 6, -100))
 	check(
 		"keeps clear of a crate in front",
-		cframe ~= nil and cframe.Position.Y >= 6.99,
+		cframe ~= nil and cframe.Position.Y >= 3 + HALF.Y - 0.01,
 		`{cframe or "refused"}`
 	)
 	crate:Destroy()
@@ -171,6 +185,7 @@ return function(): string
 		local part = container:FindFirstChild(`{owner or player.UserId}{slot}`) :: BasePart
 		if at then
 			part.CFrame = at
+			Drive.hold(at)
 		end
 		part:SetAttribute("Placed", at ~= nil)
 	end
@@ -242,6 +257,8 @@ return function(): string
 		local speedLater = root.AssemblyLinearVelocity.Magnitude
 		local again = root:GetAttribute("PortalTrips") :: number - tripsThen
 		local at = b:PointToObjectSpace(trip.after.position)
+		local expected = b:PointToObjectSpace(PortalMath.transform(a, b) * trip.before.position)
+		local flatAt = Vector3.new(at.X, at.Y, 0)
 		local problems = {}
 		if math.abs(speedIn - speedOut) > 0.1 then
 			table.insert(problems, "speed changed")
@@ -251,10 +268,8 @@ return function(): string
 			table.insert(problems, "wrong direction")
 		end
 		if
-			math.abs(at.X) > 2.01
-			or at.Y - footDepth < -4.01
-			or at.Y + 1.5 > 4.01
-			or -at.Z < Config.BodyRadius - 0.01
+			(at - expected).Magnitude > Config.EntryForgiveness + 0.01
+			or (flatAt - Opening.fit(Config.Size, flatAt, footDepth)).Magnitude > 0.35 -- it moves a little in one step
 		then
 			table.insert(problems, `came out at {at} in the opening`)
 		end
@@ -310,10 +325,10 @@ return function(): string
 			travel(name, north, exit[2] :: CFrame, math.max(6, speed / 10), 0, Vector3.new(0, 0, -speed))
 		end
 	end
-	for _, speed in SPEEDS do
+	for _, speed in { 16, 50, 100 } do -- faster, and the drift meets the wall above or below
 		-- Falling past the opening while drifting into the wall. The drift arrives during the fall.
 		local drift, room = 16, 1
-		local time = room / drift
+		local time = (Config.BodyRadius + room) / drift
 		travel(
 			`falling at {speed}, opposite`,
 			high,
@@ -348,7 +363,7 @@ return function(): string
 	setPortal("A", north)
 	entered = nil
 	launch = function()
-		root.CFrame = CFrame.lookAlong(north * Vector3.new(0, -4 + footDepth, -6), -north.LookVector)
+		root.CFrame = CFrame.lookAlong(north * Vector3.new(0, -HALF.Y + footDepth, -6), -north.LookVector)
 		drive = Vector3.new(0, 0, -50)
 	end
 	task.wait(0.6)
@@ -379,7 +394,7 @@ return function(): string
 	-- Standing still in front of a portal doesn't take you in.
 	entered = nil
 	launch = function()
-		root.CFrame = CFrame.lookAlong(north * Vector3.new(0, -4 + footDepth, -1.6), -north.LookVector)
+		root.CFrame = CFrame.lookAlong(north * Vector3.new(0, -HALF.Y + footDepth, -1.6), -north.LookVector)
 		root.AssemblyLinearVelocity = Vector3.zero
 	end
 	task.wait(0.6)

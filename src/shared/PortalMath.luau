@@ -2,6 +2,7 @@
 -- The one piece of portal geometry that travel, shots, sound and the portal view all share.
 -- Pure: no services and no state, so it is safe in the simulation, in client effects and in tests.
 --
+-- An opening is an oval: the ellipse that fits `size`.
 -- A portal's CFrame sits at the centre of its opening, on the wall's surface.
 -- LookVector points out of the wall into the room, and UpVector is the portal's up.
 
@@ -53,10 +54,8 @@ function PortalMath.crossing(portal: Portal, origin: Vector3, displacement: Vect
 		return nil
 	end
 	local at = from + along * fraction
-	if math.abs(at.X) > portal.size.X / 2 or math.abs(at.Y) > portal.size.Y / 2 then
-		return nil
-	end
-	return fraction
+	local x, y = at.X / (portal.size.X / 2), at.Y / (portal.size.Y / 2)
+	return if x * x + y * y <= 1 then fraction else nil
 end
 
 -- Casts a ray that continues through linked portals. Portals with no exit behave like plain wall.

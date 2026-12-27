@@ -1,7 +1,7 @@
 --!strict
 -- Runs in Lune (`lune run test`) and in Studio. Returns the cases; each errors when it fails.
 return function(PortalMath: any): { [string]: () -> () }
-	local SIZE = Vector2.new(6, 8)
+	local SIZE = Vector2.new(6.5, 9) -- not square, so mixing up the axes fails
 
 	local function near(actual: Vector3, expected: Vector3, message: string)
 		assert((actual - expected).Magnitude < 1e-2, `{message}: expected {expected}, got {actual}`)
@@ -67,9 +67,22 @@ return function(PortalMath: any): { [string]: () -> () }
 		assert(PortalMath.crossing(a, Vector3.new(-4, 0, 0), Vector3.new(8, 0, 0)) == nil, "from behind")
 		assert(PortalMath.crossing(a, Vector3.new(4, 0, 0), Vector3.new(-3, 0, 0)) == nil, "too short")
 		assert(PortalMath.crossing(a, Vector3.new(4, 0, 0), Vector3.new(0, 3, 0)) == nil, "parallel")
-		assert(PortalMath.crossing(a, Vector3.new(4, 0, 2.9), Vector3.new(-8, 0, 0)) ~= nil, "just inside")
-		assert(PortalMath.crossing(a, Vector3.new(4, 0, 3.1), Vector3.new(-8, 0, 0)) == nil, "beside it")
-		assert(PortalMath.crossing(a, Vector3.new(4, 4.1, 0), Vector3.new(-8, 0, 0)) == nil, "above it")
+		assert(PortalMath.crossing(a, Vector3.new(4, 0, 3.2), Vector3.new(-8, 0, 0)) ~= nil, "just inside")
+		assert(PortalMath.crossing(a, Vector3.new(4, 0, 3.3), Vector3.new(-8, 0, 0)) == nil, "beside it")
+		assert(
+			PortalMath.crossing(a, Vector3.new(4, 4.45, 0), Vector3.new(-8, 0, 0)) ~= nil,
+			"just under the top"
+		)
+		assert(PortalMath.crossing(a, Vector3.new(4, 4.55, 0), Vector3.new(-8, 0, 0)) == nil, "above it")
+		-- The oval meets the diagonal of its box at 0.707 of the half width and half height: 2.30 and 3.18.
+		assert(
+			PortalMath.crossing(a, Vector3.new(4, 3.15, -2.27), Vector3.new(-8, 0, 0)) ~= nil,
+			"in the curve"
+		)
+		assert(
+			PortalMath.crossing(a, Vector3.new(4, 3.21, -2.33), Vector3.new(-8, 0, 0)) == nil,
+			"past the curve"
+		)
 	end
 
 	cases["signed distance is positive in front"] = function()

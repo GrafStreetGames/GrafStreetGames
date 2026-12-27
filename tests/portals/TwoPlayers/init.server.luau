@@ -11,6 +11,10 @@ if StudioTestService:GetTestArgs() ~= "portals" then
 	return
 end
 
+local Config = require(ReplicatedStorage.Shared.Config.Portals)
+local Drive = require(script.Parent.Drive)
+
+local CENTRE = Config.Size.Y / 2 + 0.02 -- of a portal on the floor
 local TIMEOUT = 75
 local lines: { string } = {}
 
@@ -54,12 +58,13 @@ local function run()
 
 	for slot, cframe in
 		{
-			A = CFrame.lookAlong(Vector3.new(30, 4.02, -100), Vector3.zAxis),
-			B = CFrame.lookAlong(Vector3.new(100, 4.02, 30), -Vector3.xAxis),
+			A = CFrame.lookAlong(Vector3.new(30, CENTRE, -100), Vector3.zAxis),
+			B = CFrame.lookAlong(Vector3.new(100, CENTRE, 30), -Vector3.xAxis),
 		}
 	do
 		local part = container:FindFirstChild(`{owner.UserId}{slot}`) :: BasePart
 		part.CFrame = cframe
+		Drive.hold(cframe)
 		part:SetAttribute("Placed", true)
 	end
 	local root = rootOf(traveller) :: BasePart

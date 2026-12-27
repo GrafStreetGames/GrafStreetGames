@@ -1,40 +1,41 @@
 --!strict
--- Moves a character through a linked portal, keeping its speed.
+-- Moves a character through a linked portal, keeping its place in the opening, its speed and its direction.
 --
--- The wall behind a portal is solid, so the trip happens just before the body would touch it: the character is
--- moved from BodyRadius in front of one wall to BodyRadius in front of the other.
+-- Near a linked opening the body changes to a collision group that the wall ignores, so it walks right in. When this
+-- step would carry the root through the portal's plane, the whole body moves by the portal's transform and the
+-- same step carries it out of the other side. Nothing is skipped, so it looks like ordinary walking.
+-- Everyone else, and every body that isn't at an opening, still meets a solid wall.
 --
--- The attribute PortalExit holds the name of the portal just left. Until PortalExitUntil it ignores a character
--- that keeps heading into it from close by, because keys still held from before the camera turned would send the
--- character straight back. It is only a moment, so holding back on purpose returns through the portal.
+-- Attributes on the root, besides those in init:
+--   PortalInside        the opening the body is partly in, or identity. If that closes, the body is pushed out.
+--   PortalExit          the portal just left
+--   PortalStaleMove     the way the player was moving on entering, until PortalExitUntil. The camera turns only on
+--                       the next drawn frame, so for a moment held keys still point the old way.
+--   PortalExitVelocity  held for as long as they do. Otherwise the player would brake, or walk straight back in.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config.Portals)
+local Opening = require(script.Parent.Opening)
 local PortalMath = require(ReplicatedStorage.Shared.PortalMath)
 local PortalRegistry = require(ReplicatedStorage.Shared.PortalRegistry)
 
--- Body measurements from the root's centre, in studs. Fixed, because the limbs' real positions are animated.
-local HALF_WIDTH = 1
-local HEAD_HEIGHT = 1.5
-
-local MIN_ENTRY_SPEED = 0.5 -- ignores the jitter of a body at rest
-local MIN_PUSH = 0.2 -- how directly the player must push at the wall, 0 to 1, when pressed against it
 local STALE_INPUT_TIME = 0.2 -- seconds for the camera turn to reach the movement keys, even at a low frame rate
-local AWAY = 1 -- distance from the portal just left at which it works again
+local OVERLAP = 1 -- closer to the plane than this the body is partly inside the wall
+local BEHIND = 0.5 -- how far past the plane a body counts as arriving. Less than one behind a thin wall.
+local PUSHED_BEHIND = 3 -- the same for a body already in the opening, which others can push
+local REST = 0.1 -- a body has to get this far past the plane, so one that stops on it doesn't go back and forth
+local SETTLED = 0.2 -- how far off a body standing on the floor in front can be
+local MIN_ENTRY_SPEED = 0.5 -- slower bodies are only let into a wall right at the opening
+local RIM_CUT = 3 -- how far a body on its way out may fall through the lower rim
+local GUIDE_SPEED = 12 -- how fast a body near the rim is moved into the opening, in studs per second
+local PUSH_OUT_SPEED = 20 -- when the opening closes around a body
 local SAME_DIRECTION = 1e-3
-local ALONG_WALL = Vector3.new(1, 1, 0) -- drops the part of a portal-space vector that points through the wall
+local ACROSS = Vector3.new(1, 1, 0) -- drops the part of a portal-space vector that points through the wall
 
 type Portal = PortalMath.Portal
 
 local Travel = {}
-
--- How far the root must be from the wall, along its normal, for an upright body to clear it.
--- A leaning wall reaches out towards the feet or the head.
-local function reach(portal: Portal, footDepth: number): number
-	local lean = portal.cframe.LookVector.Y
-	return Config.BodyRadius + math.max(footDepth * lean, -HEAD_HEIGHT * lean)
-end
 
 local function heading(direction: Vector3): number
 	return math.atan2(-direction.X, -direction.Z)
@@ -47,38 +48,12 @@ local function turnBetween(entry: CFrame, exit: CFrame): number
 	return (turn + math.pi + SAME_DIRECTION) % (2 * math.pi) - math.pi - SAME_DIRECTION
 end
 
--- When this step the body gets to the portal, and where in the opening it is then. nil if it doesn't.
-local function arrival(
-	portal: Portal,
-	root: BasePart,
-	footDepth: number,
-	gap: number,
-	inwardSpeed: number,
-	deltaTime: number
-): (number?, Vector3)
-	local isBehind = PortalMath.signedDistance(portal, root.Position) < 0
-	if isBehind or gap > math.max(inwardSpeed, 0) * deltaTime then
-		return nil, Vector3.zero
-	end
-	local side = portal.size.X / 2 - HALF_WIDTH
-	local bottom = -portal.size.Y / 2 + footDepth
-	local top = math.max(bottom, portal.size.Y / 2 - HEAD_HEIGHT)
-	local start = portal.cframe:PointToObjectSpace(root.Position) * ALONG_WALL
-	local along = portal.cframe:VectorToObjectSpace(root.AssemblyLinearVelocity) * ALONG_WALL
-
-	-- Usually it is in front of the opening on reaching the wall. A fast fall down the wall can also pass the
-	-- whole opening within one step, so try the moment it is closest to the middle too.
-	local touch = if gap > 0 then math.min(gap / inwardSpeed, deltaTime) else 0
-	local toMiddle = Vector3.new(0, (bottom + top) / 2, 0) - start
-	local passing = if along.Magnitude > 0 then toMiddle:Dot(along) / along:Dot(along) else 0
-	for _, after in { touch, math.clamp(passing, touch, deltaTime) } do
-		local at = start + along * after
-		local inside = Vector3.new(math.clamp(at.X, -side, side), math.clamp(at.Y, bottom, top), 0)
-		if (inside - at).Magnitude <= Config.EntryForgiveness then
-			return after, inside
+local function setGroup(root: BasePart, group: string)
+	for _, part in (root.Parent :: Instance):GetChildren() do
+		if part:IsA("BasePart") and part.CollisionGroup ~= group then
+			part.CollisionGroup = group
 		end
 	end
-	return nil, Vector3.zero
 end
 
 -- A fast body arrives from several studs away, so make sure nothing solid is in between.
@@ -91,69 +66,141 @@ local function isPathClear(root: BasePart, target: Vector3): boolean
 	return hit == nil or not hit.Instance.Anchored -- other characters and loose props don't close a portal
 end
 
+-- Keeps a body that is partly in the wall within the opening, as the sides of a doorway would.
+local function guide(root: BasePart, cframe: CFrame, size: Vector2, footDepth: number, deltaTime: number)
+	local at = cframe:PointToObjectSpace(root.Position)
+	local velocity = cframe:VectorToObjectSpace(root.AssemblyLinearVelocity)
+	local next = (at + velocity * deltaTime) * ACROSS
+	local off = Opening.fit(size, next, footDepth) - next
+	-- On the way out, a steep fall may cut the rim. Stopping it would take the player's speed.
+	local isCut = velocity.Z < 0 and math.abs(off.X) < Config.EntryForgiveness and math.abs(off.Y) < RIM_CUT
+	if isCut or off.Magnitude < 1e-3 then
+		return
+	end
+	local inward = off.Unit
+	-- Stop it from going further out, then bring it back gently.
+	local speed = math.max(velocity:Dot(inward), math.min(off.Magnitude / deltaTime, GUIDE_SPEED))
+	root.AssemblyLinearVelocity =
+		cframe:VectorToWorldSpace(velocity + inward * (speed - velocity:Dot(inward)))
+end
+
 local function go(
 	root: BasePart,
 	entry: Portal,
-	exit: Portal,
-	exitName: string,
-	inside: Vector3,
-	footDepth: number
+	exit: PortalRegistry.PlacedPortal,
+	shift: Vector3,
+	move: Vector3
 )
 	local through = PortalMath.transform(entry.cframe, exit.cframe)
-	local position = through * (entry.cframe * inside) + exit.cframe.LookVector * reach(exit, footDepth)
 	local turn = turnBetween(entry.cframe, exit.cframe)
-	local velocity = root.AssemblyLinearVelocity
+	local velocity = through:VectorToWorldSpace(root.AssemblyLinearVelocity)
 
 	-- Only the turn about Y, so the body stays upright whatever the walls do. This moves the whole assembly.
-	root.CFrame = CFrame.new(position) * CFrame.Angles(0, turn, 0) * root.CFrame.Rotation
-	root.AssemblyLinearVelocity = through:VectorToWorldSpace(velocity)
+	root.CFrame = CFrame.new(through * (root.Position + shift))
+		* CFrame.Angles(0, turn, 0)
+		* root.CFrame.Rotation
+	root.AssemblyLinearVelocity = velocity
 
-	root:SetAttribute("PortalExit", exitName)
+	root:SetAttribute("PortalExit", exit.part.Name)
 	root:SetAttribute("PortalExitUntil", time() + STALE_INPUT_TIME)
+	root:SetAttribute("PortalExitVelocity", velocity)
+	root:SetAttribute("PortalStaleMove", move)
+	root:SetAttribute("PortalInside", exit.cframe)
 	root:SetAttribute("PortalYaw", root:GetAttribute("PortalYaw") :: number + turn)
 	root:SetAttribute("PortalTrips", root:GetAttribute("PortalTrips") :: number + 1)
 end
 
-function Travel.step(humanoid: Humanoid, root: BasePart, deltaTime: number)
-	local velocity = root.AssemblyLinearVelocity
-	local footDepth = humanoid.HipHeight + root.Size.Y / 2
-	local ignored = root:GetAttribute("PortalExit")
+-- Whether held keys still point the way they did before the trip out of this portal.
+local function isStale(root: BasePart, portal: PortalRegistry.PlacedPortal, move: Vector3): boolean
+	return portal.part.Name == root:GetAttribute("PortalExit")
+		and time() < root:GetAttribute("PortalExitUntil") :: number
+		and move:Dot(portal.cframe.LookVector) < 0
+		and move:FuzzyEq(root:GetAttribute("PortalStaleMove") :: Vector3, 0.05)
+end
 
-	-- The portal reached first, and by name when two are reached together, as in a corner. The order of getPlaced
-	-- can differ between client and server.
+-- Makes every wall solid to this body again.
+function Travel.stop(root: BasePart)
+	setGroup(root, "Default")
+	root:SetAttribute("PortalInside", CFrame.identity)
+end
+
+function Travel.step(humanoid: Humanoid, root: BasePart, deltaTime: number)
+	local footDepth = humanoid.HipHeight + root.Size.Y / 2
+	local move = humanoid.MoveDirection
+	local was = root:GetAttribute("PortalInside") :: CFrame
+
+	-- The opening the body is at. The one reached first, and by name when two are reached together, as in a
+	-- corner. The order of getPlaced can differ between client and server.
 	local soonest = math.huge
-	local entry: PortalRegistry.PlacedPortal? = nil
-	local inside = Vector3.zero
+	local nearest: PortalRegistry.PlacedPortal? = nil
+	local shift = Vector3.zero
+	local wasIsOpen = false
 	for _, portal in PortalRegistry.getPlaced() do
 		if not portal.exit then
 			continue
 		end
-		local inward = -portal.cframe.LookVector
-		local inwardSpeed = velocity:Dot(inward)
-		local isPushing = humanoid.MoveDirection:Dot(inward) > MIN_PUSH
-		local gap = PortalMath.signedDistance(portal, root.Position) - reach(portal, footDepth)
-
-		if portal.part.Name == ignored then
-			local isRecent = time() < root:GetAttribute("PortalExitUntil") :: number
-			if isRecent and gap < AWAY and (isPushing or inwardSpeed > MIN_ENTRY_SPEED) then
-				continue
-			end
-			root:SetAttribute("PortalExit", "")
+		local isInside = portal.cframe == was
+		wasIsOpen = wasIsOpen or isInside
+		local gap = PortalMath.signedDistance(portal, root.Position)
+		local inwardSpeed = -root.AssemblyLinearVelocity:Dot(portal.cframe.LookVector)
+		-- Two steps ahead, so the wall has let go before the body touches it.
+		if
+			gap < -(if isInside then PUSHED_BEHIND else BEHIND)
+			or gap > Config.BodyRadius + math.max(inwardSpeed, 0) * deltaTime * 2
+		then
+			continue
 		end
-		if inwardSpeed > MIN_ENTRY_SPEED or (isPushing and inwardSpeed > -MIN_ENTRY_SPEED) then
-			local after, at = arrival(portal, root, footDepth, gap, inwardSpeed, deltaTime)
-			local isFirst = after ~= nil
-				and (after < soonest or (after == soonest and entry and portal.part.Name < entry.part.Name))
-			if after and isFirst and isPathClear(root, portal.cframe * at - inward * 0.1) then
-				soonest, entry, inside = after, portal, at
-			end
+		local after = if gap <= 0
+			then 0
+			elseif inwardSpeed * deltaTime * 2 > gap then gap / inwardSpeed
+			else 2 * deltaTime
+		local reached = root.Position
+			+ root.AssemblyLinearVelocity * (if gap > OVERLAP then after else math.min(after, deltaTime))
+		local at = portal.cframe:PointToObjectSpace(reached) * ACROSS
+		local off = Opening.fit(portal.size, at, footDepth) - at
+		if
+			not isInside
+			and off.Magnitude
+				> (if inwardSpeed > MIN_ENTRY_SPEED then Config.EntryForgiveness else SETTLED)
+		then
+			continue
+		end
+		local isFirst = after < soonest
+			or (after == soonest and nearest ~= nil and portal.part.Name < nearest.part.Name)
+		local target = portal.cframe * at + portal.cframe.LookVector * 0.1
+		if isFirst and (gap < Config.BodyRadius or isPathClear(root, target)) then
+			soonest, nearest, shift = after, portal, portal.cframe:VectorToWorldSpace(off)
 		end
 	end
 
-	if entry and entry.exit then
-		local exit = entry.exit :: PortalRegistry.PlacedPortal
-		go(root, entry, exit, exit.part.Name, inside, footDepth)
+	if nearest and nearest.exit then
+		local exit = nearest.exit :: PortalRegistry.PlacedPortal
+		setGroup(root, Config.BodyGroup)
+		if isStale(root, nearest, move) then
+			root.AssemblyLinearVelocity = root:GetAttribute("PortalExitVelocity") :: Vector3
+		end
+		local gap = PortalMath.signedDistance(nearest, root.Position)
+		local outSpeed = root.AssemblyLinearVelocity:Dot(nearest.cframe.LookVector)
+		if gap + outSpeed * deltaTime < -REST then
+			go(root, nearest, exit, shift :: Vector3, move)
+		elseif gap < OVERLAP then
+			root:SetAttribute("PortalInside", nearest.cframe)
+			guide(root, nearest.cframe, nearest.size, footDepth, deltaTime)
+		else
+			root:SetAttribute("PortalInside", CFrame.identity)
+		end
+		return
 	end
+
+	-- Placed somewhere else while the body was partly in: out the way it came, before the wall is solid again.
+	local gap = (root.Position - was.Position):Dot(was.LookVector)
+	if was ~= CFrame.identity and not wasIsOpen and gap < Config.BodyRadius then
+		local outSpeed = root.AssemblyLinearVelocity:Dot(was.LookVector)
+		root.AssemblyLinearVelocity += was.LookVector * math.max(0, PUSH_OUT_SPEED - outSpeed)
+		guide(root, was, Config.Size, footDepth, deltaTime)
+		return
+	end
+	Travel.stop(root)
 end
 
 return Travel
