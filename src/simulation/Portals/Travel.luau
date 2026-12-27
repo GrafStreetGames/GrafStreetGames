@@ -67,7 +67,7 @@ local function arrival(
 
 	-- Usually it is in front of the opening on reaching the wall. A fast fall down the wall can also pass the
 	-- whole opening within one step, so try the moment it is closest to the middle too.
-	local touch = if gap > 0 then gap / inwardSpeed else 0
+	local touch = if gap > 0 then math.min(gap / inwardSpeed, deltaTime) else 0
 	local toMiddle = Vector3.new(0, (bottom + top) / 2, 0) - start
 	local passing = if along.Magnitude > 0 then toMiddle:Dot(along) / along:Dot(along) else 0
 	for _, after in { touch, math.clamp(passing, touch, deltaTime) } do
