@@ -39,6 +39,9 @@ type Item = {
 
 local items: { Item } = {}
 local parts: { BasePart } = {}
+-- Poses are worked out `Config.rate` times a second; the frames between blend from one pose to the next.
+local before: { CFrame } = {}
+local after: { CFrame } = {}
 local cframes: { CFrame } = {}
 local frames: { Body.Frame } = {}
 
@@ -94,6 +97,7 @@ local count = 0
 local now, clock, dt = 0, 0, 0
 local eye = Vector3.zero
 local calm, low = false, false
+local close = false -- some part of the fish is within `fair.within` of the camera
 local flickerAt, flickerShows = -10, false
 local scanAt = -10
 local echoShows = 0
@@ -107,7 +111,7 @@ local function emit(kind: string, seg: number, cf: CFrame, size: Vector3, look: 
 	end
 
 	local base = Config.looks[look]
-	local bright = look == "edge" or look == "window" or look == "eye"
+	local bright = look == "edge" or look == "finEdge" or look == "window" or look == "eye"
 	local clear: number, level = base.clear, 1
 	local shown = true
 	if kind == "echo" then
@@ -122,9 +126,19 @@ local function emit(kind: string, seg: number, cf: CFrame, size: Vector3, look: 
 
 	local position = cf.Position
 	local fair = Config.fair
-	local see = if position.Y < fair.below or (position - eye).Magnitude < fair.within then 1 else 0
+	local far = (position - eye).Magnitude
+	local see = if position.Y < fair.below or far < fair.within then 1 else 0
 	item.line += math.clamp(see - item.line, -dt / fair.over, dt / fair.over)
-	clear += (math.max(clear, if bright then fair.edge else fair.body) - clear) * item.line
+	local faint = clear
+	if look == "window" then
+		faint = 1
+	elseif bright then
+		local nearer = math.clamp((fair.within - far) / (fair.within - fair.closest), 0, 1)
+		faint = math.max(clear, fair.edge + (fair.edgeClosest - fair.edge) * nearer)
+	else
+		faint = math.max(clear, if close then fair.body else fair.fill)
+	end
+	clear += (faint - clear) * item.line
 
 	if kind == "fish" then
 		if bright and scanAt >= seg and scanAt < seg + Config.scan.wide then
@@ -143,7 +157,7 @@ local function emit(kind: string, seg: number, cf: CFrame, size: Vector3, look: 
 	item.wantClear = if shown then clear else 1
 	item.wantLevel = level
 	parts[count] = item.part
-	cframes[count] = cf
+	after[count] = cf
 end
 
 local nextWrite = 1
@@ -174,31 +188,14 @@ local function write()
 	end
 end
 
-local last = 0
+local posed, asked, gap = 0, -1, 1 / Config.rate
 local middle = Vector3.new(0, 100, 0)
 -- Average script time of a frame in milliseconds, written on the script once a second, to be read while testing.
-local spent, ran, since = 0, 0, os.clock()
+local spent, posing, ran, since = 0, 0, 0, os.clock()
 
-local function update()
-	local camera = Workspace.CurrentCamera
-	if not camera then
-		return
-	end
-	clock = os.clock()
-	local to = middle - camera.CFrame.Position
-	local far = to.Magnitude
-	local behind = far > 90 and to:Dot(camera.CFrame.LookVector) < 0
-	low = isLow()
-	local rate = if behind or far > Config.mid then 15 elseif far > Config.near or low then 30 else 0
-	if rate > 0 and clock - last < 1 / rate then
-		return
-	end
-	dt = math.min(0.25, clock - last)
-	last = clock
-
-	eye = camera.CFrame.Position
-	calm = GuiService.ReducedMotionEnabled
-	now = Workspace:GetServerTimeNow() % 86400
+-- One pose, for the moment `ahead` seconds from now.
+local function pose(ahead: number)
+	now = Workspace:GetServerTimeNow() % 86400 + ahead
 	local lap = now % Config.period
 	local scan, flicker = Config.scan, Config.flicker
 	scanAt = if calm then -10 else (now % scan.every) / scan.every * (#Config.body + scan.wide) - scan.wide
@@ -214,7 +211,15 @@ local function update()
 		Ripple.step(Config, frames, clock)
 	end
 	middle = frames[10].cf.Position
+	close = false
+	for j = 1, #frames, 3 do
+		if (frames[j].cf.Position - eye).Magnitude < Config.fair.within + 8 then
+			close = true
+			break
+		end
+	end
 
+	table.move(after, 1, #after, 1, before)
 	count = 0
 	Body.pose(Config, frames, now, if calm then 0 else 1, emit)
 	Body.trail(Config, path, now, emit)
@@ -223,22 +228,62 @@ local function update()
 
 	local at = frames[Config.light.frame + 1].cf
 	count += 1
-	parts[count], cframes[count] = holder, at
+	parts[count], after[count] = holder, at
 	light.Brightness = if at.Position.Y < Config.light.below then Config.light.low else Config.light.bright
-	Workspace:BulkMoveTo(parts, cframes, Enum.BulkMoveMode.FireCFrameChanged)
 	write()
 end
 
+local function update()
+	local camera = Workspace.CurrentCamera
+	if not camera then
+		return
+	end
+	clock = os.clock()
+	eye = camera.CFrame.Position
+	if clock - asked > 0.5 then
+		asked = clock
+		low = isLow()
+		calm = GuiService.ReducedMotionEnabled
+	end
+	local to = middle - eye
+	local far = to.Magnitude
+	local behind = far > 90 and to:Dot(camera.CFrame.LookVector) < 0
+	local rate = if behind or far > Config.mid then 15 else Config.rate
+
+	local fresh = clock - posed >= gap
+	if fresh then
+		dt = math.min(0.25, clock - posed)
+		posed, gap = clock, 1 / rate
+		local start = os.clock()
+		pose(gap)
+		posing += os.clock() - start
+	end
+	-- Blending is only worth it close enough to see the steps.
+	if far <= Config.near and not behind and not low then
+		local f = math.clamp((clock - posed) / gap, 0, 1)
+		for i = 1, #parts do
+			local a, b = before[i], after[i]
+			cframes[i] = if a then a:Lerp(b, f) else b
+		end
+	elseif fresh then
+		table.move(after, 1, #after, 1, cframes)
+	else
+		return
+	end
+	Workspace:BulkMoveTo(parts, cframes, Enum.BulkMoveMode.FireCFrameChanged)
+end
+
 RunService.PreRender:Connect(function()
-	local before = os.clock()
+	local start = os.clock()
 	debug.profilebegin("HoloFish")
 	update()
 	debug.profileend()
-	spent += os.clock() - before
+	spent += os.clock() - start
 	ran += 1
 	if os.clock() - since >= 1 then
 		script:SetAttribute("Milliseconds", spent / ran * 1000)
+		script:SetAttribute("PoseMilliseconds", posing / ran * 1000)
 		script:SetAttribute("Parts", #items)
-		spent, ran, since = 0, 0, os.clock()
+		spent, posing, ran, since = 0, 0, 0, os.clock()
 	end
 end)

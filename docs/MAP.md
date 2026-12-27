@@ -27,13 +27,13 @@ The rifts have a parapet 3 studs high, lit on top, on every edge of the under la
 
 ## The holographic fish
 
-A see-through voxel fish, 84 studs long, swims round the plaza on an 80 s lap: high past the towers, then down through the gap round the ring, once round the central column below (about 20 s of the lap), and out again. It replaces the twin-city hologram. The column's projector stays; while the fish is away a small echo of it circles in the light cone.
+A see-through voxel fish, 77 studs of spine, cyan with a forked orange tail, swims round the plaza on an 80 s lap: round it at y 99 past the towers, then down through the gap round the ring, once round the central column below (about 20 s of the lap), and out again. It replaces the twin-city hologram. The column's projector stays; while the fish is away a small echo of it circles in the light cone.
 
 - The client makes it (`src/client/HoloFish`, numbers in `src/shared/Config/HoloFish.luau`), so nothing of it is in the bake. No collision, touch, query or shadow: players and shots pass through.
 - `Workspace:GetServerTimeNow()` places it, the same for everyone.
 - Below y 60, or within 45 studs of the camera, it turns into a faint line drawing, so that it hides nobody.
 - Reduced motion: a calmer wave, no fin beat, flicker, ripple or scan. Graphics quality 1 to 3 (only when set by hand): no trail or small fish, 30 Hz.
-- `lune run test-city` checks that the path is closed and smooth and that the body and fins stay a stud or more from the baked map and out of the shuttle lanes. The trail, small fish and echo are not checked.
+- `lune run test-city` checks that the path is closed and smooth and that the body and fins stay a stud or more from the baked map and out of the shuttle lanes, and, with the small fish, 12 studs from where the sky craft fly. The trail and echo are not checked.
 
 ## Contracts for other lanes
 

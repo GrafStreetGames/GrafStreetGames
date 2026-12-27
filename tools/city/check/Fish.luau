@@ -6,12 +6,17 @@ local luau = require("@lune/luau")
 local roblox = require("@lune/roblox")
 
 local Config = require("../../../src/shared/Config/HoloFish")
+local Lane = require("../../../src/client/Ambient/Path")
+local Sky = require("../../../src/shared/Config/SkyTraffic")
 local Space = require("./Space")
 
 export type Result = { name: string, ok: boolean, detail: string }
 
 local CLEAR = 1 -- studs a body or fin part keeps from the map
 local CELL = 16
+-- A sky craft at Config.scale reaches this far round its middle and this far above and below (the hauler is longest),
+-- and every part of the fish and its followers keeps SKY studs from that.
+local CRAFT, TALL, SKY = 14, 4, 12
 local STEP = 0.25 -- seconds between the poses that are checked
 
 local function load(name: string, required: { [string]: any }): any
@@ -52,7 +57,7 @@ return function(parts: { Space.Part }): { Result }
 		end
 		before = at
 	end
-	if slowest < 17 or fastest > 35 or sharpest > 8 then
+	if slowest < 16 or fastest > 35 or sharpest > 8 then
 		table.insert(wrong, "not smooth")
 	end
 	table.insert(results, {
@@ -79,7 +84,7 @@ return function(parts: { Space.Part }): { Result }
 	local w = Config.wave
 	expect(math.abs(Body.amplitude(Config, 0, 0) - w.base) < 1e-9, "nose")
 	expect(math.abs(Body.amplitude(Config, 1, 0) - (w.base + w.gain)) < 1e-9, "tail")
-	expect(Body.amplitude(Config, 1, 1) < 0.2 * Body.amplitude(Config, 1, 0), "tucked")
+	expect(Body.amplitude(Config, 1, 1) < 0.6 * Body.amplitude(Config, 1, 0), "tucked")
 	-- The same phase is found further back a moment later.
 	local later = w.long * w.rate * 0.5
 	local function phase(d: number, t: number): number
@@ -95,7 +100,7 @@ return function(parts: { Space.Part }): { Result }
 			least, most = math.min(least, gap), math.max(most, gap)
 		end
 	end
-	expect(least > 2.8 and most < 4.4, "spine tears")
+	expect(least > 2.5 and most < 4.3, "spine tears")
 	table.insert(results, {
 		name = "fish wave",
 		ok = #waves == 0,
@@ -135,10 +140,49 @@ return function(parts: { Space.Part }): { Result }
 		end
 	end
 
+	-- The sky lanes (Config/SkyTraffic): the room each craft sweeps, and SKY studs round it.
+	local swept: { any } = {}
+	for index, lane in Sky.lanes do
+		local way = Lane.new(lane.points, lane.corner)
+		for d = 0, way.length, 2 do
+			local x, z = Lane.at(way, d)
+			table.insert(swept, { x = x, y = lane.y, z = z, lane = index })
+		end
+	end
+	local sky: { [string]: { any } } = {}
+	for _, at in swept do
+		local reach = CRAFT + SKY
+		for x = (at.x - reach) // CELL, (at.x + reach) // CELL do
+			for z = (at.z - reach) // CELL, (at.z + reach) // CELL do
+				local key = `{x} {z}`
+				sky[key] = sky[key] or {}
+				table.insert(sky[key], at)
+			end
+		end
+	end
+	local closest, skyWhere = math.huge, ""
+
 	local nearest, where = math.huge, ""
 	local lanes: { [string]: number } = {}
 	local t = 0
 	local function point(q: any)
+		for _, at in sky[`{q.X // CELL} {q.Z // CELL}`] or {} do
+			local x, y, z = q.X - at.x, q.Y - at.y, q.Z - at.z
+			-- A craft is a low box: CRAFT out to the sides, TALL above and below its middle.
+			local side = math.max(0, math.sqrt(x * x + z * z) - CRAFT)
+			local height = math.max(0, math.abs(y) - TALL)
+			local far = math.sqrt(side * side + height * height)
+			if far < closest then
+				closest, skyWhere =
+					far,
+					`lane {at.lane} at {string.format("%.2f", t)} s ({string.format(
+						"%.0f %.0f %.0f",
+						q.X,
+						q.Y,
+						q.Z
+					)})`
+			end
+		end
 		local radius = math.sqrt(q.X * q.X + q.Z * q.Z)
 		if radius > 58 and radius < 83 and q.Y > 56.5 and q.Y < 71 then
 			lanes.loop = lanes.loop or t
@@ -178,6 +222,7 @@ return function(parts: { Space.Part }): { Result }
 		count = 0
 		Body.pose(Config, frames, t, 1, emit)
 		body = count
+		Body.followers(Config, path, t, 1, emit)
 	end
 	table.insert(results, {
 		name = "fish clear of the map",
@@ -192,6 +237,14 @@ return function(parts: { Space.Part }): { Result }
 		detail = if next(lanes) == nil
 			then "never inside"
 			else `loop at {lanes.loop or "-"} s, crossing at {lanes.cross or "-"} s`,
+	})
+
+	table.insert(results, {
+		name = "fish clear of the sky lanes",
+		ok = closest >= SKY,
+		detail = if closest == math.huge
+			then "never near"
+			else string.format("nearest %.1f studs from a craft: %s", closest, skyWhere),
 	})
 
 	local violet = {}

@@ -35,26 +35,29 @@ local function roll(config: any, path: Path.Path, q: number): number
 end
 
 -- The spine frames at time `t`: right, up and back of the fish at every segment. `calm` scales the wave.
+local places: { Vector3 } = {}
 function Body.spine(config: any, path: Path.Path, t: number, calm: number, frames: { Frame })
 	local nose = Path.distance(path, t % config.period)
-	local function place(d: number): Vector3
+	local segment = config.segment
+	-- One place a segment and one past either end; each frame looks from the place behind to the place ahead.
+	for j = -1, config.frames do
+		local d = j * segment
 		local q = nose - d
 		local p = Path.at(path, q)
 		local ahead = Path.at(path, q + 1) - Path.at(path, q - 1)
 		local right = ahead:Cross(UP).Unit
-		return p + right * (Body.wave(config, d, t, Path.value(path, path.tucks, q)) * calm)
+		places[j + 2] = p + right * (Body.wave(config, d, t, Path.value(path, path.tucks, q)) * calm)
 	end
 	for j = 0, config.frames - 1 do
-		local d = j * config.segment
-		local q = nose - d
-		local forward = (place(d - 1) - place(d + 1)).Unit
+		local q = nose - j * segment
+		local forward = (places[j + 1] - places[j + 3]).Unit
 		local right = forward:Cross(UP).Unit
 		local bank = roll(config, path, q)
 		local up = right:Cross(forward)
 		local rolled = right * math.cos(bank) - up * math.sin(bank)
 		local behind = q - Path.value(path, path.speeds, q) * config.fins.late
 		frames[j + 1] = {
-			cf = CFrame.fromMatrix(place(d), rolled, rolled:Cross(forward), -forward),
+			cf = CFrame.fromMatrix(places[j + 2], rolled, rolled:Cross(forward), -forward),
 			tuck = Path.value(path, path.tucks, q),
 			late = Path.value(path, path.tucks, behind),
 			roll = roll(config, path, behind) - bank,
@@ -64,7 +67,7 @@ end
 
 -- The body and the fins, hung on the frames. `beat` is 0 when the fins should not beat.
 function Body.pose(config: any, frames: { Frame }, t: number, beat: number, emit: Emit)
-	local long = config.segment - 0.1
+	local long = config.segment + 0.02
 	-- `seg` is the body segment, the nose 0; fins carry the one they hang on.
 	local function add(
 		seg: number,
@@ -77,113 +80,98 @@ function Body.pose(config: any, frames: { Frame }, t: number, beat: number, emit
 	)
 		emit("fish", seg, frame * CFrame.new(x, y, z), size, look)
 	end
+	local function swell(j: number): number
+		return 1 + config.swell * (1 - frames[j + 1].tuck)
+	end
+	-- Three solid slabs a segment (dark back, flank, pale belly) with one line along the back and one along the belly.
 	for index, ring in config.body do
 		local j = index - 1
-		local w, top, bottom, sky = ring[1], ring[2], ring[3], ring[4]
+		local g = swell(j)
+		local w, top, bottom, sky = ring[1] * g, ring[2] * g, ring[3] * g, ring[4] * g
 		local f = frames[index].cf
+		local low = bottom * 0.55
 		add(j, f, 0, (top + sky) / 2, 0, Vector3.new(w * 1.5, top - sky, long), "back")
-		add(j, f, 0, (sky + bottom * 0.55) / 2, 0, Vector3.new(w * 2, sky - bottom * 0.55, long), "flank")
-		add(j, f, 0, bottom * 0.775, 0, Vector3.new(w * 1.3, -bottom * 0.45, long), "belly")
-		add(j, f, 0, top + 0.2, 0, Vector3.new(0.5, 0.4, long), "edge")
-		add(j, f, 0, bottom - 0.15, 0, Vector3.new(0.4, 0.3, long), "edge")
-		local before = if index > 1 then config.body[index - 1][4] else sky
-		for _, s in { -1, 1 } do
-			add(j, f, s * (w + 0.1), sky, 0, Vector3.new(0.25, 0.3, long), "edge")
-			-- The risers of the skyline between two segments of different height.
-			if math.abs(before - sky) > 0.3 then
-				local size = Vector3.new(0.25, math.abs(before - sky), 0.3)
-				add(j, f, s * (w + 0.1), (before + sky) / 2, -config.segment / 2, size, "edge")
-			end
-		end
+		add(j, f, 0, (sky + low) / 2, 0, Vector3.new(w * 2, sky - low, long), "flank")
+		add(j, f, 0, (low + bottom) / 2, 0, Vector3.new(w * 1.4, low - bottom, long), "belly")
+		add(j, f, 0, top + 0.2, 0, Vector3.new(0.6, 0.45, long), "edge")
+		add(j, f, 0, bottom - 0.15, 0, Vector3.new(0.5, 0.35, long), "edge")
 		if table.find(config.windows, j) then
-			for _, h in if j % 3 ~= 0 then { -1.2, 0.6 } else { -0.6 } do
-				add(j, f, 0, h * (if w > 3 then 1 else 0.6), 0, Vector3.new(w * 2 + 0.5, 0.8, 1.1), "window")
-			end
+			local h = if j % 2 == 0 then -0.3 else -1.3
+			add(j, f, 0, h * g, 0, Vector3.new(w * 2 + 0.3, 0.6, 1.1), "window")
 		end
 	end
-	-- Head: eyes under a blunt brow, an open jaw and a lamp at the throat.
-	local brow, nose = frames[3].cf, frames[1].cf
-	add(2, brow, 0, 0.9, 0.4, Vector3.new(7.4, 1.8, 1.8), "eye")
-	add(2, brow, 0, 0.9, 0.3, Vector3.new(7.8, 0.9, 0.9), "window")
-	add(0, nose, 0, -1.3, -2.2, Vector3.new(2.8, 0.8, 2.4), "belly")
-	add(0, nose, 0, 1.0, -2.4, Vector3.new(2.6, 1.0, 2.2), "back")
-	add(0, nose, 0, 1.6, -2.4, Vector3.new(2.7, 0.25, 2.3), "edge")
-
-	-- A slat from `root`, along its own up or right, with a bright tip.
-	local function slat(seg: number, root: CFrame, along: Vector3, size: Vector3, tip: Vector3, look: string)
-		emit("fish", seg, root * CFrame.new(along / 2), size, look)
-		emit("fish", seg, root * CFrame.new(along), tip, "edge")
+	-- Head: a ringed eye on each side, a dropped lower jaw with a dark gap above it and a lit throat.
+	local g = swell(2)
+	local brow = frames[3].cf
+	local wide = config.body[3][1] * g
+	for _, s in { -1, 1 } do
+		add(2, brow, s * (wide + 0.15), 1.4 * g, 0, Vector3.new(0.3, 3.2, 3.2), "edge")
+		add(2, brow, s * (wide + 0.35), 1.4 * g, -0.3, Vector3.new(0.3, 1.7, 1.7), "eye")
 	end
+	local nose, chin = frames[1].cf, frames[2].cf
+	add(0, nose, 0, -3.5 * g, -0.6, Vector3.new(2.8 * g, 0.9, long + 1), "belly")
+	add(0, nose, 0, -3.0 * g, -1.0, Vector3.new(2.9 * g, 0.35, long), "edge")
+	add(1, chin, 0, -4.0 * g, 0, Vector3.new(4.4 * g, 1.2, long), "belly")
+	add(1, chin, 0, -4.7 * g, 0, Vector3.new(0.5, 0.35, long), "edge")
+	add(2, brow, 0, -3.6 * g, 0, Vector3.new(5 * g, 2.2, long), "belly")
+	add(2, brow, 0, -2.4 * g, -0.6, Vector3.new(2.2, 0.7, 1.6), "finEdge")
+
+	-- The sail: touching columns, swept back, orange-capped.
 	for index, height in config.sail do
 		local j = index + 3
 		local frame = frames[j + 1]
-		local tuck = frame.late
-		local high = height * (0.12 + 0.88 * (1 - tuck))
+		local high = height * (0.2 + 0.8 * (1 - frame.late))
 		local root = frame.cf
 			* CFrame.Angles(0, 0, -frame.roll)
-			* CFrame.new(0, config.body[j + 1][2], 0)
-			* CFrame.Angles(0.55 + 0.75 * tuck, 0, 0)
-		slat(
-			j,
-			root,
-			Vector3.new(0, high, 0),
-			Vector3.new(0.6, high, 1.9),
-			Vector3.new(0.8, 0.7, 2.1),
-			if j % 2 == 1 then "back" else "flank"
-		)
+			* CFrame.new(0, config.body[j + 1][2] * swell(j), 0.4 * high / 4)
+		add(j, root, 0, high / 2, 0, Vector3.new(0.7, high, long), "back")
+		add(j, root, 0, high, 0, Vector3.new(0.9, 0.55, long), "edge")
 	end
+	-- Wing fins: four overlapping strips that make one paddle, orange at the tips.
 	local wing = frames[6]
 	local tuck, spread = wing.late, 1 - wing.late
 	local stroke = config.fins.beat * math.sin(2 * math.pi * t * config.fins.beatRate - 1.2) * spread * beat
+	local reaches = { 13, 12, 9.5, 6.5 }
 	for _, s in { -1, 1 } do
-		for i = 0, 5 do
-			local reach = (18 - 2.2 * i) * (0.35 + 0.65 * spread)
-			local sweep = 0.35 + i * 0.2 + tuck * (1.1 - 0.1 * i)
-			local droop = -0.18 + stroke * (1 + 0.15 * i) / 1.75
+		for i, full in reaches do
+			local reach = full * (0.35 + 0.65 * spread)
+			local sweep = 0.45 + i * 0.05 + tuck * (1.0 - 0.05 * i)
 			local root = wing.cf
 				* CFrame.Angles(0, 0, -wing.roll)
-				* CFrame.new(s * 3.6, -1.6, i * 1.0 - 1.5)
-				* CFrame.Angles(0, 0, s * droop)
+				* CFrame.new(s * 3.6 * swell(5), -2.4, i * 1.7 - 4)
+				* CFrame.Angles(0, 0, s * (-0.22 + stroke))
 				* CFrame.Angles(0, -s * sweep, 0)
-			slat(
-				5,
-				root,
-				Vector3.new(s * reach, 0, 0),
-				Vector3.new(reach, 0.5, 1.5),
-				Vector3.new(0.8, 0.7, 1.7),
-				if i % 2 == 1 then "flank" else "back"
-			)
+			add(5, root, s * reach / 2, 0, 0, Vector3.new(reach, 0.45, 2), "flank")
+			add(5, root, s * reach, 0, 0, Vector3.new(0.9, 0.6, 2), "finEdge")
 		end
 		local belly = frames[11]
-		for i = 0, 2 do
-			local high = (4 - i) * (0.4 + 0.6 * (1 - belly.late))
-			local root = belly.cf
-				* CFrame.new(s * 1.6, -3.6, i * 1.1)
-				* CFrame.Angles(-0.75 - belly.late * 0.5, 0, 0)
-				* CFrame.Angles(0, 0, s * 0.5 * (1 - belly.late))
-			emit("fish", 10, root * CFrame.new(0, -high / 2, 0), Vector3.new(0.5, high, 1), "belly")
-		end
+		local high = 3.5 * (0.4 + 0.6 * (1 - belly.late))
+		local root = belly.cf
+			* CFrame.new(s * 1.6, -3.8 * swell(10), 0)
+			* CFrame.Angles(-0.75 - belly.late * 0.5, 0, 0)
+			* CFrame.Angles(0, 0, s * 0.5 * (1 - belly.late))
+		emit("fish", 10, root * CFrame.new(0, -high / 2, 0), Vector3.new(0.5, high, 2.4), "fin")
 	end
-	-- Tail: a long upper and a short lower lobe. Each slat hangs on a later frame than the last, so the tips lag.
-	local fold = frames[19].late
-	for _, lobe in { { 1, 7, 23 }, { -1, 5, 15 } } do
-		local side, count, first = lobe[1], lobe[2], lobe[3]
-		for i = 0, count - 1 do
-			local reach = (first - i * 2.2) * (1 - 0.58 * fold)
-			local lean = (1.0 - 0.14 * i) * (1 - 0.62 * fold)
-			local at = math.min(config.frames - 1, 18 + i // 3)
-			local root = frames[at + 1].cf
-				* CFrame.new(0, side * 0.5, (18 - at) * config.segment + i * 0.9)
-				* CFrame.Angles(side * (math.pi / 2 - lean), 0, 0)
-			slat(
-				18,
-				root,
-				Vector3.new(0, side * reach, 0),
-				Vector3.new(0.7, reach, 1.5),
-				Vector3.new(0.9, 0.8, 1.7),
-				if (i % 2 == 0) == (side > 0) then "back" else "flank"
-			)
+	-- Tail: a thick peduncle, then a forked fan of columns. Each hangs on a later frame, so the fan swings behind.
+	local peduncle = frames[19].cf
+	add(18, peduncle, 0, 0.2, -1.2, Vector3.new(1.8, 4, long + 1), "fin")
+	local open = 1 - 0.5 * frames[19].late
+	for index, column in config.tail do
+		local frame = frames[18 + index + 1].cf
+		local up, down = column[1] * open, column[2] * open
+		local notch, under = column[3] * open, column[4] * open
+		local deep = Vector3.new(0.7, 0, long + 0.15)
+		local function piece(from: number, to: number)
+			add(18, frame, 0, (from + to) / 2, -1.4, deep + Vector3.new(0, to - from, 0), "fin")
 		end
+		if notch > 0 then
+			piece(notch, up)
+			piece(-down, -under)
+		else
+			piece(-down, up)
+		end
+		add(18, frame, 0, up, -1.4, Vector3.new(0.95, 0.7, long + 0.15), "finEdge")
+		add(18, frame, 0, -down, -1.4, Vector3.new(0.95, 0.7, long + 0.15), "finEdge")
 	end
 end
 
@@ -209,7 +197,7 @@ function Body.trail(config: any, path: Path.Path, t: number, emit: Emit)
 			i,
 			CFrame.new(Path.at(path, q) + out.Unit * far),
 			Vector3.new(size, size, size),
-			if i % 3 == 0 then "edge" elseif i % 3 == 1 then "flank" else "back"
+			if i % 3 == 0 then "finEdge" elseif i % 3 == 1 then "fin" else "flank"
 		)
 	end
 end
@@ -224,8 +212,8 @@ local function little(frame: CFrame, long: number, wag: number, kind: string, se
 	add(frame * CFrame.new(0, 0.2 * u, -0.2 * u), 1.6, 2.1, 2.1, "back")
 	add(frame * CFrame.new(0, 1.5 * u, 0), 0.3, 1.2, 1.4, "edge")
 	local tail = frame * CFrame.new(0, 0, u) * CFrame.Angles(0, wag, 0)
-	add(tail * CFrame.new(0, 0, 0.7 * u), 0.9, 1.1, 1.6, "flank")
-	add(tail * CFrame.new(0, 0.2 * u, 2.1 * u), 0.35, 2.8, 1.1, "edge")
+	add(tail * CFrame.new(0, 0, 0.7 * u), 0.9, 1.1, 1.6, "fin")
+	add(tail * CFrame.new(0, 0.2 * u, 2.1 * u), 0.35, 2.8, 1.1, "finEdge")
 end
 
 function Body.followers(config: any, path: Path.Path, t: number, calm: number, emit: Emit)
@@ -261,8 +249,8 @@ function Body.echo(config: any, t: number, emit: Emit)
 	add(0, 1.3, -1.2, 0.2, 1.2, 0.8, "edge")
 	add(0, 1.6, -0.2, 0.2, 1.6, 0.8, "edge")
 	add(0, 1.1, 0.8, 0.2, 0.9, 0.8, "edge")
-	add(0, 1, 4, 0.2, 2, 0.8, "edge")
-	add(0, -0.7, 4, 0.2, 1.3, 0.8, "edge")
+	add(0, 1, 4, 0.2, 2, 0.8, "finEdge")
+	add(0, -0.7, 4, 0.2, 1.3, 0.8, "finEdge")
 	add(1.2, -0.5, -1.4, 1.6, 0.2, 0.7, "flank")
 	add(-1.2, -0.5, -1.4, 1.6, 0.2, 0.7, "flank")
 end
