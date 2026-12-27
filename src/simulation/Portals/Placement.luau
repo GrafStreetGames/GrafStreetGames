@@ -20,7 +20,7 @@ local EDGE = 0.02 -- how far inside the opening its edges are tested, so touchin
 local SETTLED = 1e-3
 -- The clearance cast stays this far off the top and bottom edges. A block cast has a skin of its own, so closer than
 -- this it can hit the side of the next floor slab, and a gate then refuses aim at its lower half.
-local FLOOR_GAP = 0.08
+local FLOOR_GAP = 0.15
 local MAX_PASSES = 4
 -- At least one probe per stud: gaps in a wall narrower than that go unnoticed.
 local COLUMNS, ROWS = math.ceil(Config.Size.X), math.ceil(Config.Size.Y)
@@ -76,7 +76,9 @@ local function overlap(
 	-- Something solid in front of the wall. A block cast ignores what it starts inside, such as a side wall
 	-- that belongs to the same mesh as the floor, so a ray from the centre covers that.
 	local middle = attempt.centre - Vector3.zAxis * (SKIN + Config.Clearance / 2)
-	local slab = Vector3.new(EDGE, EDGE, Config.Clearance) + across * 2 * (halfAcross - EDGE)
+	-- Standing on a floor, a slab that sweeps sideways must stay clear of it, or the floor counts as in the way.
+	local inset = if across == Y then FLOOR_GAP else EDGE
+	local slab = Vector3.new(EDGE, EDGE, Config.Clearance) + across * 2 * (halfAcross - inset)
 	local blocked = workspace:Blockcast(
 		attempt.wall * CFrame.new(middle),
 		slab,
