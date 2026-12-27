@@ -35,6 +35,12 @@ local weapons: { Weapon } = {
 	require(script.Parent.Weapons.Beacon),
 }
 
+-- Keep the grip level in roll. Every barrel sits 17/40 studs above the grip,
+-- so aim the grip axis that far below the crosshair at 12 studs.
+local function carry(x: number, y: number, z: number): CFrame
+	return CFrame.lookAt(Vector3.new(x, y, z), Vector3.new(0, -17 / 40, -12), Vector3.yAxis)
+end
+
 return {
 	Weapons = weapons,
 	StarterIndex = 1,
@@ -64,12 +70,14 @@ return {
 	MouseSensitivity = { hip = 0.75, aimed = 0.55, referenceZoom = 0.64 },
 
 	Viewmodel = {
-		hipX = 0.80,
-		hipY = -1.065,
-		hipZ = -2.15,
-		hipYaw = 4.75,
-		hipPitch = 3.5,
-		sidearmPose = CFrame.new(0.47, -0.925, -2.08) * CFrame.Angles(math.rad(3), math.rad(3), 0),
+		carry = {
+			Relay = carry(0.84, -1.17, -1.56),
+			Zip = carry(0.75, -1.09, -1.51),
+			Breaker = carry(0.85, -1.16, -1.55),
+			Vesper = carry(0.93, -1.26, -1.60),
+			Cadence = carry(0.81, -1.17, -1.50),
+			Beacon = carry(0.48, -0.94, -1.51),
+		} :: { [string]: CFrame },
 		eyeRelief = 1.55,
 		aimSpeed = 19,
 		swaySpeed = 10,
