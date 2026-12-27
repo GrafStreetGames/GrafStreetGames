@@ -6,15 +6,9 @@ local Family = require("./family")
 local Kit = require("../../kit")
 local Layout = require("../../layout")
 local Palette = require("../../palette")
-local STONE = { 210, 188, 150 }
 local STONE2 = { 180, 158, 124 }
 local CAP = { 238, 228, 206 }
 local TIMBER = { 142, 98, 60 }
-local RECESS = { 66, 90, 80 }
-local WARM = { 255, 208, 138 }
-local LEAF = { 84, 134, 62 }
-local LEAF2 = { 118, 164, 70 }
-local BARK = { 98, 72, 50 }
 local SAIL = { 255, 250, 232 }
 
 return function(k: Kit.Kit, t: Layout.Tower)
@@ -23,9 +17,23 @@ return function(k: Kit.Kit, t: Layout.Tower)
 	local CF, rad = k.CF, math.rad
 	local cx, cz = (t.box[1] + t.box[3]) / 2, (t.box[2] + t.box[4]) / 2
 	local FAR = Common.FAR_STONE
-	Family.build(k, t, c.glow, c.light)
+	local MARK = {
+		"....#....",
+		"...##....",
+		"..###.#..",
+		"..###.#..",
+		".####.##.",
+		"#####.###",
+		".........",
+		".#######.",
+	}
+	Family.build(k, t, c.glow, MARK)
 	local core = Family.shaftRect(t)
-	Family.shaft(k, core, Family.ROOF, 226, c.glow, 5)
+	Family.stack(k, t, core, {
+		{ top = 174, inset = { 0, 0, 0, 0 }, slot = true },
+		{ top = 198, inset = { 0, 6, 0, 6 }, slot = true },
+		{ top = 226, inset = { 5, 8, 5, 8 } },
+	}, c.glow, 5, "+z")
 	for _, x in { -49, 49 } do
 		for _, z in { -29, 0, 27 } do
 			k.tree(cx + x, Family.ROOF, cz + z, true)
@@ -85,7 +93,7 @@ return function(k: Kit.Kit, t: Layout.Tower)
 		})
 	end
 	-- Five sails of slats on the top roof. The wind runs along them from one to the next.
-	k.box("BRISK", "sail deck", cx - 19, 226.6, cz - 20, cx + 29, 231, cz + 14, TIMBER, FAR)
+	k.box("BRISK", "sail deck", cx - 19, 226.6, cz - 20, cx + 26, 231, cz + 14, TIMBER, FAR)
 	k.box("BRISK", "sail hub", cx + 1, 231, cz - 7, cx + 9, 240, cz + 1, CAP, FAR)
 	local hub = CF.new(cx + 5, 231, cz - 3)
 	for i = 0, 4 do
@@ -114,19 +122,10 @@ return function(k: Kit.Kit, t: Layout.Tower)
 		k.part(sail, "sail tip", { 2.4, 2.4, 2.4 }, foot * CF.new(0, high + 1, 0), c.glow, Common.LINE)
 	end
 	-- The name high up on all four sides, the mark above it.
-	local MARK = {
-		"....#....",
-		"...##....",
-		"..###.#..",
-		"..###.#..",
-		".####.##.",
-		"#####.###",
-		".........",
-		".#######.",
-	}
+	local top = Family.inset(core, { 5, 8, 5, 8 })
 	for _, side in { "+x", "-x", "+z", "-z" } do
-		local frame = Common.face(k, core, side)
-		Family.name(k, frame, t.name, 192, 56, 0.2, c.glow, true)
-		Common.emblem(k, frame * k.CF.new(0, 0, 0.6), 209, 1.5, MARK, c.glow)
+		local frame = Common.face(k, top, side)
+		Family.name(k, frame, t.name, 205, 44, 0.6, c.glow, true)
+		Common.emblem(k, frame * k.CF.new(0, 0, 0.6), 218, 1.2, MARK, c.glow)
 	end
 end

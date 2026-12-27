@@ -60,10 +60,7 @@ return function(k: Kit.Kit)
 		if near then
 			sleeve("collar", x, z, hx, hz, 11, 11.8, 0.35, Shared.CONCRETE)
 		end
-		if not near then
-			continue
-		end
-		for _, s in { -1, 1 } do
+		for _, s in if near then { -1, 1 } else {} do
 			local sx, sz = if alongX then s * hx else hx * s, if alongX then hz * s else s * hz
 			box(
 				"Columns",
@@ -79,7 +76,7 @@ return function(k: Kit.Kit)
 			)
 		end
 		-- Braces from the head out to the ceiling, along the long side.
-		for _, s in { -1, 1 } do
+		for _, s in if near then { -1, 1 } else {} do
 			local a = V.new(x + (if alongX then s * hx else 0), UNDER - 6, z + (if alongX then 0 else s * hz))
 			local b = a + V.new(if alongX then s * 4.6 else 0, 6, if alongX then 0 else s * 4.6)
 			part(
@@ -91,7 +88,7 @@ return function(k: Kit.Kit)
 				steel
 			)
 		end
-		-- On the long faces: a shutter, plates or a strip of posters.
+		-- On the long faces: a backlit panel to stand a figure against, or a shutter.
 		local long = if alongX then hx else hz
 		if long >= 6 then
 			for _, s in { -1, 1 } do
@@ -100,85 +97,35 @@ return function(k: Kit.Kit)
 					plane = if alongX then z + s * hz else x + s * hx,
 				}
 				local at = if alongX then x else z
-				local kind = math.floor(hash(x + s, z) * 4)
-				if kind == 0 then
+				local function on(name, a0, a1, y0, y1, d0, d1, rgb, options: Kit.Options?, where: string?)
 					Shared.slab(
 						k,
-						"Columns",
-						"shutter",
+						where or "Columns",
+						name,
 						bay,
-						at - 4,
-						at + 4,
-						1.8,
-						8.4,
-						0,
-						0.25,
-						Shared.SHUTTER,
-						steel
+						a0,
+						a1,
+						y0,
+						y1,
+						d0,
+						d1,
+						rgb,
+						options or DECOR
 					)
-					for r = 0, 3 do
-						Shared.slab(
-							k,
-							"Columns",
-							"slat",
-							bay,
-							at - 4,
-							at + 4,
-							3 + r * 1.4,
-							3.25 + r * 1.4,
-							0.25,
-							0.4,
-							Shared.TRIM,
-							DECOR
-						)
+				end
+				if hash(x + s, z) < 0.7 then
+					local half = math.min(long - 1.2, 5)
+					local glass = Shared.BACKLIT[(index + (if s > 0 then 1 else 0)) % 3 + 1]
+					on("backlit", at - half, at + half, 2.4, 9.4, 0, 0.2, glass, GLOW, "Glow")
+					on("mullion", at - 0.2, at + 0.2, 2.4, 9.4, 0.2, 0.45, Shared.TRIM)
+					on("transom", at - half, at + half, 6.8, 7.2, 0.2, 0.4, Shared.TRIM)
+					on("rail", at - half - 0.4, at + half + 0.4, 9.4, 10, 0, 0.55, Shared.TRIM)
+					on("rail", at - half - 0.4, at + half + 0.4, 1.8, 2.4, 0, 0.55, Shared.TRIM)
+				else
+					on("shutter", at - 4, at + 4, 1.8, 8.4, 0, 0.25, Shared.SHUTTER, steel)
+					for r = 0, 1 do
+						on("slat", at - 4, at + 4, 3.6 + r * 2.4, 3.9 + r * 2.4, 0.25, 0.4, Shared.TRIM)
 					end
-				elseif kind == 1 then
-					for p = 0, 2 do
-						local from = at - 4.6 + p * 3.2
-						Shared.slab(
-							k,
-							"Columns",
-							"poster",
-							bay,
-							from,
-							from + 2.6,
-							3.4 + p % 2,
-							7.6 + p % 2,
-							0,
-							0.2,
-							Shared.CLOTH[(index + p) % 4 + 1],
-							DECOR
-						)
-					end
-				elseif kind == 2 then
-					Shared.slab(
-						k,
-						"Columns",
-						"plate",
-						bay,
-						at - 4,
-						at + 1,
-						2.4,
-						9,
-						0,
-						0.3,
-						Shared.PATCH[index % 4 + 1],
-						{ material = "CorrodedMetal", solid = false }
-					)
-					Shared.slab(
-						k,
-						"Columns",
-						"plate",
-						bay,
-						at - 0.6,
-						at + 4,
-						4,
-						10,
-						0,
-						0.5,
-						Shared.PATCH[(index + 1) % 4 + 1],
-						{ material = "DiamondPlate", solid = false }
-					)
 				end
 			end
 		end

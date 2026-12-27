@@ -18,14 +18,6 @@ return function(k: Kit.Kit, t: Layout.Tower)
 	local function block(where, name, frame, side, y0, y1, rgb, options)
 		return k.part(where, name, { side, y1 - y0, side }, frame * CF.new(0, (y0 + y1) / 2, 0), rgb, options)
 	end
-	Family.build(k, t, c.glow, c.light)
-	local shaft = Family.shaftRect(t)
-	Family.shaft(k, shaft, Family.ROOF, 282, c.glow, 1)
-	block("ORVANE", "cap edge", centre, 52, 282.4, 285, WHITE, FAR)
-	block("ORVANE", "cap", centre, 36, 285, 294, c.trim, FAR)
-	local y = 291
-
-	-- The name high up on all four sides, the mark above it.
 	local MARK = {
 		"####....",
 		"#...####",
@@ -34,10 +26,24 @@ return function(k: Kit.Kit, t: Layout.Tower)
 		"####...#",
 		"....####",
 	}
+	Family.build(k, t, c.glow, MARK)
+	local shaft = Family.shaftRect(t)
+	-- Steps back twice, on different sides, so that the outline is not one box from any view.
+	Family.stack(k, t, shaft, {
+		{ top = 164, inset = { 0, 0, 0, 0 }, slot = true },
+		{ top = 228, inset = { 5, 0, 5, 0 }, slot = true },
+		{ top = 282, inset = { 7, 7, 7, 7 } },
+	}, c.glow, 1, "+z")
+	local top = Family.inset(shaft, { 7, 7, 7, 7 })
+	block("ORVANE", "cap edge", centre, 40, 282.4, 285, WHITE, FAR)
+	block("ORVANE", "cap", centre, 30, 285, 294, c.trim, FAR)
+	local y = 291
+
+	-- The name high up on all four sides, the mark above it.
 	for _, side in { "+x", "-x", "+z", "-z" } do
-		local frame = Common.face(k, shaft, side)
-		Family.name(k, frame, t.name, 254, 56, 0.2, c.glow, true)
-		Common.emblem(k, frame * k.CF.new(0, 0, 0.6), 270, 1.8, MARK, c.glow)
+		local frame = Common.face(k, top, side)
+		Family.name(k, frame, t.name, 248, 46, 0.6, c.glow, true)
+		Common.emblem(k, frame * k.CF.new(0, 0, 0.6), 264, 1.6, MARK, c.glow)
 	end
 
 	block("ORVANE", "mast foot", centre, 8, y + 15, y + 22, c.trim, FAR)
@@ -51,8 +57,7 @@ return function(k: Kit.Kit, t: Layout.Tower)
 		{ { "pulse", Seconds = 2.4, Dim = 0.25 } },
 		{ range = 1600, far = true }
 	)
-	local tip = block(beacon, "beacon", centre, 4.4, 356, 359, c.glow, Common.LINE)
-	k.light(tip, c.light, 60, 1.6)
+	block(beacon, "beacon", centre, 4.4, 356, 359, c.glow, Common.LINE)
 
 	local pivot = CF.new(cx, 336, cz)
 	local tilted = pivot * CF.Angles(rad(15), 0, 0)
@@ -69,7 +74,7 @@ return function(k: Kit.Kit, t: Layout.Tower)
 			k.part(halo, "ring stay", { 34, 0.8, 0.8 }, cf * CF.new(-19, 0, 0), c.trim, Common.METAL)
 		end
 	end
-	k.light(block(beacon, "crown glow", centre, 5.6, y + 22.2, y + 24, c.glow, Common.LINE), c.light, 60, 1.2)
+	block(beacon, "crown glow", centre, 5.6, y + 22.2, y + 24, c.glow, Common.LINE)
 
 	local frame = Common.face(k, t.box, "-z")
 	Common.sheet(

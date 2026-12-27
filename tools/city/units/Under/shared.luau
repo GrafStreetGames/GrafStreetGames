@@ -9,16 +9,21 @@ export type Rgb = { number }
 local Shared = {}
 
 -- Dark surfaces, but not black: under the upper city almost no sky light arrives, the lamps have to find them.
-Shared.BRICK = { 112, 68, 61 }
-Shared.CONCRETE = { 112, 112, 128 }
-Shared.SLATE = { 90, 104, 134 }
+Shared.BRICK = { 134, 86, 74 }
+Shared.CONCRETE = { 134, 136, 152 }
+Shared.SLATE = { 112, 130, 164 }
 Shared.RUST = { 133, 83, 61 }
 Shared.TRIM = { 43, 41, 52 }
 Shared.STEEL = { 90, 94, 108 }
 Shared.PIPE = { 166, 104, 79 }
 Shared.PIPE2 = { 94, 126, 137 }
 Shared.ROAD = { 112, 112, 126 }
-Shared.WET = { 28, 32, 46 }
+Shared.WET = { 62, 76, 106 }
+-- The pale wet strip that runs along a lane, and the cladding of the tower bases.
+Shared.LANE = { 112, 126, 154 }
+Shared.BASE = { 104, 116, 144 }
+-- Backlit frosted glass: dim enough to stay glass, bright enough that a figure in front of it is a clear shape.
+Shared.BACKLIT = { { 44, 72, 110 }, { 98, 64, 40 }, { 30, 78, 86 } }
 Shared.PAINT = { 128, 104, 58 }
 Shared.SHUTTER = { 104, 112, 122 }
 Shared.PATCH = { { 101, 119, 130 }, { 140, 101, 79 }, { 76, 97, 97 }, { 119, 112, 112 } }
@@ -52,6 +57,7 @@ export type Bay = {
 	x: number,
 	z: number,
 	flush: boolean, -- a wall run or a stair passes: nothing may stick out low down
+	tower: boolean, -- a tower's base: nothing may stick out further than 0.6
 	block: number,
 }
 
@@ -119,10 +125,16 @@ function Shared.walls(): ({ Bay }, { Bay })
 		return bays, runs
 	end
 	local found: { Bay }, long: { Bay } = {}, {}
-	for index, b in Layout.blocks do
-		if b.bottom >= Layout.UNDER then
-			continue
+	local bodies: { { box: Layout.Box, notch: Layout.Box?, tower: boolean } } = {}
+	for _, b in Layout.blocks do
+		if b.bottom < Layout.UNDER then
+			table.insert(bodies, { box = b.box, tower = false })
 		end
+	end
+	for _, t in Layout.towers do
+		table.insert(bodies, { box = t.box, notch = t.notch, tower = true })
+	end
+	for index, b in bodies do
 		local q = b.box
 		for _, face in { "+x", "-x", "+z", "-z" } do
 			local n = Layout.WAY[face]
@@ -131,6 +143,13 @@ function Shared.walls(): ({ Bay }, { Bay })
 			local start: number? = nil
 			for at = from, to + 2, 2 do
 				local here = at < to and open(face, plane, at + 1)
+				-- A tower's cut corner has no wall on the outline of its box.
+				if here and b.notch then
+					local along = at + 1
+					local px = if n[1] ~= 0 then plane - n[1] else along
+					local pz = if n[1] ~= 0 then along else plane - n[2]
+					here = not Layout.inside(b.notch, px, pz, 0)
+				end
 				if here then
 					start = start or at
 					continue
@@ -153,6 +172,7 @@ function Shared.walls(): ({ Bay }, { Bay })
 						x = if n[1] ~= 0 then plane else mid,
 						z = if n[1] ~= 0 then mid else plane,
 						flush = passes(face, plane, b0, b1),
+						tower = b.tower,
 						block = index,
 					}
 				end
@@ -167,6 +187,131 @@ function Shared.walls(): ({ Bay }, { Bay })
 	bays, runs = found, long
 	return found, long
 end
+
+-- Where lamps go: greedily to the place that leaves the least floor and wall dark, so that every view has a lit
+-- surface behind the fighting. The floor patches lie where these lamps throw their light, so both pieces ask here.
+export type Lamp = { x: number, y: number, z: number, way: { number }? } -- way: out of the wall; nil: hung
+local LAMPS = 80
+local lamps: { Lamp }? = nil
+
+function Shared.lamps(): { Lamp }
+	if lamps then
+		return lamps
+	end
+	local sites: { Lamp } = {}
+	local samples: { { number } } = {} -- x, z, weight
+	local _, long = Shared.walls()
+	for _, run in long do
+		local n = Layout.WAY[run.face]
+		for at = run.at - run.wide / 2 + 3, run.at + run.wide / 2 - 3, 6 do
+			local x = if n[1] ~= 0 then run.plane else at
+			local z = if n[1] ~= 0 then at else run.plane
+			table.insert(samples, { x + n[1], z + n[2], 0.8 })
+			if not run.flush and not run.tower then
+				table.insert(sites, { x = x + n[1] * 2.2, y = 16, z = z + n[2] * 2.2, way = n })
+			end
+		end
+	end
+	for x = -420, 420, 12 do
+		for z = -450, 450, 12 do
+			local d, kind = Layout.radius(x, z), Layout.floorKind(x, z)
+			if d > Layout.R_STREET + 8 and kind ~= nil and Layout.lowerFree(x, z, 3) then
+				table.insert(samples, { x, z, 1 })
+				local bridge = d < Layout.R_T1 + 3
+					and Layout.near(math.deg(math.atan2(z, x)) % 360, Layout.BRIDGES, 19)
+				if kind ~= Layout.GRATE and not bridge then
+					table.insert(sites, { x = x, y = 19, z = z })
+				end
+			end
+		end
+	end
+	-- Places where the judges could not see a figure.
+	for _, p in
+		{ { 93, 262 }, { 345, 40 }, { 114, 215 }, { 104, 215 }, { 50, 145 }, { 100, 80 }, { 243, 180 } }
+	do
+		for _, s in { -1, 1 } do
+			table.insert(samples, { p[1] * s, p[2] * s, 5 })
+			table.insert(samples, { p[1] * s, -p[2] * s, 5 })
+		end
+	end
+	local worth = table.create(#samples, 1)
+	local placed: { Lamp } = {}
+	for _ = 1, LAMPS do
+		local best: Lamp?, score = nil, 0
+		for _, site in sites do
+			local value = 0
+			for i, p in samples do
+				local dx, dz = p[1] - site.x, p[2] - site.z
+				local d2 = dx * dx + dz * dz
+				if d2 < 900 then
+					value += p[3] * worth[i] * (1 - d2 / 1800)
+				end
+			end
+			if value > score then
+				best, score = site, value
+			end
+		end
+		if not best then
+			break
+		end
+		for i, p in samples do
+			if (p[1] - best.x) ^ 2 + (p[2] - best.z) ^ 2 < 900 then
+				worth[i] *= 0.12
+			end
+		end
+		table.insert(placed, best)
+	end
+	lamps = placed
+	return placed
+end
+
+-- A lamp's light as a wide cone that only points down: nothing of it can reach up through the floor above.
+function Shared.down(k: Kit.Kit, part: any, rgb: Rgb, range: number, bright: number, angle: number?): any
+	local spot = k.effect(part, "SpotLight", {
+		Face = k.r.Enum.NormalId.Bottom,
+		Angle = angle or 160,
+		Range = range,
+		Brightness = bright,
+		Color = k.C.fromRGB(rgb[1], rgb[2], rgb[3]),
+		Shadows = false,
+	})
+	k.count.lights += 1
+	return spot
+end
+
+-- A picture in voxels: rows of "#" and ".". `put` gets one run of lit cells: its middle along and up, and its width.
+function Shared.pixels(rows: { string }, cell: number, put: (along: number, up: number, wide: number) -> ())
+	local high, wide = #rows, #rows[1]
+	for r, row in rows do
+		local from: number? = nil
+		for c = 1, wide + 1 do
+			if string.sub(row, c, c) == "#" then
+				from = from or c
+			elseif from then
+				put(
+					((from + c - 1) / 2 - 0.5 - wide / 2) * cell,
+					(high / 2 - r + 0.5) * cell,
+					(c - from) * cell
+				)
+				from = nil
+			end
+		end
+	end
+end
+
+-- Our own little pictures for the neon of the old street.
+Shared.ART = {
+	bowl = { "..#..#...", ".#..#....", "..#..#...", ".........", "#########", ".#######.", "..#####.." },
+	cup = { "..#.#....", "...#.#...", ".........", "######...", "#....###.", "#....#.#.", "######.#." },
+	fish = { ".........", "...###..#", ".##...###", "#.#....#.", ".##...###", "...###..#", "........." },
+	eye = { ".........", "..#####..", ".#..#..#.", "#..###..#", ".#..#..#.", "..#####..", "........." },
+	bolt = { "....###..", "...###...", "..###....", ".######..", "...###...", "..##.....", ".##......" },
+	key = { ".###.....", "#...#....", "#...#####", "#...#.#.#", ".###..#..", ".........", "........." },
+	drop = { "....#....", "...#.#...", "..#...#..", ".#.....#.", ".#..#..#.", "..#...#..", "...###..." },
+	moon = { "...###...", ".###.....", "###......", "###...#..", "###......", ".###..##.", "...####.." },
+	house = { "....#....", "..##.##..", ".#.....#.", "#########", ".#..#..#.", ".#..#..#.", ".#######." },
+	arrow = { "....#....", "....##...", "#######..", "########.", "#######..", "....##...", "....#...." },
+}
 
 -- A soft shaft of light or haze from one point to another. The attachments take a CFrame: a Position set here is not
 -- written to the file.

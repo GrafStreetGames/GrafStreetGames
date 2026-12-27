@@ -25,6 +25,16 @@ CityMotion.kinds = {
 	lift = { Studs = 40, Seconds = 9, Wait = 4 },
 	-- Light that fails for a moment now and then. Quiet is the time between two failures.
 	flicker = { Dim = 0.15, Quiet = 7 },
+	-- Falls by `Studs` from the pivot, faster and faster, and starts again: a drip.
+	drop = { Studs = 8, Seconds = 2 },
+	-- The parts run outward from the pivot in the level plane, to `Scale` times their baked distance: a ripple.
+	ripple = { Scale = 3, Seconds = 2 },
+	-- Carried along the pivot's X by `Studs` and back to the start: goods on a belt. Hide both ends.
+	slide = { Studs = 6, Seconds = 6 },
+	-- Light that fades out over the time, for a ripple.
+	wane = { Seconds = 2 },
+	-- Lit from `At` for `For` (shares of the time), `Dim` otherwise: strokes of a sign, lamps round a rim.
+	chase = { Seconds = 4, At = 0, For = 0.5, Dim = 0.12 },
 	-- Light that breathes.
 	pulse = { Dim = 0.45, Seconds = 5 },
 	-- Moves Texture children in studs a second, and every Frame called "Strip" by that share of its height.
@@ -67,15 +77,9 @@ CityMotion.paths = {
 	},
 } :: { [string]: { points: { { number } }, y: number, corner: number } }
 
--- Walks of the people and flights of the delivery pods under the promenade, swept clear of the map (north half;
--- the loop below adds the same turned half round for the south).
+-- Flights of the delivery pods under the promenade, swept clear of the map (north half; the loop below adds the same
+-- turned half round for the south).
 local twins: { [string]: { number } } = {
-	-- Pavements of the upper city: long narrow rounds, walked in both directions.
-	walkSpoke1 = { -50, -270, -46, -160, 28 },
-	walkSpoke2 = { -34, -274, -30, -164, 28 },
-	walkSpoke3 = { -10, -274, -6, -164, 28 },
-	walkEast1 = { 228, -50, 378, -46, 28 },
-	walkEast2 = { 316, 36, 426, 40, 28 },
 	-- Over head height under the promenade.
 	podOuter = { -186, -112, -166, 88, 20 },
 	podInner = { -138, -112, -98, 88, 20 },

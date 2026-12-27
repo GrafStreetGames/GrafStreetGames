@@ -5,15 +5,16 @@
 local Kit = require("../../kit")
 local Layout = require("../../layout")
 local Lib = require("./Lib")
+local Shop = require("./Shop")
 
 type Rgb = Lib.Rgb
 
 local UP, UNDER = Layout.UP, Layout.UNDER
+local PLINTH: Rgb = { 96, 94, 100 }
 
 type Family = {
 	walls: { Rgb },
 	glass: Rgb,
-	lower: Rgb, -- behind the shop fronts
 	trim: Rgb,
 	storey: number,
 	spandrel: number, -- height of the floor band
@@ -24,8 +25,7 @@ type Family = {
 local FAMILY: { [string]: Family } = {
 	pale = {
 		walls = { { 220, 214, 200 }, { 204, 206, 204 }, { 226, 218, 198 } },
-		glass = { 62, 90, 106 },
-		lower = { 70, 74, 84 },
+		glass = { 92, 134, 156 },
 		trim = { 240, 236, 228 },
 		storey = 9,
 		spandrel = 3,
@@ -34,8 +34,7 @@ local FAMILY: { [string]: Family } = {
 	},
 	warm = {
 		walls = { { 190, 128, 94 }, { 202, 156, 110 }, { 172, 108, 88 } },
-		glass = { 72, 76, 84 },
-		lower = { 84, 68, 62 },
+		glass = { 112, 132, 142 },
 		trim = { 232, 214, 188 },
 		storey = 10,
 		spandrel = 4,
@@ -44,8 +43,7 @@ local FAMILY: { [string]: Family } = {
 	},
 	glass = {
 		walls = { { 176, 190, 198 }, { 154, 180, 186 }, { 192, 196, 206 } },
-		glass = { 66, 118, 140 },
-		lower = { 58, 72, 84 },
+		glass = { 100, 158, 180 },
 		trim = { 64, 72, 84 },
 		storey = 8,
 		spandrel = 1.2,
@@ -55,7 +53,7 @@ local FAMILY: { [string]: Family } = {
 }
 
 local AWNINGS: { Rgb } =
-	{ { 214, 120, 84 }, { 236, 228, 206 }, { 84, 140, 128 }, { 216, 176, 92 }, { 90, 112, 140 } }
+	{ { 188, 86, 74 }, { 240, 232, 210 }, { 62, 128, 112 }, { 214, 166, 60 }, { 122, 146, 92 } }
 local GOODS: { Rgb } = { { 250, 214, 148 }, { 255, 232, 190 }, { 170, 224, 222 }, { 244, 186, 140 } }
 local LIT: { Rgb } = { { 252, 214, 140 }, { 244, 232, 196 }, { 226, 176, 118 } }
 
@@ -238,27 +236,34 @@ return function(k: Kit.Kit)
 		frame(0.17, 0.04, 0.03, 0.15, { 226, 244, 255 }, 0.65)
 	end
 
-	-- A small shop sign: a dark board with three strokes of its own.
-	local function sign(face: Lib.Face, a: number, y: number, seed: number)
-		local rgb = ({ { 40, 150, 160 }, { 190, 110, 50 }, { 170, 70, 60 }, { 90, 150, 90 } })[seed % 4 + 1]
-		if not face.box("UpperShops", "sign", a - 3, a + 3, y, y + 2.2, 0.35, 0.7, Lib.STEEL, Lib.DECOR) then
-			return
+	local function paint(body: any, face: Lib.Face, high: number)
+		local wide = face.to - face.from
+		local tall = UP + high - UNDER
+		local gui = k.effect(body, "SurfaceGui", {
+			Face = k.r.Enum.NormalId[Layout.FACE[face.name]],
+			CanvasSize = k.r.Vector2.new(math.floor(wide * 8), math.floor(tall * 8)),
+			LightInfluence = 1,
+			MaxDistance = 400,
+		})
+		-- y is counted up from the promenade floor.
+		local function band(a: number, y: number, w: number, h: number, rgb: Rgb)
+			k.effect(gui, "Frame", {
+				Position = k.r.UDim2.fromScale(a / wide, (high - y - h) / tall),
+				Size = k.r.UDim2.fromScale(w / wide, h / tall),
+				BackgroundColor3 = k.C.fromRGB(rgb[1], rgb[2], rgb[3]),
+				BorderSizePixel = 0,
+			})
 		end
-		for i = 0, 0 do
-			local w = 1 + Lib.noise(seed, i) * 2.6
-			local from = a - 2.5 + Lib.noise(seed, i + 7) * (5 - w)
-			face.box(
-				"UpperShops",
-				"stroke",
-				from,
-				from + w,
-				y + 0.4 + i * 0.9,
-				y + 0.9 + i * 0.9,
-				0.7,
-				0.85,
-				rgb,
-				Lib.GLOW
-			)
+		band(0, 0, wide, 5.4, { 92, 90, 96 })
+		band(0, 5.4, wide, 0.35, { 236, 228, 210 })
+		local bays = math.max(1, math.floor(wide / 12 + 0.5))
+		local bay = wide / bays
+		for n = 0, bays - 1 do
+			band(n * bay + 1.4, 6.6, bay - 2.8, high - 7.6, { 70, 108, 128 })
+			band(n * bay + 1.4, 6.6 + (high - 7.6) * 0.62, bay - 2.8, 0.3, { 52, 58, 70 })
+			band(n * bay + bay / 2 - 0.15, 6.6, 0.3, high - 7.6, { 52, 58, 70 })
+			band(n * bay + 2, 7.2, bay - 4, 0.9, { 246, 208, 140 })
+			band(n * bay, 0, 0.3, 5.4, { 64, 62, 70 })
 		end
 	end
 
@@ -308,7 +313,7 @@ return function(k: Kit.Kit)
 		end
 
 		-- The solid body: shop floor, then a glass core behind the storeys.
-		box(
+		local body = box(
 			"UpperBlocks",
 			b.name,
 			x0 + recess["-x"],
@@ -317,9 +322,15 @@ return function(k: Kit.Kit)
 			x1 - recess["+x"],
 			UP + ground - 2.2 - j,
 			z1 - recess["+z"],
-			if recess["+x"] + recess["-x"] + recess["+z"] + recess["-z"] > 0 then family.lower else wall,
+			wall,
 			{}
 		)
+		-- Faces with a wall run or a gate stay flat: their relief is painted on.
+		for _, f in faces do
+			if open[f.name] and not remote and Layout.busy[f.name .. "/" .. f.at] then
+				paint(body, f, ground - 2.2 - j)
+			end
+		end
 		box(
 			"UpperBlocks",
 			b.name .. " core",
@@ -392,12 +403,7 @@ return function(k: Kit.Kit)
 			local bays = math.max(1, math.floor(length / family.pier + 0.5))
 			local bay = length / bays
 			-- Piers and, on some bays, a deeper frame: two calm bays for each busy one.
-			for p = 1, if math.abs(f.at) < 330
-					or math.abs(f.at) == 436
-					or f.at == -334
-					or f.at == -84
-				then bays - 1
-				else 0 do
+			for p = 1, bays - 1 do
 				local a = f.from + p * bay
 				local px, pz = f.point(a, 1)
 				if not covered(px, pz, b) then
@@ -419,6 +425,95 @@ return function(k: Kit.Kit)
 			if remote then
 				continue
 			end
+			-- Relief: a sill line under every storey and slim mullions on the glass, behind the floor bands.
+			for s, sy in storeys do
+				if sy + family.storey <= roof + 0.5 then
+					f.box(
+						"UpperBlocks",
+						"sill",
+						f.from + 0.6,
+						f.to - 0.6,
+						sy + 0.02 + n * 0.011,
+						sy + 0.42 + n * 0.011,
+						-0.5,
+						0.24 + j / 9,
+						if b.look == "glass" then { 206, 214, 218 } else family.trim,
+						Lib.DECOR
+					)
+				end
+			end
+			if #storeys > 0 then
+				for p = 0, bays - 1 do
+					local a0 = f.from + p * bay + family.thick / 2
+					local each = bay - family.thick
+					local count = if each > 15 then 2 else 1
+					for m = 1, count do
+						local a = a0 + each * m / (count + 1)
+						local mx, mz = f.point(a, 1)
+						if not covered(mx, mz, b) then
+							f.box(
+								"UpperBlocks",
+								"mullion",
+								a - 0.2,
+								a + 0.2,
+								UP + ground + 0.2,
+								roof - 0.15 - j,
+								-0.82,
+								-0.42 + j / 9,
+								Lib.STEEL,
+								Lib.DECOR
+							)
+						end
+					end
+				end
+			end
+			-- One bay that stands out over two storeys, where the face is wide enough.
+			if (i + n) % 2 == 0 and bays >= 3 and #storeys >= 3 and b.look ~= "glass" then
+				local a0 = f.from + bay * (1 + (i + n) % (bays - 2)) + family.thick / 2 + 0.3
+				local a1 = a0 + bay - family.thick - 0.6
+				local y0, y1 = storeys[2] - 0.6, math.min(storeys[2] + family.storey * 2, roof - 1)
+				local mx, mz = f.point((a0 + a1) / 2, 1)
+				if not covered(mx, mz, b) and y1 > y0 + 6 then
+					f.box("UpperBlocks", "oriel floor", a0, a1, y0, y0 + 0.9, 0, 1.9, family.trim, Lib.SOFT)
+					f.box("UpperBlocks", "oriel cap", a0, a1, y1 - 0.8, y1, 0, 1.9, family.trim, Lib.SOFT)
+					f.box(
+						"UpperBlocks",
+						"oriel glass",
+						a0 + 0.5,
+						a1 - 0.5,
+						y0 + 0.9,
+						y1 - 0.8,
+						0,
+						1.45,
+						{ 140, 196, 210 },
+						{ material = "Glass", solid = false }
+					)
+					f.box(
+						"UpperBlocks",
+						"oriel rib",
+						a0 + 0.1,
+						a0 + 0.5,
+						y0 + 0.9,
+						y1 - 0.8,
+						0,
+						1.7,
+						wall,
+						Lib.SOFT
+					)
+					f.box(
+						"UpperBlocks",
+						"oriel rib",
+						a1 - 0.5,
+						a1 - 0.1,
+						y0 + 0.9,
+						y1 - 0.8,
+						0,
+						1.7,
+						wall,
+						Lib.SOFT
+					)
+				end
+			end
 			for p = 0, bays - 1 do
 				local a0, a1 = f.from + p * bay + family.thick / 2, f.from + (p + 1) * bay - family.thick / 2
 				local mx, mz = f.point((a0 + a1) / 2, 1)
@@ -430,7 +525,7 @@ return function(k: Kit.Kit)
 					if sy + family.storey > roof + 0.5 then
 						continue
 					end
-					if roll < 0.052 then
+					if roll < 0.085 then
 						-- A lit window, or a blind pulled half down.
 						local c = LIT[math.floor(roll * 1000) % 3 + 1]
 						f.box(
@@ -514,10 +609,6 @@ return function(k: Kit.Kit)
 					end
 				end
 			end
-			local played = false
-			for _, a in { f.from + 2, math.clamp(if f.at == -84 then -384 else 0, f.from, f.to), f.to - 2 } do
-				played = played or nearPlay(f.point(a, 2))
-			end
 			-- A hanging garden climbs one bay of every third face.
 			if
 				(i + n) % 3 == 0
@@ -552,9 +643,9 @@ return function(k: Kit.Kit)
 					end
 				end
 			end
-			if recess[f.name] > 0 and played then
-				-- Shops: piers at the building line, windows set back between them, awnings and signs above.
-				local shops = math.max(1, math.floor(length / 24 + 0.5))
+			if recess[f.name] > 0 then
+				-- Shops: piers at the building line, their fronts set back between them.
+				local shops = math.max(1, math.floor(length / 26 + 0.5))
 				local each = length / shops
 				for p = 0, shops do
 					local a = f.from + p * each
@@ -574,131 +665,108 @@ return function(k: Kit.Kit)
 							wall,
 							{}
 						)
+						f.box(
+							"UpperShops",
+							"pier plinth",
+							a + t0 + (if p == 0 then 0.03 else -0.15),
+							a + t1 + (if p == shops then -0.03 else 0.15),
+							UP - 0.11,
+							UP + 5.3 + j,
+							-0.3,
+							0.22 + j / 9,
+							PLINTH,
+							Lib.DECOR
+						)
+					end
+				end
+				-- Raised garden steps out at the edge of the pavement: green along the street and cover to fight from.
+				-- The strip between them and the shop fronts stays free for walking.
+				for p = 0, shops - 1 do
+					local a = f.from + (p + 0.5) * each
+					if p % 2 == (i + n) % 2 and each >= 16 then
+						local ok = true
+						for _, at in { { a - 5.5, 8 }, { a + 5.5, 8 }, { a, 8 }, { a, 15 } } do
+							local x, z = f.point(at[1], at[2])
+							ok = ok
+								and Layout.floorKind(x, z) == "paving"
+								and not covered(x, z, b)
+								and not Layout.hit(Layout.wells, x, z, 8)
+								and not Layout.gateZone(x, z, 4)
+								and Layout.court(x, z) > 40
+						end
+						if ok then
+							f.box(
+								"UpperGreen",
+								"front bed",
+								a - 5,
+								a + 5,
+								UP - 0.09,
+								UP + 2.4 + j,
+								6.2,
+								9,
+								Lib.STONE,
+								{}
+							)
+							f.box(
+								"UpperGreen",
+								"bed foot",
+								a - 5.2,
+								a + 5.2,
+								UP - 0.07,
+								UP + 0.9 + j,
+								6,
+								9.2,
+								PLINTH,
+								Lib.SOFT
+							)
+							f.box(
+								"UpperGreen",
+								"front hedge",
+								a - 4.6,
+								a + 4.6,
+								UP + 2.4 + j,
+								UP + 3.6 + p % 3 * 0.2,
+								6.6,
+								8.6,
+								({ Lib.LEAF, Lib.LEAF2, Lib.LEAF3 })[(i + p) % 3 + 1],
+								{ material = "Grass", solid = false }
+							)
+						end
 					end
 				end
 				for p = 0, shops - 1 do
 					local a0, a1 = f.from + p * each + 1.1, f.from + (p + 1) * each - 1.1
 					local mx, mz = f.point((a0 + a1) / 2, 1)
-					local seed = index * 13 + n * 5 + p
-					if covered(mx, mz, b) or a1 - a0 < 5 then
-						continue
-					end
-					local kind = seed % 4
-					local goods = GOODS[seed % #GOODS + 1]
-					local d = -1.6
-					local function pane(name, p0, p1, y0, y1, depth, rgb, o: Kit.Options?): any
-						return f.box("UpperShops", name, p0, p1, y0, y1, d, d + depth, rgb, o or Lib.DECOR)
-					end
-					-- One lit window with a door in it, and one thing that says what is sold.
-					local away = math.abs(mx) > 300 and Layout.court(mx, mz) > 70 or math.abs(mz) > 390
-					local door = a0 + (a1 - a0) * (if seed % 2 == 0 then 0.22 else 0.72)
-					local window = pane(
-						"window",
-						a0 + 0.3,
-						a1 - 0.3,
-						UP + 1.2 + j + n * 0.023,
-						UP + ground - 3 - j - n * 0.019,
-						0.12,
-						goods,
-						{ material = "SmoothPlastic", solid = false, shadow = false }
-					)
-					glaze(window, f, seed)
-					pane(
-						"door",
-						door - 1.8,
-						door + 1.8,
-						UP + 0.1,
-						UP + 8,
-						0.3,
-						{ 56, 66, 80 },
-						{ material = "Glass", solid = false, shadow = false }
-					)
-					if away then
-						continue
-					end
-					local from = if seed % 2 == 0 then a0 + (a1 - a0) * 0.45 else a0 + 0.8
-					local wide = (a1 - a0) * 0.45
-					if kind == 0 then
-						pane(
-							"counter",
-							from,
-							from + wide,
-							UP,
-							UP + 3.4,
-							1.3,
-							Lib.TIMBER,
-							{ material = "WoodPlanks", solid = false }
-						)
-					elseif kind == 1 then
-						pane("shelf", from, from + wide, UP + 4, UP + 4.4, 0.8, Lib.STEEL, Lib.METAL)
-						pane(
-							"goods",
-							from + 0.5,
-							from + wide * 0.55,
-							UP + 4.4,
-							UP + 6.2,
-							0.6,
-							AWNINGS[seed % #AWNINGS + 1]
-						)
-					else
-						pane(
-							"display",
-							from,
-							from + wide * 0.4,
-							UP + 1.36 + j,
-							UP + 3 + Lib.noise(seed) * 3,
-							0.7,
-							AWNINGS[seed % #AWNINGS + 1]
-						)
-					end
-					if kind ~= 2 then
-						local colour = AWNINGS[(i + p // 2) % #AWNINGS + 1]
-						local ax, az = f.point((a0 + a1) / 2, 0.2)
-						local yaw = math.atan2(f.way[1], f.way[2])
-						if
-							Lib.clear(ax - a1 + a0, UP + 9, az - a1 + a0, ax + a1 - a0, UP + 11, az + a1 - a0)
-						then
-							-- The pivot's Z runs along the wall, so that sway lifts and drops the outer edge.
-							local still = math.abs(ax) > 250 or math.abs(az) > 340
-							local group = if still
-								then "UpperShops"
-								else k.mover(
-									"awning",
-									k.CF.new(ax, UP + 10.4, az) * k.CF.Angles(0, yaw + math.pi / 2, 0),
-									{ { "sway", Degrees = 2.2, Seconds = 4.5 + seed % 5 * 0.4 } },
-									{ range = 170, phase = seed * 0.9 }
-								)
-							local at = k.CF.new(
-								V.new(ax, UP + 10, az),
-								V.new(ax + f.way[1], UP + 9.4, az + f.way[2])
-							)
-							k.part(
-								group,
-								"awning",
-								{ a1 - a0 - 0.4, 0.3, 2.8 },
-								at * k.CF.new(0, 0, -1.3),
-								colour,
-								{ material = "SmoothPlastic", solid = false }
-							)
-						end
-					end
-					if seed % 3 == 0 then
-						sign(f, (a0 + a1) / 2, UP + ground - 2, seed)
+					if not covered(mx, mz, b) and a1 - a0 >= 6 then
+						Shop(k, f, a0, a1, ground, index * 13 + n * 5 + p)
 					end
 				end
-			elseif played and recess[f.name] == 0 and not Layout.busy[f.name .. "/" .. f.at] then
-				-- No room to set this front back: flush windows with a thin head over them.
-				local each = length / math.max(1, math.floor(length / 30 + 0.5))
-				for p = 0, math.floor(length / each + 0.5) - 1 do
-					local a0, a1 = f.from + p * each + 2.5, f.from + (p + 1) * each - 2.5
+			elseif not Layout.busy[f.name .. "/" .. f.at] then
+				-- No room to set this front back: windows in frames on the wall, over a dark plinth.
+				local bayCount = math.max(1, math.floor(length / 14 + 0.5))
+				local each = length / bayCount
+				for p = 0, bayCount - 1 do
+					local a0, a1 = f.from + p * each + 1.6, f.from + (p + 1) * each - 1.6
 					local mx, mz = f.point((a0 + a1) / 2, 1)
-					if not covered(mx, mz, b) and nearPlay(mx, mz) then
+					if not covered(mx, mz, b) and a1 - a0 > 3 then
+						f.box(
+							"UpperShops",
+							"plinth",
+							a0 - 1.6,
+							a1 + 1.6,
+							UP - 0.07 - j,
+							UP + 2.4 + j,
+							0,
+							0.3,
+							PLINTH,
+							Lib.DECOR
+						)
 						local window = f.box(
 							"UpperShops",
 							"window",
 							a0,
 							a1,
-							UP + 1.4 + j,
+							UP + 2.4 + j,
 							UP + ground - 3.4 - j,
 							0,
 							0.16 + j / 8,
@@ -708,32 +776,42 @@ return function(k: Kit.Kit)
 						glaze(window, f, index + p)
 						f.box(
 							"UpperShops",
-							"head",
-							a0 - 0.6,
-							a1 + 0.6,
-							UP + ground - 3.4 - j,
-							UP + ground - 2.8 - j,
+							"frame",
+							a0 - 0.5,
+							a0,
+							UP + 2.4,
+							UP + ground - 3.4,
 							0,
-							0.9,
+							0.55,
+							Lib.STEEL,
+							Lib.DECOR
+						)
+						f.box(
+							"UpperShops",
+							"frame",
+							a1,
+							a1 + 0.5,
+							UP + 2.4,
+							UP + ground - 3.4,
+							0,
+							0.55,
+							Lib.STEEL,
+							Lib.DECOR
+						)
+						f.box(
+							"UpperShops",
+							"head",
+							a0 - 0.8,
+							a1 + 0.8,
+							UP + ground - 3.4 - j,
+							UP + ground - 2.7 - j,
+							0,
+							1.15,
 							Lib.STEEL,
 							Lib.METAL
 						)
 					end
 				end
-			elseif Layout.busy[f.name .. "/" .. f.at] then
-				-- A clean wall with fine joints, above the run.
-				f.box(
-					"UpperBlocks",
-					"joint",
-					f.from + 2,
-					f.to - 2,
-					UP + ground - 2.6,
-					UP + ground - 2.35,
-					0,
-					0.15,
-					Lib.PLINTH,
-					Lib.DECOR
-				)
 			end
 		end
 
@@ -1066,24 +1144,82 @@ return function(k: Kit.Kit)
 				)
 			end
 		end
-		for _, x in { -30, -10, 10, 30 } do
-			b("base fin", x - 1, UP, 0, x + 1, UP + 21, 1, Lib.STEEL, Lib.SOFT)
+		-- The front is glazed in its middle (units/Play/Bases): fins and banners stand at the sides of the window.
+		for _, x in { -43, -37, 37, 43 } do
+			b("base fin", x - 0.6, UP, 0, x + 0.6, UP + 21, 1, Lib.STEEL, Lib.SOFT)
 		end
-		for _, x in { -20, 20 } do
+		for _, x in { -40, 40 } do
 			b(
 				"banner",
-				x - 5,
+				x - 2.2,
 				UP + 6,
 				0,
-				x + 5,
+				x + 2.2,
 				UP + 19,
 				0.3,
 				{ 232, 226, 208 },
 				{ material = "Fabric", solid = false }
 			)
-			b("banner mark", x - 2.5, UP + 12, 0.3, x + 2.5, UP + 17, 0.5, { 66, 92, 108 }, Lib.DECOR)
-			b("banner mark", x - 0.8, UP + 13.7, 0.5, x + 0.8, UP + 15.3, 0.65, { 216, 160, 80 }, Lib.DECOR)
-			b("banner bar", x - 2.5, UP + 9, 0.3, x + 2.5, UP + 10.2, 0.5, { 66, 92, 108 }, Lib.DECOR)
+			b("banner mark", x - 1.6, UP + 12, 0.3, x + 1.6, UP + 16, 0.5, { 66, 92, 108 }, Lib.DECOR)
+			b("banner mark", x - 0.6, UP + 13.4, 0.5, x + 0.6, UP + 14.6, 0.65, { 216, 160, 80 }, Lib.DECOR)
+			b("banner bar", x - 1.6, UP + 9, 0.3, x + 1.6, UP + 10.2, 0.5, { 66, 92, 108 }, Lib.DECOR)
+		end
+
+		-- Inside the departure hall: two changing boards and a slow fan on the back wall.
+		local inside = Lib.faces(k, { -70, math.min(s * 474, s * 480), 70, math.max(s * 474, s * 480) })
+		local wall = inside[if s < 0 then 3 else 4]
+		for n, a in { -40, 18 } do
+			screen(wall, a, UP + 8, 22, 9, n + (s + 1))
+		end
+		-- And two beside the window of the lobby wall, facing the spawns.
+		local lobby = Lib.faces(k, { -52, math.min(s * 404, s * 407), 52, math.max(s * 404, s * 407) })
+		for n, a in { -49, 37 } do
+			screen(lobby[if s < 0 then 4 else 3], a, UP + 9, 12, 8, n + 1 + (s + 1))
+		end
+		local hub = k.CF.new(0, UP + 14, s * 473)
+		local fan = k.mover(
+			"base fan",
+			hub * k.CF.Angles(math.pi / 2, 0, 0),
+			{ { "spin", Seconds = 7 } },
+			{ range = 220, phase = s }
+		)
+		local blade = { material = "Metal", solid = false, shadow = false }
+		for n = 0, 2 do
+			k.part(
+				fan,
+				"blade",
+				{ 11, 1.5, 0.3 },
+				hub * k.CF.Angles(0, 0, n * math.pi / 3) * k.CF.new(0, 0, -s * n * 0.04),
+				Lib.PAVE_DARK,
+				blade
+			)
+		end
+		k.part(fan, "hub", { 2, 2, 0.7 }, hub * k.CF.new(0, 0, -s * 0.35), Lib.STEEL, blade)
+		for _, side in { -1, 1 } do
+			box(
+				"UpperBlocks",
+				"fan frame",
+				-7,
+				UP + 14 + side * 6.6,
+				s * 474,
+				7,
+				UP + 15 + side * 6.6,
+				s * 472.8,
+				Lib.STEEL,
+				Lib.DECOR
+			)
+			box(
+				"UpperBlocks",
+				"fan frame",
+				side * 6.2,
+				UP + 8.4,
+				s * 474,
+				side * 7,
+				UP + 20.6,
+				s * 473.2,
+				Lib.STEEL,
+				Lib.DECOR
+			)
 		end
 	end
 end

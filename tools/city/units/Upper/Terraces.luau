@@ -76,7 +76,7 @@ return function(k: Kit.Kit)
 					skip
 				)
 			end
-			band("plinth", -0.2, 0.7, UP, UP + 1.8, Lib.PLINTH)
+			band("plinth", -0.2, 0.7, UP, UP + 5.3, { 98, 96, 100 })
 			band("ledge", -0.2, 1.5, UP + 6, UP + 6.8, Lib.EDGE)
 			band("ledge hedge", 0.2, 1.2, UP + 6.8, UP + 8.1, Lib.LEAF, grass)
 			band("light line", -0.1, 0.2, TERRACE - 2, TERRACE - 1.65, Lib.WARM_LINE, Lib.GLOW)

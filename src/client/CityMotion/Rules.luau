@@ -60,6 +60,15 @@ function Rules.pulse(t: number, seconds: number, dim: number): number
 	return dim + (1 - dim) * (0.5 + 0.5 * Rules.wave(t, seconds))
 end
 
+-- How far through its time, from 0 to 1.
+function Rules.share(t: number, seconds: number): number
+	return (t / seconds) % 1
+end
+
+function Rules.chase(t: number, seconds: number, at: number, long: number, dim: number): number
+	return if (Rules.share(t, seconds) - at) % 1 < long then 1 else dim
+end
+
 -- Which state of a cycle it is, and how far into it.
 function Rules.state(t: number, cycle: { number }): (number, number)
 	local total = 0

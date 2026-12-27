@@ -22,7 +22,18 @@ return function(k: Kit.Kit)
 
 	cells(2, X0, Z0, NX, NZ, floorKind, function(kind, x0, z0, x1, z1)
 		if kind ~= GRATE then
-			box("UnderCeiling", "ceiling", x0, UNDER, z0, x1, UP - 1, z1, { 62, 60, 68 }, { shadow = false })
+			box(
+				"UnderCeiling",
+				"ceiling",
+				x0,
+				UNDER,
+				z0,
+				x1,
+				UP - 1,
+				z1,
+				{ 128, 130, 150 },
+				{ shadow = false }
+			)
 		end
 	end)
 
@@ -139,7 +150,7 @@ return function(k: Kit.Kit)
 		if floorKind(x, z) ~= GRATE or hit(Layout.solidLow, x, z, 0) then
 			return nil
 		end
-		return math.floor(z) % 5 == 0 and "bar"
+		return math.floor(z) % 6 == 0 and "bar"
 	end, function(_, x0, z0, x1, z1)
 		box(
 			"UnderCeiling",

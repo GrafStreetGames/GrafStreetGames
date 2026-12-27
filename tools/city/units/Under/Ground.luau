@@ -21,31 +21,6 @@ return function(k: Kit.Kit)
 	local part, box, cells, curve, V, CF = k.part, k.box, k.cells, k.curve, k.V, k.CF
 	local hash, DECOR, GLOW = Shared.hash, Shared.DECOR, Shared.GLOW
 
-	local function floor(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number)
-		box("UnderFloor", "road", x0, y0, z0, x1, y1, z1, Shared.ROAD, { material = "Concrete" })
-	end
-	cells(2, Layout.X0, Layout.Z0, Layout.NX, Layout.NZ, function(x, z)
-		if radius(x, z) < R_STREET or rift(x, z) or rampHole(x, z) then
-			return nil
-		end
-		return "road"
-	end, function(_, x0, z0, x1, z1)
-		floor(x0, -10, z0, x1, 0, z1)
-	end)
-	cells(2, -110, -110, 110, 110, function(x, z)
-		local d = radius(x, z)
-		return d > R_GALLERY and d < R_STREET and "road"
-	end, function(_, x0, z0, x1, z1)
-		floor(x0, GALLERY - 2, z0, x1, GALLERY, z1)
-	end)
-	cells(2, -230, -110, 230, 110, function(x, z)
-		return dug(x, z) and not (abs(x) > 186) and "road"
-	end, function(_, x0, z0, x1, z1)
-		floor(x0, PLAZA - 3, z0, x1, PLAZA, z1)
-	end)
-
-	-- Wet patches: a half clear dark film lying a hair above the road, in blobs of two or three rectangles.
-	local taken = 0
 	local function piers(x: number, z: number, m: number): boolean
 		for _, g in Layout.grid do
 			if abs(x - g[1]) < g[3] + m and abs(z - g[2]) < g[4] + m then
@@ -61,62 +36,107 @@ return function(k: Kit.Kit)
 		end
 		return Layout.near(math.deg(math.atan2(z, x)) % 360, Layout.BRIDGES, 17 + m / 2)
 	end
-	local function open(x: number, z: number, y: number, m: number): boolean
-		if y == 0 then
-			if radius(x, z) < R_STREET + m or piers(x, z, 0.5) or cores(x, z, m) then
-				return false
-			end
-			return not around(rift, x, z, m)
-				and not around(rampHole, x, z, m)
-				and not Layout.hit(Layout.solidLow, x, z, m)
-				and not Layout.hit(Layout.wells, x, z, m)
-		end
-		local d = radius(x, z)
-		if y == GALLERY then
-			return d > R_GALLERY + m and d < R_STREET - m - 2
-		end
-		return d < 74 - m
+	local function clear(x: number, z: number): boolean
+		return radius(x, z) > R_STREET + 8
+			and not around(rift, x, z, 5)
+			and not around(rampHole, x, z, 5)
+			and not Layout.hit(Layout.solidLow, x, z, 3)
+			and not Layout.hit(Layout.wells, x, z, 3)
+			and not piers(x, z, 2)
+			and not cores(x, z, 3)
 	end
-	local function patches(y: number, most: number, spread: number, seed: number)
-		local made = 0
-		for i = 1, most * 6 do
-			if made >= most then
-				break
+
+	-- The surface is cut into three stones that share one plane: the road, a pale wet strip down each long street, and
+	-- dark smooth stone where a lamp's light lands. { across, from, to, along z }
+	local LANES = {
+		{ 0, -360, -118, true },
+		{ 0, 118, 360, true },
+		{ -94, -346, -118, true },
+		{ 94, 118, 346, true },
+		{ 94, -346, -118, true },
+		{ -94, 118, 346, true },
+		{ -300, -250, -90, true },
+		{ 300, 90, 250, true },
+		{ 0, -330, -118, false },
+		{ 0, 118, 330, false },
+	}
+	local function lane(x: number, z: number): boolean
+		for _, line in LANES do
+			local alongZ = line[4] :: boolean
+			local across, at = if alongZ then x else z, if alongZ then z else x
+			if abs(across - line[1] :: number) < 2 and at > line[2] :: number and at < line[3] :: number then
+				return clear(x, z)
 			end
-			local a, d = hash(i, seed) * 2 * math.pi, math.sqrt(hash(seed, i + 0.5)) * spread
-			local x, z = d * math.cos(a), d * math.sin(a)
-			local w, l = 3 + hash(i, seed + 1) * 4, 3 + hash(i, seed + 2) * 5
-			if not open(x, z, y, math.max(w, l) + 2) then
+		end
+		return false
+	end
+	-- { x, y, z, half width, half length }: every other one holds a puddle of real water. The marker carries the tag
+	-- that src/server/CityPuddles.server.luau fills with terrain water.
+	local patches: { { number } } = {}
+	local function patch(x: number, y: number, z: number)
+		table.insert(patches, { x, y, z, 4 + hash(x, z) * 2, 4 + hash(z, x) * 3 })
+		if #patches % 2 == 0 then
+			local marker = box("UnderFloor", "puddle", x - 5, y, z - 4, x + 5, y + 0.3, z + 4, Shared.WET, {
+				clear = 1,
+				solid = false,
+				shadow = false,
+			})
+			marker:AddTag("CityPuddle")
+		end
+	end
+	for _, lamp in Shared.lamps() do
+		local way = lamp.way
+		local x, z = lamp.x + (if way then way[1] * 6 else 4), lamp.z + (if way then way[2] * 6 else 2)
+		if clear(x, z) and clear(x + 5, z + 5) and clear(x - 5, z - 5) then
+			patch(x, 0, z)
+		end
+	end
+	for i = 0, 7 do
+		local a = math.rad(i * 45 + 11)
+		patch(91 * math.cos(a), GALLERY, 91 * math.sin(a))
+		patch(44 * math.cos(a + 0.35), PLAZA, 44 * math.sin(a + 0.35))
+	end
+	local function stone(x: number, z: number, y: number): string
+		for _, p in patches do
+			if p[2] ~= y then
 				continue
 			end
-			made += 1
-			for n = 0, 2 do
-				local ox, oz = x + (hash(i + n, 7) - 0.5) * w * 1.6, z + (hash(7, i + n) - 0.5) * l * 1.6
-				local hw, hl = w * (0.75 - n * 0.16), l * (0.45 + n * 0.14)
-				taken += 1
-				box(
-					"UnderFloor",
-					"wet",
-					ox - hw,
-					y - 0.2,
-					oz - hl,
-					ox + hw,
-					y + 0.028 + n * 0.006 + (taken % 5) * 0.001,
-					oz + hl,
-					Shared.WET,
-					{
-						material = "SmoothPlastic",
-						clear = 0.5,
-						solid = false,
-						shadow = false,
-					}
-				)
+			local dx, dz = abs(x - p[1]), abs(z - p[3])
+			if (dx < p[4] and dz < p[5] * 0.6) or (dx < p[4] * 0.55 and dz < p[5]) then
+				return "wet"
 			end
 		end
+		return if y == 0 and lane(x, z) then "lane" else "road"
 	end
-	patches(0, 26, 290, 11)
-	patches(GALLERY, 8, 100, 23)
-	patches(PLAZA, 10, 72, 37)
+	local STONE = {
+		road = { rgb = Shared.ROAD, material = "Concrete" },
+		lane = { rgb = Shared.LANE, material = "SmoothPlastic" },
+		wet = { rgb = Shared.WET, material = "SmoothPlastic" },
+	}
+	local function floor(kind: string, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number)
+		local look = STONE[kind]
+		box("UnderFloor", "road", x0, y0, z0, x1, y1, z1, look.rgb, { material = look.material })
+	end
+	cells(2, Layout.X0, Layout.Z0, Layout.NX, Layout.NZ, function(x, z)
+		if radius(x, z) < R_STREET or rift(x, z) or rampHole(x, z) then
+			return nil
+		end
+		return stone(x, z, 0)
+	end, function(kind, x0, z0, x1, z1)
+		floor(kind, x0, -10, z0, x1, 0, z1)
+	end)
+	cells(2, -110, -110, 110, 110, function(x, z)
+		local d = radius(x, z)
+		return d > R_GALLERY and d < R_STREET and stone(x, z, GALLERY)
+	end, function(kind, x0, z0, x1, z1)
+		floor(kind, x0, GALLERY - 2, z0, x1, GALLERY, z1)
+	end)
+	cells(2, -230, -110, 230, 110, function(x, z)
+		return dug(x, z) and not (abs(x) > 186) and stone(x, z, PLAZA)
+	end, function(kind, x0, z0, x1, z1)
+		floor(kind, x0, PLAZA - 3, z0, x1, PLAZA, z1)
+	end)
+
 	cells(2, -240, -120, 240, 120, function(x, z)
 		if dug(x, z) then
 			return nil
@@ -201,45 +221,6 @@ return function(k: Kit.Kit)
 		end
 	end
 
-	-- Street paint: broken lines down the long streets and crossings at their corners.
-	local function clear(x: number, z: number): boolean
-		return radius(x, z) > R_STREET + 8
-			and not around(rift, x, z, 5)
-			and not around(rampHole, x, z, 5)
-			and not Layout.hit(Layout.solidLow, x, z, 3)
-			and not Layout.hit(Layout.wells, x, z, 3)
-			and not piers(x, z, 2)
-			and not cores(x, z, 3)
-	end
-	for _, line in
-		{
-			{ 0, -360, -118, true },
-			{ 0, 118, 360, true },
-			{ -300, -250, -90, true },
-			{ 300, 90, 250, true },
-			{ 0, -330, -118, false },
-			{ 0, 118, 330, false },
-		}
-	do
-		local across, from, to, alongZ = line[1], line[2], line[3], line[4]
-		for at = from, to - 5, 11 do
-			local x, z = if alongZ then across else at, if alongZ then at else across
-			if clear(x, z) and clear(x + (if alongZ then 0 else 5), z + (if alongZ then 5 else 0)) then
-				box(
-					"UnderFloor",
-					"paint",
-					x - (if alongZ then 0.3 else 0),
-					0,
-					z - (if alongZ then 0 else 0.3),
-					x + (if alongZ then 0.3 else 5),
-					0.1,
-					z + (if alongZ then 5 else 0.3),
-					Shared.PAINT,
-					DECOR
-				)
-			end
-		end
-	end
 	-- Drains and covers: dark slotted steel, so that the road has a scale.
 	local drains = 0
 	for i = -12, 12 do

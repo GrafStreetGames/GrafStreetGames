@@ -288,10 +288,10 @@ return function(k: Kit.Kit)
 		on("Glow", "kerb line", front2, mid, 0, -0.9, -0.7, 0, 0.2, 6.6, Shared.ORANGE, GLOW)
 	end
 
-	-- A broken line of light round the street, so that the ground reads far off and a figure stands out against it.
-	for _, d in { 118, 144 } do
-		curve("Glow", "street line", d, d + 0.45, 0, 0.14, 0, 360, 6, Shared.PALE, GLOW, function(mid)
-			return math.floor(mid / 6) % 2 == 0 or (d < Layout.R_T1 and near(mid, Layout.BRIDGES, 20))
+	-- A low stone kerb round the street: it gives the ground its scale and lets everyone pass.
+	for _, d in { 118 } do
+		curve("Edges", "street kerb", d, d + 0.9, -0.2, 0.3, 0, 360, 8, Shared.CONCRETE, DECOR, function(mid)
+			return d < Layout.R_T1 and near(mid, Layout.BRIDGES, 20)
 		end)
 	end
 

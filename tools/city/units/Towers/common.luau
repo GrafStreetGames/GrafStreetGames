@@ -99,6 +99,39 @@ function Common.footLight(k: Kit.Kit, t: Layout.Tower, rgb: Rgb)
 	end
 end
 
+-- The lit cells of a picture as few rectangles: a run that repeats in the rows below is one box. `emit` gets the
+-- first column, the column after the last, the first row and the row after the last, all counted from 0.
+function Common.blocks(rows: { string }, emit: (number, number, number, number) -> ())
+	local used: { [string]: boolean } = {}
+	for r, text in rows do
+		local at = 1
+		while true do
+			local a, b = string.find(text, "#+", at)
+			if not a or not b then
+				break
+			end
+			at = b + 1
+			if used[`{r} {a} {b}`] then
+				continue
+			end
+			local last = r
+			while rows[last + 1] do
+				local below = rows[last + 1]
+				if
+					string.sub(below, a, b) ~= string.sub(text, a, b)
+					or string.sub(below, a - 1, a - 1) == "#" and a > 1
+					or string.sub(below, b + 1, b + 1) == "#"
+				then
+					break
+				end
+				last += 1
+				used[`{last} {a} {b}`] = true
+			end
+			emit(a - 1, b, r - 1, last)
+		end
+	end
+end
+
 -- A mark of voxels on a dark board, `cell` studs each. Every "#" glows.
 function Common.emblem(
 	k: Kit.Kit,
@@ -124,30 +157,20 @@ function Common.emblem(
 		{ 18, 20, 26 },
 		Common.FAR_METAL
 	)
-	for row, text in rows do
-		local top = y + high / 2 - (row - 1) * cell
-		local from: number? = nil
-		for column = 1, #text + 1 do
-			local lit = string.sub(text, column, column) == "#"
-			if lit then
-				from = from or column
-			elseif from then
-				put(
-					"Marks",
-					"mark",
-					u - wide / 2 + (from - 1) * cell,
-					u - wide / 2 + (column - 1) * cell,
-					top - cell,
-					top,
-					0.4,
-					1,
-					rgb,
-					Common.FAR_LINE
-				)
-				from = nil
-			end
-		end
-	end
+	Common.blocks(rows, function(a, b, first, last)
+		put(
+			"Marks",
+			"mark",
+			u - wide / 2 + a * cell,
+			u - wide / 2 + b * cell,
+			y + high / 2 - last * cell,
+			y + high / 2 - first * cell,
+			0.4,
+			1,
+			rgb,
+			Common.FAR_LINE
+		)
+	end)
 end
 
 -- A sheet of light strips that runs down (or up, with a positive speed): falling water, or a ticker screen.

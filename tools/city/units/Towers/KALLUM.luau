@@ -9,8 +9,6 @@ local RUST = { 156, 68, 44 }
 local RUST2 = { 122, 52, 36 }
 local PLATE = { 92, 44, 34 }
 local BOLT = { 208, 190, 170 }
-local CORE = { 62, 74, 86 }
-local GLASS = { 96, 124, 144 }
 local STEEL = { 70, 70, 74 }
 local ORANGE = { 255, 150, 70 }
 local COOL = { 206, 224, 232 }
@@ -22,9 +20,32 @@ return function(k: Kit.Kit, t: Layout.Tower)
 	local FAR = Common.FAR_METAL
 	local centre = CF.new(cx, 0, cz)
 	local HALF, TOP = 32, 276
-	Family.build(k, t, c.glow, c.light)
+	local MARK = {
+		"..###..",
+		".#####.",
+		"###.###",
+		"##...##",
+		"###.###",
+		".#####.",
+		"..###..",
+	}
+	Family.build(k, t, c.glow, MARK)
 	local core = Family.shaftRect(t)
-	Family.shaft(k, core, Family.ROOF, TOP, c.glow, 4)
+	-- Steps back twice towards the plaza and the sides; the face of the hoist stays one line.
+	local stages = {
+		{ top = 162, inset = { 0, 0, 0, 0 }, slot = true },
+		{ top = 218, inset = { 5, 5, 5, 0 }, slot = true },
+		{ top = TOP, inset = { 8, 11, 8, 0 } },
+	}
+	Family.stack(k, t, core, stages, c.glow, 4, "-x")
+	local function faceAt(y: number): { number }
+		for _, stage in stages do
+			if y < stage.top then
+				return Family.inset(core, stage.inset)
+			end
+		end
+		return Family.inset(core, stages[#stages].inset)
+	end
 	-- A slanted I-beam in the plane of a face, from (u0, y0) to (u1, y1).
 	local function strut(frame, name, u0, y0, u1, y1, thick, d, options)
 		local a, b = V.new(u0, y0, d), V.new(u1, y1, d)
@@ -35,9 +56,9 @@ return function(k: Kit.Kit, t: Layout.Tower)
 	end
 
 	-- Fans on the faces that look at the plaza and at the street.
-	for index, fan in { { "-z", -9, 133.2 }, { "-x", 9, 181.2 }, { "+z", -12, 181.2 }, { "-z", 9, 229.2 } } do
+	for index, fan in { { "-z", -9, 133.2 }, { "-x", 14, 190 }, { "+z", -12, 181.2 }, { "-z", 9, 229.2 } } do
 		local side, u, y = fan[1] :: string, fan[2] :: number, fan[3] :: number
-		local frame = Common.face(k, core, side)
+		local frame = Common.face(k, faceAt(y), side)
 		local put = Common.put(k, frame)
 		put("Fans", "fan house", u - 7, u + 7, y - 7, y + 7, 0.9, 1.6, STEEL, Common.METAL)
 		for _, e in { -1, 1 } do
@@ -81,7 +102,7 @@ return function(k: Kit.Kit, t: Layout.Tower)
 	end
 
 	-- Steam at two levels.
-	for index, at in { { cx - 12, 120, cz - 33 }, { cx - 33, 216, cz + 8 } } do
+	for index, at in { { cx - 12, 120, cz - 33 }, { cx - 28, 208, cz + 8 } } do
 		k.box(
 			"Machines",
 			"steam pipe",
@@ -154,11 +175,11 @@ return function(k: Kit.Kit, t: Layout.Tower)
 			put(car, "car post", u, u + 0.8, 93.4, 102, 6.4, 7.2, BOLT, Common.METAL)
 			put(car, "car post", u, u + 0.8, 96.6, 102, 11.4, 12.2, BOLT, Common.METAL)
 		end
-		k.light(put(car, "car lamp", 18, 22, 101.4, 102, 8, 10, ORANGE, Common.LINE), c.light, 34, 1.4)
+		put(car, "car lamp", 18, 22, 101.4, 102, 8, 10, ORANGE, Common.LINE)
 	end
 
 	-- Roof deck and the crane: a lattice mast, and a jib that turns with cab, counterweight, trolley and load.
-	k.box("KALLUM", "roof deck", cx - 30, TOP, cz - 30, cx + 30, TOP + 2.4, cz + 30, PLATE, FAR)
+	k.box("KALLUM", "roof deck", cx - 23, TOP + 0.4, cz - 20, cx + 23, TOP + 2.4, cz + 30, PLATE, FAR)
 	for _, sx in { -1, 1 } do
 		for _, sz in { -1, 1 } do
 			local x, z = cx + sx * 4.5, cz + sz * 4.5
@@ -255,12 +276,11 @@ return function(k: Kit.Kit, t: Layout.Tower)
 	for x = 53, 67, 4.6 do
 		jib("load rib", x - 0.4, 289.3, -5.9, x + 0.4, 298.7, 5.9, PLATE)
 	end
-	local tip = jib("jib lamp", 76.4, 315.4, -1.6, 79.4, 318.6, 1.6, c.glow, Common.LINE)
-	k.light(tip, c.light, 40, 1.6)
-	k.light(jib("cab lamp", 13, 314.6, 6, 16, 315.3, 9, ORANGE, Common.LINE), c.light, 24, 1)
+	jib("jib lamp", 76.4, 315.4, -1.6, 79.4, 318.6, 1.6, c.glow, Common.LINE)
+	jib("cab lamp", 13, 314.6, 6, 16, 315.3, 9, ORANGE, Common.LINE)
 
 	-- Red warning lamps on the four legs and a mark on the two faces that look at the plaza.
-	for index, at in { { -HALF, -HALF }, { HALF, HALF } } do
+	for index, at in { { -22, -20 }, { 22, 30 } } do
 		local x, z = cx + at[1], cz + at[2]
 		local lamp = k.mover(
 			`Kallum beacon {index}`,
@@ -271,18 +291,10 @@ return function(k: Kit.Kit, t: Layout.Tower)
 		k.box(lamp, "beacon", x - 1.6, TOP + 2, z - 1.6, x + 1.6, TOP + 5.4, z + 1.6, c.glow, Common.LINE)
 	end
 	-- The name high up on all four sides, the mark above it.
-	local MARK = {
-		"..###..",
-		".#####.",
-		"###.###",
-		"##...##",
-		"###.###",
-		".#####.",
-		"..###..",
-	}
+	local top = faceAt(TOP - 1)
 	for _, side in { "+x", "-x", "+z", "-z" } do
-		local frame = Common.face(k, core, side)
-		Family.name(k, frame, t.name, 244, 56, 0.2, c.glow, true)
-		Common.emblem(k, frame * k.CF.new(0, 0, 0.6), 260, 1.8, MARK, c.glow)
+		local frame = Common.face(k, top, side)
+		Family.name(k, frame, t.name, 242, 44, 0.6, c.glow, true)
+		Common.emblem(k, frame * k.CF.new(0, 0, 0.6), 257, 1.5, MARK, c.glow)
 	end
 end

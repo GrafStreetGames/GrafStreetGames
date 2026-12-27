@@ -27,7 +27,16 @@ local function values(root: Instance, kind: string): { [string]: any }
 	return found
 end
 
-local MOVES = { spin = true, bob = true, sway = true, travel = true, lift = true }
+local MOVES = {
+	spin = true,
+	bob = true,
+	sway = true,
+	travel = true,
+	lift = true,
+	drop = true,
+	slide = true,
+	ripple = true,
+}
 
 function Group.new(root: Instance)
 	local pivot = root:GetAttribute("Pivot")
@@ -147,6 +156,7 @@ end
 function Group.move(self: Group, now: number, partList: { BasePart }, cframeList: { CFrame })
 	local t = now + self.phase
 	local change = CFrame.identity
+	local spread = 1
 	for _, move in self.moves do
 		local v = move.v
 		if move.kind == "spin" then
@@ -157,6 +167,13 @@ function Group.move(self: Group, now: number, partList: { BasePart }, cframeList
 			change *= CFrame.Angles(0, 0, math.rad(Rules.sway(t, v.Seconds) * v.Degrees))
 		elseif move.kind == "lift" then
 			change *= CFrame.new(0, Rules.lift(t, v.Seconds, v.Wait) * v.Studs, 0)
+		elseif move.kind == "drop" then
+			local share = Rules.share(t, v.Seconds)
+			change *= CFrame.new(0, -share * share * v.Studs, 0)
+		elseif move.kind == "slide" then
+			change *= CFrame.new(Rules.share(t, v.Seconds) * v.Studs, 0, 0)
+		elseif move.kind == "ripple" then
+			spread = 1 + Rules.share(t, v.Seconds) * (v.Scale - 1)
 		elseif move.kind == "travel" then
 			local lane = Config.paths[v.Path]
 			if lane then
@@ -172,8 +189,13 @@ function Group.move(self: Group, now: number, partList: { BasePart }, cframeList
 	self.place = whole.Position
 	whole *= self.pivot:Inverse()
 	for part in self.parts do
+		local base = bases[part]
+		if spread ~= 1 then
+			local from = self.pivot:PointToObjectSpace(base.Position)
+			base = base + self.pivot:VectorToWorldSpace(Vector3.new(from.X, 0, from.Z) * (spread - 1))
+		end
 		table.insert(partList, part)
-		table.insert(cframeList, whole * bases[part])
+		table.insert(cframeList, whole * base)
 	end
 end
 
@@ -195,6 +217,10 @@ function Group.glow(self: Group, now: number, calm: boolean): number
 				level *= Rules.flicker(t, v.Quiet, v.Dim)
 			elseif glow.kind == "pulse" then
 				level *= Rules.pulse(t, v.Seconds, v.Dim)
+			elseif glow.kind == "wane" then
+				level *= 1 - Rules.share(t, v.Seconds)
+			elseif glow.kind == "chase" then
+				level *= Rules.chase(t, v.Seconds, v.At, v.For, v.Dim)
 			end
 		end
 		if

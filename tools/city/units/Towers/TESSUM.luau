@@ -19,13 +19,57 @@ return function(k: Kit.Kit, t: Layout.Tower)
 	local cx, cz = (b[1] + b[3]) / 2, (b[2] + b[4]) / 2
 	local g0, g1 = cx - 10, cx + 10
 	local FAR = Common.FAR_METAL
-	Family.build(k, t, c.glow, c.light)
+	local MARK = {
+		"##......",
+		"###.....",
+		"###.....",
+		"###...##",
+		"###..###",
+		"###..###",
+		"###..###",
+	}
+	Family.build(k, t, c.glow, MARK)
 	local rect = Family.shaftRect(t)
-	local west = { rect[1], rect[2], g0, rect[4] }
-	local east = { g1, rect[2], rect[3], rect[4] }
-	Family.shaft(k, west, Family.ROOF, 262, c.glow, 2)
-	Family.shaft(k, east, Family.ROOF, 230, c.glow, 3)
-	for index, at in { { g0 - 8, 262, cz - 20 }, { rect[3] - 8, 230, cz + 20 } } do
+	local corner = { -1, 1 }
+	-- Each blade steps back on its outer side, at its own height.
+	Family.shaft(k, { rect[1], rect[2], g0, rect[4] }, Family.ROOF, 178, c.glow, 2, { corner = corner })
+	Family.shaft(k, { rect[1] + 5, rect[2], g0, rect[4] }, 178, 262, c.glow, 12)
+	Family.shaft(k, { g1, rect[2], rect[3], rect[4] }, Family.ROOF, 150, c.glow, 3)
+	Family.shaft(k, { g1, rect[2], rect[3] - 5, rect[4] }, 150, 230, c.glow, 13, { corner = corner })
+	-- The crown: a stepped slant on each blade, highest at the outer edge; the lower one has a notch.
+	for i = 0, 3 do
+		local x = g0 - (i + 1) * 4.2
+		k.box("TESSUM", "slant", x, 262.4, rect[2] + 2.4, x + 4.2, 266 + i * 4, rect[4] - 2.4, STEEL, FAR)
+		k.box(
+			"Gap",
+			"slant edge",
+			x,
+			266 + i * 4,
+			rect[2] + 2.4,
+			x + 4.2,
+			266.7 + i * 4,
+			rect[4] - 2.4,
+			c.glow,
+			Common.LINE
+		)
+		local e = g1 + i * 4.2
+		for _, half in { { rect[2] + 2.4, cz - 7 }, { cz + 7, rect[4] - 2.4 } } do
+			k.box("TESSUM", "slant", e, 230.4, half[1], e + 4.2, 233 + i * 3.5, half[2], STEEL, FAR)
+			k.box(
+				"Gap",
+				"slant edge",
+				e,
+				233 + i * 3.5,
+				half[1],
+				e + 4.2,
+				233.7 + i * 3.5,
+				half[2],
+				c.glow,
+				Common.LINE
+			)
+		end
+	end
+	for index, at in { { g0 - 14, 278.7, cz - 20 }, { rect[3] - 7, 244.2, cz + 20 } } do
 		k.box(
 			"TESSUM",
 			"lamp post",
@@ -44,7 +88,7 @@ return function(k: Kit.Kit, t: Layout.Tower)
 			{ { "pulse", Seconds = 1.8, Dim = 0.15 } },
 			{ range = 1600, far = true, phase = index * 0.9 }
 		)
-		local bulb = k.box(
+		k.box(
 			lamp,
 			"warning lamp",
 			at[1] - 1.2,
@@ -56,7 +100,6 @@ return function(k: Kit.Kit, t: Layout.Tower)
 			AMBER,
 			Common.LINE
 		)
-		k.light(bulb, c.light, 40, 1.4)
 	end
 	for _, y in { 122, 164, 206 } do
 		for _, at in { { y, cz - 30 }, { y + 14, cz + 18 } } do
@@ -134,12 +177,7 @@ return function(k: Kit.Kit, t: Layout.Tower)
 			k.box(lift, "cabin bar", x - 0.35, 91, z - 0.35, x + 0.35, 101, z + 0.35, BLACK, Common.METAL)
 		end
 	end
-	k.light(
-		k.box(lift, "cabin lamp", cx - 1.5, 88.4, cz - 1.5, cx + 1.5, 89, cz + 1.5, AMBER, Common.LINE),
-		c.light,
-		46,
-		1.6
-	)
+	k.box(lift, "cabin lamp", cx - 1.5, 88.4, cz - 1.5, cx + 1.5, 89, cz + 1.5, AMBER, Common.LINE)
 	local down = { { "lift", Studs = -90, Seconds = 16, Wait = 5 } }
 	for index, z in { cz - 13, cz + 13 } do
 		local weight = k.mover(`Tessum counterweight {index}`, CF.new(cx, 206, z), down, Common.SEEN)
@@ -150,19 +188,11 @@ return function(k: Kit.Kit, t: Layout.Tower)
 	end
 
 	-- The name on the outer sides of the two blades, and across the gap on the other two.
-	local MARK = {
-		"##......",
-		"###.....",
-		"###.....",
-		"###...##",
-		"###..###",
-		"###..###",
-		"###..###",
-	}
+	local high = { rect[1] + 5, rect[2], rect[3] - 5, rect[4] }
 	for _, side in { "+x", "-x", "+z", "-z" } do
-		local frame = Common.face(k, rect, side)
-		local d = if side == "+z" or side == "-z" then 0.6 else 0.2
-		Family.name(k, frame, t.name, 196, 64, d, c.glow, true)
-		Common.emblem(k, frame * CF.new(0, 0, d + 0.4), 216, 2, MARK, c.glow)
+		local frame = Common.face(k, high, side)
+		local d = if side == "+z" or side == "-z" then 0.6 else 0.45
+		Family.name(k, frame, t.name, 196, 52, d, c.glow, true)
+		Common.emblem(k, frame * CF.new(0, 0, d + 0.4), 216, 1.6, MARK, c.glow)
 	end
 end

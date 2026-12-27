@@ -12,8 +12,34 @@ return function(k: Kit.Kit)
 	local box, part, curve, CF = k.box, k.part, k.curve, k.CF
 	local floorKind, rift, GRATE = Layout.floorKind, Layout.rift, Layout.GRATE
 
+	-- Pale pavements along the buildings, a darker field in the lanes so that a pale figure stands out, in two tones
+	-- of large slabs.
+	local TONES: { [string]: Lib.Rgb } = {
+		walk = { 198, 189, 172 },
+		lane = { 94, 96, 106 },
+		lane2 = { 106, 104, 104 },
+		ring = { 140, 128, 112 },
+		court = { 122, 110, 102 },
+		promenade = { 182, 168, 146 },
+	}
 	local function key(x: number, z: number): string?
-		return floorKind(x, z)
+		local kind = floorKind(x, z)
+		if kind ~= "paving" then
+			return kind
+		end
+		local court = Layout.court(x, z)
+		if court < 36 then
+			return if court > 25 then "ring" else "court"
+		end
+		if Layout.hit(Layout.solidHigh, x, z, 9) then
+			return "walk"
+		end
+		for _, t in Layout.towers do
+			if Layout.inside(t.box, x, z, 9) then
+				return "walk"
+			end
+		end
+		return if (math.floor((x + 24) / 48) + math.floor((z + 16) / 32)) % 2 == 0 then "lane" else "lane2"
 	end
 	k.cells(2, Layout.X0, Layout.Z0, Layout.NX, Layout.NZ, key, function(kind, x0, z0, x1, z1)
 		if kind == GRATE then
@@ -84,8 +110,7 @@ return function(k: Kit.Kit)
 				)
 			end
 		else
-			local rgb = if kind == "promenade" then Lib.STONE_WARM else Lib.STONE
-			box("UpperFloor", kind, x0, UP - 1, z0, x1, UP, z1, rgb)
+			box("UpperFloor", kind, x0, UP - 1, z0, x1, UP, z1, TONES[kind], { material = "SmoothPlastic" })
 		end
 	end)
 
@@ -168,8 +193,10 @@ return function(k: Kit.Kit)
 		to: number,
 		wide: number,
 		top: number,
-		rgb: Lib.Rgb
+		rgb: Lib.Rgb,
+		deep: number?
 	)
+		local low = UP - (deep or 0.1 + top / 4)
 		local start: number? = nil
 		local s = from
 		while s <= to + 0.01 do
@@ -183,7 +210,7 @@ return function(k: Kit.Kit)
 							"Inlays",
 							name,
 							start,
-							UP - 0.1 - top / 4,
+							low,
 							at - wide / 2,
 							s,
 							UP + top,
@@ -196,7 +223,7 @@ return function(k: Kit.Kit)
 							"Inlays",
 							name,
 							at - wide / 2,
-							UP - 0.1 - top / 4,
+							low,
 							start,
 							at + wide / 2,
 							UP + top,
@@ -296,7 +323,43 @@ return function(k: Kit.Kit)
 		end
 	end
 
-	-- Drains in front of the buildings.
+	-- Joints between the large slabs of the lanes. Their ends and depth are their own, so no face meets the slabs'.
+	for n = -13, 13 do
+		line("joint", false, n * 32 + 8.21, -468.13, 468, 0.35, 0.045, { 92, 92, 100 }, 0.31)
+		line("joint", true, n * 32 + 16.21, -430.13, 430, 0.35, 0.065, { 92, 92, 100 }, 0.33)
+	end
+	-- The ways to A and C: two warm bands and arrows that point to the court.
+	for _, s in { -1, 1 } do
+		for _, side in { -7.5, 7.5 } do
+			line(
+				"way band",
+				true,
+				side,
+				math.min(s * 196, s * 348),
+				math.max(s * 196, s * 348),
+				2.2,
+				0.21,
+				{ 214, 170, 92 }
+			)
+		end
+		for n = 0, 6 do
+			local x = s * (204 + n * 22)
+			if solid(x, 0) then
+				for _, q in { -1, 1 } do
+					part(
+						"Inlays",
+						"way arrow",
+						{ 7, 0.24, 1.4 },
+						CF.new(x, UP + 0.13 + (q + 1) * 0.012, q * 2.4) * CF.Angles(0, s * q * 0.75, 0),
+						{ 228, 188, 108 },
+						Lib.DECOR
+					)
+				end
+			end
+		end
+	end
+
+	-- A planted edge marks where the pavement ends: grass set flush into the floor, with a drain beside it.
 	for _, b in Layout.blocks do
 		if b.top <= UP then
 			continue
@@ -305,9 +368,9 @@ return function(k: Kit.Kit)
 			if math.abs(f.at) > 330 or f.to - f.from < 24 then
 				continue
 			end
-			local x, z = f.point((f.from + f.to) / 2, 4.3)
-			local ax, az = f.point(f.from + 3, 4.3)
-			local cx, cz = f.point(f.to - 3, 4.3)
+			local x, z = f.point((f.from + f.to) / 2, 9.4)
+			local ax, az = f.point(f.from + 3, 9.4)
+			local cx, cz = f.point(f.to - 3, 9.4)
 			if solid(x, z) and solid(ax, az) and solid(cx, cz) then
 				f.box(
 					"Inlays",
@@ -316,10 +379,22 @@ return function(k: Kit.Kit)
 					f.to - 2.57,
 					UP - 0.1,
 					UP + 0.08,
-					4.07,
-					4.6,
+					9.9,
+					10.4,
 					Lib.PLINTH,
 					Lib.DECOR
+				)
+				f.box(
+					"Inlays",
+					"planted edge",
+					f.from + 3.4,
+					f.to - 3.4,
+					UP - 0.12,
+					UP + 0.13,
+					8.4,
+					9.6,
+					Lib.LEAF3,
+					{ material = "Grass", solid = false, shadow = false }
 				)
 			end
 		end

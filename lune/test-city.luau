@@ -6,6 +6,7 @@ local fs = require("@lune/fs")
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
 
+local Bleed = require("../tools/city/check/Bleed")
 local Flicker = require("../tools/city/check/Flicker")
 local Layout = require("../tools/city/layout")
 local Life = require("../tools/city/check/Life")
@@ -258,6 +259,9 @@ for name, limit in SIGHT do
 	)
 end
 
+for _, result in Bleed(model) do
+	check(result.name, result.ok, result.detail)
+end
 for _, result in Flicker(parts) do
 	check(result.name, result.ok, result.detail)
 end
