@@ -1,9 +1,10 @@
 --!strict
--- The one place a shop sign is made: a dark board on brackets with a thin light rim, a voxel picture of what is sold
--- and the shop's name. Names and pictures are our own. A stand-in until the living signs (world/city-signs) are on
--- this branch: then this function can call LiveSigns.place instead. It neither breaks nor goes dark yet.
+-- The one place a shop sign is made. Every second wide shop front with a room behind it gets a living neon sign
+-- (tools/city/parts/LiveSigns: one electrical unit, dark when any part of it is hit). The others have a painted board
+-- on brackets with a voxel picture and the shop's name: paint, so nothing on it glows. Names and pictures are our own.
 local Kit = require("../../kit")
 local Lib = require("./Lib")
+local LiveSigns = require("../../parts/LiveSigns")
 
 type Rgb = Lib.Rgb
 
@@ -16,6 +17,16 @@ export type Trade = {
 }
 
 local Sign = {}
+
+-- The living sign of each trade: a colour of tools/look/palette.neon and a name from the letters of LiveSigns.
+local LIVE = {
+	cafe = { "amber", "MOKA" },
+	clothes = { "pink", "VELA" },
+	noodles = { "orange", "RAMU" },
+	electronics = { "cyanHot", "VOLT" },
+	flowers = { "lime", "LILA" },
+}
+local offered = 0
 
 -- Five kinds of shop. They take turns along a street, so that no two neighbours are alike.
 Sign.trades = {
@@ -99,13 +110,30 @@ function Sign.shop(
 	end
 	local a0, a1, top = mid - wide / 2, mid + wide / 2, low + 2.6
 	local alongZ = f.way[1] ~= 0
+	if full and wide >= 9 then
+		offered += 1
+		if offered % 2 == 1 then
+			local x, z = f.point(mid, 0.2)
+			local face = if alongZ
+				then (if f.way[1] > 0 then "+x" else "-x")
+				elseif f.way[2] > 0 then "+z"
+				else "-z"
+			local live = (LIVE :: any)[trade.kind]
+			LiveSigns.place(k, "shop", { face = face :: any, x = x, y = low + 1.5, z = z }, {
+				colour = live[1],
+				name = live[2],
+				pattern = if offered % 6 == 1 then "sequence" else "steady",
+			})
+			return
+		end
+	end
 	local board = box("UpperShops", "sign board", a0, a1, low, top, 0.35, 0.75, BOARD, STEEL)
 	if not board then
 		return
 	end
-	box("Glow", "sign rim", a0 - 0.12, a1 + 0.12, low - 0.16, low, 0.4, 0.86, trade.colour, Lib.GLOW)
+	box("UpperShops", "sign rim", a0 - 0.12, a1 + 0.12, low - 0.16, low, 0.4, 0.86, trade.colour, STEEL)
 	if full then
-		box("Glow", "sign rim", a0 - 0.12, a1 + 0.12, top, top + 0.16, 0.4, 0.86, trade.colour, Lib.GLOW)
+		box("UpperShops", "sign rim", a0 - 0.12, a1 + 0.12, top, top + 0.16, 0.4, 0.86, trade.colour, STEEL)
 		box(
 			"UpperShops",
 			"sign bracket",
@@ -124,8 +152,7 @@ function Sign.shop(
 			then (if f.way[1] > 0 then "Right" else "Left")
 			else (if f.way[2] > 0 then "Back" else "Front")],
 		CanvasSize = k.r.Vector2.new(math.floor(wide * 40), 104),
-		LightInfluence = 0,
-		Brightness = 1.6,
+		LightInfluence = 1,
 		MaxDistance = 320,
 	})
 	-- The picture, on the end of the board a reader comes to first: in voxels where one walks close, drawn on the
@@ -137,22 +164,12 @@ function Sign.shop(
 	local function along(u: number): number
 		return if flip then a0 + u else a1 - u
 	end
-	local group = "Glow"
-	if full and seed % 4 == 0 then
-		local x, z = f.point(mid, 0.8)
-		group = k.mover(
-			"sign",
-			k.CF.new(x, low + 1.3, z),
-			{ { "pulse", Dim = 0.35, Seconds = 2.4 + seed % 5 * 0.5 } },
-			{ range = 220, phase = seed * 0.7 }
-		)
-	end
 	local cell = 0.34
 	for n, b in trade.icon do
 		if full then
 			local u0, u1 = along(0.4 + b[1] * cell), along(0.4 + b[3] * cell)
 			box(
-				group,
+				"UpperShops",
 				"sign picture",
 				math.min(u0, u1),
 				math.max(u0, u1),
@@ -161,7 +178,7 @@ function Sign.shop(
 				0.75,
 				0.9 + n * 0.004,
 				trade.colour,
-				Lib.GLOW
+				STEEL
 			)
 		else
 			k.effect(gui, "Frame", {
