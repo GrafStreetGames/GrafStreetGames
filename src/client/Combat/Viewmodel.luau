@@ -412,13 +412,8 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 
 	-- Pose directly from replicated deadlines so cancellation and rollback undo the animation.
 	local reload = 1 - math.clamp((reloadEnd - now) / weapon.reloadTime, 0, 1)
-	local present, magOffset, reach, rack = Motion.reload(
-		reload,
-		weapon.name == "Beacon",
-		weapon.name == "Cadence",
-		ammo == 0,
-		rig.arms.mag.Position
-	)
+	local present, magOffset, reach, rack =
+		Motion.reload(reload, weapon.name == "Beacon", weapon.name == "Cadence", ammo == 0)
 	-- The recovery beat can outlast the server equip lock. Let input blend
 	-- it away, and use the true firing pose immediately on a confirmed shot.
 	local keys = profiles[weapon.name]
