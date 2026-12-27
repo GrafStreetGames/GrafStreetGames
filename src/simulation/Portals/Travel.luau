@@ -104,7 +104,10 @@ local function go(
 		* root.CFrame.Rotation
 	root.AssemblyLinearVelocity = velocity
 	-- Speed out of a portal is earned: movement must not brake it.
-	root:SetAttribute("MovePlain", false)
+	local humanoid = root.Parent and root.Parent:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		humanoid:SetAttribute("MovePlain", false)
+	end
 
 	portalState(root):SetAttribute("PortalExit", exit.part.Name)
 	portalState(root):SetAttribute("PortalExitUntil", time() + STALE_INPUT_TIME)

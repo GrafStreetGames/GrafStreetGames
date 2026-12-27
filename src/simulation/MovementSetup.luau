@@ -357,6 +357,8 @@ local function setupCharacter(player: Player, character: Model)
 
 		setupInputContext(player)
 		initializeRootAttributes(root)
+		humanoid:SetAttribute("MoveWallChain", 0)
+		humanoid:SetAttribute("MovePlain", false)
 		setupCharacterActuators(character, root, humanoid)
 
 		table.insert(

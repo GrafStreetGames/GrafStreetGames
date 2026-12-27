@@ -206,7 +206,7 @@ local function updateCamera(dt: number)
 	end
 	local motion = cameraMotion()
 	local aiming = weaponAttribute(root, "CombatADS") == true
-	local chainValue = root:GetAttribute("MoveWallChain")
+	local chainValue = weaponAttribute(root, "MoveWallChain")
 	local chain = if type(chainValue) == "number" then chainValue else 0
 	if state == "WallRun" or state == "WallJump" then
 		local extra = math.min(feel.Fov + feel.FovPerChain * chain, feel.FovMax)

@@ -194,7 +194,8 @@ local function follow(player: Player, root: BasePart, mine: boolean, dt: number)
 	local flat = Vector3.new(velocity.X, 0, velocity.Z)
 	local along = if flat.Magnitude > 1 then flat.Unit else Vector3.zero
 	local entered = state ~= runner.state or stateAt ~= runner.stateAt
-	local chainValue = root:GetAttribute("MoveWallChain")
+	local humanoid = root.Parent and root.Parent:FindFirstChildOfClass("Humanoid")
+	local chainValue = humanoid and humanoid:GetAttribute("MoveWallChain")
 	local chain = if type(chainValue) == "number" then chainValue else 0
 
 	-- A correction that takes the state back right away takes the effect with it.
