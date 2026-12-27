@@ -13,7 +13,7 @@ export type Trade = {
 	names: { string },
 	colour: Rgb, -- for Neon, which looks brighter than this
 	text: Rgb,
-	icon: { { number } }, -- boxes on a grid of 6 x 6: a0, y0, a1, y1
+	icon: { { number } }, -- boxes on a grid of 6 x 6: a0, y0, a1, y1, and a colour of its own as 3 more numbers
 }
 
 local Sign = {}
@@ -70,10 +70,14 @@ Sign.trades = {
 		text = { 130, 236, 244 },
 		icon = {
 			{ 1.2, 1.2, 4.8, 4.8 },
-			{ 2.4, 0, 3.6, 1.2 },
-			{ 2.4, 4.8, 3.6, 6 },
-			{ 0, 2.4, 1.2, 3.6 },
-			{ 4.8, 2.4, 6, 3.6 },
+			{ 1.7, 0, 2.5, 1.2 },
+			{ 3.5, 0, 4.3, 1.2 },
+			{ 1.7, 4.8, 2.5, 6 },
+			{ 3.5, 4.8, 4.3, 6 },
+			{ 0, 1.7, 1.2, 2.5 },
+			{ 0, 3.5, 1.2, 4.3 },
+			{ 4.8, 1.7, 6, 2.5 },
+			{ 4.8, 3.5, 6, 4.3 },
 		},
 	},
 	{
@@ -81,12 +85,17 @@ Sign.trades = {
 		names = { "LILA", "BLOOMA", "PETALO" },
 		colour = { 116, 180, 70 },
 		text = { 190, 244, 136 },
+		-- A flower: five coral petals round a yellow centre, a bent stem and one leaf.
 		icon = {
-			{ 2.3, 3.2, 3.7, 4.6 },
-			{ 0.9, 3.2, 2.3, 4.6 },
-			{ 3.7, 3.2, 5.1, 4.6 },
-			{ 2.3, 4.6, 3.7, 6 },
-			{ 2.6, 0, 3.4, 3.2 },
+			{ 2.35, 4.7, 3.65, 6, 244, 128, 112 },
+			{ 0.95, 3.7, 2.25, 5, 244, 128, 112 },
+			{ 3.75, 3.7, 5.05, 5, 244, 128, 112 },
+			{ 1.45, 2.05, 2.75, 3.35, 244, 128, 112 },
+			{ 3.25, 2.05, 4.55, 3.35, 244, 128, 112 },
+			{ 2.45, 3.5, 3.55, 4.6, 255, 216, 90 },
+			{ 2.75, 1.1, 3.25, 2.05 },
+			{ 3.1, 0, 3.6, 1.1 },
+			{ 3.6, 0.55, 4.85, 1.35 },
 		},
 	},
 } :: { Trade }
@@ -166,6 +175,7 @@ function Sign.shop(
 	end
 	local cell = 0.34
 	for n, b in trade.icon do
+		local own: Rgb? = if b[5] then { b[5], b[6], b[7] } else nil
 		if full then
 			local u0, u1 = along(0.4 + b[1] * cell), along(0.4 + b[3] * cell)
 			box(
@@ -177,14 +187,16 @@ function Sign.shop(
 				low + 0.28 + b[4] * cell,
 				0.75,
 				0.9 + n * 0.004,
-				trade.colour,
+				own or trade.colour,
 				STEEL
 			)
 		else
 			k.effect(gui, "Frame", {
 				Position = k.r.UDim2.fromScale((0.4 + b[1] * cell) / wide, 1 - (0.28 + b[4] * cell) / 2.6),
 				Size = k.r.UDim2.fromScale((b[3] - b[1]) * cell / wide, (b[4] - b[2]) * cell / 2.6),
-				BackgroundColor3 = k.C.fromRGB(trade.text[1], trade.text[2], trade.text[3]),
+				BackgroundColor3 = if own
+					then k.C.fromRGB(own[1], own[2], own[3])
+					else k.C.fromRGB(trade.text[1], trade.text[2], trade.text[3]),
 				BorderSizePixel = 0,
 			})
 		end

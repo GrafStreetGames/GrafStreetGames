@@ -336,8 +336,8 @@ function Rooms.build(k: Kit.Kit, room: Room, look: Look, seed: number)
 		for _, p in room.passages do
 			local r = if side == "back"
 				then rect(front, a0, a1, -deep - 0.3, -deep + 2.5)
-				elseif side == "low" then rect(front, a0 - 0.3, a0 + 2.5, -deep, 0)
-				else rect(front, a1 - 2.5, a1 + 0.3, -deep, 0)
+				elseif side == "low" then rect(front, a0 - 0.3, a0 + 2.5, -deep - 0.3, 0)
+				else rect(front, a1 - 2.5, a1 + 0.3, -deep - 0.3, 0)
 			if meets(r, p, 0) then
 				return true
 			end

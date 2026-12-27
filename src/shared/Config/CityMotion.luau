@@ -100,16 +100,31 @@ CityMotion.ambience = {
 	rate = 10, -- updates a second
 	wind = 9,
 	gustSeconds = 23,
-	cover = 0.55,
-	coverSwing = 0.08,
-	cloudSeconds = 240,
-	clock = 14.4,
-	clockSwing = 0.12,
-	sunSeconds = 600,
 	lampsPerUpdate = 30,
 	breath = 0.09, -- share of a lamp's brightness
 	breathSeconds = 9,
 }
+
+-- Stronger wind for what the map's pieces hang or grow, by the name of the moving group: a wider swing, and a quick
+-- rustle on top (a share of the swing). Baked values alone moved a crown by a sixth of a stud, which nobody saw.
+CityMotion.gust = {
+	tree = { swing = 2.6, rustle = 0.3 },
+	awning = { swing = 2.4, rustle = 0.35 },
+	banner = { swing = 2.6, rustle = 0.3 },
+	flag = { swing = 2.4, rustle = 0.45 },
+	vine = { swing = 1.7, rustle = 0.3 },
+} :: { [string]: { swing: number, rustle: number } }
+
+-- Screens with changing pictures: they change faster than baked, and a band of light runs across them.
+CityMotion.screens = {
+	pace = 0.45, -- of the baked seconds per picture
+	sheenSeconds = 2.6,
+	sheenWide = 0.18, -- share of the screen
+	sheenRange = 260,
+}
+
+-- Delivery drones on the lanes the bake found clear above the streets (City/Motion/Drones).
+CityMotion.drones = { range = 260, rotorSeconds = 0.22, bob = 0.35, near = 90 }
 
 -- States for `stage`, in seconds. All clients see the same state at the same time.
 CityMotion.cycles = {

@@ -13,6 +13,7 @@ local SLAT = { 176, 112, 64 }
 local COOL = { 40, 146, 164 }
 local WARM_WAY = { 196, 108, 40 }
 local DARK = { 60, 64, 82 }
+local FIN, DEEP = { 122, 130, 146 }, { 34, 37, 48 }
 
 return function(k: Kit.Kit)
 	local cos, sin, rad = math.cos, math.sin, math.rad
@@ -67,7 +68,7 @@ return function(k: Kit.Kit)
 		local d = Layout.radius(x, z)
 		return d > 22.6 and d < 47.6 and not cut(x, z) and "dark"
 	end, function(_, x0, z0, x1, z1)
-		k.box("PlazaFloor", "dark stone", x0, PLAZA, z0, x1, PLAZA + 0.05, z1, DARK, flat)
+		k.box("PlazaFloor", "dark stone", x0, PLAZA - 0.02, z0, x1, PLAZA + 0.05, z1, DARK, flat)
 	end)
 	-- A stepped stone edge round every basin, one stone along each open step.
 	for x = -59, 59, 2 do
@@ -213,36 +214,95 @@ return function(k: Kit.Kit)
 		k.light(lamp, rgb, 40, if i % 2 == 0 then 1.4 else 1.8, i == 0 or i == 3)
 	end
 
-	-- The plaza stairs are solid: panel ribs and a low light line break up their tall sides.
+	-- The plaza stairs are solid: a steel coping on each parapet and, on both of its faces, four bays of dark panel
+	-- between deep ribs, each with a light slot. Nothing on the inner face stands out more than a hand's width.
 	for _, deg in DIAGONALS do
 		local a = rad(deg)
 		local out, along = V.new(cos(a), 0, sin(a)), V.new(-sin(a), 0, cos(a))
 		local low = out * 28 + V.new(0, PLAZA, 0)
 		local top = low + out * 25 + V.new(0, 16, 0)
 		local run = CF.lookAt((low + top) / 2, top)
+		local long = (top - low).Magnitude
+		local bay = (long - 1) / 4
+		local thin = { material = "Metal", solid = false, shadow = false }
 		for _, s in { -1, 1 } do
-			part(
-				"Stairs",
-				"side light",
-				{ 0.15, 0.3, (top - low).Magnitude - 2 },
-				run * CF.new(s * 7.08, 1.2, 0),
-				{ 150, 104, 62 },
-				Palette.GLOW
-			)
+			part("Stairs", "coping", { 1.5, 0.5, long }, run * CF.new(s * 6.5, 3.65, 0), Palette.STEEL, thin)
+			-- Faces of the parapet, as offsets from the middle: outer (7) and inner (6).
+			for _, face in { { 7, 1, 0.45 }, { 6, -1, 0.2 } } do
+				local at, way, proud = face[1], face[2], face[3]
+				local function skin(name, deep, high, wide, y, z, rgb, options)
+					local x = s * (at + way * deep / 2)
+					part("Stairs", name, { deep, high, wide }, run * CF.new(x, y, z), rgb, options)
+				end
+				skin("panel rail", proud * 0.7, 0.45, long - 1, -2.1, 0, FIN, thin)
+				for n = 0, 3 do
+					local z = -long / 2 + 0.5 + bay * (n + 0.5)
+					skin("side panel", 0.12, 3.9, bay - 1.3, 0.55, z, DEEP, thin)
+					skin("panel lip", proud * 0.6, 0.3, bay - 1.3, 2.65, z, FIN, thin)
+					skin(
+						"slot",
+						0.18,
+						0.28,
+						bay - 2.8,
+						1.55,
+						z,
+						if n % 2 == 0 then { 190, 122, 62 } else COOL,
+						Palette.GLOW
+					)
+					for m = -1, 1 do
+						skin("vent", 0.2, 0.2, bay - 3.4, -0.2 + m * 0.55, z, Palette.STEEL, thin)
+					end
+				end
+				for n = 0, 4 do
+					local z = -long / 2 + 0.5 + bay * n
+					skin("side rib", proud, 5.4, 0.8, 0.35, z, Palette.STEEL, thin)
+				end
+			end
+			-- Below the parapet, on the solid flank of the steps.
 			for _, u in { 9, 13, 17, 21 } do
 				local high = u * 16 / 25 - 3
-				local at = low + out * u + along * (s * 6.2) + V.new(0, high / 2, 0)
+				local at = low + out * u + along * (s * 6.4) + V.new(0, high / 2, 0)
 				part(
 					"Stairs",
-					"side rib",
-					{ 0.4, high, 1 },
+					"side pier",
+					{ 0.8, high, 1.2 },
 					CF.lookAlong(at, out),
 					Palette.STEEL,
 					{ material = "Metal", solid = false }
 				)
 			end
-			local at = low + out * 17 + along * (s * 6.12) + V.new(0, 3, 0)
-			part("Stairs", "side band", { 0.2, 0.3, 14 }, CF.lookAlong(at, out), COOL, Palette.GLOW)
+			-- Between the piers, in the face of the steps (6 from the middle, inside the parapet's 7): a dark field set
+			-- with ribs, and a light slot under the parapet. Each field is as high as its low end allows.
+			local function flank(name, deep, u0, u1, y0, y1, rgb, options)
+				local at = low
+					+ out * ((u0 + u1) / 2)
+					+ along * (s * (6 + deep / 2))
+					+ V.new(0, (y0 + y1) / 2, 0)
+				part("Stairs", name, { deep, y1 - y0, u1 - u0 }, CF.lookAlong(at, out), rgb, options)
+			end
+			for n, span in { { 6.2, 8.6 }, { 9.4, 12.6 }, { 13.4, 16.6 }, { 17.4, 20.6 }, { 21.4, 24.6 } } do
+				local u0, u1 = span[1], span[2]
+				local high = u0 * 16 / 25 - 3.3
+				if high < 0.6 then
+					continue
+				end
+				flank("flank field", 0.12, u0, u1, 0.4, high, DEEP, thin)
+				for y = 1.3, high - 0.5, 1.6 do
+					flank("flank rib", 0.4, u0 + 0.2, u1 - 0.2, y, y + 0.4, Palette.STEEL, thin)
+				end
+				flank("flank sill", 0.55, u0, u1, 0, 0.4, FIN, thin)
+				flank("flank cap", 0.55, u0, u1, high, high + 0.35, FIN, thin)
+				flank(
+					"flank slot",
+					0.18,
+					u0 + 0.5,
+					u1 - 0.5,
+					high - 0.55,
+					high - 0.3,
+					if n % 2 == 0 then { 190, 122, 62 } else COOL,
+					Palette.GLOW
+				)
+			end
 		end
 	end
 
@@ -281,11 +341,25 @@ return function(k: Kit.Kit)
 			Palette.STEEL,
 			{ material = "Metal", solid = false }
 		)
+		-- The landing runs on in line with the flight until it meets the rim of the promenade, so that nobody stops dead
+		-- at the top: strips from the end of Play's landing to under the rim's lip.
+		for radial = 66, 70, 2 do
+			local reach = math.sqrt((Layout.R_RIM - 0.4) ^ 2 - radial ^ 2) + 0.6
+			local mid = out * (radial + 1) + along * ((44.5 + reach) / 2) + V.new(0, UP - 0.73, 0)
+			part(
+				"Stairs",
+				"flight head",
+				{ 2, 1.5, reach - 44.5 },
+				CF.lookAlong(mid, along),
+				Palette.STONE2,
+				{}
+			)
+		end
 		local function spot(radial: number, offset: number): { number }
 			local p = out * radial + along * offset
 			return { p.X, UP + 0.05, p.Z }
 		end
-		Rails.run(rails, { spot(66.4, 36.2), spot(66.4, 44.1), spot(83, 44.1) }, { to = "wall" })
-		Rails.run(rails, { spot(76.4, 35.9), spot(83, 35.9) }, { to = "wall" })
+		Rails.run(rails, { spot(66.4, 36.2), spot(66.4, 51) })
+		Rails.run(rails, { spot(76.4, 35.9), spot(83, 35.9) })
 	end
 end

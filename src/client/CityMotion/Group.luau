@@ -57,6 +57,7 @@ function Group.new(root: Instance)
 		slides = {} :: { [Instance]: boolean },
 		screens = {} :: { [Instance]: boolean },
 		level = 1,
+		gust = Config.gust[root.Name],
 		place = Vector3.zero,
 		links = {} :: { RBXScriptConnection },
 	}, Group)
@@ -164,7 +165,17 @@ function Group.move(self: Group, now: number, partList: { BasePart }, cframeList
 		elseif move.kind == "bob" then
 			change *= CFrame.new(0, Rules.wave(t, v.Seconds) * v.Studs, 0)
 		elseif move.kind == "sway" then
-			change *= CFrame.Angles(0, 0, math.rad(Rules.sway(t, v.Seconds) * v.Degrees))
+			local gust = self.gust
+			if gust then
+				local swing = Rules.sway(t, v.Seconds) + gust.rustle * Rules.wave(t, v.Seconds * 0.23)
+				change *= CFrame.Angles(
+					math.rad(gust.rustle * Rules.wave(t + 0.8, v.Seconds * 0.31) * v.Degrees),
+					0,
+					math.rad(swing * v.Degrees * gust.swing)
+				)
+			else
+				change *= CFrame.Angles(0, 0, math.rad(Rules.sway(t, v.Seconds) * v.Degrees))
+			end
 		elseif move.kind == "lift" then
 			change *= CFrame.new(0, Rules.lift(t, v.Seconds, v.Wait) * v.Studs, 0)
 		elseif move.kind == "drop" then
@@ -197,6 +208,34 @@ function Group.move(self: Group, now: number, partList: { BasePart }, cframeList
 		table.insert(partList, part)
 		table.insert(cframeList, whole * base)
 	end
+end
+
+-- A soft band of light that runs across a screen near the camera.
+local function sheen(screen: SurfaceGui, t: number, calm: boolean): number
+	local set = Config.screens
+	local part = screen.Adornee or screen.Parent
+	local camera = workspace.CurrentCamera
+	if calm or not camera or not part or not part:IsA("BasePart") then
+		return 0
+	end
+	if (part.Position - camera.CFrame.Position).Magnitude > set.sheenRange then
+		return 0
+	end
+	local band = screen:FindFirstChild("Sheen") :: Frame?
+	if not band then
+		local made = Instance.new("Frame")
+		made.Name = "Sheen"
+		made.BorderSizePixel = 0
+		made.BackgroundColor3 = Color3.fromRGB(235, 248, 255)
+		made.BackgroundTransparency = 0.72
+		made.Size = UDim2.fromScale(set.sheenWide, 1)
+		made.ZIndex = 10
+		made.Parent = screen
+		band = made
+	end
+	local share = (t / set.sheenSeconds) % 1
+	(band :: Frame).Position = UDim2.fromScale(share * (1 + set.sheenWide) - set.sheenWide, 0)
+	return 1
 end
 
 -- Brightness, sliding textures and pictures. Returns how many things it wrote.
@@ -262,8 +301,11 @@ function Group.glow(self: Group, now: number, calm: boolean): number
 					list[number] = picture
 				end
 			end
+			if screen:IsA("SurfaceGui") then
+				written += sheen(screen, t, calm)
+			end
 			if #list > 0 then
-				local shown = math.floor(t / pictures.Seconds) % #list + 1
+				local shown = math.floor(t / (pictures.Seconds * Config.screens.pace)) % #list + 1
 				for number, picture in list do
 					if picture.Visible ~= (number == shown) then
 						picture.Visible = number == shown

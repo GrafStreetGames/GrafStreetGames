@@ -1,6 +1,8 @@
 --!strict
--- The promenade floor: two stone tones in large fields, rings and fans that lead the eye to the middle, avenues with
--- drains, steel-framed grates lit from below, and rings around the two upper objectives.
+-- The promenade floor, one designed pattern: rings and radial bands round the plaza that run to the middle, a grid of
+-- darker bands over the streets with 5.5 stud slabs between them, a dark border along every facade, metal drains,
+-- thin light lines, grates lit from below and rings around the two upper objectives. Nothing starts or ends in open
+-- floor: every line runs from a band, ring or wall to another.
 local Kit = require("../../kit")
 local Layout = require("../../layout")
 local Lib = require("./Lib")
@@ -12,59 +14,63 @@ return function(k: Kit.Kit)
 	local box, part, curve, CF = k.box, k.part, k.curve, k.CF
 	local floorKind, rift, GRATE = Layout.floorKind, Layout.rift, Layout.GRATE
 
-	-- Warm pale stone everywhere. Where people walk and fight it is laid in fields of long slabs, turned from field
-	-- to field, in three close tones; farther out in broad bands.
+	-- Muted warm stone in three close tones, and a darker granite for bands and borders.
 	local TONES: { [string]: Lib.Rgb } = {
-		walk = { 216, 205, 184 },
-		a = { 198, 184, 161 },
-		b = { 177, 162, 139 },
-		c = { 213, 204, 185 },
-		ring = { 176, 152, 124 },
-		court = { 206, 184, 152 },
-		promenade = { 210, 197, 174 },
+		a = { 160, 150, 135 },
+		b = { 144, 135, 122 },
+		c = { 173, 163, 146 },
+		edge = { 110, 104, 98 },
+		seam = { 122, 115, 105 },
+		ring = { 146, 122, 100 },
+		court = { 164, 146, 122 },
+		promenade = { 164, 154, 138 },
 	}
-	local ORDER = { "a", "c", "a", "b" }
-	local FIELD = 48
-	local SHIFT = 4 -- so that no seam of the fields runs along the middle axes
-	local function fine(x: number, z: number): boolean
-		if Layout.radius(x, z) < 262 or Layout.court(x, z) < 70 then
-			return true
-		end
-		-- The ways to A, C and the bases, and the two side streets.
-		if math.abs(z) < 30 and math.abs(x) < 360 then
-			return true
-		end
-		if math.abs(x) < 30 and math.abs(z) < 360 then
-			return true
-		end
-		return math.abs(math.abs(x) - 250) < 16 and math.abs(z) < 340
+	-- Where the streets' grid of bands lies: 2 studs in every 24, the same in both halves of the map.
+	local PITCH, BAND, FIRST = 24, 2, 22
+	local function seam(v: number): boolean
+		return (math.abs(v) - FIRST) % PITCH < BAND
 	end
-	local function turned(x: number, z: number): boolean
-		return (math.floor((x - SHIFT) / FIELD) + math.floor((z - SHIFT) / FIELD)) % 2 == 0
+	local function walled(x: number, z: number, m: number): boolean
+		if Layout.hit(Layout.solidHigh, x, z, m) then
+			return true
+		end
+		for _, t in Layout.towers do
+			if Layout.inside(t.box, x, z, m) then
+				return true
+			end
+		end
+		return false
 	end
 	local function key(x: number, z: number): string?
 		local kind = floorKind(x, z)
-		if kind ~= "paving" then
+		if kind == "promenade" then
+			return if Layout.radius(x, z) < 90 then "edge" else kind
+		elseif kind ~= "paving" then
 			return kind
 		end
 		local court = Layout.court(x, z)
 		if court < 36 then
 			return if court > 25 then "ring" else "court"
 		end
-		if Layout.hit(Layout.solidHigh, x, z, 9) then
-			return "walk"
+		if walled(x, z, 6) then
+			return "edge"
 		end
-		for _, t in Layout.towers do
-			if Layout.inside(t.box, x, z, 9) then
-				return "walk"
-			end
+		local d = Layout.radius(x, z)
+		if d < 136 then
+			return "a"
+		elseif d < 171 then
+			return "c"
+		elseif d < 190 then
+			return "b"
 		end
-		if not fine(x, z) then
-			return if math.floor((x - SHIFT) / 24) % 2 == 0 then "a" else "c"
+		-- The avenues to the bases and to the two courts have one smooth lane.
+		if (math.abs(x) < 14 and math.abs(z) < 366) or (math.abs(z) < 14 and math.abs(x) < 352) then
+			return "b"
 		end
-		local i, j = math.floor((x - SHIFT) / FIELD), math.floor((z - SHIFT) / FIELD)
-		local across = if turned(x, z) then x - SHIFT - i * FIELD else z - SHIFT - j * FIELD
-		return ORDER[(math.floor(across / 8) + i * 3 + j) % 4 + 1]
+		if seam(x) or seam(z) then
+			return "seam"
+		end
+		return if ((math.abs(x) - FIRST) // PITCH + (math.abs(z) - FIRST) // PITCH) % 2 == 0 then "a" else "c"
 	end
 	k.cells(2, Layout.X0, Layout.Z0, Layout.NX, Layout.NZ, key, function(kind, x0, z0, x1, z1)
 		if kind == GRATE then
@@ -135,7 +141,7 @@ return function(k: Kit.Kit)
 				)
 			end
 		else
-			box("UpperFloor", kind, x0, UP - 1, z0, x1, UP, z1, TONES[kind], { material = "Limestone" })
+			box("UpperFloor", kind, x0, UP - 1, z0, x1, UP, z1, TONES[kind], { material = "Concrete" })
 		end
 	end)
 
@@ -170,44 +176,97 @@ return function(k: Kit.Kit)
 		)
 	end
 	ring("ring", 88.5, 0.8, 0.22, Lib.PLINTH, 7.5)
-	ring("ring", 95, 2.4, 0.2, Lib.PAVE_DARK, 7.5)
+	ring("ring", 95, 2.4, 0.2, { 112, 104, 96 }, 7.5)
 	ring("ring", 106.5, 1.2, 0.22, Lib.INLAY, 6)
-	ring("ring", 136, 3, 0.2, Lib.PAVE_DARK, 7.5)
-	ring("ring", 188, 4, 0.2, Lib.PAVE_DARK, 6)
+	ring("ring", 136, 3, 0.2, { 112, 104, 96 }, 7.5)
+	ring("ring", 188, 4, 0.2, { 112, 104, 96 }, 6)
 
-	-- Spokes of the fan: thin dark stone rays between the rings.
-	local function ray(a: number, r0: number, r1: number, wide: number, rgb: Lib.Rgb)
+	local JOINT: Lib.Rgb = { 118, 110, 99 }
+	local LINE: Lib.Rgb = { 150, 114, 70 } -- Neon set in the floor: dimmer than the lines on walls
+	local DRAIN: Lib.Rgb = { 70, 72, 76 }
+	-- A straight strip along a radius, in the stretches that have floor under them.
+	local function ray(
+		name: string,
+		a: number,
+		r0: number,
+		r1: number,
+		wide: number,
+		top: number,
+		rgb: Lib.Rgb
+	)
 		local q = rad(a)
-		for r = r0, r1, 3 do
-			if not solid(r * cos(q), r * sin(q)) then
-				return
+		local function emit(from: number, to: number)
+			if to - from > 4 then
+				local mid = (from + to) / 2
+				part(
+					"Inlays",
+					name,
+					{ to - from, 0.24, wide },
+					CF.new(mid * cos(q), UP - 0.12 + top, mid * sin(q)) * CF.Angles(0, -q, 0),
+					rgb,
+					Lib.DECOR
+				)
 			end
 		end
-		local mid = (r0 + r1) / 2
-		part(
+		local start: number? = nil
+		local r = r0
+		while true do
+			local x, z = r * cos(q), r * sin(q)
+			local ok = solid(x, z) and not rift(x, z)
+			if ok then
+				start = start or r
+			elseif start then
+				emit(start, r - 1.5)
+				start = nil
+			end
+			if r >= r1 then
+				break
+			end
+			r = math.min(r + 1.5, r1)
+		end
+		if start then
+			emit(start, r1)
+		end
+	end
+	-- Radial bands that run to the middle, from the rim to the outer ring.
+	for i = 0, 7 do
+		local a = i * 45 + 22.5
+		ray("radial band", a, 89, 190, 3.2, 0.147, Lib.PLINTH)
+		ray("radial drain", a, 89, 190, 0.6, 0.17, DRAIN)
+	end
+	-- Slab joints round the plaza: they end on the rings.
+	for i = 0, 71 do
+		ray("joint", i * 5 + 0.7, 96, 106, 0.25, 0.05, JOINT)
+		ray("joint", i * 5 + 3.2, 108, 135, 0.25, 0.05, JOINT)
+	end
+	for i = 0, 89 do
+		ray("joint", i * 4 + 1.3, 137, 170, 0.25, 0.05, JOINT)
+		ray("joint", i * 4 + 3.3, 173, 187, 0.25, 0.05, JOINT)
+	end
+	ring("joint ring", 122, 0.3, 0.07, JOINT, 5)
+	ring("joint ring", 180, 0.3, 0.07, JOINT, 4)
+	ring("drain", 110.5, 0.8, 0.18, DRAIN, 6)
+	ring("drain", 191.5, 0.8, 0.18, DRAIN, 5)
+	-- Thin lines of light set into the floor.
+	for _, spec in { { 97.5, 7.5 }, { 139, 5 } } do
+		curve(
 			"Inlays",
-			"ray",
-			{ r1 - r0, 0.24, wide },
-			CF.new(mid * cos(q), UP + 0.02, mid * sin(q)) * CF.Angles(0, -q, 0),
-			rgb,
-			Lib.DECOR
+			"light line",
+			spec[1] - 0.18,
+			spec[1] + 0.18,
+			UP - 0.1,
+			UP + 0.19,
+			0,
+			360,
+			spec[2],
+			LINE,
+			Lib.GLOW,
+			function(mid)
+				local x, z = spec[1] * cos(rad(mid)), spec[1] * sin(rad(mid))
+				return not solid(x, z) or rift(x, z)
+			end
 		)
 	end
-	for i = 0, 23 do
-		ray(i * 15 + 5, 89.5, 105.5, 0.7, Lib.PLINTH)
-	end
-	-- The outer plaza: long rays of a fan, alternately broad and fine, crossing two more rings.
-	for i = 0, 47 do
-		ray(
-			i * 7.5 + 3.75,
-			138.5,
-			185.5,
-			if i % 2 == 0 then 1.8 else 0.5,
-			if i % 2 == 0 then Lib.PAVE_DARK else Lib.INLAY
-		)
-	end
-	ring("ring", 153, 1.4, 0.21, Lib.INLAY, 7.5)
-	ring("ring", 171, 5, 0.19, Lib.STONE_WARM, 7.5)
 
 	-- A straight inlay along x or z, cut where the floor stops.
 	local function line(
@@ -225,12 +284,13 @@ return function(k: Kit.Kit)
 		local low = UP - (deep or 0.1 + top / 4)
 		local start: number? = nil
 		local s = from
-		while s <= to + 0.01 do
-			local ok = s < to and solid(if alongX then s + 2 else at, if alongX then at else s + 2)
+		while true do
+			local mid = math.min(s + 2, to - 0.1)
+			local ok = s < to - 0.01 and solid(if alongX then mid else at, if alongX then at else mid)
 			if ok then
 				start = start or s
 			elseif start then
-				if s - start > 6 then
+				if s - start > 4 then
 					if alongX then
 						box(
 							"Inlays",
@@ -261,149 +321,132 @@ return function(k: Kit.Kit)
 				end
 				start = nil
 			end
-			s += 4
+			if s >= to - 0.01 then
+				break
+			end
+			s = math.min(s + 4, to)
 		end
 	end
-	-- Avenues that run out from the plaza, with a tactile line in the middle and crossings.
+	-- Avenues that run out from the plaza: a border and a light line each side, closed by a dark band at the far end.
 	for _, s in { -1, 1 } do
 		for _, side in { -14, 14 } do
-			line(
-				"avenue edge",
-				false,
-				side,
-				math.min(s * 192, s * 366),
-				math.max(s * 192, s * 366),
-				1.26,
-				0.16,
-				Lib.INLAY
-			)
-			line(
-				"avenue edge",
-				true,
-				side,
-				math.min(s * 194, s * 370),
-				math.max(s * 194, s * 370),
-				1.26,
-				0.16,
-				Lib.INLAY
-			)
-		end
-		line(
-			"guide line",
-			false,
-			0,
-			math.min(s * 196, s * 364),
-			math.max(s * 196, s * 364),
-			0.6,
-			0.18,
-			{ 214, 170, 92 }
-		)
-		line(
-			"guide line",
-			true,
-			0,
-			math.min(s * 196, s * 370),
-			math.max(s * 196, s * 370),
-			0.6,
-			0.18,
-			{ 214, 170, 92 }
-		)
-		for i = -5, 5 do
-			box(
-				"Inlays",
-				"crossing",
-				i * 2.4 - 0.6,
-				UP - 0.1,
-				math.min(s * 222, s * 232),
-				i * 2.4 + 0.6,
-				UP + 0.14,
-				math.max(s * 222, s * 232),
-				Lib.EDGE,
-				Lib.DECOR
-			)
-		end
-		-- Bands across the long walks to the bases.
-		for _, z in { 262, 312, 356 } do
-			line("band", true, s * z, -62, 62, 2.4, 0.06, Lib.PAVE_DARK)
-		end
-		-- The forecourt of a base points at the middle.
-		for n = 0, 2 do
-			for _, q in { -1, 1 } do
-				part(
-					"Inlays",
-					"chevron",
-					{ 14, 0.24, 1.6 },
-					CF.new(q * 54 - 5.6, UP + 0.04, s * (340 + n * 8)) * CF.Angles(0, -s * 0.6, 0),
-					Lib.INLAY,
-					Lib.DECOR
+			local function run(alongX: boolean, far: number)
+				local from, to = math.min(s * 191, s * far), math.max(s * 191, s * far)
+				line("avenue edge", alongX, side, from, to, 1.3, 0.18, Lib.INLAY)
+				line(
+					"light line",
+					alongX,
+					side - math.sign(side) * 1.1,
+					from,
+					to,
+					0.25,
+					0.21,
+					LINE,
+					nil,
+					Lib.GLOW
 				)
-				part(
-					"Inlays",
-					"chevron",
-					{ 14, 0.24, 1.6 },
-					CF.new(q * 54 + 5.6, UP + 0.055, s * (340 + n * 8)) * CF.Angles(0, s * 0.6, 0),
-					Lib.INLAY,
-					Lib.DECOR
-				)
+			end
+			run(false, 366)
+			run(true, 352)
+		end
+		box(
+			"Inlays",
+			"end band",
+			-18,
+			UP - 0.1,
+			math.min(s * 364, s * 368),
+			18,
+			UP + 0.235,
+			math.max(s * 364, s * 368),
+			Lib.PLINTH,
+			Lib.DECOR
+		)
+		-- Cross joints of the lanes, from one border to the other.
+		for n = 0, 28 do
+			local v = 197.57 + n * 5.5
+			line("joint", true, s * v, -13.37, 13.37, 0.25, 0.05, JOINT)
+			if v < 348 then
+				line("joint", false, s * v, -13.37, 13.37, 0.25, 0.065, JOINT)
 			end
 		end
 	end
-
-	-- Thin joints of a slightly darker stone across the slabs of each field: 6 by 16.
-	local JOINT: Lib.Rgb = { 138, 124, 104 }
-	for i = math.floor(Layout.X0 / FIELD), math.floor(-Layout.X0 / FIELD) do
-		for j = math.floor(Layout.Z0 / FIELD), math.floor(-Layout.Z0 / FIELD) do
-			local x0, z0 = i * FIELD + SHIFT, j * FIELD + SHIFT
-			if not fine(x0 + FIELD / 2, z0 + FIELD / 2) then
+	-- Slab joints inside the squares of the grid, near where people fight: from band to band.
+	local function fine(x: number, z: number): boolean
+		return Layout.radius(x, z) < 262
+			or Layout.court(x, z) < 90
+			or math.abs(x) < 52
+			or math.abs(z) < 52
+			or math.abs(math.abs(x) - 250) < 24
+	end
+	for i = -18, 17 do
+		for j = -20, 19 do
+			local x0 = if i >= 0
+				then FIRST + BAND + i * PITCH
+				else -(FIRST + BAND + (-i - 1) * PITCH) - (PITCH - BAND)
+			local z0 = if j >= 0
+				then FIRST + BAND + j * PITCH
+				else -(FIRST + BAND + (-j - 1) * PITCH) - (PITCH - BAND)
+			local x1, z1 = x0 + PITCH - BAND, z0 + PITCH - BAND
+			local mx, mz = (x0 + x1) / 2, (z0 + z1) / 2
+			if not fine(mx, mz) or math.abs(mx) > 430 or math.abs(mz) > 470 then
 				continue
 			end
-			local alongX = turned(x0 + 1, z0 + 1)
-			for n = 0, 2 do
-				local at = (if alongX then z0 else x0) + n * 16 + 0.21
-				local from = if alongX then x0 else z0
-				line("joint", alongX, at, from + 0.13, from + FIELD + 0.13, 0.3, 0.045, JOINT, 0.31)
+			local ok = true
+			for _, p in { { x0, z0 }, { x1, z0 }, { x0, z1 }, { x1, z1 }, { mx, mz } } do
+				ok = ok and Layout.radius(p[1], p[2]) > 192 and Layout.court(p[1], p[2]) > 37
+			end
+			if not ok then
+				continue
+			end
+			for n = 1, 3 do
+				for m = 0, 1 do
+					local alongX = m == 0
+					local at = (if alongX then z0 else x0) + n * 5.5
+					local from, to = if alongX then x0 else z0, if alongX then x1 else z1
+					local px, pz = if alongX then mx else at, if alongX then at else mz
+					if not walled(px, pz, 6) then
+						line("joint", alongX, at, from + 0.04, to - 0.04, 0.25, 0.05 + m * 0.015, JOINT)
+					end
+				end
 			end
 		end
 	end
-	-- A darker course of granite along the buildings, and a bronze strip that closes it.
+	-- A metal drain where the dark border of each facade meets the paving.
 	for _, b in Layout.blocks do
 		if b.top <= UP then
 			continue
 		end
 		for _, f in Lib.faces(k, b.box) do
-			local x, z = f.point((f.from + f.to) / 2, 1.5)
-			if math.abs(f.at) > 436 or f.to - f.from < 12 or not solid(x, z) then
-				continue
+			local x, z = f.point((f.from + f.to) / 2, 6.4)
+			local ax, az = f.point(f.from + 3, 6.4)
+			local cx, cz = f.point(f.to - 3, 6.4)
+			if
+				math.abs(f.at) < 436
+				and f.to - f.from >= 16
+				and solid(x, z)
+				and solid(ax, az)
+				and solid(cx, cz)
+			then
+				f.box(
+					"Inlays",
+					"drain",
+					f.from + 0.2,
+					f.to - 0.2,
+					UP - 0.13,
+					UP + 0.145,
+					5.88,
+					6.73,
+					DRAIN,
+					{ material = "Metal", solid = false, shadow = false }
+				)
 			end
-			f.box(
-				"Inlays",
-				"edge course",
-				f.from + 0.31,
-				f.to - 0.31,
-				UP - 0.17,
-				UP + 0.1,
-				0.05,
-				2.6,
-				{ 170, 154, 130 },
-				{ material = "Limestone", solid = false, shadow = false }
-			)
-			f.box(
-				"Inlays",
-				"edge strip",
-				f.from + 0.54,
-				f.to - 0.54,
-				UP - 0.22,
-				UP + 0.245,
-				2.6,
-				3.07,
-				Lib.INLAY,
-				{ material = "Metal", solid = false, shadow = false }
-			)
 		end
 	end
-	-- The courts of A and C: a painted compass inside the rings, and long planted strips on the way in.
+	-- The courts of A and C: a painted compass inside the rings, in each court's own colours.
 	for _, s in { -1, 1 } do
 		local x = s * 384
+		local outer: Lib.Rgb = if s < 0 then { 96, 126, 90 } else { 150, 92, 68 }
+		local inner: Lib.Rgb = if s < 0 then { 164, 128, 74 } else { 62, 116, 122 }
 		local function disc(name: string, r: number, wide: number, top: number, rgb: Lib.Rgb)
 			for i = 0, 23 do
 				local q = rad(i * 15 + 7.5)
@@ -420,108 +463,20 @@ return function(k: Kit.Kit)
 				end
 			end
 		end
-		disc("court band", 28.4, 4.4, 0.035, { 178, 104, 76 })
-		disc("court band", 17.5, 2, 0.06, { 74, 134, 130 })
+		disc("court band", 28.4, 4.4, 0.035, outer)
+		disc("court band", 20, 2, 0.06, inner)
 		for i = 0, 7 do
 			local q = rad(i * 45)
 			local long = if i % 2 == 0 then 13 else 8
-			local r = 12 + long / 2
+			local r = 17 + long / 2
 			if solid(x + r * cos(q), r * sin(q)) then
 				part(
 					"Inlays",
 					"compass point",
 					{ long, 0.3, if i % 2 == 0 then 3.2 else 1.8 },
 					CF.new(x + r * cos(q), UP - 0.06 + i * 0.004, r * sin(q)) * CF.Angles(0, -q, 0),
-					if i % 2 == 0 then { 190, 140, 70 } else { 142, 124, 100 },
+					if i % 2 == 0 then inner else Lib.INLAY,
 					Lib.DECOR
-				)
-			end
-		end
-		for _, z in { -46, -24, 24, 46 } do
-			local from, to = math.min(s * 338, s * 362), math.max(s * 338, s * 362)
-			line(
-				"planted strip",
-				true,
-				z,
-				from,
-				to,
-				3.6,
-				0.07,
-				Lib.LEAF3,
-				0.14,
-				{ material = "Grass", solid = false, shadow = false }
-			)
-			line("planted kerb", true, z - 2.05, from, to, 0.5, 0.12, Lib.INLAY, 0.11)
-			line("planted kerb", true, z + 2.05, from, to, 0.5, 0.12, Lib.INLAY, 0.11)
-		end
-	end
-	-- The ways to A and C: two warm bands and arrows that point to the court.
-	for _, s in { -1, 1 } do
-		for _, side in { -7.5, 7.5 } do
-			line(
-				"way band",
-				true,
-				side,
-				math.min(s * 196, s * 348),
-				math.max(s * 196, s * 348),
-				2.2,
-				0.21,
-				{ 214, 170, 92 }
-			)
-		end
-		for n = 0, 6 do
-			local x = s * (204 + n * 22)
-			if solid(x, 0) then
-				for _, q in { -1, 1 } do
-					part(
-						"Inlays",
-						"way arrow",
-						{ 7, 0.24, 1.4 },
-						CF.new(x, UP + 0.13 + (q + 1) * 0.012, q * 2.4) * CF.Angles(0, s * q * 0.75, 0),
-						{ 228, 188, 108 },
-						Lib.DECOR
-					)
-				end
-			end
-		end
-	end
-
-	-- A planted edge marks where the pavement ends: grass set flush into the floor, with a drain beside it.
-	for _, b in Layout.blocks do
-		if b.top <= UP then
-			continue
-		end
-		for _, f in Lib.faces(k, b.box) do
-			if math.abs(f.at) > 330 or f.to - f.from < 24 then
-				continue
-			end
-			local x, z = f.point((f.from + f.to) / 2, 9.4)
-			local ax, az = f.point(f.from + 3, 9.4)
-			local cx, cz = f.point(f.to - 3, 9.4)
-			if solid(x, z) and solid(ax, az) and solid(cx, cz) then
-				f.box(
-					"Inlays",
-					"drain",
-					f.from + 2.57,
-					f.to - 2.57,
-					UP - 0.1,
-					UP + 0.08,
-					9.9,
-					10.4,
-					Lib.PLINTH,
-					Lib.DECOR
-				)
-				f.box(
-					"Inlays",
-					"planted edge",
-					f.from + 3.4,
-					f.to - 3.4,
-					UP - 0.12,
-					UP + 0.13,
-					8.4,
-					9.6,
-					Lib.LEAF3,
-					{ material = "Grass", solid = false, shadow = false }
 				)
 			end
 		end
@@ -577,7 +532,7 @@ return function(k: Kit.Kit)
 	-- Objectives A and C: rings in the floor that close in on the opening.
 	for _, s in { -1, 1 } do
 		local x = s * 384
-		for n, spec in { { 23, 0.7, { 214, 170, 92 } }, { 32.5, 2.2, Lib.PAVE_DARK } } do
+		for n, spec in { { 23, 0.7, { 214, 170, 92 } }, { 32.5, 2.2, { 112, 104, 96 } } } do
 			local r, wide = spec[1] :: number, spec[2] :: number
 			for i = 0, 23 do
 				local q = rad(i * 15 + 7.5)
