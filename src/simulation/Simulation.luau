@@ -17,7 +17,7 @@ function Simulation.Start()
 		return
 	end
 	started = true
-	require(script.Parent.Avatars)()
+	require(script.Parent.Avatars).start()
 
 	-- Order is part of the contract. A portal transforms the result of movement.
 	local groups: { Group } = {}

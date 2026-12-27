@@ -16,6 +16,19 @@ return function(pose)
 		}
 	end
 	return {
+		["sprint drives a longer stride and more torso rotation than walking"] = function()
+			local run = pose.body(sample("Sprint"))
+			local walk = pose.body(sample("Walk"))
+			assert(run.RightHip.LookVector.Y > walk.RightHip.LookVector.Y)
+			assert(math.abs(run.Waist.LookVector.X) > math.abs(walk.Waist.LookVector.X))
+		end,
+		["slides extend the leading leg and fold the other knee"] = function()
+			local s = sample("Slide")
+			s.cycles = 0
+			local slide = pose.body(s)
+			assert(slide.RightHip.LookVector.Y > 0.95)
+			assert(slide.LeftKnee.UpVector.Y < 0 and slide.RightKnee.UpVector.Y > 0.9)
+		end,
 		["observers at the same timestamp agree after skipping frames"] = function()
 			local s = sample("Walk")
 			local before = pose.body(s)

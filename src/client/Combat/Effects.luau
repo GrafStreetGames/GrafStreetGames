@@ -11,7 +11,11 @@ local Combat = require(ReplicatedStorage.Shared.Config.Combat)
 local PortalRegistry = require(ReplicatedStorage.Shared.PortalRegistry)
 local PortalShots = require(ReplicatedStorage.Shared.PortalShots)
 local Pose = require(ReplicatedStorage.Shared.AvatarPose)
+local RemoteBody = require(script.Parent.Parent.RemoteBody)
+local WeaponMotion = require(script.Parent.WeaponMotion)
 local avatar = require(ReplicatedStorage.Shared.Config.Avatar)
+local motionConfig = require(ReplicatedStorage.Shared.Config.WeaponMotion)
+local movement = require(ReplicatedStorage.Shared.Config.MovementConfig)
 type Weapon = Combat.Weapon
 type Projectile = Ballistics.Projectile
 local Sculta = require(script.Parent.Sculta)
@@ -22,6 +26,7 @@ local Effects = {}
 
 local MAX_DT = 0.25
 type Shooter = {
+	gait: typeof(WeaponMotion.new()),
 	root: BasePart,
 	weapon: Weapon,
 	container: Folder,
@@ -232,6 +237,7 @@ local function equip(root: BasePart, weapon: Weapon, device: AudioDeviceOutput, 
 		model = model,
 		muzzle = muzzle,
 		arms = arms,
+		gait = WeaponMotion.new(),
 		rightTarget = rightTarget,
 		leftTarget = leftTarget,
 		voice = voice,
@@ -606,7 +612,8 @@ local function observe(
 	torso: BasePart?,
 	camera: Camera,
 	device: AudioDeviceOutput,
-	muzzle: Vector3?
+	muzzle: Vector3?,
+	dt: number
 )
 	local state = shooters[player]
 	if
@@ -642,14 +649,43 @@ local function observe(
 		local firedAt = (weaponAttribute(root, "CombatNextFire") or 0) - 60 / weapon.rpm
 		local kick = if shot > 0 then 1 - (now - firedAt) / avatar.kickDuration else 0
 		local hold = Pose.hold(reload, drawing, kick, weaponAttribute(root, "CombatADS") == true)
-		state.model:PivotTo(lookAlong(torso.Position, facing) * CFrame.new(tuning.hold.grip) * hold)
+		local visible = torso.Parent and torso.Parent:FindFirstChild("VisibleAvatar")
+		local chest = visible and visible:FindFirstChild("UpperTorso")
+		local origin = if chest and chest:IsA("BasePart") then chest.Position else torso.Position
+		local frame = lookAlong(origin, facing)
+		local mode = (root:GetAttribute("MoveState") :: string?) or "Idle"
+		local normal = (root:GetAttribute("MoveRunNormal") :: Vector3?) or Vector3.zero
+		local speed = if mode == "Sprint"
+			then movement.SprintSpeed
+			elseif mode == "WallRun" then movement.WallRunSpeed
+			elseif mode == "Walk" then movement.WalkSpeed
+			else 0
+		local gait = WeaponMotion.step(
+			state.gait,
+			motionConfig,
+			dt,
+			mode,
+			speed,
+			root.AssemblyLinearVelocity.Y,
+			normal:Dot(frame.RightVector),
+			if weaponAttribute(root, "CombatADS") then 1 else 0,
+			math.clamp(math.max(drawing, reload, kick), 0, 1),
+			1
+		)
+		local sway = CFrame.new(gait.x, gait.y, gait.z)
+			* CFrame.Angles(math.rad(gait.pitch), math.rad(gait.yaw), math.rad(gait.roll))
+		state.model:PivotTo(frame * CFrame.new(tuning.hold.grip) * sway * hold)
 		muzzle = state.muzzle.WorldPosition
 		local grip = state.model.PrimaryPart
 		if grip then
+			RemoteBody.reach(player, "Right", grip.Position, frame)
 			if state.rightTarget then
 				state.rightTarget.WorldPosition = grip.Position
 			end
 			local support = grip:FindFirstChild("Support") :: Attachment?
+			if support then
+				RemoteBody.reach(player, "Left", support.WorldPosition, frame)
+			end
 			if state.leftTarget and support then
 				state.leftTarget.WorldPosition = support.WorldPosition
 			end
@@ -701,13 +737,14 @@ end
 
 -- `root` and `weapon` are this player's own, and nil while dead: the others are still drawn then.
 function Effects.update(root: BasePart?, weapon: Weapon?, muzzle: Vector3?, dt: number)
+	RemoteBody.update()
 	local camera = workspace.CurrentCamera
 	if not camera then
 		return
 	end
 	local device = audioOutput(camera)
 	if root and weapon then
-		observe(Players.LocalPlayer, root, weapon, nil, camera, device, muzzle)
+		observe(Players.LocalPlayer, root, weapon, nil, camera, device, muzzle, dt)
 	end
 	for _, player in Players:GetPlayers() do
 		local character = player.Character
@@ -721,7 +758,7 @@ function Effects.update(root: BasePart?, weapon: Weapon?, muzzle: Vector3?, dt: 
 		end
 		local equipped = Combat.Weapons[(weaponAttribute(other, "CombatWeapon") :: number?) or 0]
 		if equipped and ((other:GetAttribute("CombatHealth") :: number?) or 0) > 0 then
-			observe(player, other, equipped, torso, camera, device, nil)
+			observe(player, other, equipped, torso, camera, device, nil, dt)
 		end
 	end
 	updateTracers(dt, camera)
