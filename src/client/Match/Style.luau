@@ -47,7 +47,9 @@ end
 function Style.barY(viewport: Vector2): number
 	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
 	local right = viewport.X / 2 + 180 * Style.scale(viewport) -- half of the 360 wide bar
-	return if touch and right > viewport.X - Config.TopBar.corner then Config.TopBar.touchY else Config.TopBar.y
+	return if touch and right > viewport.X - Config.TopBar.corner
+		then Config.TopBar.touchY
+		else Config.TopBar.y
 end
 
 function Style.barOffset(viewport: Vector2): number
