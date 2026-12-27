@@ -54,11 +54,11 @@ The [greybox map](MAP.md) uses these. **Nobody has decided them.**
 - One point per held objective every 2 s, up to 600, with a 15 minute limit. Kills give no points. If both teams pass 600 at once, more points win (both show 600). Draws are possible: equal points when time runs out or at 600.
 - When the match starts, portals close and everyone respawns at their base (`ReloadAtLive`).
 - 30 s warm-up, 15 s end screen, then a clean reset: scores, objectives, numbers, portals and characters.
-- Respawn after 5 s at your own base. Protection for 3 s, ending at your first shot, portal trip or 70 studs from the spawn.
+- Respawn after 5 s at your own base. Protection for 3 s, ending at your first shot, gadget use, portal trip or 70 studs from the spawn.
 - A team two players ahead for 10 s gives up its next player to die.
 - A death within 8 s of being hit counts for that attacker.
 
-Interface for the death-screen menu: the match owns death, respawn time and a small card (`MatchDeathCard`, `DisplayOrder` 5, 420 x 72 at the bottom centre). The menu may read the player's `RespawnAt` (server time, 0 while alive) and `ReplicatedStorage.MatchState`'s `Phase`. The top centre of the screen belongs to the match bar. On touch the menu's button takes the top right corner; on a screen too narrow for both, the bar starts 80 down (`TopBar.touchY`).
+Interface for the death-screen menu: the match owns death, respawn time and a small card (`MatchDeathCard`, `DisplayOrder` 5, 420 x 72 at the bottom centre). The menu may read the player's `RespawnAt` (server time, 0 while alive) and `ReplicatedStorage.MatchState`'s `Phase`. The top centre of the screen belongs to the match bar. On touch the menu's button takes the top right corner; on a screen too narrow for both, the bar starts 80 down (`TopBar.touchY`). The loadout menu fits itself above the card (on a short screen without its large preview), and the desktop loadout button moves up over it.
 
 **Server size:** 15 v 15 needs a maximum of 30 players in the published place's settings. It is not set yet (a local place reports 12), and only a person with access to the experience can change it.
 

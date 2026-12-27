@@ -143,4 +143,28 @@ function LoadoutInfo.swapClosed(
 	return (deadline > 0 and now > deadline) or walked > limit or shots > 0 or hurts > 0
 end
 
+-- The menu's design sizes. `short` is the compact one without the big preview.
+LoadoutInfo.Menu = {
+	wide = Vector2.new(960, 544),
+	compact = Vector2.new(660, 290),
+	short = Vector2.new(660, 224),
+}
+local COMPACT_BELOW = 0.8
+local MAX_SCALE = 1.4
+
+-- Which layout fits a screen of `size` whose bottom `reserved` pixels are taken, and at what scale.
+-- The panel is centred in what is left.
+function LoadoutInfo.menuFit(size: Vector2, reserved: number): (boolean, boolean, number)
+	local designs = LoadoutInfo.Menu
+	local height = size.Y - reserved
+	local wide = math.min(size.X / (designs.wide.X + 24), height / (designs.wide.Y + 16))
+	if wide >= COMPACT_BELOW then
+		return false, false, math.min(MAX_SCALE, wide)
+	end
+	-- Shrinking the compact panel above the card would make its buttons too small to touch.
+	local short = reserved > 0 and height < designs.compact.Y + 8
+	local design = if short then designs.short else designs.compact
+	return true, short, math.min(MAX_SCALE, size.X / (design.X + 12), height / (design.Y + 8))
+end
+
 return LoadoutInfo

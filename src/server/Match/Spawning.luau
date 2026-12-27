@@ -204,7 +204,7 @@ local function isDead(character: Model, life: Life): boolean
 	return humanoid.Health <= 0 or (root ~= nil and root:GetAttribute("CombatHealth") == 0)
 end
 
--- Protection ends with the first shot or portal trip, far from the spawn, or after its time.
+-- Protection ends with the first shot, gadget or portal trip, far from the spawn, or after its time.
 local function stepProtection(character: Model, life: Life, now: number)
 	if not character:FindFirstChildOfClass("ForceField") then
 		return
@@ -215,11 +215,13 @@ local function stepProtection(character: Model, life: Life, now: number)
 		return
 	end
 	local shots = humanoid:GetAttribute("CombatShot")
+	local gadgets = character:GetAttribute("GadgetUses") -- starts empty on each new body
 	local trips = PortalState(root):GetAttribute("PortalTrips")
 	local spawnPosition = life.spawnPosition or root.Position
 	life.spawnPosition = spawnPosition
 	if
 		(type(shots) == "number" and shots > life.shots)
+		or (type(gadgets) == "number" and gadgets > 0)
 		or (type(trips) == "number" and trips > life.trips)
 		or (root.Position - spawnPosition).Magnitude > Config.Protection.distance
 		or now - life.spawnedAt >= Config.Protection.seconds

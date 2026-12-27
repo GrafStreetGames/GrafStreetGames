@@ -4,7 +4,9 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
 
+local DeathCard = require(script.Parent.Parent.Match.DeathCard)
 local Menu = require(script.Parent.Menu)
 
 local player = Players.LocalPlayer
@@ -98,6 +100,10 @@ pendingLine.Text = ""
 pendingLine.Parent = hint
 hint.Parent = player:WaitForChild("PlayerGui")
 
+-- How far the button sits above the bottom edge. It moves up over the death card.
+local HINT_BOTTOM = 72
+local raised = HINT_BOTTOM
+
 local function relabel()
 	local input = UserInputService.PreferredInput
 	if input == Enum.PreferredInput.Touch then
@@ -112,9 +118,9 @@ local function relabel()
 		-- Clear of the jetpack gauge in the same corner.
 		open.Size = UDim2.fromOffset(196, 44)
 		open.AnchorPoint = Vector2.new(0, 1)
-		open.Position = UDim2.new(0, 16, 1, -72)
+		open.Position = UDim2.new(0, 16, 1, -raised)
 		pendingLine.AnchorPoint = Vector2.new(0, 1)
-		pendingLine.Position = UDim2.new(0, 16, 1, -120)
+		pendingLine.Position = UDim2.new(0, 16, 1, -raised - 48)
 		pendingLine.TextXAlignment = Enum.TextXAlignment.Left
 	end
 	open.Text = if input == Enum.PreferredInput.KeyboardAndMouse
@@ -201,6 +207,17 @@ end
 RunService:BindToRenderStep("LoadoutMenu", Enum.RenderPriority.Camera.Value + 3, function(dt: number)
 	Menu.pump(os.clock())
 	hush()
+	local camera = Workspace.CurrentCamera
+	local at = player:GetAttribute("RespawnAt")
+	local bottom = if camera
+			and type(at) == "number"
+			and at > 0
+		then math.max(HINT_BOTTOM, DeathCard.space(camera.ViewportSize))
+		else HINT_BOTTOM
+	if bottom ~= raised then
+		raised = bottom
+		relabel()
+	end
 	if Menu.isOpen() then
 		UserInputService.MouseIconEnabled = true
 		Menu.step(dt)

@@ -41,6 +41,7 @@ local function load(path: string): any
 		Players = { PlayerRemoving = removing },
 	}
 	local environment = {
+		Vector2 = roblox.Vector2,
 		Vector3 = roblox.Vector3,
 		os = {
 			clock = function()
@@ -295,6 +296,7 @@ end
 
 local present: () -> ()
 local resolved: any = {}
+local blamed: any = nil
 local grenadeAt: any = nil
 local now = 0
 local people: { any } = {}
@@ -336,8 +338,8 @@ local parts: { [string]: any } = {
 		end,
 	},
 	Health = {
-		resolve = function(_, _, hits: any)
-			resolved = hits
+		resolve = function(_, _, hits: any, _, weaponName: any)
+			resolved, blamed = hits, weaponName
 		end,
 	},
 	Models = {
@@ -441,6 +443,7 @@ end
 
 local drop = Vector3.new(0, -1, 0)
 assert(select(2, throw(Vector3.new(0, 2, -1.5), drop)), "in the open the blast reaches")
+assert(blamed == "Burst", "the blast is credited to the gadget")
 
 victimBody:SetAttribute("LoadoutGadget", "Barrier")
 Gadgets.step(victim, victimBody, victimRoot, { Position = victimRoot.Position }, true, Vector3.zAxis, now)

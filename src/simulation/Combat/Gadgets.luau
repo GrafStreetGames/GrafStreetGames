@@ -195,7 +195,7 @@ local function explode(grenade: Grenade, now: number)
 			direction = if distance > 0.01 then -offset.Unit else Vector3.yAxis,
 		}
 	end
-	Health.resolve(grenade.player, grenade.root, hits, now)
+	Health.resolve(grenade.player, grenade.root, hits, now, "Burst")
 end
 
 -- Server only, inside the simulation step.

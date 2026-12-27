@@ -5,10 +5,12 @@ local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
 
 local Combat = require(ReplicatedStorage.Shared.Config.Combat)
 local CombatLoadout = require(ReplicatedStorage.Simulation.Combat.Loadout)
 local Config = require(ReplicatedStorage.Shared.Config.Loadout)
+local DeathCard = require(script.Parent.Parent.Match.DeathCard)
 local LoadoutInfo = require(ReplicatedStorage.Shared.LoadoutInfo)
 local Preview = require(script.Parent.Preview)
 
@@ -21,11 +23,6 @@ local muted = Color3.fromRGB(177, 197, 209)
 local mint = Color3.fromRGB(84, 242, 206)
 local grey = Color3.fromRGB(48, 58, 70)
 
--- Design sizes. Screens too small for the wide one get the compact one.
-local WIDE = Vector2.new(960, 544)
-local COMPACT = Vector2.new(660, 290)
-local COMPACT_BELOW = 0.8
-local MAX_SCALE = 1.4
 local SWING_SPEED = 0.7
 local RESEND_AFTER = 0.5
 local SEND_GAP = 0.3
@@ -209,6 +206,7 @@ local cards: { Card } = {}
 local spinning: Preview.Preview? = nil
 local clock = 0
 local compact = false
+local shortened = false
 local connections: { RBXScriptConnection } = {}
 
 -- What the server has for the next spawn.
@@ -477,15 +475,17 @@ local function showSlot(slot: SlotName)
 	focus()
 end
 
-local function layout(small: boolean)
-	compact = small
-	local design = if small then COMPACT else WIDE
+local function layout(small: boolean, short: boolean)
+	compact, shortened = small, short
+	local designs = LoadoutInfo.Menu
+	local design = if short then designs.short elseif small then designs.compact else designs.wide
 	panel.Size = UDim2.fromOffset(design.X, design.Y)
 	heading.Visible = not small
 	line.Visible = not small
 	stats.Visible = not small
 	tags.Visible = not small
 	standard.Visible = not small
+	viewport.Visible = not short
 	if small then
 		for index, slot in slots do
 			place(tabs[slot], 12 + (index - 1) * 224, 4, 216, 48)
@@ -500,6 +500,16 @@ local function layout(small: boolean)
 		place(grid, 12, 144, 636, 82)
 		place(status, 12, 232, 320, 48)
 		place(commit, 348, 232, 300, 48)
+		headline.TextSize = 16
+		if short then
+			-- One line of words over the cards, which keep their own pictures.
+			place(title, 12, 56, 150, 28)
+			place(headline, 170, 56, 478, 28)
+			headline.TextSize = 13
+			place(grid, 12, 86, 636, 82)
+			place(status, 12, 172, 320, 48)
+			place(commit, 348, 172, 300, 48)
+		end
 	else
 		place(heading, 24, 12, 140, 44)
 		for index, slot in slots do
@@ -553,16 +563,21 @@ local function fit()
 	if size.X <= 0 then
 		return
 	end
-	local wide = math.min(size.X / (WIDE.X + 24), size.Y / (WIDE.Y + 16))
-	local small = wide < COMPACT_BELOW
-	if not laidOut or small ~= compact then
+	-- While dead, the match's death card keeps the bottom of the screen.
+	local camera = Workspace.CurrentCamera
+	local at = player:GetAttribute("RespawnAt")
+	local reserved = if camera
+			and type(at) == "number"
+			and at > 0
+		then DeathCard.space(camera.ViewportSize)
+		else 0
+	local small, short, factor = LoadoutInfo.menuFit(size, reserved)
+	if not laidOut or small ~= compact or short ~= shortened then
 		laidOut = true
-		layout(small)
+		layout(small, short)
 	end
-	scale.Scale = math.min(
-		MAX_SCALE,
-		if small then math.min(size.X / (COMPACT.X + 12), size.Y / (COMPACT.Y + 8)) else wide
-	)
+	scale.Scale = factor
+	panel.Position = UDim2.new(0.5, 0, 0.5, -reserved / 2)
 end
 
 function Menu.open()
