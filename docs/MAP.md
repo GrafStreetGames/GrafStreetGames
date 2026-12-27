@@ -80,6 +80,10 @@ The test range of the combat lane only appears in a place with no parts, so it s
 
 ## Known issues
 
+- **Shuttle undersides take no portal.** The portal code accepts only faces within 15 degrees of upright (`MaxWallTilt`). Tried on all four shuttle panels: refused. Portals lane.
+- **A portal does not ride a moving wall.** Tried with a test part: the portal stayed where it was placed after the wall moved 30 studs, and walking into the empty spot still teleported. Shuttle portals need the portals lane to attach a portal to the part it is on, and to remove it when that part goes.
+- **Portals can go on any upright wall**, not only on gates, until `RequireMarkedWalls` is true. All 24 gate panels accept a portal with that rule on (checked by calling the placement code with it), so the map is ready. Portals lane.
+
 - **Gates 7 and 8 look into the base doorways.** From gate 7 both doors of the north base are in clear sight 68 studs away, and from gate 8 both south doors at 49 (rays against collidable parts). The spawn pads stay hidden behind the lobby wall. Left for the layout work.
 - The south reaches B about 1.5 s sooner than the north, the open ground around the terraces is exposed, and under-layer sight lines are long (earlier review, not re-measured here).
 - Spawns are neutral with no protection time, so either side can appear in either base.
