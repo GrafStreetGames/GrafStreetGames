@@ -73,7 +73,9 @@ local function writeAttrIfChanged(root: BasePart, name: string, value: any)
 	end
 end
 
-local function readSnapshot(root: BasePart, now: number): Snapshot
+-- The root's predicted attribute budget is full, so newer movement state lives on the Humanoid.
+local function readSnapshot(root: BasePart, humanoid: Humanoid, now: number): Snapshot
+	local chain = humanoid:GetAttribute("MoveWallChain")
 	return {
 		State = readStringAttr(root, "MoveState", "Airborne"),
 		StateAt = readNumberAttr(root, "MoveStateAt", now),
@@ -94,12 +96,18 @@ local function readSnapshot(root: BasePart, now: number): Snapshot
 		WallSeenUntil = readNumberAttr(root, "MoveWallSeenUntil", -1),
 		MantleTarget = readVectorAttr(root, "MoveMantleTarget"),
 		MantleReadyAt = readNumberAttr(root, "MoveMantleReadyAt", 0),
-		WallChain = readNumberAttr(root, "MoveWallChain", 0),
-		Plain = readBoolAttr(root, "MovePlain", false),
+		WallChain = if type(chain) == "number" then chain else 0,
+		Plain = humanoid:GetAttribute("MovePlain") == true,
 	}
 end
 
-local function writeSnapshot(root: BasePart, snapshot: Snapshot)
+local function writeSnapshot(root: BasePart, humanoid: Humanoid, snapshot: Snapshot)
+	if humanoid:GetAttribute("MoveWallChain") ~= (snapshot.WallChain or 0) then
+		humanoid:SetAttribute("MoveWallChain", snapshot.WallChain or 0)
+	end
+	if humanoid:GetAttribute("MovePlain") ~= (snapshot.Plain == true) then
+		humanoid:SetAttribute("MovePlain", snapshot.Plain == true)
+	end
 	writeAttrIfChanged(root, "MoveState", snapshot.State)
 	writeAttrIfChanged(root, "MoveStateAt", snapshot.StateAt)
 	writeAttrIfChanged(root, "MovePrevButtons", snapshot.PrevButtons)
@@ -119,8 +127,6 @@ local function writeSnapshot(root: BasePart, snapshot: Snapshot)
 	writeAttrIfChanged(root, "MoveWallSeenUntil", snapshot.WallSeenUntil)
 	writeAttrIfChanged(root, "MoveMantleTarget", snapshot.MantleTarget)
 	writeAttrIfChanged(root, "MoveMantleReadyAt", snapshot.MantleReadyAt)
-	writeAttrIfChanged(root, "MoveWallChain", snapshot.WallChain or 0)
-	writeAttrIfChanged(root, "MovePlain", snapshot.Plain == true)
 end
 
 local function readInput(player: Player): (Vector3, number, boolean, boolean)
@@ -315,7 +321,7 @@ local function stepPlayer(player: Player, now: number, dt: number)
 		return
 	end
 
-	local previous = readSnapshot(root, now)
+	local previous = readSnapshot(root, humanoid, now)
 	local params = makeProbeParams(character)
 	local rootToSole = getHipHeight(humanoid) + root.Size.Y * 0.5
 	local grounded, normal = probeFloor(root, rootToSole, velocity, previous.WasGrounded, params)
@@ -369,7 +375,7 @@ local function stepPlayer(player: Player, now: number, dt: number)
 		passiveTangentAccel = passiveTangentAccel,
 	}, config)
 
-	writeSnapshot(root, result.next)
+	writeSnapshot(root, humanoid, result.next)
 	-- Camera and projectile origin use the same predicted eye height through slide transitions.
 	local drop = readNumberAttr(root, "MoveEyeDrop", 0)
 	local target = if result.next.State == "Slide" then config.SlideCameraDrop else 0
