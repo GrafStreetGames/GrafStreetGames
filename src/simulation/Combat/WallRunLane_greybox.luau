@@ -57,7 +57,7 @@ function Lane.build(parent: Instance)
 		block(
 			lane,
 			"GapStep",
-			Vector3.new(164, step, -2 + (3 - step) * 4),
+			Vector3.new(164, step, -2 + (2 - step) * 4),
 			Vector3.new(16, step * 2, 4),
 			slate
 		)

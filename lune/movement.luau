@@ -78,7 +78,7 @@ for _, hz in { 30, 60, 120 } do
 	local land = run({ buttons = 1, now = 10.08 }, buffered.next)
 	assert(land.kick.Y == 50 and land.next.BufferUntil < 0)
 	assert(run({ buttons = 1, now = 10.6 }, land.next).kick.Y == 0, "held repeat")
-	assert(near(run({ air = true, wish = V(1, 0, 0) }).accel.X, config.AirAccel))
+	assert(near(run({ air = true, wish = V(1, 0, 0) }).accel.X, 56))
 
 	-- Exact coyote deadline is inclusive; strictly past disarms jump availability.
 	local leftAt10 = run({ air = true, now = 10 }, run({ now = 9.9 }).next)
@@ -645,7 +645,7 @@ for _, hz in { 30, 60, 120 } do
 		"held Space engages at deadline"
 	)
 	assert(
-		start.kick == zero and near(start.accel.X, config.AirAccel) and near(start.accel.Y + gravity.Y, 270),
+		start.kick == zero and near(start.accel.X, 56) and near(start.accel.Y + gravity.Y, 270),
 		"powered steering"
 	)
 	local released = run({ air = true, now = 10.14 + dt }, start.next)
