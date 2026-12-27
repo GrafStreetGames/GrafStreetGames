@@ -14,7 +14,8 @@ return function(k: Kit.Kit)
 		Layout.BRIDGES,
 		Layout.STAIRS8,
 		Layout.DIAGONALS
-	local STONE2, EDGE = Palette.STONE2, Palette.EDGE
+	-- Treads as dark as the paving (Upper/Tone); parapets and stair sides stay pale.
+	local STONE2, EDGE = { 160, 155, 144 }, Palette.EDGE
 	local part, box, stair, V, CF = k.part, k.box, k.stair, k.V, k.CF
 	for _, s in stairs do
 		stair(s.name, s.low, s.way, 0, UP, 56, s.wide, STONE2, EDGE, false)

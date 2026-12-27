@@ -8,6 +8,8 @@ local Rails = require("../../../look/rails")
 
 local WOOD = { 150, 106, 70 }
 local WARM_LINE = { 190, 138, 82 }
+-- The paving of the ring: darker than the pale rims round it, lighter than any wall.
+local PAVE, PAVE_FAN = { 164, 156, 142 }, { 146, 140, 130 }
 
 return function(k: Kit.Kit)
 	local cos, sin, rad, abs = math.cos, math.sin, math.rad, math.abs
@@ -19,7 +21,7 @@ return function(k: Kit.Kit)
 		Layout.DIAGONALS,
 		Layout.radius,
 		Layout.near
-	local STONE, STONE2, EDGE, STEEL = Palette.STONE, Palette.STONE2, Palette.EDGE, Palette.STEEL
+	local EDGE, STEEL = Palette.EDGE, Palette.STEEL
 	local box, cells, curve, part, CF = k.box, k.cells, k.curve, k.part, k.CF
 	local decor = { solid = false, shadow = false }
 
@@ -48,7 +50,7 @@ return function(k: Kit.Kit)
 			x1,
 			RING,
 			z1,
-			if kind == "fan" then STONE2 else STONE,
+			if kind == "fan" then PAVE_FAN else PAVE,
 			{}
 		)
 	end)
