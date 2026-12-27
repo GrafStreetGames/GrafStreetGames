@@ -17,6 +17,20 @@ return function(k: Kit.Kit)
 		trees += 1
 		local w = if small then 2 else 3.5
 		box("Green", "planter", x - w, y, z - w, x + w, y + 1.6, z + w, Lib.STONE)
+		if y == UP then
+			box(
+				"Green",
+				"tree grate",
+				x - w - 1.7,
+				y - 0.26,
+				z - w - 1.7,
+				x + w + 1.7,
+				y + 0.27,
+				z + w + 1.7,
+				{ 104, 92, 78 },
+				{ material = "DiamondPlate", solid = false, shadow = false }
+			)
+		end
 		box(
 			"Green",
 			"seat",

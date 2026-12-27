@@ -37,7 +37,7 @@ return function(k: Kit.Kit)
 		local way = spot.way
 		if way then
 			local n = V.new(way[1], 0, way[2])
-			lamp(CF.lookAlong(V.new(x, y, z) - n * 1.9, n), colour, 56, 3.8, if i % 3 == 0 then y - 3 else 0)
+			lamp(CF.lookAlong(V.new(x, y, z) - n * 1.9, n), colour, 56, 3.8, if i % 3 ~= 1 then y - 3 else 0)
 		else
 			box(
 				"Lamps",
@@ -55,7 +55,7 @@ return function(k: Kit.Kit)
 			local lens =
 				box("Glow", "lens", x - 1.3, y - 0.3, z - 1.3, x + 1.3, y + 0.1, z + 1.3, colour[2], GLOW)
 			Shared.down(k, lens, colour[1], 60, 4.5, 164)
-			if i % 3 == 0 then
+			if i % 3 ~= 1 then
 				Shared.shaft(k, lens, V.new(x, y - 0.3, z), V.new(x, 0, z), 2.6, 14, colour[1], 0.88)
 			end
 		end

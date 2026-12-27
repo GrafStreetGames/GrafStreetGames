@@ -1,11 +1,12 @@
 --!strict
 -- The under layer of the city in play.
 return {
-	-- Terrain water on the parts the bake tags "CityPuddle". `rise` is the surface above the floor, `depth` how far the
-	-- water block reaches down: thinner than every floor slab, so that nothing hangs out below.
+	-- Terrain water on the parts the bake tags "CityPuddle", each the bed of a basin cut out of the floor. `rise` is the
+	-- surface above the bed, `depth` how far the water block reaches down: one whole terrain voxel, because a
+	-- shallower fill is drawn under the bed and cannot be seen.
 	puddles = {
 		tag = "CityPuddle",
-		rise = 0.2,
-		depth = 1.8,
+		rise = 0.45,
+		depth = 4,
 	},
 }

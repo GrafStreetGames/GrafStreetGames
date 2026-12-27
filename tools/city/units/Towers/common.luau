@@ -99,36 +99,49 @@ function Common.footLight(k: Kit.Kit, t: Layout.Tower, rgb: Rgb)
 	end
 end
 
--- The lit cells of a picture as few rectangles: a run that repeats in the rows below is one box. `emit` gets the
--- first column, the column after the last, the first row and the row after the last, all counted from 0.
-function Common.blocks(rows: { string }, emit: (number, number, number, number) -> ())
-	local used: { [string]: boolean } = {}
-	for r, text in rows do
-		local at = 1
-		while true do
-			local a, b = string.find(text, "#+", at)
-			if not a or not b then
-				break
-			end
-			at = b + 1
-			if used[`{r} {a} {b}`] then
-				continue
-			end
-			local last = r
-			while rows[last + 1] do
-				local below = rows[last + 1]
-				if
-					string.sub(below, a, b) ~= string.sub(text, a, b)
-					or string.sub(below, a - 1, a - 1) == "#" and a > 1
-					or string.sub(below, b + 1, b + 1) == "#"
-				then
-					break
-				end
-				last += 1
-				used[`{last} {a} {b}`] = true
-			end
-			emit(a - 1, b, r - 1, last)
+-- The cells of a picture that hold `of`, as few rectangles that do not overlap: the largest one first. `emit` gets
+-- the first column, the column after the last, the first row and the row after the last, all counted from 0.
+function Common.blocks(rows: { string }, emit: (number, number, number, number) -> (), of: string?)
+	local want = of or "#"
+	local high, wide = #rows, #rows[1]
+	local free: { boolean } = table.create(high * wide, false)
+	for r = 0, high - 1 do
+		for c = 0, wide - 1 do
+			free[r * wide + c + 1] = string.sub(rows[r + 1], c + 1, c + 1) == want
 		end
+	end
+	while true do
+		local area, a, b, first, last = 0, 0, 0, 0, 0
+		local tall = table.create(wide, 0)
+		for r = 0, high - 1 do
+			for c = 0, wide - 1 do
+				tall[c + 1] = if free[r * wide + c + 1] then tall[c + 1] + 1 else 0
+			end
+			for c = 0, wide - 1 do
+				local least = tall[c + 1]
+				local to = c
+				while least > 0 do
+					local size = least * (to - c + 1)
+					if size > area then
+						area, a, b, first, last = size, c, to + 1, r - least + 1, r + 1
+					end
+					to += 1
+					if to >= wide then
+						break
+					end
+					least = math.min(least, tall[to + 1])
+				end
+			end
+		end
+		if area == 0 then
+			return
+		end
+		for r = first, last - 1 do
+			for c = a, b - 1 do
+				free[r * wide + c + 1] = false
+			end
+		end
+		emit(a, b, first, last)
 	end
 end
 

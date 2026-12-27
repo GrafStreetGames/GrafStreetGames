@@ -46,76 +46,113 @@ return function(k: Kit.Kit)
 			and not cores(x, z, 3)
 	end
 
-	-- The surface is cut into three stones that share one plane: the road, a pale wet strip down each long street, and
-	-- dark smooth stone where a lamp's light lands. { across, from, to, along z }
-	local LANES = {
-		{ 0, -360, -118, true },
-		{ 0, 118, 360, true },
-		{ -94, -346, -118, true },
-		{ 94, 118, 346, true },
-		{ 94, -346, -118, true },
-		{ -94, 118, 346, true },
-		{ -300, -250, -90, true },
-		{ 300, 90, 250, true },
-		{ 0, -330, -118, false },
-		{ 0, 118, 330, false },
-	}
-	local function lane(x: number, z: number): boolean
-		for _, line in LANES do
-			local alongZ = line[4] :: boolean
-			local across, at = if alongZ then x else z, if alongZ then z else x
-			if abs(across - line[1] :: number) < 2 and at > line[2] :: number and at < line[3] :: number then
-				return clear(x, z)
+	-- Wet road, smooth and dark, with puddles of real water. A puddle is a shallow basin cut out of the floor in 2-stud
+	-- steps, so that its outline is irregular and no edge of the water block shows. The marker carries the tag that
+	-- src/server/CityPuddles.server.luau fills with terrain water; it reaches into the floor around the basin.
+	local DEEP = 0.6
+	type Puddle = { x: number, y: number, z: number, blobs: { { number } } }
+	local puddles: { Puddle } = {}
+	local function open(x: number, z: number): boolean
+		return clear(x, z)
+			and clear(x + 9, z + 9)
+			and clear(x - 9, z - 9)
+			and clear(x + 9, z - 9)
+			and clear(x - 9, z + 9)
+	end
+	local function puddle(x: number, y: number, z: number): boolean
+		for _, p in puddles do
+			if p.y == y and abs(p.x - x) < 20 and abs(p.z - z) < 20 then
+				return false
 			end
 		end
-		return false
+		x, z = math.floor(x / 2 + 0.5) * 2, math.floor(z / 2 + 0.5) * 2
+		local h, g = hash(x, z), hash(z, x)
+		table.insert(puddles, {
+			x = x,
+			y = y,
+			z = z,
+			blobs = {
+				{ x, z, 3.5 + h * 2, 3 + g * 2 },
+				{ x + (h - 0.5) * 7, z + 3 + g * 2, 2.5 + g * 1.5, 2.2 + h },
+				{ x - (g - 0.5) * 7, z - 3 - h * 2, 2 + h, 2.5 + g },
+			},
+		})
+		return true
 	end
-	-- { x, y, z, half width, half length }: every other one holds a puddle of real water. The marker carries the tag
-	-- that src/server/CityPuddles.server.luau fills with terrain water.
-	local patches: { { number } } = {}
-	local function patch(x: number, y: number, z: number)
-		table.insert(patches, { x, y, z, 4 + hash(x, z) * 2, 4 + hash(z, x) * 3 })
-		if #patches % 2 == 0 then
-			local marker = box("UnderFloor", "puddle", x - 5, y, z - 4, x + 5, y + 0.3, z + 4, Shared.WET, {
-				clear = 1,
-				solid = false,
-				shadow = false,
-			})
-			marker:AddTag("CityPuddle")
+	-- In front of the signs first, then beyond the lamps: a light stands behind the water as one walks up.
+	for _, sign in Layout.signs do
+		local n = Layout.WAY[sign.face]
+		local x, z = sign.at[1] + n[1] * 11, sign.at[2] + n[2] * 11
+		if open(x, z) then
+			puddle(x, 0, z)
 		end
 	end
 	for _, lamp in Shared.lamps() do
 		local way = lamp.way
-		local x, z = lamp.x + (if way then way[1] * 6 else 4), lamp.z + (if way then way[2] * 6 else 2)
-		if clear(x, z) and clear(x + 5, z + 5) and clear(x - 5, z - 5) then
-			patch(x, 0, z)
+		local x, z = lamp.x + (if way then way[1] * 8 else 5), lamp.z + (if way then way[2] * 8 else 3)
+		if #puddles < 26 and open(x, z) then
+			puddle(x, 0, z)
 		end
 	end
 	for i = 0, 7 do
 		local a = math.rad(i * 45 + 11)
-		patch(91 * math.cos(a), GALLERY, 91 * math.sin(a))
-		patch(44 * math.cos(a + 0.35), PLAZA, 44 * math.sin(a + 0.35))
-	end
-	local function stone(x: number, z: number, y: number): string
-		for _, p in patches do
-			if p[2] ~= y then
-				continue
-			end
-			local dx, dz = abs(x - p[1]), abs(z - p[3])
-			if (dx < p[4] and dz < p[5] * 0.6) or (dx < p[4] * 0.55 and dz < p[5]) then
-				return "wet"
+		-- A water block is one terrain voxel deep, more than the gallery slab: none over the service tunnel.
+		local x, z = 91 * math.cos(a), 91 * math.sin(a)
+		local over = false
+		for dx = -12, 12, 4 do
+			for dz = -12, 12, 4 do
+				over = over or Layout.tunnel(x + dx, z + dz)
 			end
 		end
-		return if y == 0 and lane(x, z) then "lane" else "road"
+		if not over then
+			puddle(x, GALLERY, z)
+		end
+		if i % 2 == 0 then
+			puddle(46 * math.cos(a + 0.35), PLAZA, 46 * math.sin(a + 0.35))
+		end
 	end
-	local STONE = {
-		road = { rgb = Shared.ROAD, material = "Concrete" },
-		lane = { rgb = Shared.LANE, material = "SmoothPlastic" },
-		wet = { rgb = Shared.WET, material = "SmoothPlastic" },
-	}
+	local function stone(x: number, z: number, y: number): string
+		for _, p in puddles do
+			if p.y ~= y or abs(x - p.x) > 12 or abs(z - p.z) > 12 then
+				continue
+			end
+			for _, b in p.blobs do
+				if ((x - b[1]) / b[3]) ^ 2 + ((z - b[2]) / b[4]) ^ 2 < 1 then
+					return "bed"
+				end
+			end
+		end
+		return "road"
+	end
 	local function floor(kind: string, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number)
-		local look = STONE[kind]
-		box("UnderFloor", "road", x0, y0, z0, x1, y1, z1, look.rgb, { material = look.material })
+		local bed = kind == "bed"
+		box(
+			"UnderFloor",
+			if bed then "puddle bed" else "road",
+			x0,
+			y0,
+			z0,
+			x1,
+			if bed then y1 - DEEP else y1,
+			z1,
+			if bed then Shared.BED else Shared.ROAD,
+			{ material = "SmoothPlastic" }
+		)
+	end
+	for _, p in puddles do
+		local marker = box(
+			"UnderFloor",
+			"puddle",
+			p.x - 10,
+			p.y - DEEP,
+			p.z - 10,
+			p.x + 10,
+			p.y - DEEP + 0.3,
+			p.z + 10,
+			Shared.BED,
+			{ clear = 1, solid = false, shadow = false }
+		)
+		marker:AddTag("CityPuddle")
 	end
 	cells(2, Layout.X0, Layout.Z0, Layout.NX, Layout.NZ, function(x, z)
 		if radius(x, z) < R_STREET or rift(x, z) or rampHole(x, z) then
@@ -137,6 +174,56 @@ return function(k: Kit.Kit)
 		floor(kind, x0, PLAZA - 3, z0, x1, PLAZA, z1)
 	end)
 
+	-- Blue air across the long streets, at their ends and two thirds along: the end of every long view is pale.
+	for i, at in
+		{
+			{ 0, -350 },
+			{ 0, -255 },
+			{ 0, 255 },
+			{ 0, 350 },
+			{ -94, -335 },
+			{ -94, -240 },
+			{ 94, 240 },
+			{ 94, 335 },
+			{ 250, -95 },
+			{ -250, 95 },
+			{ 300, 245 },
+			{ -300, -245 },
+		}
+	do
+		local x, z = at[1], at[2]
+		local root = box(
+			"Daylight",
+			"haze root",
+			x - 0.2,
+			21,
+			z - 0.2,
+			x + 0.2,
+			21.4,
+			z + 0.2,
+			{ 0, 0, 0 },
+			{ clear = 1, solid = false, shadow = false }
+		)
+		Shared.haze(k, root, V.new(x - 17, 6, z), V.new(x + 17, 6, z), 13, if i % 3 == 0 then 0.84 else 0.8)
+	end
+	-- And one along the ring street, which looks east and west.
+	for _, at in { { -20, -150 }, { 20, 150 }, { -340, -50 }, { 340, 50 }, { -404, 0 }, { 404, 0 } } do
+		local x, z = at[1], at[2]
+		local root = box(
+			"Daylight",
+			"haze root",
+			x - 0.2,
+			21,
+			z - 0.2,
+			x + 0.2,
+			21.4,
+			z + 0.2,
+			{ 0, 0, 0 },
+			{ clear = 1, solid = false, shadow = false }
+		)
+		Shared.haze(k, root, V.new(x, 6, z - 17), V.new(x, 6, z + 17), 13, 0.82)
+	end
+
 	cells(2, -240, -120, 240, 120, function(x, z)
 		if dug(x, z) then
 			return nil
@@ -156,7 +243,7 @@ return function(k: Kit.Kit)
 			-10,
 			z1,
 			if kind == "rift wall" then { 60, 56, 74 } else { 86, 58, 56 },
-			{ material = if kind == "rift wall" then "Concrete" else "Brick" }
+			{ material = "Concrete" }
 		)
 	end)
 	for _, s in { -1, 1 } do
@@ -233,7 +320,21 @@ return function(k: Kit.Kit)
 					material = "Metal",
 					solid = false,
 				})
-				box("UnderFloor", "slot", x - 0.3, 0.08, z - 1.1, x + 0.3, 0.14, z + 1.1, { 6, 6, 8 }, DECOR)
+				local slot = box(
+					"UnderFloor",
+					"slot",
+					x - 0.3,
+					0.08,
+					z - 1.1,
+					x + 0.3,
+					0.14,
+					z + 1.1,
+					{ 6, 6, 8 },
+					DECOR
+				)
+				if drains % 5 == 1 then
+					Shared.steam(k, slot, 1.8)
+				end
 			end
 		end
 	end

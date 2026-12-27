@@ -1,33 +1,30 @@
 --!strict
--- THE TWIN CITY: a small round world. A cool city grows upward from a dark plate in terraced districts with streets and
--- four towers in miniature; a warm city hangs downward below it. Every block stands upright, so both read as cities from
--- above, from afar and from below through the glass roof. Colour changes are played by src/client/CityHologram.
+-- THE TWIN CITY: a small round world. A cool city grows upward from a plate of light in terraced districts with streets
+-- and four towers in miniature; a warm city hangs downward below it. It is projected, not built: every body is a
+-- see-through glow with bright edges, and every round line is a smooth beam. Every block stands upright, so both read as
+-- cities from above, from afar and from below through the glass roof. Colour changes are played by
+-- src/client/CityHologram.
 local Kit = require("../../kit")
 
 local Y = 126 -- the plate between the two cities; all of it stays within y 92 to 172 and radius 46
 local BODY = 12
 local PLATE = 28
 
--- Neon glows far brighter than its colour: these stay dark, or the districts melt into one blot.
-local UP, UP2, UPEDGE = { 0, 62, 82 }, { 0, 94, 110 }, { 104, 186, 194 }
-local DOWN, DOWN2, DOWNEDGE = { 112, 46, 0 }, { 146, 72, 4 }, { 204, 140, 42 }
+-- Body colours: never dark, so that no phase shows a black block against the sky. The warm ones are lower, or the
+-- undersides burn out into one plain face.
+local UP, UP2, UPEDGE = { 14, 96, 124 }, { 26, 122, 148 }, { 132, 224, 240 }
+local DOWN, DOWN2, DOWNEDGE = { 112, 46, 6 }, { 134, 64, 10 }, { 226, 150, 62 }
 local WIDE = 1.18 -- the little world and its blocks are this much wider than their plan figures
-local DARK = { 8, 24, 34 }
+-- How see-through each body is.
+local CLEAR_UP, CLEAR_DOWN, CLEAR_TOWER = 0.5, 0.55, 0.3
+local LINE = 0.14 -- width of the edges of a block
 
 return function(k: Kit.Kit)
 	local cos, sin, rad, floor = math.cos, math.sin, math.rad, math.floor
 	local V, CF = k.V, k.CF
 	-- Upright parts are drawn on a plan and widened here. Tilted ones (roads, meridians, scan) pass as they are.
 	local function part(group: string, name: string, size: any, cf: any, rgb: any, options: any): any
-		if
-			cf.UpVector.Y > 0.999
-			and name ~= "car"
-			and name ~= "tail"
-			and name ~= "road"
-			and name ~= "scan"
-			and name ~= "level"
-			and name ~= "halo"
-		then
+		if cf.UpVector.Y > 0.999 and name ~= "car" and name ~= "tail" then
 			local p = cf.Position
 			cf += V.new(p.X * (WIDE - 1), 0, p.Z * (WIDE - 1))
 			size = { size[1] * WIDE, size[2], size[3] * WIDE }
@@ -35,11 +32,26 @@ return function(k: Kit.Kit)
 		return k.part(group, name, size, cf, rgb, options)
 	end
 	local centre = CF.new(0, Y, 0)
-	local neon = { material = "Neon", solid = false, shadow = false, far = true }
 	local moving = { material = "Neon", solid = false, shadow = false }
-	local dark = { material = "SmoothPlastic", solid = false, shadow = false, far = true }
 	local seen = { range = 1400, far = true }
-
+	local r = k.r
+	local function colour(rgb): any
+		return r.ColorSequence.new(k.C.fromRGB(rgb[1], rgb[2], rgb[3]))
+	end
+	local function body(clear: number, shape: string?): any
+		return { material = "Neon", clear = clear, shape = shape, solid = false, shadow = false }
+	end
+	-- Bright edges round a see-through body: it reads as projected, and its shape stays when its glow dims.
+	local function edged(p: any, rgb: any): any
+		k.effect(p, "SelectionBox", {
+			Adornee = p,
+			Color3 = k.C.fromRGB(rgb[1], rgb[2], rgb[3]),
+			LineThickness = LINE,
+			Transparency = 0.05,
+			SurfaceTransparency = 1,
+		})
+		return p
+	end
 	local function polar(r: number, a: number, y: number): any
 		return CF.new(r * cos(rad(a)), y, r * sin(rad(a))) * CF.Angles(0, -rad(a), 0)
 	end
@@ -51,63 +63,94 @@ return function(k: Kit.Kit)
 		return p
 	end
 
-	-- The dark heart and plate: they give the picture its contrast against the day sky.
-	part("Hologram", "body", { BODY * 2, BODY * 2, BODY * 2 }, centre, DARK, {
-		material = "SmoothPlastic",
+	-- A smooth round line, `from` to `to` degrees, lying in the x z plane of `frame`. Its holder moves with `group`.
+	local function arc(group, frame, radius, rgb, width, clear, from: number?, to: number?)
+		local a0, a1 = from or 0, to or 360
+		local holder = k.part(group, "ring holder", { 0.2, 0.2, 0.2 }, frame, rgb, {
+			clear = 1,
+			solid = false,
+			shadow = false,
+			far = group == "Hologram",
+		})
+		local pieces = math.max(1, math.ceil((a1 - a0) / 90))
+		local step = (a1 - a0) / pieces
+		local bend = radius * 4 / 3 * math.tan(rad(step) / 4)
+		local function joint(deg: number): any
+			local c, s = cos(rad(deg)), sin(rad(deg))
+			local at = k.I.new("Attachment")
+			at.CFrame = CF.fromMatrix(V.new(radius * c, 0, radius * s), V.new(-s, 0, c), V.new(0, 1, 0))
+			at.Parent = holder
+			return at
+		end
+		local last = joint(a0)
+		for i = 1, pieces do
+			local next = joint(a0 + i * step)
+			k.effect(holder, "Beam", {
+				Attachment0 = last,
+				Attachment1 = next,
+				CurveSize0 = bend,
+				CurveSize1 = bend,
+				Segments = 24,
+				Width0 = width,
+				Width1 = width,
+				FaceCamera = true,
+				Brightness = 1,
+				LightEmission = 1,
+				LightInfluence = 0,
+				Color = colour(rgb),
+				Transparency = r.NumberSequence.new(clear),
+			})
+			last = next
+		end
+	end
+
+	-- The heart and plate: a bright core in a faint shell, and two thin sheets of light between the cities.
+	part("Hologram", "core", { 11, 11, 11 }, centre, UPEDGE, {
+		material = "Neon",
 		shape = "Ball",
+		clear = 0.25,
 		solid = false,
 		shadow = false,
 		far = true,
 	})
-	for i, disc in { { PLATE, 0.9, DARK }, { PLATE - 5, 2.2, { 14, 36, 48 } } } do
+	part("Hologram", "shell", { BODY * 2, BODY * 2, BODY * 2 }, centre, { 30, 120, 150 }, {
+		material = "Neon",
+		shape = "Ball",
+		clear = 0.82,
+		solid = false,
+		shadow = false,
+		far = true,
+	})
+	for i, disc in { { PLATE, 0.5, { 24, 110, 138 } }, { PLATE - 6, 1.6, { 40, 140, 164 } } } do
 		part(
 			"Hologram",
 			"plate",
 			{ disc[2], disc[1] * 2 * WIDE, disc[1] * 2 * WIDE },
 			CF.new(0, Y + i * 0.02, 0) * CF.Angles(0, 0, rad(90)),
 			disc[3],
-			{ material = dark.material, shape = "Cylinder", solid = false, shadow = false, far = true }
+			{ material = "Neon", clear = 0.72, shape = "Cylinder", solid = false, shadow = false, far = true }
 		)
 	end
-	for i = 0, 35 do
-		local a = i * 10
-		local long = 2 * PLATE * math.tan(rad(5)) - 0.5
-		glow(
-			part("Hologram", "rim", { 0.5, 0.4, long }, polar(PLATE + 0.2, a, Y + 0.5), UPEDGE, neon),
-			"rim",
-			a / 360
-		)
-		glow(
-			part("Hologram", "rim", { 0.5, 0.4, long }, polar(PLATE + 0.2, a, Y - 0.5), DOWNEDGE, neon),
-			"rimUnder",
-			-a / 360
-		)
-	end
+	arc("Hologram", CF.new(0, Y + 0.5, 0), (PLATE + 0.2) * WIDE, UPEDGE, 0.6, 0)
+	arc("Hologram", CF.new(0, Y - 0.5, 0), (PLATE + 0.2) * WIDE, DOWNEDGE, 0.6, 0.05)
 
 	-- The upper city: two rings of districts round four towers. Avenues run along the axes, lanes between the blocks.
 	local upper = k.mover("Upper city", centre, { { "spin", Seconds = 70 } }, seen)
-	-- One block of a district: walls, and a pale roof that reads from above.
+	-- One block of a district: a see-through body with bright edges.
 	local function block(group, r0, r1, a0, a1, y0, high, wall, edge, role)
-		local mid, r = (a0 + a1) / 2, (r0 + r1) / 2
-		local wide = 2 * r * math.tan(rad(a1 - a0) / 2)
+		local mid, rm = (a0 + a1) / 2, (r0 + r1) / 2
+		local wide = 2 * rm * math.tan(rad(a1 - a0) / 2)
 		local sign = if role == "upper" then 1 else -1
-		glow(
-			part(group, "block", { r1 - r0, high, wide }, polar(r, mid, y0 + sign * high / 2), wall, moving),
-			role,
-			mid / 360
+		local clear = if role == "upper" then CLEAR_UP else CLEAR_DOWN
+		local p = part(
+			group,
+			"block",
+			{ r1 - r0, high, wide },
+			polar(rm, mid, y0 + sign * high / 2),
+			wall,
+			body(clear)
 		)
-		glow(
-			part(
-				group,
-				"roof",
-				{ r1 - r0 + 0.3, 0.45, wide + 0.3 },
-				polar(r, mid, y0 + sign * (high + 0.1)),
-				edge,
-				moving
-			),
-			role .. "Edge",
-			mid / 360
-		)
+		edged(glow(p, role, mid / 360), edge)
 	end
 	for district = 0, 7 do
 		local a = district * 45
@@ -169,14 +212,17 @@ return function(k: Kit.Kit)
 	end
 	local foot = Y + 9.2
 	local function mini(name, size, cf, rgb, role)
-		glow(part(upper, name, size, cf, rgb, moving), role, 0.5)
+		local p = glow(part(upper, name, size, cf, rgb, body(CLEAR_TOWER)), role, 0.5)
+		if size[1] >= 1.5 then
+			edged(p, UPEDGE)
+		end
 	end
 	for i = 0, 7 do -- ORVANE, north-west: twisted slabs and a broken ring
 		mini(
 			"orvane",
 			{ 4.4 - i * 0.15, 3, 4.4 - i * 0.15 },
 			at(225, foot + 1.5 + i * 3.4, 0, 0, i * 13),
-			if i % 2 == 0 then UP2 else UPEDGE,
+			if i % 2 == 0 then UP2 else UP,
 			"tower"
 		)
 	end
@@ -218,6 +264,20 @@ return function(k: Kit.Kit)
 		local long = 16 - (i * 5 % 7)
 		block(under, 10, 16.5, a, a + 34, Y - 0.6, long, DOWN, DOWNEDGE, "under")
 		block(under, 11.5, 15, a + 10, a + 24, Y - long - 1.1, 3 + i % 3 * 1.5, DOWN2, DOWNEDGE, "under")
+		for floorAt = 1, 2 do
+			glow(
+				part(
+					under,
+					"windows",
+					{ 0.25, 0.3, 3.6 },
+					polar(16.65, a + 17, Y - floorAt * long / 3),
+					DOWNEDGE,
+					moving
+				),
+				"underEdge",
+				(a + 17) / 360
+			)
+		end
 	end
 	for i = 0, 15 do
 		local a = i * 22.5 + 11
@@ -265,31 +325,29 @@ return function(k: Kit.Kit)
 	end
 	for i = 0, 4 do -- the inverted spire under the middle
 		local w = 9 - i * 1.7
-		glow(
+		local p = glow(
 			part(
 				under,
 				"spire",
 				{ w, 3.6, w },
 				CF.new(0, Y - BODY - 0.5 - i * 3.7, 0) * CF.Angles(0, rad(i * 18), 0),
 				if i % 2 == 0 then DOWN else DOWN2,
-				moving
+				body(CLEAR_DOWN)
 			),
 			"under",
 			i / 5
 		)
+		edged(p, DOWNEDGE)
 	end
 	glow(part(under, "lamp", { 0.8, 4, 0.8 }, CF.new(0, Y - 31, 0), DOWNEDGE, moving), "beacon", 0)
 
 	-- Two ring roads with traffic and short tails, tilted against each other.
-	for ring, r in { { 39, 9, 40, UPEDGE, "upperEdge" }, { 45.5, -12, -64, DOWNEDGE, "underEdge" } } do
-		local radius, tilt, seconds, colour, role = r[1], r[2], r[3], r[4], r[5]
+	for ring, road in { { 39, 9, 40, UPEDGE }, { 45.5, -12, -64, DOWNEDGE } } do
+		local radius, tilt, seconds, hue = road[1], road[2], road[3], road[4]
 		local frame = centre * CF.Angles(rad(tilt), 0, rad(tilt / 2))
-		local road = k.mover(`Road {ring}`, frame, { { "spin", Seconds = seconds * 5 } }, seen)
-		for i = 0, 23 do
-			if i % 8 ~= 7 then
-				local cf = frame * CF.Angles(0, rad(i * 15), 0) * CF.new(radius, 0, 0)
-				glow(part(road, "road", { 0.55, 0.3, radius * 0.245 }, cf, colour, moving), role, i / 24)
-			end
+		local lane = k.mover(`Road {ring}`, frame, { { "spin", Seconds = seconds * 5 } }, seen)
+		for i = 0, 2 do -- three arcs, so that the turning shows
+			arc(lane, frame, radius, hue, 0.45, 0.1, i * 120, i * 120 + 102)
 		end
 		local cars = k.mover(`Cars {ring}`, frame, { { "spin", Seconds = seconds } }, seen)
 		for i = 0, 5 do
@@ -297,28 +355,20 @@ return function(k: Kit.Kit)
 			local back = if seconds > 0 then 1 else -1
 			local cf = frame * CF.Angles(0, rad(turn), 0) * CF.new(radius, 0.9, 0)
 			part(cars, "car", { 1.3, 1.1, 2.4 }, cf, { 240, 244, 232 }, moving)
-			part(cars, "tail", { 0.45, 0.35, 4 }, cf * CF.new(0, 0, back * 3.3), colour, {
-				material = "Neon",
-				clear = 0.45,
-				solid = false,
-				shadow = false,
-			})
+			part(cars, "tail", { 0.45, 0.35, 4 }, cf * CF.new(0, 0, back * 3.3), hue, body(0.45))
 		end
 	end
 
-	-- A scan line rises through the whole picture.
+	-- Scan lines: faint level rings through the whole picture, creeping upward, and one bright one that sweeps it.
+	local lines = k.mover("Scan lines", centre, { { "lift", Studs = 9.6, Seconds = 8 } }, seen)
+	for i = -3, 2 do
+		local y = i * 9.6 + 4
+		local reach = math.sqrt(math.max(0, 38 * 38 - y * y))
+		arc(lines, CF.new(0, Y + y, 0), reach, if y > 0 then UPEDGE else DOWNEDGE, 0.12, 0.8)
+	end
 	local low = CF.new(0, Y - 29, 0)
 	local scan = k.mover("Scan", low, { { "lift", Studs = 58, Seconds = 7, Wait = 1.5 } }, seen)
-	for i = 0, 19 do
-		part(
-			scan,
-			"scan",
-			{ 0.3, 0.3, 11.2 },
-			low * CF.Angles(0, rad(i * 18), 0) * CF.new(30.5, 0, 0),
-			UPEDGE,
-			moving
-		)
-	end
+	arc(scan, low, 34, UPEDGE, 0.5, 0.15)
 
 	-- State 2, the atlas: meridians like a map.
 	local atlas = k.mover(
@@ -328,14 +378,8 @@ return function(k: Kit.Kit)
 		seen
 	)
 	for _, turn in { 0, 60, 120 } do
-		for i = 0, 11 do
-			local cf = centre
-				* CF.Angles(0, rad(turn), 0)
-				* CF.Angles(rad(90), 0, 0)
-				* CF.Angles(0, rad(i * 30 + 15), 0)
-				* CF.new(33.5, 0, 0)
-			part(atlas, "meridian", { 0.35, 0.35, 17.2 }, cf, { 40, 110, 130 }, moving)
-		end
+		local frame = centre * CF.Angles(0, rad(turn), 0) * CF.Angles(rad(90), 0, 0)
+		arc(atlas, frame, 33.5, { 60, 190, 220 }, 0.3, 0.1)
 	end
 	-- State 3, the night: halos under the hanging city while the upper one sleeps.
 	local night = k.mover(
@@ -344,8 +388,8 @@ return function(k: Kit.Kit)
 		{ { "spin", Seconds = -40 }, { "stage", Cycle = "hologram", Show = "3" } },
 		seen
 	)
-	for i = 0, 9 do
-		part(night, "halo", { 0.5, 0.4, 8 }, polar(37, i * 36, Y - 15), DOWNEDGE, moving)
+	for i = 0, 4 do
+		arc(night, CF.new(0, Y - 15, 0), 37, DOWNEDGE, 0.55, 0.05, i * 72, i * 72 + 42)
 	end
 	-- State 4, the signal: level rings widen round the towers.
 	local signal = k.mover(
@@ -355,16 +399,9 @@ return function(k: Kit.Kit)
 		seen
 	)
 	for level, ring in { { 44, 138 }, { 34, 152 }, { 23, 164 } } do
-		local radius, y = ring[1], ring[2]
-		for i = 0, 9 do
-			part(
-				signal,
-				"level",
-				{ 0.5, 0.4, radius * 0.42 },
-				polar(radius, i * 36 + level * 12, y),
-				UPEDGE,
-				moving
-			)
+		for i = 0, 2 do
+			local from = i * 120 + level * 20
+			arc(signal, CF.new(0, ring[2], 0), ring[1], UPEDGE, 0.45, 0.05, from, from + 100)
 		end
 	end
 
@@ -383,10 +420,6 @@ return function(k: Kit.Kit)
 		far = true,
 	})
 	k.light(ember, { 255, 150, 70 }, 60, 1.6)
-	local r = k.r
-	local function colour(rgb): any
-		return r.ColorSequence.new(k.C.fromRGB(rgb[1], rgb[2], rgb[3]))
-	end
 	local function fade(size: number): any
 		return r.NumberSequence.new({
 			r.NumberSequenceKeypoint.new(0, 1),
@@ -396,7 +429,7 @@ return function(k: Kit.Kit)
 		})
 	end
 	local function cloud(name, y, wide, high, values)
-		local p = part("Hologram", name, { wide, high, wide }, CF.new(0, y, 0), DARK, {
+		local p = part("Hologram", name, { wide, high, wide }, CF.new(0, y, 0), UP, {
 			clear = 1,
 			solid = false,
 			shadow = false,

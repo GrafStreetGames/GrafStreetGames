@@ -4,6 +4,7 @@ local Common = require("./common")
 local Family = require("./family")
 local Kit = require("../../kit")
 local Layout = require("../../layout")
+local Marks = require("./marks")
 local Palette = require("../../palette")
 local RUST = { 156, 68, 44 }
 local RUST2 = { 122, 52, 36 }
@@ -20,15 +21,7 @@ return function(k: Kit.Kit, t: Layout.Tower)
 	local FAR = Common.FAR_METAL
 	local centre = CF.new(cx, 0, cz)
 	local HALF, TOP = 32, 276
-	local MARK = {
-		"..###..",
-		".#####.",
-		"###.###",
-		"##...##",
-		"###.###",
-		".#####.",
-		"..###..",
-	}
+	local MARK = Marks.KALLUM
 	Family.build(k, t, c.glow, MARK)
 	local core = Family.shaftRect(t)
 	-- Steps back twice towards the plaza and the sides; the face of the hoist stays one line.

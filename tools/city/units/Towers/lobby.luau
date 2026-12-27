@@ -2,13 +2,16 @@
 -- Base below and open lobby on the promenade, the same for all towers: routes run through it. The side of the wall
 -- run stays one flat wall, the gate side stays closed behind the gate, the plaza side is open between columns, and
 -- the street side has three doors and a band of windows for the floor above. The floors inside come from family.luau.
+local Common = require("./common")
 local Kit = require("../../kit")
 local Layout = require("../../layout")
+local Marks = require("./marks")
 local Palette = require("../../palette")
 
-local LINER = { 176, 172, 166 }
-local TONES = { { 140, 148, 164 }, { 126, 134, 152 } }
-local JOINT = { 92, 98, 114 }
+local LINER = { 168, 170, 176 }
+local TONES = { { 150, 156, 170 }, { 134, 142, 160 }, { 120, 130, 150 } }
+local JOINT, STONE, BOARD = { 58, 64, 80 }, { 104, 104, 112 }, { 30, 34, 46 }
+local RIB = { 92, 100, 118 }
 
 return function(k: Kit.Kit, t: Layout.Tower)
 	local UP, UNDER, inside = Layout.UP, Layout.UNDER, Layout.inside
@@ -39,40 +42,139 @@ return function(k: Kit.Kit, t: Layout.Tower)
 			wz1 = t.notch[2]
 		end
 	end
-	-- A wall with a pale face inside and calm panels outside. Every panel ends in the same plane, so that the side of
-	-- the wall run stays flat: the joints are only darker, nothing stands out.
-	local SMOOTH = { material = "SmoothPlastic" }
-	local METAL = { material = "Metal" }
-	local function panelled(name: string, x: number, out: number, from_: number, to: number)
-		local skin = if out > 0 then x + 1.5 else x
+	local own = Palette.towers[t.name]
+	-- A wall with a pale face inside and a built surface outside: a stone base course, staggered brushed panels in
+	-- close tones, joints and vents set inward, and above the running band a ledge, fins and the tower's mark. Nothing
+	-- stands proud of the wall below that band: that side is a wall run.
+	local function panelled(x: number, out: number, from_: number, to: number, marked: boolean)
+		local face = if out > 0 then x + 3 else x
 		local liner = if out > 0 then x else x + 1.5
-		box("Towers", "lobby liner", liner, UP - 0.5, from_, liner + 1.5, LOBBY, to, LINER, SMOOTH)
-		local function face(z0_, y0, z1_, y1, rgb, options)
-			box("Towers", name, skin, y0, z0_, skin + 1.5, y1, z1_, rgb, options)
+		box(
+			"Towers",
+			"lobby liner",
+			liner,
+			UP - 0.5,
+			from_,
+			liner + 1.5,
+			LOBBY,
+			to,
+			LINER,
+			{ material = "Concrete" }
+		)
+		-- `d0` to `d1` is the depth into the wall, negative stands out of it; `u` runs along z.
+		local function skin(name: string, u0, y0, u1, y1, d0, d1, rgb, material: string)
+			box(
+				"Towers",
+				name,
+				face - out * d1,
+				y0,
+				u0,
+				face - out * d0,
+				y1,
+				u1,
+				rgb,
+				{ material = material }
+			)
 		end
-		face(from_, UP - 0.5, to, UP + 2, JOINT, SMOOTH)
-		face(from_, UP + 15, to, UP + 15.4, JOINT, SMOOTH)
-		local count = math.max(1, math.floor((to - from_) / 10 + 0.5))
+		skin("wall core", from_, UP - 0.5, to, LOBBY, 0.3, 1.5, JOINT, "Metal")
+		local count = math.max(1, math.floor((to - from_) / 9.6 + 0.5))
 		local wide = (to - from_) / count
-		for i = 0, count - 1 do
-			local a = from_ + i * wide
-			local b = a + wide - (if i < count - 1 then 0.3 else 0)
-			face(a, UP + 2, b, UP + 15, TONES[i % 2 + 1], SMOOTH)
-			face(a, UP + 15.4, b, LOBBY, TONES[(i + 1) % 2 + 1], METAL)
-			if i < count - 1 then
-				face(b, UP + 2, a + wide, UP + 15, JOINT, SMOOTH)
-				face(b, UP + 15.4, a + wide, LOBBY, JOINT, SMOOTH)
+		-- A row of panels, `shift` of a panel out of step with the joints of the first row.
+		local function row(
+			name: string,
+			y0,
+			y1,
+			shift: number,
+			tone: number,
+			material: string,
+			stone: boolean?
+		)
+			local a = from_
+			for i = 1, count + (if shift > 0 then 1 else 0) do
+				local b = math.min(to, from_ + (i - shift) * wide)
+				local rgb = if stone then STONE else TONES[(i + tone) % 3 + 1]
+				skin(name, a, y0, if b < to then b - 0.25 else to, y1, 0, 0.3, rgb, material)
+				a = b
 			end
 		end
+		row("base course", UP - 0.5, UP + 2.6, 0, 0, "Slate", true)
+		row("lobby panel", UP + 2.85, UP + 9.6, 0.5, 0, "Metal")
+		row("lobby panel", UP + 9.85, UP + 15.4, 0, 1, "Metal")
+		-- Vents in every other bay: the joint colour shows behind two slats set back in the gap.
+		for i = 0, count - 1 do
+			local a = from_ + i * wide
+			local b = a + wide - (if i < count - 1 then 0.25 else 0)
+			if i % 2 == 0 then
+				skin("lobby panel", a, UP + 15.65, b, UP + 18, 0, 0.3, TONES[3], "Metal")
+			else
+				skin("vent slat", a + 0.6, UP + 16.6, b - 0.6, UP + 17.1, 0.1, 0.3, LINER, "Metal")
+			end
+		end
+		-- Above the band: a ledge, the mark in the middle and fins beside it.
+		skin("ledge", from_, UP + 18.2, to, UP + 18.9, -0.8, 0.3, EDGE, "Concrete")
+		local mark = Marks[t.name]
+		local padded = { string.rep(".", #mark[1] + 2) }
+		for _, text in mark do
+			table.insert(padded, "." .. text .. ".")
+		end
+		table.insert(padded, padded[1])
+		local cell = math.min(0.75, 6 / #padded)
+		local width = #padded[1] * cell
+		local mid = (from_ + to) / 2
+		local left, top = mid - width / 2, UP + 25.8
+		local bottom = top - #padded * cell
+		for _, want in if marked then { ".", "#" } else {} do
+			Common.blocks(padded, function(a, b, first, last)
+				skin(
+					"inlaid mark",
+					left + a * cell,
+					top - last * cell,
+					left + b * cell,
+					top - first * cell,
+					0,
+					0.3,
+					if want == "#" then own.glow else BOARD,
+					if want == "#" then "Neon" else "Metal"
+				)
+			end, want)
+		end
+		for _, span in { { from_, left - 0.25 }, { left + width + 0.25, to } } do
+			local n = math.max(1, math.floor((span[2] - span[1]) / 7.6 + 0.5))
+			local step = (span[2] - span[1]) / n
+			for i = 0, n - 1 do
+				local a = span[1] + i * step
+				skin("fin", a + 0.6, UP + 18.9, a + 1.4, UP + 24.6, -0.9, 0, EDGE, "Metal")
+			end
+		end
+		if marked then
+			skin("upper panel", from_, UP + 19.15, left - 0.25, LOBBY, 0, 0.3, TONES[1], "Metal")
+			skin("upper panel", left + width + 0.25, UP + 19.15, to, LOBBY, 0, 0.3, TONES[1], "Metal")
+			skin("upper panel", left, UP + 19.15, left + width, bottom - 0.25, 0, 0.3, TONES[2], "Metal")
+		else
+			skin("upper panel", from_, UP + 19.15, to, LOBBY, 0, 0.3, TONES[1], "Metal")
+		end
+		-- Inside: a skirting and ribs, so that the lobby is not a bare wall.
+		local within = if out > 0 then x else x + 3
+		local deep = -out
+		box("Towers", "lobby skirting", within, UP, from_ + 3, within + deep * 0.3, UP + 2.3, to - 3, RIB, {
+			material = "Metal",
+			solid = false,
+		})
+		for z = from_ + 6, to - 4, 16 do
+			box("Towers", "lobby rib", within, UP + 2.3, z, within + deep * 0.35, UP + 13.4, z + 0.8, RIB, {
+				material = "Metal",
+				solid = false,
+			})
+		end
 	end
-	panelled("lobby wall", wallX, if t.wall == "+x" then 1 else -1, wz0, wz1)
+	panelled(wallX, if t.wall == "+x" then 1 else -1, wz0, wz1, true)
 	local other = if t.wall == "+x" then x0 else x1 - 3
 	panelled(
-		"gate wall",
 		other,
 		if t.wall == "+x" then -1 else 1,
 		if cz < 0 then z0 else cz - 40,
-		if cz < 0 then cz + 40 else z1
+		if cz < 0 then cz + 40 else z1,
+		false
 	)
 	-- The street side: doors at -30, 0 and +30, windows above them.
 	local back = if cz < 0 then z0 else z1 - 3
@@ -83,18 +185,7 @@ return function(k: Kit.Kit, t: Layout.Tower)
 	local proud = if cz < 0 then back - 0.3 else back + 3
 	local glow = Palette.towers[t.name].glow
 	local function street(a: number, b: number)
-		box(
-			"Towers",
-			"street wall",
-			a,
-			UP - 0.5,
-			out,
-			b,
-			LOBBY,
-			out + 1.5,
-			TONES[1],
-			{ material = "SmoothPlastic" }
-		)
+		box("Towers", "street wall", a, UP - 0.5, out, b, LOBBY, out + 1.5, TONES[1], { material = "Metal" })
 		box(
 			"Towers",
 			"street liner",
@@ -105,7 +196,7 @@ return function(k: Kit.Kit, t: Layout.Tower)
 			LOBBY,
 			within + 1.5,
 			LINER,
-			{ material = "SmoothPlastic" }
+			{ material = "Concrete" }
 		)
 	end
 	for _, door in { cx - 27, cx, cx + 27 } do
@@ -134,7 +225,32 @@ return function(k: Kit.Kit, t: Layout.Tower)
 	for x = x0 + 10, x1 - 10, (x1 - x0 - 20) / 3 do
 		local cut = t.notch and inside(t.notch, x, z, 3)
 		if not cut then
-			box("Towers", "lobby column", x - 2, UP - 0.5, z - 2, x + 2, LOBBY, z + 2, EDGE)
+			box(
+				"Towers",
+				"lobby column",
+				x - 1.7,
+				UP - 0.5,
+				z - 1.7,
+				x + 1.7,
+				LOBBY,
+				z + 1.7,
+				EDGE,
+				{ material = "Marble" }
+			)
+			for _, at in { { UP, UP + 1.6 }, { UP + 12, UP + 13 } } do
+				box(
+					"Towers",
+					"column base",
+					x - 2.3,
+					at[1],
+					z - 2.3,
+					x + 2.3,
+					at[2],
+					z + 2.3,
+					RIB,
+					{ material = "Metal" }
+				)
+			end
 			box(
 				"Towers",
 				"column band",

@@ -17,13 +17,18 @@ Shared.TRIM = { 43, 41, 52 }
 Shared.STEEL = { 90, 94, 108 }
 Shared.PIPE = { 166, 104, 79 }
 Shared.PIPE2 = { 94, 126, 137 }
-Shared.ROAD = { 112, 112, 126 }
-Shared.WET = { 62, 76, 106 }
--- The pale wet strip that runs along a lane, and the cladding of the tower bases.
-Shared.LANE = { 112, 126, 154 }
+-- Wet asphalt: dark and smooth, so that lamps and signs draw highlights on it. BED is the bottom of a puddle.
+Shared.ROAD = { 70, 74, 92 }
+Shared.BED = { 16, 19, 28 }
+-- The cladding of the tower bases.
 Shared.BASE = { 104, 116, 144 }
--- Backlit frosted glass: dim enough to stay glass, bright enough that a figure in front of it is a clear shape.
-Shared.BACKLIT = { { 44, 72, 110 }, { 98, 64, 40 }, { 30, 78, 86 } }
+-- The lower wall of every building, up to DADO_TOP: pale, so that a dark figure stands out against it.
+Shared.DADO_TOP = 8
+Shared.DADO = { { 176, 146, 132 }, { 150, 166, 194 }, { 174, 146, 118 }, { 168, 170, 184 } }
+Shared.FOOT = { 98, 102, 120 }
+-- Backlit frosted glass: dim enough to stay glass, bright enough that a figure in front of it is a clear shape. Greyed,
+-- because Neon turns a pure hue into a flat paint.
+Shared.BACKLIT = { { 66, 74, 86 }, { 98, 76, 60 }, { 56, 76, 76 } }
 Shared.PAINT = { 128, 104, 58 }
 Shared.SHUTTER = { 104, 112, 122 }
 Shared.PATCH = { { 101, 119, 130 }, { 140, 101, 79 }, { 76, 97, 97 }, { 119, 112, 112 } }
@@ -43,6 +48,11 @@ Shared.REDLIGHT = { 255, 74, 52 }
 
 Shared.GLOW = { material = "Neon", solid = false, shadow = false }
 Shared.DECOR = { solid = false, shadow = false }
+
+-- The same glass with a blind in front of the light.
+function Shared.dim(rgb: { number }): { number }
+	return { math.floor(rgb[1] * 0.6), math.floor(rgb[2] * 0.6), math.floor(rgb[3] * 0.6) }
+end
 
 -- The same number for the same place, from 0 to 1.
 function Shared.hash(a: number, b: number): number
@@ -236,7 +246,52 @@ function Shared.lamps(): { Lamp }
 	end
 	local worth = table.create(#samples, 1)
 	local placed: { Lamp } = {}
-	for _ = 1, LAMPS do
+	local function place(best: Lamp)
+		for i, p in samples do
+			if (p[1] - best.x) ^ 2 + (p[2] - best.z) ^ 2 < 900 then
+				worth[i] *= 0.12
+			end
+		end
+		table.insert(placed, best)
+	end
+	-- A pool every 30 to 35 studs down the streets the judges walked: the wall lamp nearest to each of these spots.
+	for _, p in
+		{
+			{ -94, -150 },
+			{ -94, -183 },
+			{ -94, -217 },
+			{ -94, -250 },
+			{ -54, -166 },
+			{ -54, -150 },
+			{ -100, -150 },
+			{ -68, -150 },
+			{ -20, -185 },
+			{ -20, -220 },
+			{ 250, -60 },
+			{ 250, -95 },
+			{ 250, -130 },
+			{ 250, -165 },
+		}
+	do
+		local best: Lamp?, least = nil, 22 * 22
+		for _, site in sites do
+			local d = (site.x - p[1]) ^ 2 + (site.z - p[2]) ^ 2
+			local taken = false
+			for _, other in placed do
+				taken = taken or (other.x - site.x) ^ 2 + (other.z - site.z) ^ 2 < 24 * 24
+			end
+			for _, sign in Layout.signs do
+				taken = taken or (sign.at[1] - site.x) ^ 2 + (sign.at[2] - site.z) ^ 2 < 10 * 10
+			end
+			if site.way and not taken and d < least then
+				best, least = site, d
+			end
+		end
+		if best then
+			place(best)
+		end
+	end
+	while #placed < LAMPS do
 		local best: Lamp?, score = nil, 0
 		for _, site in sites do
 			local value = 0
@@ -254,15 +309,66 @@ function Shared.lamps(): { Lamp }
 		if not best then
 			break
 		end
-		for i, p in samples do
-			if (p[1] - best.x) ^ 2 + (p[2] - best.z) ^ 2 < 900 then
-				worth[i] *= 0.12
-			end
-		end
-		table.insert(placed, best)
+		place(best)
 	end
 	lamps = placed
 	return placed
+end
+
+-- Voxel masonry on a stretch of brick wall: deep joints and single bricks that stand proud, in two tones.
+function Shared.masonry(k: Kit.Kit, bay: Bay, a0: number, a1: number, y0: number, y1: number)
+	local options = { solid = false, shadow = false }
+	local row = 0
+	for y = y0, y1 - 1.2, 2.4 do
+		row += 1
+		Shared.slab(
+			k,
+			"UnderBlocks",
+			"joint",
+			bay,
+			a0 + 0.2,
+			a1 - 0.2,
+			y,
+			y + 0.2,
+			0,
+			0.12,
+			Shared.TRIM,
+			options
+		)
+		for at = a0 + 1 + Shared.hash(row, bay.at) * 6, a1 - 3.5, 11 do
+			local lift = Shared.hash(at, y)
+			if lift > 0.6 then
+				local tone = if lift > 0.7 then { 168, 112, 92 } else { 100, 64, 60 }
+				Shared.slab(
+					k,
+					"UnderBlocks",
+					"brick",
+					bay,
+					at,
+					at + 2.4,
+					y + 0.35,
+					y + 1.35,
+					0,
+					0.3,
+					tone,
+					options
+				)
+			end
+		end
+	end
+end
+
+-- A thin sheet of blue air across a street, faded out at both ends so that no edge shows.
+function Shared.haze(k: Kit.Kit, part: any, from: any, to: any, high: number, clear: number)
+	local r = k.r
+	local beam = Shared.shaft(k, part, from, to, high, high, { 96, 142, 196 }, clear)
+	beam.Transparency = r.NumberSequence.new({
+		r.NumberSequenceKeypoint.new(0, 1),
+		r.NumberSequenceKeypoint.new(0.3, clear),
+		r.NumberSequenceKeypoint.new(0.7, clear),
+		r.NumberSequenceKeypoint.new(1, 1),
+	})
+	beam.Segments = 8
 end
 
 -- A lamp's light as a wide cone that only points down: nothing of it can reach up through the floor above.

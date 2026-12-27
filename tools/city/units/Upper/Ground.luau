@@ -12,16 +12,36 @@ return function(k: Kit.Kit)
 	local box, part, curve, CF = k.box, k.part, k.curve, k.CF
 	local floorKind, rift, GRATE = Layout.floorKind, Layout.rift, Layout.GRATE
 
-	-- Pale pavements along the buildings, a darker field in the lanes so that a pale figure stands out, in two tones
-	-- of large slabs.
+	-- Warm pale stone everywhere. Where people walk and fight it is laid in fields of long slabs, turned from field
+	-- to field, in three close tones; farther out in broad bands.
 	local TONES: { [string]: Lib.Rgb } = {
-		walk = { 198, 189, 172 },
-		lane = { 94, 96, 106 },
-		lane2 = { 106, 104, 104 },
-		ring = { 140, 128, 112 },
-		court = { 122, 110, 102 },
-		promenade = { 182, 168, 146 },
+		walk = { 216, 205, 184 },
+		a = { 198, 184, 161 },
+		b = { 177, 162, 139 },
+		c = { 213, 204, 185 },
+		ring = { 176, 152, 124 },
+		court = { 206, 184, 152 },
+		promenade = { 210, 197, 174 },
 	}
+	local ORDER = { "a", "c", "a", "b" }
+	local FIELD = 48
+	local SHIFT = 4 -- so that no seam of the fields runs along the middle axes
+	local function fine(x: number, z: number): boolean
+		if Layout.radius(x, z) < 262 or Layout.court(x, z) < 70 then
+			return true
+		end
+		-- The ways to A, C and the bases, and the two side streets.
+		if math.abs(z) < 30 and math.abs(x) < 360 then
+			return true
+		end
+		if math.abs(x) < 30 and math.abs(z) < 360 then
+			return true
+		end
+		return math.abs(math.abs(x) - 250) < 16 and math.abs(z) < 340
+	end
+	local function turned(x: number, z: number): boolean
+		return (math.floor((x - SHIFT) / FIELD) + math.floor((z - SHIFT) / FIELD)) % 2 == 0
+	end
 	local function key(x: number, z: number): string?
 		local kind = floorKind(x, z)
 		if kind ~= "paving" then
@@ -39,7 +59,12 @@ return function(k: Kit.Kit)
 				return "walk"
 			end
 		end
-		return if (math.floor((x + 24) / 48) + math.floor((z + 16) / 32)) % 2 == 0 then "lane" else "lane2"
+		if not fine(x, z) then
+			return if math.floor((x - SHIFT) / 24) % 2 == 0 then "a" else "c"
+		end
+		local i, j = math.floor((x - SHIFT) / FIELD), math.floor((z - SHIFT) / FIELD)
+		local across = if turned(x, z) then x - SHIFT - i * FIELD else z - SHIFT - j * FIELD
+		return ORDER[(math.floor(across / 8) + i * 3 + j) % 4 + 1]
 	end
 	k.cells(2, Layout.X0, Layout.Z0, Layout.NX, Layout.NZ, key, function(kind, x0, z0, x1, z1)
 		if kind == GRATE then
@@ -110,7 +135,7 @@ return function(k: Kit.Kit)
 				)
 			end
 		else
-			box("UpperFloor", kind, x0, UP - 1, z0, x1, UP, z1, TONES[kind], { material = "SmoothPlastic" })
+			box("UpperFloor", kind, x0, UP - 1, z0, x1, UP, z1, TONES[kind], { material = "Limestone" })
 		end
 	end)
 
@@ -194,7 +219,8 @@ return function(k: Kit.Kit)
 		wide: number,
 		top: number,
 		rgb: Lib.Rgb,
-		deep: number?
+		deep: number?,
+		look: Kit.Options?
 	)
 		local low = UP - (deep or 0.1 + top / 4)
 		local start: number? = nil
@@ -216,7 +242,7 @@ return function(k: Kit.Kit)
 							UP + top,
 							at + wide / 2,
 							rgb,
-							Lib.DECOR
+							look or Lib.DECOR
 						)
 					else
 						box(
@@ -229,7 +255,7 @@ return function(k: Kit.Kit)
 							UP + top,
 							s,
 							rgb,
-							Lib.DECOR
+							look or Lib.DECOR
 						)
 					end
 				end
@@ -323,10 +349,111 @@ return function(k: Kit.Kit)
 		end
 	end
 
-	-- Joints between the large slabs of the lanes. Their ends and depth are their own, so no face meets the slabs'.
-	for n = -13, 13 do
-		line("joint", false, n * 32 + 8.21, -468.13, 468, 0.35, 0.045, { 92, 92, 100 }, 0.31)
-		line("joint", true, n * 32 + 16.21, -430.13, 430, 0.35, 0.065, { 92, 92, 100 }, 0.33)
+	-- Thin joints of a slightly darker stone across the slabs of each field: 6 by 16.
+	local JOINT: Lib.Rgb = { 138, 124, 104 }
+	for i = math.floor(Layout.X0 / FIELD), math.floor(-Layout.X0 / FIELD) do
+		for j = math.floor(Layout.Z0 / FIELD), math.floor(-Layout.Z0 / FIELD) do
+			local x0, z0 = i * FIELD + SHIFT, j * FIELD + SHIFT
+			if not fine(x0 + FIELD / 2, z0 + FIELD / 2) then
+				continue
+			end
+			local alongX = turned(x0 + 1, z0 + 1)
+			for n = 0, 2 do
+				local at = (if alongX then z0 else x0) + n * 16 + 0.21
+				local from = if alongX then x0 else z0
+				line("joint", alongX, at, from + 0.13, from + FIELD + 0.13, 0.3, 0.045, JOINT, 0.31)
+			end
+		end
+	end
+	-- A darker course of granite along the buildings, and a bronze strip that closes it.
+	for _, b in Layout.blocks do
+		if b.top <= UP then
+			continue
+		end
+		for _, f in Lib.faces(k, b.box) do
+			local x, z = f.point((f.from + f.to) / 2, 1.5)
+			if math.abs(f.at) > 436 or f.to - f.from < 12 or not solid(x, z) then
+				continue
+			end
+			f.box(
+				"Inlays",
+				"edge course",
+				f.from + 0.31,
+				f.to - 0.31,
+				UP - 0.17,
+				UP + 0.1,
+				0.05,
+				2.6,
+				{ 170, 154, 130 },
+				{ material = "Limestone", solid = false, shadow = false }
+			)
+			f.box(
+				"Inlays",
+				"edge strip",
+				f.from + 0.54,
+				f.to - 0.54,
+				UP - 0.22,
+				UP + 0.245,
+				2.6,
+				3.07,
+				Lib.INLAY,
+				{ material = "Metal", solid = false, shadow = false }
+			)
+		end
+	end
+	-- The courts of A and C: a painted compass inside the rings, and long planted strips on the way in.
+	for _, s in { -1, 1 } do
+		local x = s * 384
+		local function disc(name: string, r: number, wide: number, top: number, rgb: Lib.Rgb)
+			for i = 0, 23 do
+				local q = rad(i * 15 + 7.5)
+				local px, pz = x + r * cos(q), r * sin(q)
+				if solid(px, pz) then
+					part(
+						"Inlays",
+						name,
+						{ wide, 0.3, 2 * (r + wide / 2) * math.tan(rad(7.5)) },
+						CF.new(px, UP - 0.15 + top + i % 2 * 0.012, pz) * CF.Angles(0, -q, 0),
+						rgb,
+						Lib.DECOR
+					)
+				end
+			end
+		end
+		disc("court band", 28.4, 4.4, 0.035, { 178, 104, 76 })
+		disc("court band", 17.5, 2, 0.06, { 74, 134, 130 })
+		for i = 0, 7 do
+			local q = rad(i * 45)
+			local long = if i % 2 == 0 then 13 else 8
+			local r = 12 + long / 2
+			if solid(x + r * cos(q), r * sin(q)) then
+				part(
+					"Inlays",
+					"compass point",
+					{ long, 0.3, if i % 2 == 0 then 3.2 else 1.8 },
+					CF.new(x + r * cos(q), UP - 0.06 + i * 0.004, r * sin(q)) * CF.Angles(0, -q, 0),
+					if i % 2 == 0 then { 190, 140, 70 } else { 142, 124, 100 },
+					Lib.DECOR
+				)
+			end
+		end
+		for _, z in { -46, -24, 24, 46 } do
+			local from, to = math.min(s * 338, s * 362), math.max(s * 338, s * 362)
+			line(
+				"planted strip",
+				true,
+				z,
+				from,
+				to,
+				3.6,
+				0.07,
+				Lib.LEAF3,
+				0.14,
+				{ material = "Grass", solid = false, shadow = false }
+			)
+			line("planted kerb", true, z - 2.05, from, to, 0.5, 0.12, Lib.INLAY, 0.11)
+			line("planted kerb", true, z + 2.05, from, to, 0.5, 0.12, Lib.INLAY, 0.11)
+		end
 	end
 	-- The ways to A and C: two warm bands and arrows that point to the court.
 	for _, s in { -1, 1 } do

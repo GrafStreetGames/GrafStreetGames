@@ -23,7 +23,7 @@ return function(k: Kit.Kit)
 	end
 	local function column(x, y0, z, half, top)
 		box("Columns", "column", x - half, y0, z - half, x + half, top, z + half, Shared.CONCRETE)
-		sleeve("base", x, z, half, half, y0 - 0.1, y0 + 2, 0.45, Shared.TRIM)
+		sleeve("base", x, z, half, half, y0 - 0.1, y0 + 2, 0.45, Shared.FOOT)
 		sleeve("head", x, z, half, half, top - 2.4, top - 0.1, 0.55, Shared.STEEL, "Metal")
 		sleeve("collar", x, z, half, half, y0 + 9, y0 + 9.7, 0.3, Shared.STEEL, "Metal")
 	end
@@ -54,8 +54,37 @@ return function(k: Kit.Kit)
 		local x, z, hx, hz = g[1], g[2], g[3], g[4]
 		local alongX = hx >= hz
 		local near = radius(x, z) < 290
-		box("Columns", "pier", x - hx, 0, z - hz, x + hx, UNDER, z + hz, Shared.BRICK, { material = "Brick" })
-		sleeve("base", x, z, hx, hz, -0.1, 1.8, 0.5, Shared.TRIM)
+		local low = Shared.DADO_TOP
+		box(
+			"Columns",
+			"pier",
+			x - hx,
+			0,
+			z - hz,
+			x + hx,
+			low,
+			z + hz,
+			Shared.DADO[1],
+			{ material = "Concrete" }
+		)
+		box(
+			"Columns",
+			"pier",
+			x - hx,
+			low,
+			z - hz,
+			x + hx,
+			UNDER,
+			z + hz,
+			Shared.BRICK,
+			{ material = "Concrete" }
+		)
+		sleeve("base", x, z, hx, hz, -0.1, 1.8, 0.5, Shared.FOOT)
+		if near then
+			for _, y in { 14.2, 18 } do
+				sleeve("course", x, z, hx, hz, y, y + 0.2, 0.12, Shared.TRIM)
+			end
+		end
 		sleeve("head", x, z, hx, hz, UNDER - 2.6, UNDER - 0.2, 0.6, Shared.STEEL, "Metal")
 		if near then
 			sleeve("collar", x, z, hx, hz, 11, 11.8, 0.35, Shared.CONCRETE)
@@ -116,7 +145,8 @@ return function(k: Kit.Kit)
 				if hash(x + s, z) < 0.7 then
 					local half = math.min(long - 1.2, 5)
 					local glass = Shared.BACKLIT[(index + (if s > 0 then 1 else 0)) % 3 + 1]
-					on("backlit", at - half, at + half, 2.4, 9.4, 0, 0.2, glass, GLOW, "Glow")
+					on("backlit", at - half, at + half, 2.4, 6.8, 0, 0.2, glass, GLOW, "Glow")
+					on("blind", at - half, at + half, 6.8, 9.4, 0, 0.2, Shared.dim(glass), GLOW, "Glow")
 					on("mullion", at - 0.2, at + 0.2, 2.4, 9.4, 0.2, 0.45, Shared.TRIM)
 					on("transom", at - half, at + half, 6.8, 7.2, 0.2, 0.4, Shared.TRIM)
 					on("rail", at - half - 0.4, at + half + 0.4, 9.4, 10, 0, 0.55, Shared.TRIM)

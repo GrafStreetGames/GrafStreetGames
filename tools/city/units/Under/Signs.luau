@@ -74,4 +74,93 @@ return function(k: Kit.Kit)
 			Shared.down(k, board, tint, 30, 2, 150)
 		end
 	end
+
+	-- Blade signs stand out from the walls along the streets, so that they are seen down the whole view. Stand-ins
+	-- for the living signs of the city (they are no circuits and never go dark): _greybox.
+	local _, long = Shared.walls()
+	local taken: { { number } } = {}
+	for _, sign in signs do
+		table.insert(taken, { sign.at[1], sign.at[2] })
+	end
+	local bright = { { 206, 70, 54 }, { 46, 168, 180 }, { 214, 146, 58 }, { 186, 190, 92 }, { 204, 98, 42 } }
+	local blades = 0
+	-- Walls in the courts and along the judged streets get their signs first.
+	local hot = { { -384, 0 }, { 384, 0 }, { -94, -200 }, { -80, -150 }, { 250, -110 }, { 0, -300 } }
+	local function far(run): number
+		local least = math.huge
+		for _, p in hot do
+			least = math.min(least, (run.x - p[1]) ^ 2 + (run.z - p[2]) ^ 2)
+		end
+		return least
+	end
+	local order2 = table.clone(long)
+	table.sort(order2, function(a, b)
+		if far(a) ~= far(b) then
+			return far(a) < far(b)
+		end
+		return a.x * 1000 + a.z < b.x * 1000 + b.z
+	end)
+	for _, run in order2 do
+		if run.flush or run.tower then
+			continue
+		end
+		for at = run.at - run.wide / 2 + 5, run.at + run.wide / 2 - 5, 9 do
+			if blades >= 26 then
+				break
+			end
+			local n = WAY[run.face]
+			local x = if n[1] ~= 0 then run.plane else at
+			local z = if n[1] ~= 0 then at else run.plane
+			local free = Layout.radius(x, z) < 360
+			for _, t in taken do
+				free = free and (t[1] - x) ^ 2 + (t[2] - z) ^ 2 > 34 * 34
+			end
+			if not free then
+				continue
+			end
+			blades += 1
+			table.insert(taken, { x, z })
+			local group = `Blade {blades}_greybox`
+			local rgb = bright[blades % #bright + 1]
+			local low = 10.2 + (blades % 3) * 0.9
+			local function on(
+				name: string,
+				a0: number,
+				a1: number,
+				y0: number,
+				y1: number,
+				d0,
+				d1,
+				colour,
+				options
+			)
+				Shared.slab(k, group, name, run, at + a0, at + a1, y0, y1, d0, d1, colour, options)
+			end
+			on("blade", -0.3, 0.3, low, low + 8.4, 0.7, 4.7, { 16, 15, 22 }, DECOR)
+			on("blade bracket", -0.15, 0.15, low + 7.05, low + 7.45, 0, 0.7, Shared.STEEL, DECOR)
+			on("blade bracket", -0.15, 0.15, low + 0.8, low + 1.2, 0, 0.7, Shared.STEEL, DECOR)
+			on("blade rim", -0.45, 0.45, low + 8.4, low + 8.75, 0.7, 4.7, rgb, GLOW)
+			on("blade rim", -0.45, 0.45, low - 0.35, low, 0.7, 4.7, rgb, GLOW)
+			-- Three marks, one above the other, on both faces.
+			for row = 0, 1 do
+				local y = low + 1.2 + row * 3.6
+				local h = Shared.hash(blades, row)
+				local wide = 1.4 + h * 1.8
+				for _, side in { -1, 1 } do
+					on("blade mark", side * 0.3, side * 0.45, y, y + 0.7, 1.2, 1.2 + wide, rgb, GLOW)
+					on(
+						"blade mark",
+						side * 0.3,
+						side * 0.45,
+						y + 1,
+						y + 1.7,
+						4.2 - wide * 0.6,
+						4.2,
+						rgb,
+						GLOW
+					)
+				end
+			end
+		end
+	end
 end

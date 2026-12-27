@@ -5,6 +5,7 @@ local Common = require("./common")
 local Family = require("./family")
 local Kit = require("../../kit")
 local Layout = require("../../layout")
+local Marks = require("./marks")
 local Palette = require("../../palette")
 
 local WHITE = { 232, 235, 236 }
@@ -18,14 +19,7 @@ return function(k: Kit.Kit, t: Layout.Tower)
 	local function block(where, name, frame, side, y0, y1, rgb, options)
 		return k.part(where, name, { side, y1 - y0, side }, frame * CF.new(0, (y0 + y1) / 2, 0), rgb, options)
 	end
-	local MARK = {
-		"####....",
-		"#...####",
-		"#.#.#..#",
-		"#..#.#.#",
-		"####...#",
-		"....####",
-	}
+	local MARK = Marks.ORVANE
 	Family.build(k, t, c.glow, MARK)
 	local shaft = Family.shaftRect(t)
 	-- Steps back twice, on different sides, so that the outline is not one box from any view.
