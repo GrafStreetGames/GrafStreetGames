@@ -1,0 +1,236 @@
+--!nocheck
+-- Shots judged against where players were: the real Rewind, Ballistics and RewindMath in a made-up world.
+-- Run with lune run tests/RewindShots.luau.
+local fs = require("@lune/fs")
+local luau = require("@lune/luau")
+local roblox = require("@lune/roblox")
+
+local Vector3, CFrame, Vector2 = roblox.Vector3, roblox.CFrame, roblox.Vector2
+
+local walls = {} -- { min, max, instance }
+local workspace = {}
+
+-- Axis-aligned boxes. A ray that starts inside one passes out of it, as in Roblox.
+function workspace:Raycast(origin, displacement, params)
+	local best
+	for _, wall in walls do
+		if params then
+			if params.FilterType == roblox.Enum.RaycastFilterType.Include then
+				if not table.find(params.FilterDescendantsInstances, wall.instance) then
+					continue
+				end
+			elseif
+				params.ExcludeInstances
+				and (
+					table.find(params.ExcludeInstances, wall.instance)
+					or table.find(params.ExcludeInstances, wall.instance.Parent)
+				)
+			then
+				continue
+			end
+		end
+		local enter, leave, axis = -math.huge, math.huge, "X"
+		for _, key in { "X", "Y", "Z" } do
+			local o, d = origin[key], displacement[key]
+			if math.abs(d) < 1e-9 then
+				if o < wall.min[key] or o > wall.max[key] then
+					enter = math.huge
+				end
+			else
+				local a, b = (wall.min[key] - o) / d, (wall.max[key] - o) / d
+				if a > b then
+					a, b = b, a
+				end
+				if a > enter then
+					enter, axis = a, key
+				end
+				leave = math.min(leave, b)
+			end
+		end
+		if enter >= 0 and enter <= 1 and enter <= leave and (not best or enter < best.fraction) then
+			local normal = Vector3.new(
+				if axis == "X" then -math.sign(displacement.X) else 0,
+				if axis == "Y" then -math.sign(displacement.Y) else 0,
+				if axis == "Z" then -math.sign(displacement.Z) else 0
+			)
+			best = {
+				fraction = enter,
+				Instance = wall.instance,
+				Position = origin + displacement * enter,
+				Distance = displacement.Magnitude * enter,
+				Normal = normal,
+				Material = "Plastic",
+			}
+		end
+	end
+	return best
+end
+
+local now = 0
+local players = {}
+local Players = {
+	GetPlayers = function()
+		return players
+	end,
+}
+local shared = { Config = {} }
+local function env()
+	return {
+		game = {
+			GetService = function(_, name)
+				return if name == "Players" then Players else { Shared = shared }
+			end,
+		},
+		script = { Parent = {} },
+		workspace = workspace,
+		require = function(module)
+			return module
+		end,
+		time = function()
+			return now
+		end,
+		Vector3 = Vector3,
+		Vector2 = Vector2,
+		CFrame = CFrame,
+		Enum = roblox.Enum,
+		Color3 = roblox.Color3,
+		RaycastParams = {
+			new = function()
+				return {}
+			end,
+		},
+		Random = {
+			new = function()
+				return {
+					NextNumber = function()
+						return 0.5
+					end,
+				}
+			end,
+		},
+	}
+end
+local function load(path, extra)
+	local environment = env()
+	for key, value in extra or {} do
+		environment[key] = value
+	end
+	return luau.load(fs.readFile(path), { debugName = path, injectGlobals = true, environment = environment })()
+end
+
+shared.Config.Combat = {}
+shared.Config.Projectile = load("src/shared/Config/Projectile.luau")
+shared.Config.Portals = load("src/shared/Config/Portals.luau")
+shared.Config.HitRewind = load("src/shared/Config/HitRewind.luau")
+shared.PortalMath = load("src/shared/PortalMath.luau")
+shared.RewindMath = load("src/shared/RewindMath.luau")
+local trips = 0
+shared.PortalState = function()
+	return {
+		GetAttribute = function()
+			return trips
+		end,
+	}
+end
+local Ballistics = load("src/simulation/Combat/Ballistics.luau")
+local Rewind =
+	load("src/simulation/Combat/Rewind.luau", { script = { Parent = { Ballistics = Ballistics } } })
+
+-- One player, a single 2 x 4 x 2 part, walking along X at 30 studs a second, 20 studs down -Z.
+local character = {}
+local part = { CanQuery = true, Size = Vector3.new(2, 4, 2), Parent = character, Material = "Plastic" }
+function part:IsA()
+	return true
+end
+local humanoid = { Health = 100 }
+function character:FindFirstChild()
+	return part
+end
+function character:FindFirstChildOfClass()
+	return humanoid
+end
+function character:GetChildren()
+	return { part }
+end
+function part:GetAttribute()
+	return nil
+end
+function part:FindFirstAncestorWhichIsA()
+	return nil
+end
+character.IsA = function()
+	return true
+end
+part.FindFirstChild = nil
+players[1] = { Character = character, Parent = Players }
+local function place(x)
+	part.Position = Vector3.new(x, 0, -20)
+	part.CFrame = CFrame.new(part.Position)
+	walls[1] = { min = part.Position - part.Size / 2, max = part.Position + part.Size / 2, instance = part }
+end
+for step = 0, 30 do
+	now = step / 60
+	place(step / 2)
+	Rewind.record(now)
+end
+
+local weapon = {
+	name = "Relay",
+	pellets = 1,
+	spread = 0,
+	adsSpread = 0,
+	range = 100,
+	falloffStart = 20,
+	minFactor = 0.5,
+	damage = 20,
+	headMultiplier = 2,
+}
+-- Fire at x and fly to the end. Returns what stopped it.
+local function fire(x, delay)
+	local projectile = Ballistics.launch({}, Vector3.new(x, 0, 0), -Vector3.zAxis, weapon, true, 1)[1]
+	projectile.rewound = if delay then Rewind.view({}, delay) else nil
+	for _ = 1, 100 do
+		if Ballistics.advance(projectile, weapon, 1 / 60) then
+			break
+		end
+	end
+	return projectile
+end
+local function struck(x, delay)
+	-- The part is no Model child with a Humanoid here, so what was struck shows in where the bullet stopped.
+	local at = fire(x, delay).position
+	return at.Z
+end
+local function near(actual, expected, message)
+	assert(math.abs(actual - expected) < 0.05, `{message}: got {actual}, wanted {expected}`)
+end
+
+-- Now the player is at x = 15. 0.25 s ago (15 steps) at x = 7.5.
+near(struck(15, nil), -19, "switched off, the shot meets the player where they are")
+near(struck(7.5, nil), -100, "switched off, the old place is empty")
+near(struck(7.5, 0.25), -19, "the old place is hit")
+near(struck(15, 0.25), -100, "and the present place is not")
+
+walls[2] = {
+	min = Vector3.new(0, -10, -11),
+	max = Vector3.new(30, 10, -10),
+	instance = {
+		FindFirstAncestorWhichIsA = function() end,
+	},
+}
+near(struck(7.5, 0.25), -10, "a wall standing now stops the shot")
+walls[2].min, walls[2].max = Vector3.new(0, -10, -31), Vector3.new(30, 10, -30)
+near(struck(7.5, 0.25), -19, "a wall behind the old place does not")
+walls[2] = nil
+
+trips = 1
+Rewind.record(now)
+near(struck(7.5, 0.25), -100, "a portal trip forgets the old places")
+near(struck(15, 0.25), -19, "and leaves the new one")
+
+humanoid.Health = 0
+Rewind.record(now)
+near(struck(15, 0.25), -19, "a dead body is hit where it lies")
+assert(#Rewind.view({}, 0.25).bodies() == 0, "and is no longer tracked")
+
+print("Rewind shot checks passed")
