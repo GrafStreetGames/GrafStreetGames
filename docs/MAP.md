@@ -119,12 +119,14 @@ These are nominal values from the configured speeds on straight, level paths, no
 
 **Wall running and the tags.** The movement code does not read `WallRun`: it runs on any solid upright surface, so on these routes it runs on the building behind the marker. The tag marks the routes the map intends. The invisible map walls are solid too, so they can be run on from the roofs at the edge of the map.
 
-**Relief on walls.** Frames, ribs, ledges and awnings stay non-solid, and a wall run rides clear of them. `tools/city/relief.luau` (run at the end of the bake) tags `WallRelief` on every still, visible, non-solid part sticking 0.2 to 3.2 out of a wall face at least 8 wide, at a height a runner reaches, and puts an invisible tagged box over what each moving piece sweeps. `src/server/WallRelief.server.luau` makes those parts readable to rays of the `WallProbe` collision group only: shots, portals and floor probes still pass through.
+**Relief on walls.** Frames, ribs, ledges and signs stay non-solid, and a wall run rides clear of them. `tools/city/relief.luau` (run at the end of the bake) tags `WallRelief` on every still, visible, non-solid part sticking 0.2 to 3.2 out of a wall face at least 8 wide, at a height a runner reaches, and puts an invisible tagged box over what each moving piece sweeps. `src/server/WallRelief.server.luau` makes the tagged parts readable to rays of the `WallProbe` collision group. A part that rays could not hit before stays out of reach of shots, portals and floor probes; a living sign keeps its group, so bullets still break it.
 
-- The runner's middle stays `WallClear` (1.4) off the outermost relief, reading 20 studs ahead, and crosses openings up to `WallGapBridge` (5) long.
-- Anything built deeper than 3.2 that does not collide is not avoided: the run goes through it. `map-check` prints how many such parts there are. They have to become solid or move.
+- The runner's middle stays `WallClear` (1.4) off the outermost relief, reading 40 studs ahead, and crosses openings up to `WallGapBridge` (5) long. Sideways it moves gently; only for something closer than 12 studs may it move fast (up to 40 studs/s).
+- The side of a frame that sticks out no further than 3.2 is not an inner corner.
+- Living signs keep within 3.2 of their wall.
+- What is deeper than 3.2 and does not collide (beams, fins, awnings, banners and shop fittings) is tagged `WallDeep`. The run goes through it, and `src/client/WallRunLens.client.luau` hides the piece on that player's screen while the camera or the gun would be inside it.
 - On a marked run face, relief deeper than 1 fails `map-check`.
-- Relief that is not tagged fails `map-check`. After changing walls, bake again.
+- Relief or deep trim that is not tagged fails `map-check`. After changing walls, bake again.
 
 ## Known issues
 

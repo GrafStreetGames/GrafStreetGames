@@ -1,7 +1,7 @@
 --!strict
--- Makes the wall relief readable to the wall run and to nothing else. Parts tagged "WallRelief"
--- (frames, ribs, ledges; see tools/city/relief.luau) do not collide. Only rays of the "WallProbe"
--- group can hit them, so bullets, portals and floor probes still pass through.
+-- Makes the wall relief readable to the wall run. Parts tagged "WallRelief"
+-- (frames, ribs, ledges; see tools/city/relief.luau) do not collide. Those that rays could not hit become
+-- visible to rays of the "WallProbe" group only, so bullets, portals and floor probes still pass through.
 local CollectionService = game:GetService("CollectionService")
 local PhysicsService = game:GetService("PhysicsService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -29,8 +29,10 @@ for _, name in IGNORED do
 	PhysicsService:CollisionGroupSetCollidable(PROBE, name, false)
 end
 
+-- A part that rays already hit (a living sign, which bullets break) keeps its group: the probe collides
+-- with that one too, and in the relief group bullets would fly through it.
 local function layer(item: Instance)
-	if item:IsA("BasePart") then
+	if item:IsA("BasePart") and not item.CanQuery then
 		-- The group first, so the part is never queryable as ordinary geometry.
 		item.CollisionGroup = RELIEF
 		item.CanQuery = true

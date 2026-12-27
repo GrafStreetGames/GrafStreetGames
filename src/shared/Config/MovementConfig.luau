@@ -101,6 +101,12 @@ return table.freeze({
 	WallHoverTime = 0.08,
 	WallHoverIn = 3,
 	WallHoverOut = 12,
+	-- Something standing out closer than WallHoverNear studs ahead may be dodged faster than that.
+	-- The body reaches it WallHoverLead studs early, and sideways speed otherwise changes this fast.
+	WallHoverUrgent = 40,
+	WallHoverNear = 12,
+	WallHoverLead = 1,
+	WallHoverEase = 60,
 	-- Openings in the wall up to this long are run across.
 	WallGapBridge = 5,
 	WallRunIntent = 0.4,

@@ -6,6 +6,9 @@ local V = r.Vector3
 
 local Relief = {}
 Relief.tag = "WallRelief"
+-- What sticks out further than relief. A run cannot step round it, so the client hides a piece of it
+-- while the camera or the gun would be inside (src/client/WallRunLens.client.luau).
+Relief.deepTag = "WallDeep"
 Relief.min, Relief.max = 0.2, 3.2
 -- On a marked run face, deeper relief than this fails.
 Relief.marked = 1
@@ -267,6 +270,19 @@ function Relief.scan(model: any): Scan
 	for _, part in still do
 		sort(scan.static, part, boxOf(part))
 	end
+	-- A sign is one thing: an end of it hanging over a recess is relief with the rest of it.
+	local signs: { [any]: boolean } = {}
+	for _, found in scan.static do
+		if found.part.Parent:HasTag("SignCircuit") then
+			signs[found.part.Parent] = true
+		end
+	end
+	for i = #scan.deep, 1, -1 do
+		local found = scan.deep[i]
+		if signs[found.part.Parent] then
+			table.insert(scan.static, table.remove(scan.deep, i))
+		end
+	end
 	for _, group in groups do
 		local box = swept(group)
 		if box then
@@ -306,11 +322,43 @@ function Relief.uncovered(model: any, scan: Scan): { Found }
 	return missing
 end
 
+-- The parts of a found thing: itself, or those of a moving group.
+local function pieces(item: any): { any }
+	if item:IsA("BasePart") then
+		return { item }
+	end
+	local parts = {}
+	for _, part in item:GetDescendants() do
+		if part:IsA("BasePart") and part.Transparency < 0.9 then
+			table.insert(parts, part)
+		end
+	end
+	return parts
+end
+
+-- Deep pieces the bake did not mark for the client to hide.
+function Relief.unmarked(scan: Scan): { any }
+	local missing = {}
+	for _, found in scan.deep do
+		for _, part in pieces(found.part) do
+			if not part:HasTag(Relief.deepTag) then
+				table.insert(missing, part)
+			end
+		end
+	end
+	return missing
+end
+
 -- Tags the relief of a built model and boxes what the moving pieces sweep.
 function Relief.apply(model: any): Scan
 	local scan = Relief.scan(model)
 	for _, found in scan.static do
 		found.part:AddTag(Relief.tag)
+	end
+	for _, found in scan.deep do
+		for _, part in pieces(found.part) do
+			part:AddTag(Relief.deepTag)
+		end
 	end
 	if #scan.movers > 0 then
 		local folder = r.Instance.new("Folder") :: any

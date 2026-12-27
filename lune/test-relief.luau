@@ -26,6 +26,8 @@ assert(#scan.deep == 1 and scan.deep[1].part.Name == "long arm", "deeper than re
 assert(not scan.static[1].part:HasTag(Relief.tag), "an untagged rib is what map-check fails on")
 Relief.apply(model)
 assert(scan.static[1].part:HasTag(Relief.tag), "the bake tags it")
+assert(scan.deep[1].part:HasTag(Relief.deepTag), "and marks what is deeper for the client to hide")
+assert(#Relief.unmarked(Relief.scan(model)) == 0, "nothing left unmarked")
 
 local marker = part("run marker", V.new(0, 7, 0), V.new(30, 12, 0.05), false)
 marker.Transparency = 1

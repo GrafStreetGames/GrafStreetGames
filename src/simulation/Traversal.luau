@@ -1,5 +1,7 @@
 --!strict
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+-- Here, not in a function: GetService is not allowed inside a simulation callback.
+local PhysicsService = game:GetService("PhysicsService")
 local config = require(ReplicatedStorage.Shared.Config.MovementConfig)
 local up = Vector3.yAxis
 local x, z = Vector3.xAxis, Vector3.zAxis
@@ -9,14 +11,29 @@ local Traversal = {}
 Traversal.ProbeGroup = "WallProbe"
 Traversal.ReliefTag = "WallRelief"
 
--- Stretches ahead of the body that are read for relief, in studs along the run.
-local WINDOWS = { near = { -1.5, 3 }, mid = { 3, 9 }, far = { 9, 20 } }
+-- Stretches ahead of the body that are read for relief, in studs along the run. They reach far enough
+-- that the deepest relief is stepped round at a few studs/s, and are short enough to say how far it is.
+local WINDOWS = table.freeze({
+	{ -1.5, 3 },
+	{ 3, 6 },
+	{ 6, 9 },
+	{ 9, 12 },
+	{ 12, 16 },
+	{ 16, 20 },
+	{ 20, 24 },
+	{ 24, 28 },
+	{ 28, 32 },
+	{ 32, 36 },
+	{ 36, 40 },
+})
+-- More than the parts of one sign: a hit that does not count is passed over, not the end of the reading.
+local MOST_PASSED = 64
 local START_OUT = 3.6
 local THIN = 0.1
 
 -- Nil while the relief layer is not there; the run then behaves as on a flat wall.
 function Traversal.ProbeParams(exclude: { Instance }): RaycastParams?
-	if not game:GetService("PhysicsService"):IsCollisionGroupRegistered(Traversal.ProbeGroup) then
+	if not PhysicsService:IsCollisionGroupRegistered(Traversal.ProbeGroup) then
 		return nil
 	end
 	local params = RaycastParams.new()
@@ -35,7 +52,7 @@ local function firstSurface(
 	params: RaycastParams,
 	accept: ((RaycastResult) -> boolean)?
 ): RaycastResult?
-	for _ = 1, 6 do
+	for _ = 1, MOST_PASSED do
 		local hit = cast()
 		if not hit then
 			return nil
@@ -66,8 +83,9 @@ function Traversal.Surface(origin: Vector3, direction: Vector3, exclude: { Insta
 	end, params)
 end
 
--- Root centre to the first surface in front of the run wall, per stretch. `dir` runs along the wall
--- and `wallDistance` is root centre to the solid face.
+-- Root centre to the first surface in front of the run wall, per stretch, as { at, gap } with `at` the
+-- studs ahead where the stretch begins. `dir` runs along the wall and `wallDistance` is root centre to
+-- the solid face. A wall with nothing to step round costs one cast.
 function Traversal.Gaps(
 	root: BasePart,
 	sole: number,
@@ -76,14 +94,14 @@ function Traversal.Gaps(
 	wallDistance: number,
 	vy: number,
 	params: RaycastParams
-): { near: number?, mid: number?, far: number? }
+): { { at: number, gap: number } }
 	local position = root.Position
 	local bottom = position.Y - sole + 0.6 + math.clamp(vy * 0.15, -2, 0)
 	local top = position.Y + 2.6 + math.clamp(vy * 0.15, 0, 2)
 	local start = position + normal * (START_OUT - wallDistance)
-	local function window(range: { number }): number?
-		local length = range[2] - range[1]
-		local centre = start + dir * ((range[1] + range[2]) / 2)
+	local function window(from: number, to: number): number?
+		local length = to - from
+		local centre = start + dir * ((from + to) / 2)
 		centre = Vector3.new(centre.X, (bottom + top) / 2, centre.Z)
 		local box = CFrame.fromMatrix(centre, dir, up)
 		local size = Vector3.new(length, top - bottom, THIN)
@@ -102,7 +120,18 @@ function Traversal.Gaps(
 		)
 		return if hit then wallDistance - protrusion(hit) else nil
 	end
-	return { near = window(WINDOWS.near), mid = window(WINDOWS.mid), far = window(WINDOWS.far) }
+	local all = window(WINDOWS[1][1], WINDOWS[#WINDOWS][2])
+	if not all or all >= config.WallClear - THIN then
+		return if all then { { at = 0, gap = all } } else {}
+	end
+	local gaps = {}
+	for _, range in WINDOWS do
+		local gap = window(range[1], range[2])
+		if gap then
+			table.insert(gaps, { at = math.max(range[1], 0), gap = gap })
+		end
+	end
+	return gaps
 end
 
 local function ledge(
@@ -250,6 +279,17 @@ function Traversal.Probe(
 				end
 			end
 		end
+		-- A face that sticks out of the run wall no further than relief does is the side of a frame:
+		-- the run steps round it. A real corner is still there further out.
+		if hit and upright(hit) and running and relief then
+			local beside = workspace:Raycast(root.Position, -runNormal * config.WallHoldDistance, params)
+			if beside and beside.Normal:Dot(runNormal) >= config.SameWallDot then
+				local from = root.Position + runNormal * (config.WallReliefMax + THIN - beside.Distance)
+				if not workspace:Raycast(from, dir * (reach + THIN), params) then
+					hit = nil
+				end
+			end
+		end
 		if hit and upright(hit) then
 			local h = flat(hit.Normal)
 			if h:Dot(last) < config.SameWallDot and h:Dot(dir) < -0.5 then
@@ -279,8 +319,8 @@ function Traversal.Probe(
 				if along.Magnitude < 0.1 then
 					along = h:Cross(up)
 				end
-				local near = Traversal.Gaps(root, sole, h, along.Unit, distance, 0, relief).near
-				within = near ~= nil and near <= reach
+				local first = Traversal.Gaps(root, sole, h, along.Unit, distance, 0, relief)[1]
+				within = first ~= nil and first.at == 0 and first.gap <= reach
 			end
 			if h:Dot(last) < config.SameWallDot and within then
 				-- Stay on the current face at corners, then favor travel along a wall over an end cap.

@@ -171,6 +171,9 @@ for _, found in relief.static do
 		fail(found.part, `wall relief {math.round(found.out * 100) / 100} deep without the {Relief.tag} tag`)
 	end
 end
+for _, part in Relief.unmarked(relief) do
+	fail(part, `deeper than relief without the {Relief.deepTag} tag`)
+end
 for _, found in Relief.uncovered(model, relief) do
 	local at = found.box.min
 	table.insert(failures, `{found.part.Name} near {at[1]}, {at[2]}, {at[3]}: moving relief without its box`)
@@ -185,7 +188,7 @@ for _, found in relief.marked do
 	)
 end
 print(
-	`wall relief: {#relief.static} parts, {#relief.movers} moving; {#relief.deep} non-solid parts deeper than {Relief.max} (a run goes through them)`
+	`wall relief: {#relief.static} parts, {#relief.movers} moving; {#relief.deep} non-solid parts deeper than {Relief.max} (hidden at the camera)`
 )
 
 local found = { ["gate panels"] = 0, ["shuttle panels"] = 0, ["wall runs"] = #runs, ["enabled spawns"] = 0 }
