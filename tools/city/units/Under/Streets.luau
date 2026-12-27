@@ -170,7 +170,6 @@ return function(k: Kit.Kit)
 				colour = NEONS[(seed + i) % #NEONS + 1],
 				wide = w,
 				high = high,
-				lit = hash(i * 3, seed) > 0.3,
 				pattern = if (seed + i) % 11 == 0
 					then "buzz"
 					elseif (seed + i) % 5 == 0 then "chase"

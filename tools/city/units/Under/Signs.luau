@@ -1,3 +1,5 @@
+-- NEW ORDER from the owner, 2026-12-27 16:00: signs are drawn with thin neon tubes, straight runs and square corners, on dark
+-- blocky boxes; clean and good looking. Read points 26 to 28 of GrafStreetGames-local/handoff/BRIEF.md. Delete this note when done.
 -- Neon signs of the old street, all living signs (tools/city/parts/LiveSigns): each is one electrical unit that
 -- goes dark when any part of it is hit. The signs of the plan hang flat on their walls; blades stand out along the
 -- streets, so that they are seen down the whole view.

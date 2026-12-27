@@ -7,6 +7,7 @@ local roblox = require("@lune/roblox")
 
 local Budget = require("../tools/city/budget")
 local Geometry = require("../tools/city/geometry")
+local Glow = require("../tools/city/glow")
 local Kit = require("../tools/city/kit")
 local Layout = require("../tools/city/layout")
 local Units = require("../tools/city/units")
@@ -42,11 +43,20 @@ for _, unit in Units do
 			load("Towers/lobby")(kit, tower)
 		end
 		local build = load(`{unit.name}/{piece}`)
-		if build and build(kit, tower) ~= false then
-			continue
+		if not (build and build(kit, tower) ~= false) then
+			table.insert(rough, piece)
+			load(if tower then "Towers/greybox" else `{unit.name}/{piece}_greybox`)(kit, tower)
 		end
-		table.insert(rough, piece)
-		load(if tower then "Towers/greybox" else `{unit.name}/{piece}_greybox`)(kit, tower)
+		-- The neon of what this piece has just built: every part without a class yet.
+		for _, item in kit.unit:GetDescendants() do
+			if
+				item:IsA("BasePart")
+				and item.Material == roblox.Enum.Material.Neon
+				and item:GetAttribute("GlowClass") == nil
+			then
+				Glow.apply(item, unit.name, piece)
+			end
+		end
 	end
 	local limit, count = Budget[unit.name], kit.count :: any
 	local line =

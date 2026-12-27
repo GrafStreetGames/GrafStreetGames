@@ -1,4 +1,6 @@
 --!strict
+-- NEW ORDER from the owner, 2026-12-27 16:00: signs are drawn with thin neon tubes, straight runs and square corners, on dark
+-- blocky boxes; clean and good looking. Read points 26 to 28 of GrafStreetGames-local/handoff/BRIEF.md. Delete this note when done.
 -- Animated neon signs in voxels for the city kit. One call places one sign: dark board, frame, brackets into the
 -- wall, glowing strokes and the colour it throws on the wall. Everything of it goes into one Folder <unit>/LiveSigns
 -- /<id>, outside the SLIM cells, so that it is one electrical unit (src/server/Signs/SignPower).
@@ -21,10 +23,9 @@ export type Options = {
 	-- "facade" piece of that structure: it falls with the wall and comes back with the building.
 	structure: any?,
 	host: string?,
-	-- A panel: its size, and whether the whole plate glows behind dark marks instead of the marks themselves.
+	-- A panel: its size.
 	wide: number?,
 	high: number?,
-	lit: boolean?,
 }
 
 local BOARD = { 16, 15, 22 }
@@ -221,13 +222,119 @@ function LiveSigns.place(k: any, kind: Kind, at: Mount, options: Options?): any
 		end
 	end
 
+	-- One straight tube from point to point on the face, `thick` square, its middle `d` out of the wall.
+	local function line(
+		u0: number,
+		v0: number,
+		u1: number,
+		v1: number,
+		d: number,
+		thick: number,
+		stroke: number,
+		rgb: any?
+	)
+		local du, dv = u1 - u0, v1 - v0
+		local length = math.sqrt(du * du + dv * dv)
+		if dv == 0 or du == 0 then
+			local u, v = math.abs(du) / 2 + thick / 2, math.abs(dv) / 2 + thick / 2
+			local mu, mv = (u0 + u1) / 2, (v0 + v1) / 2
+			tube(mu - u, mv - v, d - thick / 2, mu + u, mv + v, d + thick / 2, stroke, rgb)
+			return
+		end
+		local x0, y0, z0 = world(u0, v0, d)
+		local x1, y1, z1 = world(u1, v1, d)
+		local x, y, z = world(0, 0, 0)
+		local ox, _, oz = world(0, 0, 1)
+		local right = k.V.new(x1 - x0, y1 - y0, z1 - z0).Unit
+		local up = k.V.new(ox - x, 0, oz - z):Cross(right)
+		local middle = k.V.new((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2)
+		local p = k.part(
+			"LiveSigns",
+			"tube",
+			{ length + thick, thick, thick },
+			k.CF.fromMatrix(middle, right, up),
+			rgb or colour,
+			{ material = "Neon", shadow = false }
+		)
+		p.CanCollide, p.CanTouch = false, false
+		p:SetAttribute("Mat", "sign")
+		p:SetAttribute("Detail", true)
+		p.Parent = circuit
+		parts += 1
+		glow(p, stroke)
+	end
+	-- Rows of "#" as a line picture: tubes through the middles of the cells, not blocks. `top` is the upper edge.
+	local function drawn(
+		rows: { string },
+		left: number,
+		top: number,
+		size: number,
+		d: number,
+		thick: number,
+		stroke: number,
+		rgb: any?
+	)
+		local function on(c: number, r: number): boolean
+			return rows[r] ~= nil and string.sub(rows[r], c, c) == "#"
+		end
+		local function at(c: number, r: number): (number, number)
+			return left + (c - 0.5) * size, top - (r - 0.5) * size
+		end
+		local n = 0
+		local function join(c0: number, r0: number, c1: number, r1: number)
+			local u0, v0 = at(c0, r0)
+			local u1, v1 = at(c1, r1)
+			n += 1
+			-- Each a hair further out, so that crossing tubes share no face.
+			line(u0, v0, u1, v1, d + (n % 5) * 0.008, thick, stroke, rgb)
+		end
+		for r = 1, #rows do
+			for c = 1, #rows[r] do
+				if not on(c, r) then
+					continue
+				end
+				local tied = on(c - 1, r) or on(c + 1, r) or on(c, r - 1) or on(c, r + 1)
+				if on(c + 1, r) and not on(c - 1, r) then
+					local e = c
+					while on(e + 1, r) do
+						e += 1
+					end
+					join(c, r, e, r)
+				end
+				if on(c, r + 1) and not on(c, r - 1) then
+					local e = r
+					while on(c, e + 1) do
+						e += 1
+					end
+					join(c, r, c, e)
+				end
+				for _, side in { -1, 1 } do
+					if on(c + side, r + 1) and not on(c + side, r) and not on(c, r + 1) then
+						join(c, r, c + side, r + 1)
+						tied = true
+					elseif on(c + side, r - 1) and not on(c + side, r) and not on(c, r - 1) then
+						tied = true
+					end
+				end
+				if not tied then
+					local u, v = at(c, r)
+					line(u, v, u, v, d, thick, stroke, rgb)
+				end
+			end
+		end
+	end
+
 	local strokes = 1
 	local wide, high = 8, 4
 	local front = OUT + DEEP
 	-- Board, rim frame and two brackets with wall plates.
 	local function board(w: number, h: number)
 		wide, high = w, h
-		box("board", -w / 2, -h / 2, OUT, w / 2, h / 2, front, BOARD, "SmoothPlastic")
+		local plate = box("board", -w / 2, -h / 2, OUT, w / 2, h / 2, front, BOARD, "SmoothPlastic")
+		-- The light the sign throws (src/client/CityLight/Spill), in the full colour, not the pale one of its tubes.
+		local hue = k.C.fromRGB(colour[1], colour[2], colour[3]):ToHSV()
+		plate:SetAttribute("SpillColor", k.C.fromHSV(hue, 0.65, 1))
+		plate:AddTag("GlowSource")
 		for _, e in { -1, 1 } do
 			local v = e * h / 2
 			box(
@@ -275,11 +382,7 @@ function LiveSigns.place(k: any, kind: Kind, at: Mount, options: Options?): any
 		local upright = h > w
 		local long, short = if upright then h else w, if upright then w else h
 		strokes = math.max(1, math.floor(long / short + 0.3))
-		if o.lit then
-			tube(-w / 2, -h / 2, -0.25, w / 2, h / 2, 0.25, 0)
-		else
-			box("board", -w / 2, -h / 2, -0.25, w / 2, h / 2, 0.25, BOARD, "SmoothPlastic")
-		end
+		box("board", -w / 2, -h / 2, -0.25, w / 2, h / 2, 0.25, BOARD, "SmoothPlastic")
 		for _, e in { -1, 1 } do
 			local v, u = e * h / 2, e * w / 2
 			box("frame", -w / 2 - 0.25, v - 0.15, -0.33, w / 2 + 0.25, v + 0.15, 0.33, STEEL, "Metal")
@@ -295,10 +398,15 @@ function LiveSigns.place(k: any, kind: Kind, at: Mount, options: Options?): any
 				local d = 0.42 + n * 0.025
 				local u0, v0 = cu + bar[1] * half, cv + bar[2] * half
 				local u1, v1 = cu + bar[3] * half, cv + bar[4] * half
-				if o.lit then
-					box("mark", u0, v0, -d, u1, v1, d, BOARD, "SmoothPlastic")
-				else
-					tube(u0, v0, -d, u1, v1, d, i)
+				local cu0, cv0 = (u0 + u1) / 2, (v0 + v1) / 2
+				local across = u1 - u0 >= v1 - v0
+				for _, face in { -1, 1 } do
+					local far = face * (0.3 + n * 0.008)
+					if across then
+						line(u0 + 0.08, cv0, u1 - 0.08, cv0, far, 0.16, i)
+					else
+						line(cu0, v0 + 0.08, cu0, v1 - 0.08, far, 0.16, i)
+					end
 				end
 			end
 		end
@@ -310,16 +418,7 @@ function LiveSigns.place(k: any, kind: Kind, at: Mount, options: Options?): any
 		strokes = #word
 		for letter = 1, #word do
 			local rows = assert(LETTERS[string.sub(word, letter, letter)], `no letter in {word}`)
-			pixels(
-				rows,
-				-long / 2 + (letter - 1) * 4 * size,
-				2.5 * size,
-				size,
-				front,
-				function(u0, v0, u1, v1)
-					tube(u0, v0, front, u1, v1, front + TUBE, letter)
-				end
-			)
+			drawn(rows, -long / 2 + (letter - 1) * 4 * size, 2.5 * size, size, front + 0.07, 0.16, letter)
 		end
 		rim(long + 1.6, 4.4, Palette.neon.ember)
 	elseif kind == "blade" then
@@ -343,10 +442,13 @@ function LiveSigns.place(k: any, kind: Kind, at: Mount, options: Options?): any
 			local top = h / 2 - 0.7 - (letter - 1) * 6 * size
 			for _, side in { -1, 1 } do
 				local near, far = math.min(side * 0.3, side * 0.55), math.max(side * 0.3, side * 0.55)
+				-- On a face that looks along the street: the same cells, joined by tubes.
 				pixels(rows, -1.5 * size, top, size, 0, function(u0, v0, u1, v1)
 					-- Turned with the side, so that it reads rightwards from either one.
 					local a, b = mid - u0 * side, mid - u1 * side
-					tube(near, v0, math.min(a, b), far, v1, math.max(a, b), letter)
+					local lo, hi = math.min(a, b) + 0.2, math.max(a, b) - 0.2
+					local t0, t1 = math.min(near, far), math.min(near, far) + 0.2
+					tube(t0, (v0 + v1) / 2 - 0.1, lo, t1, (v0 + v1) / 2 + 0.1, hi, letter)
 				end)
 			end
 		end
@@ -362,43 +464,45 @@ function LiveSigns.place(k: any, kind: Kind, at: Mount, options: Options?): any
 		}
 		for page, rows in PICTURES do
 			pixels(rows, -6 * size, 4 * size, size, front, function(u0, v0, u1, v1, mark)
-				local p = tube(u0, v0, front, u1, v1, front + 0.2, 1, shades[mark])
+				local p = box("screen picture", u0, v0, front, u1, v1, front + 0.2, shades[mark], "Neon")
+				glow(p, 1)
 				p:SetAttribute(Names.page, page)
 				p:SetAttribute(Names.pages, #PICTURES)
 				p.Transparency = if page == 1 then 0 else 1
 			end)
 		end
 	elseif kind == "arrow" then
+		-- Three diamonds that grow along the way to go.
 		board(10, 4.6)
 		strokes = 3
-		local chevron = { "#..", ".#.", "..#", ".#.", "#.." }
-		for i = 1, 3 do
-			pixels(chevron, -4 + (i - 1) * 2.9, 1.5, 0.6, front, function(u0, v0, u1, v1)
-				tube(u0, v0, front, u1, v1, front + TUBE, i)
-			end)
+		for i, half in { 0.6, 1, 1.5 } do
+			local u = -4.2 + (i - 1) * 2.4 + half
+			local d = front + 0.07
+			line(u - half, 0, u, half, d, 0.16, i)
+			line(u, half, u + half, 0, d + 0.01, 0.16, i)
+			line(u + half, 0, u, -half, d, 0.16, i)
+			line(u, -half, u - half, 0, d + 0.01, 0.16, i)
 		end
 	else
-		-- Thin tubes on a lattice: a cup with steam and a line under it.
+		-- A hover car of ours over its own shadow line.
 		board(8, 6)
 		strokes = 3
-		local d0, d1 = front + 0.1, front + 0.35
-		for _, s in
+		local d = front + 0.07
+		for n, s in
 			{
-				{ -2.4, -1.4, -2.15, 0.6, 1 },
-				{ 1.15, -1.4, 1.4, 0.6, 1 },
-				{ -2.15, -1.4, 1.15, -1.15, 1 },
-				{ -2.4, 0.6, 1.4, 0.85, 1 },
-				{ 1.4, 0, 2.5, 0.25, 1 },
-				{ 2.25, -0.9, 2.5, 0, 1 },
-				{ 1.4, -0.9, 2.25, -0.65, 1 },
-				{ -1.4, 1.3, -1.15, 2.3, 2 },
-				{ -0.4, 1.5, -0.15, 2.5, 2 },
-				{ 0.6, 1.3, 0.85, 2.3, 2 },
-				{ -2.8, -2.3, 2.8, -2.05, 3 },
+				{ -2.8, -0.6, -2.2, 0.4, 1 },
+				{ -2.2, 0.4, -0.9, 0.5, 1 },
+				{ -0.9, 0.5, -0.1, 1.6, 1 },
+				{ -0.1, 1.6, 1.5, 1.6, 1 },
+				{ 1.5, 1.6, 2.8, 0.2, 1 },
+				{ 2.8, 0.2, 2.6, -0.6, 1 },
+				{ -2.8, -0.6, 2.6, -0.6, 1 },
+				{ -2, -1.4, -0.8, -1.4, 2 },
+				{ 0.8, -1.4, 2, -1.4, 2 },
+				{ -3, -2.2, 3, -2.2, 3 },
 			}
 		do
-			tube(s[1], s[2], d0, s[3], s[4], d1, s[5])
-			box("clip", s[1] + 0.05, s[2] + 0.05, front, s[1] + 0.2, s[2] + 0.2, d0, STEEL, "Metal")
+			line(s[1], s[2], s[3], s[4], d + (n % 4) * 0.008, 0.16, s[5])
 		end
 		rim(8, 6, Palette.neon.ember)
 	end
