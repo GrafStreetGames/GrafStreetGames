@@ -20,6 +20,7 @@ Use these to settle arguments. If a feature doesn't serve one, cut it.
 | Is this a voxel game? | Yes: this is a voxel-based game | 2026-12-27 |
 | Setting and art direction | A futuristic voxel megacity on two levels: daylight above, a rainy neon night below. See [art direction](ART_DIRECTION.md) | 2026-12-27 |
 | Kind of map | A large map with objectives, Battlefield-like | 2026-12-27 |
+| Team size | 15 v 15 | 2026-12-27 |
 | Ground and buildings | Smooth rolling ground with blocky voxel buildings | 2026-12-27 |
 | Where can portals go? | Only on designed spots | 2026-12-27 |
 | What happens to broken pieces? | They stay solid, pile up as cover and stay for the whole match | 2026-12-27 |
@@ -45,7 +46,7 @@ The [greybox map](MAP.md) uses these. **Nobody has decided them.**
 
 ### Proposed interfaces from the map work
 
-Neither is final. The map carries both tags and no code reads them yet. The portal code reads a tag of its own, `PortalWall`, and only when its marked-walls rule is switched on; gate panels carry it too.
+Neither is final. The map carries both tags. The map's own server rules (`src/server/MapRules.server.luau`) read `PortalSurface` to open the wall behind each gate panel; neither lane reads either tag to decide anything. The portal code reads a tag of its own, `PortalWall`, and only when its marked-walls rule is switched on; gate panels carry it too.
 
 - **For the portals lane:** a portal spot is a flat part tagged `PortalSurface`, with attributes for size, front and clear depth. Spots with `Moving = true` move on a server timetable, so a placed portal has to follow them.
 - **For the movement lane:** `WallRun` is the proposed tag for wall-run faces. The movement now on `main` runs on any upright surface and does not read it.
@@ -57,7 +58,6 @@ Agree on these as a team and record the answer here. Claude sessions must ask ra
 | Question | Decision |
 |---|---|
 | Game name | |
-| Team size and players per server | |
 | First game mode | |
 | Map size and name | |
 | Vehicles | |
