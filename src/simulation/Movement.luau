@@ -18,6 +18,7 @@ local DEFAULT_GROUND_FRICTION = 2
 local DEFAULT_GROUND_FRICTION_WEIGHT = 1
 local SLIDE_GROUND_FRICTION_WEIGHT = 100
 local SLIDE_DECEL_TIME = 1e6
+local STOP_TIME = 0.1
 local UP = Vector3.yAxis
 local MIN_FLOOR_NORMAL_DOT = math.cos(math.rad(config.MaxSlopeDeg))
 local TAKEOFF_SEPARATION_EPSILON = 0.05
@@ -77,6 +78,7 @@ end
 local function readSnapshot(root: BasePart, humanoid: Humanoid, now: number): Snapshot
 	local chain = humanoid:GetAttribute("MoveWallChain")
 	local runDir = humanoid:GetAttribute("MoveRunDir")
+	local wishDir = humanoid:GetAttribute("MoveGroundWishDir")
 	return {
 		State = readStringAttr(root, "MoveState", "Airborne"),
 		StateAt = readNumberAttr(root, "MoveStateAt", now),
@@ -104,6 +106,8 @@ local function readSnapshot(root: BasePart, humanoid: Humanoid, now: number): Sn
 		SlideQueued = humanoid:GetAttribute("MoveSlideQueued") == true,
 		SlideBufferUntil = humanoid:GetAttribute("MoveSlideBufferUntil") :: number?,
 		SlideTapUntil = humanoid:GetAttribute("MoveSlideTapUntil") :: number?,
+		GroundWishDir = if typeof(wishDir) == "Vector3" then wishDir else nil,
+		GroundTurnUntil = humanoid:GetAttribute("MoveGroundTurnUntil") :: number?,
 	}
 end
 
@@ -128,6 +132,12 @@ local function writeSnapshot(root: BasePart, humanoid: Humanoid, snapshot: Snaps
 	end
 	if humanoid:GetAttribute("MoveSlideTapUntil") ~= (snapshot.SlideTapUntil or -1) then
 		humanoid:SetAttribute("MoveSlideTapUntil", snapshot.SlideTapUntil or -1)
+	end
+	if humanoid:GetAttribute("MoveGroundWishDir") ~= (snapshot.GroundWishDir or Vector3.zero) then
+		humanoid:SetAttribute("MoveGroundWishDir", snapshot.GroundWishDir or Vector3.zero)
+	end
+	if humanoid:GetAttribute("MoveGroundTurnUntil") ~= (snapshot.GroundTurnUntil or -1) then
+		humanoid:SetAttribute("MoveGroundTurnUntil", snapshot.GroundTurnUntil or -1)
 	end
 	writeAttrIfChanged(root, "MoveState", snapshot.State)
 	writeAttrIfChanged(root, "MoveStateAt", snapshot.StateAt)
@@ -246,7 +256,7 @@ local function probeFloor(
 	velocity: Vector3,
 	wasGrounded: boolean,
 	params: RaycastParams
-): (boolean, Vector3)
+): (boolean, Vector3, Vector3)
 	local castDirection = Vector3.new(0, -(rootToSole + config.GroundTolerance), 0)
 	-- Use the narrower horizontal half-extent so probes stay inside the footprint at every yaw.
 	local probeRadius = math.max(0, math.min(root.Size.X, root.Size.Z) * 0.5 - config.ProbeInset)
@@ -262,6 +272,7 @@ local function probeFloor(
 	local separationLimit = if wasGrounded then GROUNDED_SEPARATION_EPSILON else TAKEOFF_SEPARATION_EPSILON
 	local bestDistance = math.huge
 	local bestNormal = UP
+	local bestVelocity = Vector3.zero
 	local originCenter = root.Position
 
 	-- Strict < preserves fixed center, +X, -X, +Z, -Z tie-breaking order.
@@ -275,6 +286,10 @@ local function probeFloor(
 					if velocity:Dot(unitNormal) <= separationLimit and result.Distance < bestDistance then
 						bestDistance = result.Distance
 						bestNormal = unitNormal
+						local part = result.Instance
+						bestVelocity = if part:IsA("BasePart")
+							then part:GetVelocityAtPosition(result.Position)
+							else Vector3.zero
 					end
 				end
 			end
@@ -282,15 +297,23 @@ local function probeFloor(
 	end
 
 	if bestDistance < math.huge then
-		return true, bestNormal
+		return true, bestNormal, bestVelocity
 	end
-	return false, UP
+	return false, UP, Vector3.zero
 end
 
 local function clearDrive(character: Model, root: BasePart)
 	local manager = character:FindFirstChildOfClass("ControllerManager")
 	if manager then
 		manager.MovingDirection = Vector3.zero
+		-- Without a drive the controller has to stop the body itself.
+		local ground = manager:FindFirstChildOfClass("GroundController")
+		if ground then
+			ground.MoveSpeedFactor = 1
+			ground.Friction = DEFAULT_GROUND_FRICTION
+			ground.FrictionWeight = DEFAULT_GROUND_FRICTION_WEIGHT
+			ground.DecelerationTime = STOP_TIME
+		end
 	end
 	local force = root:FindFirstChild(FORCE_NAME)
 	if force and force:IsA("VectorForce") then
@@ -345,7 +368,8 @@ local function stepPlayer(player: Player, now: number, dt: number)
 	local previous = readSnapshot(root, humanoid, now)
 	local params = makeProbeParams(character)
 	local rootToSole = getHipHeight(humanoid) + root.Size.Y * 0.5
-	local grounded, normal = probeFloor(root, rootToSole, velocity, previous.WasGrounded, params)
+	local grounded, normal, floorVelocity =
+		probeFloor(root, rootToSole, velocity, previous.WasGrounded, params)
 
 	-- After spawn or an input gap, suppress held edges without resetting fuel, locks or cooldowns.
 	if not readBoolAttr(root, "MoveInputLatched", false) then
@@ -405,6 +429,7 @@ local function stepPlayer(player: Player, now: number, dt: number)
 		sprint = sprint,
 		gravity = gravity,
 		passiveTangentAccel = passiveTangentAccel,
+		floorVelocity = floorVelocity,
 	}, config)
 
 	writeSnapshot(root, humanoid, result.next)
@@ -451,15 +476,6 @@ local function stepPlayer(player: Player, now: number, dt: number)
 			groundController.FrictionWeight = DEFAULT_GROUND_FRICTION_WEIGHT
 		end
 		root:ApplyImpulse(result.kick * mass)
-	elseif result.next.State == "Slide" then
-		-- Support via GroundController with propulsion/friction disabled; VectorForce owns slide speed.
-		manager.ActiveController = groundController
-		manager.MovingDirection = Vector3.zero
-		groundController.MoveSpeedFactor = 0
-		groundController.Friction = 0
-		groundController.FrictionWeight = SLIDE_GROUND_FRICTION_WEIGHT
-		groundController.DecelerationTime = SLIDE_DECEL_TIME
-		vectorForce.Force = result.accel * mass
 	elseif
 		result.next.State == "Airborne"
 		or result.next.State == "Jetpack"
@@ -474,30 +490,15 @@ local function stepPlayer(player: Player, now: number, dt: number)
 		groundController.FrictionWeight = DEFAULT_GROUND_FRICTION_WEIGHT
 		vectorForce.Force = result.accel * mass
 	else
-		-- GroundController owns horizontal walking; keep VectorForce cleared so drives never double.
-		vectorForce.Force = Vector3.zero
+		-- On the ground the GroundController only holds the body up, with its propulsion and friction
+		-- off. VectorForce owns walking and sliding, so no old direction lingers in the controller.
 		manager.ActiveController = groundController
-		groundController.MoveSpeedFactor = 1
-		groundController.Friction = DEFAULT_GROUND_FRICTION
-		groundController.FrictionWeight = DEFAULT_GROUND_FRICTION_WEIGHT
-
-		local driveSpeed = result.drive.Magnitude
-		local horizVel = Vector3.new(velocity.X, 0, velocity.Z)
-		if driveSpeed > 0 then
-			local targetDir = result.drive / driveSpeed
-			local currentSpeed = horizVel.Magnitude
-			local baseSpeed = math.max(driveSpeed, currentSpeed)
-			manager.BaseMoveSpeed = driveSpeed
-			groundController.AccelerationTime = baseSpeed / config.GroundAccel
-			groundController.DecelerationTime = baseSpeed / config.GroundDecel
-			manager.MovingDirection = targetDir
-		else
-			local brakeBase = math.max(horizVel.Magnitude, config.WalkSpeed)
-			manager.BaseMoveSpeed = brakeBase
-			groundController.AccelerationTime = brakeBase / config.GroundAccel
-			groundController.DecelerationTime = brakeBase / config.GroundDecel
-			manager.MovingDirection = Vector3.zero
-		end
+		manager.MovingDirection = Vector3.zero
+		groundController.MoveSpeedFactor = 0
+		groundController.Friction = 0
+		groundController.FrictionWeight = SLIDE_GROUND_FRICTION_WEIGHT
+		groundController.DecelerationTime = SLIDE_DECEL_TIME
+		vectorForce.Force = result.accel * mass
 	end
 end
 
