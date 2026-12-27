@@ -1,0 +1,136 @@
+--!strict
+-- The rules of the match as plain functions: no engine services and no require, so `lune run test` runs them.
+-- Teams are the strings "North" and "South"; "" is nobody. Config comes in as an argument.
+export type Zone = { center: Vector3, radius: number, height: number }
+export type Capture = { captureTime: number, speed: { number }, decayTime: number }
+-- progress runs from -1 (held by South) through 0 (neutral) to 1 (held by North).
+export type Objective = { owner: string, progress: number, contested: boolean }
+export type Score = { north: number, south: number, clock: number }
+
+local EPSILON = 1e-6
+
+local MatchRules = {}
+
+function MatchRules.inZone(position: Vector3, zone: Zone): boolean
+	local x, z = position.X - zone.center.X, position.Z - zone.center.Z
+	local up = position.Y - zone.center.Y
+	return x * x + z * z <= zone.radius * zone.radius and up >= -1 and up <= zone.height
+end
+
+function MatchRules.newObjective(): Objective
+	return { owner = "", progress = 0, contested = false }
+end
+
+local function toward(value: number, target: number, step: number): number
+	if value < target then
+		value = math.min(target, value + step)
+	else
+		value = math.max(target, value - step)
+	end
+	return if math.abs(value - target) < EPSILON then target else value
+end
+
+-- Advances one objective by dt with that many players of each team inside.
+-- Returns "captured" or "neutralized" in the step where it happens.
+function MatchRules.stepObjective(
+	objective: Objective,
+	north: number,
+	south: number,
+	dt: number,
+	config: Capture
+): string?
+	objective.contested = north > 0 and south > 0
+	if objective.contested then
+		return nil
+	end
+	local rest = if objective.owner == "North" then 1 elseif objective.owner == "South" then -1 else 0
+	if north == 0 and south == 0 then
+		objective.progress = toward(objective.progress, rest, dt / config.decayTime)
+		return nil
+	end
+	local count = math.max(north, south)
+	local speed = config.speed[math.min(count, #config.speed)]
+	local side = if north > 0 then "North" else "South"
+	local goal = if north > 0 then 1 else -1
+	local before = objective.progress
+	objective.progress = toward(before, goal, speed * dt / config.captureTime)
+	if objective.owner ~= "" and objective.owner ~= side and objective.progress * goal >= -EPSILON then
+		objective.owner = ""
+		objective.progress = 0
+		return "neutralized"
+	end
+	if objective.owner ~= side and objective.progress == goal then
+		objective.owner = side
+		return "captured"
+	end
+	return nil
+end
+
+function MatchRules.newScore(): Score
+	return { north = 0, south = 0, clock = 0 }
+end
+
+-- One point per held objective every `every` seconds. Not capped here, so that the winner is whoever earned more
+-- in the last tick; the published score is capped with `shown`.
+function MatchRules.stepScore(score: Score, owners: { string }, dt: number, config: { every: number })
+	score.clock += dt
+	while score.clock >= config.every - EPSILON do
+		score.clock -= config.every
+		for _, owner in owners do
+			if owner == "North" then
+				score.north += 1
+			elseif owner == "South" then
+				score.south += 1
+			end
+		end
+	end
+end
+
+function MatchRules.shown(points: number, target: number): number
+	return math.min(target, points)
+end
+
+-- "North", "South", "Draw", or nil while the match goes on. Takes the uncapped points: when both pass the target in
+-- the same tick, more points win, and only equal points are a draw.
+function MatchRules.winner(score: Score, target: number, timeUp: boolean): string?
+	local reached = score.north >= target or score.south >= target
+	if not reached and not timeUp then
+		return nil
+	end
+	if score.north > score.south then
+		return "North"
+	elseif score.south > score.north then
+		return "South"
+	end
+	return "Draw"
+end
+
+-- The phase that follows, or nil to stay. "Reset" is the moment between the end screen and the next warm-up.
+function MatchRules.stepPhase(
+	phase: string,
+	remaining: number,
+	winner: string?,
+	players: number,
+	minPlayers: number
+): string?
+	if phase == "Warmup" then
+		return if remaining <= 0 and players >= minPlayers then "Live" else nil
+	elseif phase == "Live" then
+		if players == 0 then
+			return "Reset"
+		end
+		return if winner then "End" else nil
+	elseif phase == "End" then
+		return if remaining <= 0 or players == 0 then "Reset" else nil
+	end
+	return nil
+end
+
+-- Whole ticks in the saved time plus dt. A long hitch is cut down to maxCatchUp.
+function MatchRules.ticks(saved: number, dt: number, tick: number, maxCatchUp: number): (number, number)
+	local total = saved + math.min(dt, maxCatchUp)
+	local count = math.floor((total + EPSILON) / tick)
+	return count, total - count * tick
+end
+
+return MatchRules

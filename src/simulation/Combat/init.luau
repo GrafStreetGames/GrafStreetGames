@@ -151,7 +151,7 @@ local function stepShots(now: number, dt: number)
 		while #shot.projectiles >= remaining do
 			table.remove(shot.projectiles)
 		end
-		Health.resolve(shot.attacker, shot.root, hits, now)
+		Health.resolve(shot.attacker, shot.root, hits, now, shot.weapon.name)
 		if remaining > 1 then
 			activeShots[keepShot] = shot
 			keepShot += 1
