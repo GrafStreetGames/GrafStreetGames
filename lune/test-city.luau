@@ -259,6 +259,100 @@ for name, limit in SIGHT do
 	)
 end
 
+-- Shop rooms: walk in through the doorway, and with that doorway shut still walk out another way. Both walks stay
+-- close to the room. Nothing that can be seen stands in a doorway or in a passage between rooms.
+local seenParts: { { any } } = {} -- name, then the low and high corner
+for _, part in parts do
+	if
+		part.item.Transparency < 1
+		and not (part.item:FindFirstAncestor("Moving") or part.item:FindFirstAncestor("Walkers"))
+	then
+		local p = part.cf.Position
+		local rx, ry, rz = Space.reach(part)
+		table.insert(seenParts, { part.name, p.X - rx, p.Y - ry, p.Z - rz, p.X + rx, p.Y + ry, p.Z + rz })
+	end
+end
+local function visible(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): string?
+	for _, q in seenParts do
+		if q[5] > x0 and q[2] < x1 and q[6] > y0 and q[3] < y1 and q[7] > z0 and q[4] < z1 then
+			return q[1]
+		end
+	end
+	return nil
+end
+-- The floors within `far` of a spot, without the columns that `shut` names.
+local function around(x: number, z: number, far: number, shut: ((number, number) -> boolean)?)
+	local found: { [number]: { number } } = {}
+	for dx = -far, far, Space.SIZE do
+		for dz = -far, far, Space.SIZE do
+			local key = Space.key(x + dx, z + dz)
+			local px, pz = Space.place(key)
+			if floors[key] and not (shut and shut(px, pz)) then
+				found[key] = floors[key]
+			end
+		end
+	end
+	return found
+end
+local function arrives(area: { [number]: { number } }, from: any, to: any): boolean
+	local walk = Space.walk(area, { { from.X, from.Y, from.Z } })
+	for dx = -2, 2, 2 do
+		for dz = -2, 2, 2 do
+			local key = Space.key(to.X + dx, to.Z + dz)
+			for index, cost in walk[key] or {} do
+				if cost < math.huge and math.abs(area[key][index] - to.Y) < 1.5 then
+					return true
+				end
+			end
+		end
+	end
+	return false
+end
+local rooms: { [string]: number } = {}
+local roomFaults = {}
+for _, part in parts do
+	local item = part.item
+	if item:HasTag("ShopRoom") then
+		local street, middle = item:GetAttribute("Street"), item:GetAttribute("Middle")
+		local exit, level = item:GetAttribute("Exit"), item:GetAttribute("Level")
+		rooms[level] = (rooms[level] or 0) + 1
+		local p = part.cf.Position
+		local rx, _, rz = Space.reach(part)
+		local function door(x: number, z: number): boolean
+			return math.abs(x - p.X) <= rx + 1 and math.abs(z - p.Z) <= rz + 1
+		end
+		local fault: string? = nil
+		if not arrives(around(middle.X, middle.Z, 24), street, middle) then
+			fault = "no way in"
+		elseif not exit or not arrives(around(middle.X, middle.Z, 44, door), middle, exit) then
+			fault = "no second way out"
+		else
+			local n = item:GetAttribute("Out")
+			local hx, hz = if n.X ~= 0 then 0.6 else rx - 0.2, if n.X ~= 0 then rz - 0.2 else 0.6
+			local found = visible(p.X - hx, street.Y + 0.35, p.Z - hz, p.X + hx, street.Y + 8, p.Z + hz)
+			fault = if found then `{found} in the doorway` else nil
+		end
+		if fault then
+			table.insert(roomFaults, string.format("%s at %.0f %.0f: %s", level, middle.X, middle.Z, fault))
+		end
+	elseif part.name == "shop passage" then
+		local p = part.cf.Position
+		local rx, _, rz = Space.reach(part)
+		local found =
+			visible(p.X - rx + 0.2, p.Y + 0.3, p.Z - rz + 0.2, p.X + rx - 0.2, p.Y + 7, p.Z + rz - 0.2)
+		if found then
+			table.insert(roomFaults, string.format("passage at %.0f %.0f: %s in it", p.X, p.Z, found))
+		end
+	end
+end
+check(
+	"shop rooms",
+	(rooms.upper or 0) >= 100 and #roomFaults == 0,
+	`{rooms.upper or 0} above, {rooms.under or 0} below; {if #roomFaults > 0
+		then `{#roomFaults} faults: {table.concat(roomFaults, "; ", 1, math.min(#roomFaults, 12))}`
+		else "all have a way in and a second way out"}`
+)
+
 for _, result in Bleed(model) do
 	check(result.name, result.ok, result.detail)
 end

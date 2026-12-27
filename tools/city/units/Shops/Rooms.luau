@@ -301,13 +301,13 @@ function Rooms.build(k: Kit.Kit, room: Room, look: Look, seed: number)
 		local key = `passage {p[1]} {p[2]} {y}`
 		if not holder:GetAttribute(string.gsub(key, "[^%w]", "_")) then
 			holder:SetAttribute(string.gsub(key, "[^%w]", "_"), true)
-			k.box(look.group, "shop floor", p[1], y - 0.2, p[2], p[3], y + 0.03, p[4], look.floorRgb, floor)
+			k.box(look.group, "shop passage", p[1], y - 0.2, p[2], p[3], y + 0.03, p[4], look.floorRgb, floor)
 		end
 	end
 
 	-- The front.
 	local left = seed % 2 == 0
-	local d0 = if left then a0 + 0.5 else a1 - 0.5 - DOOR
+	local d0 = if left then a0 + 0.5 + j else a1 - 0.5 - DOOR - j
 	local d1 = d0 + DOOR
 	local w0, w1 = if left then d1 + 0.5 else a0 + 0.02, if left then a1 - 0.02 else d0 - 0.5
 	local function pane(p0, p1, y0, y1)
@@ -321,7 +321,7 @@ function Rooms.build(k: Kit.Kit, room: Room, look: Look, seed: number)
 		pane(w0, w1, y + 1.1 + j, y + look.door)
 	end
 	local jamb = if left then d1 else d0 - 0.5
-	box("jamb", jamb, jamb + 0.5, y - 0.02, y + look.door, -0.55, 0.05, look.trim, DECOR)
+	box("jamb", jamb, jamb + 0.5, y + 0.05, y + look.door, -0.55, 0.1 + j, look.trim, DECOR)
 	box("head", a0 - 0.17, a1 + 0.17, y + look.door, top + 0.05 + j, -0.55, 0.16 + j, look.trim, DECOR)
 
 	-- Inside. A wall with a passage in it gets nothing.
