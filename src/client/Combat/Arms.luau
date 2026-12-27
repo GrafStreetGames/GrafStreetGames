@@ -4,13 +4,11 @@
 local Arms = {}
 local V = Vector3.new
 local C = CFrame.new
-local cloth = Color3.fromRGB(22, 30, 45)
-local seam = Color3.fromRGB(41, 55, 73)
-local glove = Color3.fromRGB(84, 94, 101)
-local leather = Color3.fromRGB(29, 34, 40)
-local pad = Color3.fromRGB(93, 105, 108)
+local glove = Color3.fromRGB(118, 126, 136)
+local cloth = Color3.fromRGB(52, 60, 76)
+local trim = Color3.fromRGB(74, 80, 92)
 
-type Limb = { hand: Model, sleeve: Part, cuff: Part, band: Part, fingers: { Part }, thumb: Part }
+type Limb = { hand: Model, sleeve: Part, cuff: Part, fingers: { Part }, thumb: Part }
 export type Pair = { left: Limb, right: Limb, rest: CFrame, mag: CFrame }
 export type PoseMotion = {
 	swing: number,
@@ -39,10 +37,13 @@ local function block(parent: Instance, name: string, size: Vector3, pos: CFrame,
 	return part
 end
 
+-- One index finger and one slab for the other three.
+local fingerRows = { { z = 0.088, width = 0.11 }, { z = -0.085, width = 0.21 } }
+
 local function fingerPose(sign: number, index: number, open: number): CFrame
 	-- Uncurl around the base joint, with the index leading the grip.
-	local bend = open * (0.73 + 0.12 * index)
-	return C(-sign * 0.07, -0.105, 0.088 - index * 0.121)
+	local bend = open * (0.73 + 0.12 * (index * 2))
+	return C(-sign * 0.07, -0.105, fingerRows[index + 1].z - (index * 0.012))
 		* CFrame.Angles(0, 0, sign * bend)
 		* C(-sign * 0.11, 0, 0)
 end
@@ -55,30 +56,18 @@ local function limb(model: Model, sign: number): Limb
 	local hand = Instance.new("Model")
 	hand.Name = if sign < 0 then "SupportHand" else "TriggerHand"
 	hand.Parent = model
-	hand.PrimaryPart = block(hand, "Palm", V(0.29, 0.32, 0.42), C(), glove)
-	block(hand, "KnucklePlate", V(0.05, 0.21, 0.31), C(sign * 0.15, 0.025, -0.015), leather)
-	block(hand, "Guard", V(0.035, 0.155, 0.24), C(sign * 0.18, 0.035, -0.025), pad)
-	block(hand, "Wrist", V(0.31, 0.3, 0.12), C(0, -0.06, 0.19), leather)
+	hand.PrimaryPart = block(hand, "Palm", V(0.3, 0.32, 0.42), C(), glove)
 	local thumb = block(hand, "Thumb", V(0.15, 0.13, 0.27), thumbPose(sign, 0), glove)
-	block(hand, "PalmGuard", V(0.24, 0.055, 0.28), C(0, 0.157, -0.018), pad)
-	block(hand, "Seam", V(0.25, 0.03, 0.035), C(0, 0.192, 0.06), leather)
 	local fingers: { Part } = {}
-	for i = 0, 2 do
-		fingers[i + 1] = block(
-			hand,
-			"Finger",
-			V(0.26, 0.107, 0.11),
-			fingerPose(sign, i, 0),
-			if i == 2 then glove else leather
-		)
+	for i, row in fingerRows do
+		fingers[i] = block(hand, "Finger", V(0.26, 0.107, row.width), fingerPose(sign, i - 1, 0), glove)
 	end
 	return {
 		hand = hand,
 		thumb = thumb,
 		fingers = fingers,
 		sleeve = block(model, "Sleeve", V(0.42, 0.40, 1), C(), cloth),
-		cuff = block(model, "Cuff", V(0.44, 0.42, 0.16), C(), seam),
-		band = block(model, "Band", V(0.445, 0.425, 0.045), C(), leather),
+		cuff = block(model, "Cuff", V(0.44, 0.42, 0.16), C(), trim),
 	}
 end
 
@@ -99,14 +88,13 @@ local function pose(l: Limb, hand: CFrame, view: CFrame, elbow: Vector3)
 		V(elbow.X, math.min(elbow.Y, localWrist.Y - 0.32), math.max(elbow.Z, localWrist.Z + 0.4))
 	)
 	local span = (anchor - wrist).Magnitude
-	-- Carry part of the palm's roll into the fabric. All three pieces share
-	-- one axis and the cuff overlaps the glove's leather wrist block.
+	-- Carry part of the palm's roll into the fabric. Both pieces share
+	-- one axis and the cuff overlaps the back of the palm.
 	local twist = hand.RightVector:Dot(view.UpVector)
 	local frame = CFrame.lookAt(wrist, anchor, view.UpVector) * CFrame.Angles(0, 0, -0.42 * twist)
 	l.sleeve.Size = V(0.42, 0.40, span)
 	l.sleeve.CFrame = frame * C(0, 0, -span / 2)
 	l.cuff.CFrame = frame * C(0, 0, -0.085)
-	l.band.CFrame = frame * C(0, 0, -0.15)
 end
 
 function Arms.update(
