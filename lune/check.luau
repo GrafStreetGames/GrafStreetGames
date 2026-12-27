@@ -17,6 +17,7 @@ local STEPS = {
 	{ "format", "stylua", { "--check", "src", "lune", "tests", "tools/destruction" } },
 	{ "lint", "selene", { "src" } },
 	{ "unit tests", "lune", { "run", "test" } },
+	{ "weapon art", "lune", { "run", "tests/WeaponArt.luau" } },
 	{ "destruction tests", "lune", { "run", "test-destruction" } },
 	{ "rubble damage tests", "lune", { "run", "test-rubble-damage" } },
 	{ "map", "lune", { "run", "map-check" } },

@@ -1,17 +1,30 @@
 --!strict
 -- Cosmetic hands share the weapon's animated coordinate frames. The sleeves
 -- bridge the moving wrists to off-screen elbows without stretching the gloves.
+-- Every piece is one chamfered block, to match the edges of the guns.
+local AssetService = game:GetService("AssetService")
+
+local ArmPose = require(script.Parent.ArmPose)
 local Arms = {}
 local V = Vector3.new
 local C = CFrame.new
-local cloth = Color3.fromRGB(22, 30, 45)
-local seam = Color3.fromRGB(41, 55, 73)
-local glove = Color3.fromRGB(84, 94, 101)
-local leather = Color3.fromRGB(29, 34, 40)
-local pad = Color3.fromRGB(93, 105, 108)
+-- Brown leather and a green sleeve: warm against the blue-grey guns, so the
+-- hands stay apart from them under bright and dim light.
+local glove = Color3.fromRGB(128, 94, 78)
+local cloth = Color3.fromRGB(66, 80, 68)
+local trim = Color3.fromRGB(36, 42, 40)
+local chamfer = 0.05
 
-type Limb = { hand: Model, sleeve: Part, cuff: Part, band: Part, fingers: { Part }, thumb: Part }
-export type Pair = { left: Limb, right: Limb, rest: CFrame, mag: CFrame }
+type Limb = { hand: Model, sleeve: BasePart, cuff: BasePart, fingers: { BasePart } }
+export type Pair = {
+	left: Limb,
+	right: Limb,
+	rest: CFrame,
+	mag: CFrame,
+	model: Model,
+	meshed: boolean,
+	arm: ArmPose.Arm,
+}
 export type PoseMotion = {
 	swing: number,
 	stride: number,
@@ -23,11 +36,96 @@ export type PoseMotion = {
 	mantle: number,
 }
 
-local function block(parent: Instance, name: string, size: Vector3, pos: CFrame, color: Color3): Part
-	local part = Instance.new("Part")
+local sizes: { [string]: Vector3 } = {
+	Fist = V(0.36, 0.4, 0.4),
+	Index = V(0.12, 0.11, 0.22),
+	Thumb = V(0.11, 0.14, 0.3),
+	Palm = V(0.3, 0.32, 0.42),
+	Finger = V(0.26, 0.24, 0.36),
+	Sleeve = V(0.36, 0.34, 1),
+	Cuff = V(0.39, 0.37, 0.14),
+}
+local templates: { [string]: MeshPart } = {}
+local meshed = false
+
+-- A box with its twelve edges cut: each corner becomes three points, one on each
+-- face. The shape is convex, so every triangle can be wound away from the centre.
+local function chamfered(size: Vector3): MeshPart
+	local mesh = assert(AssetService:CreateEditableMesh(), "Mesh memory budget exhausted")
+	local half = size / 2
+	local cut = math.min(chamfer, 0.3 * math.min(size.X, size.Y, size.Z))
+	type Point = { at: Vector3, id: number }
+	local points: { [string]: Point } = {}
+	local function corner(sx: number, sy: number, sz: number, face: number): Point
+		local key = `{sx},{sy},{sz},{face}`
+		local found = points[key]
+		if not found then
+			local at = V(
+				sx * (half.X - (if face == 1 then 0 else cut)),
+				sy * (half.Y - (if face == 2 then 0 else cut)),
+				sz * (half.Z - (if face == 3 then 0 else cut))
+			)
+			found = { at = at, id = mesh:AddVertex(at) }
+			points[key] = found
+		end
+		return found
+	end
+	local function triangle(a: Point, b: Point, c: Point, shade: number)
+		local normal = (b.at - a.at):Cross(c.at - a.at).Unit
+		if normal:Dot(a.at + b.at + c.at) < 0 then
+			b, c, normal = c, b, -normal
+		end
+		local face = mesh:AddTriangle(a.id, b.id, c.id)
+		local n = mesh:AddNormal(normal)
+		mesh:SetFaceNormals(face, { n, n, n })
+		local color = mesh:AddColor(Color3.new(shade, shade, shade), 1)
+		mesh:SetFaceColors(face, { color, color, color })
+	end
+	local function quad(a: Point, b: Point, c: Point, d: Point, shade: number)
+		triangle(a, b, c, shade)
+		triangle(a, c, d, shade)
+	end
+	for _, s in { -1, 1 } do
+		quad(corner(s, -1, -1, 1), corner(s, 1, -1, 1), corner(s, 1, 1, 1), corner(s, -1, 1, 1), 0.88)
+		quad(corner(-1, s, -1, 2), corner(1, s, -1, 2), corner(1, s, 1, 2), corner(-1, s, 1, 2), 0.88)
+		quad(corner(-1, -1, s, 3), corner(1, -1, s, 3), corner(1, 1, s, 3), corner(-1, 1, s, 3), 0.88)
+		for _, t in { -1, 1 } do
+			quad(corner(s, t, -1, 1), corner(s, t, 1, 1), corner(s, t, 1, 2), corner(s, t, -1, 2), 1)
+			quad(corner(s, -1, t, 1), corner(s, 1, t, 1), corner(s, 1, t, 3), corner(s, -1, t, 3), 1)
+			quad(corner(-1, s, t, 2), corner(1, s, t, 2), corner(1, s, t, 3), corner(-1, s, t, 3), 1)
+			for _, u in { -1, 1 } do
+				triangle(corner(s, t, u, 1), corner(s, t, u, 2), corner(s, t, u, 3), 1)
+			end
+		end
+	end
+	local result, content = AssetService:CreateDataModelContentAsync(Content.fromObject(mesh))
+	mesh:Destroy()
+	assert(result == Enum.CreateContentResult.Success, tostring(result))
+	return AssetService:CreateMeshPartAsync(content, { CollisionFidelity = Enum.CollisionFidelity.Box })
+end
+
+task.spawn(function()
+	local ok, reason = pcall(function()
+		for name, size in sizes do
+			templates[name] = chamfered(size)
+		end
+	end)
+	meshed = ok
+	if not ok then
+		warn("Keeping plain hand blocks", reason)
+	end
+end)
+
+local function block(parent: Instance, name: string, shape: string, color: Color3): BasePart
+	local part: BasePart
+	local template = templates[shape]
+	if meshed and template then
+		part = template:Clone()
+	else
+		part = Instance.new("Part")
+	end
 	part.Name = name
-	part.Size = size
-	part.CFrame = pos
+	part.Size = sizes[shape]
 	part.Color = color
 	part.Material = Enum.Material.SmoothPlastic
 	part.Anchored = true
@@ -39,74 +137,76 @@ local function block(parent: Instance, name: string, size: Vector3, pos: CFrame,
 	return part
 end
 
-local function fingerPose(sign: number, index: number, open: number): CFrame
-	-- Uncurl around the base joint, with the index leading the grip.
-	local bend = open * (0.73 + 0.12 * index)
-	return C(-sign * 0.07, -0.105, 0.088 - index * 0.121)
-		* CFrame.Angles(0, 0, sign * bend)
-		* C(-sign * 0.11, 0, 0)
-end
+-- Offsets are from the palm. The trigger hand is one fist round the grip with a
+-- short index to the trigger. The support hand cups the fore-end from below and
+-- its finger block opens to take the magazine.
+type Finger = { shape: string, size: Vector3, at: Vector3 }
+local triggerFingers: { Finger } = {
+	{ shape = "Index", size = sizes.Index, at = V(0.09, 0.14, -0.22) },
+	{ shape = "Thumb", size = sizes.Thumb, at = V(-0.2, 0.11, -0.04) },
+}
+local supportFingers: { Finger } = {
+	{ shape = "Finger", size = sizes.Finger, at = V(0.16, 0.02, 0) },
+}
 
-local function thumbPose(sign: number, open: number): CFrame
-	return C(-sign * 0.063, 0.16, 0.008) * CFrame.Angles(0.2 + 0.5 * open, sign * open * 0.23, 0)
+local function fingerPose(sign: number, finger: Finger, open: number): CFrame
+	-- Uncurl around the base joint, the edge nearest the palm.
+	local half = finger.size.X / 2
+	return C(finger.at.X + sign * half, finger.at.Y, finger.at.Z)
+		* CFrame.Angles(0, 0, sign * open * 0.85)
+		* C(-sign * half, 0, 0)
 end
 
 local function limb(model: Model, sign: number): Limb
 	local hand = Instance.new("Model")
 	hand.Name = if sign < 0 then "SupportHand" else "TriggerHand"
 	hand.Parent = model
-	hand.PrimaryPart = block(hand, "Palm", V(0.29, 0.32, 0.42), C(), glove)
-	block(hand, "KnucklePlate", V(0.05, 0.21, 0.31), C(sign * 0.15, 0.025, -0.015), leather)
-	block(hand, "Guard", V(0.035, 0.155, 0.24), C(sign * 0.18, 0.035, -0.025), pad)
-	block(hand, "Wrist", V(0.31, 0.3, 0.12), C(0, -0.06, 0.19), leather)
-	local thumb = block(hand, "Thumb", V(0.15, 0.13, 0.27), thumbPose(sign, 0), glove)
-	block(hand, "PalmGuard", V(0.24, 0.055, 0.28), C(0, 0.157, -0.018), pad)
-	block(hand, "Seam", V(0.25, 0.03, 0.035), C(0, 0.192, 0.06), leather)
-	local fingers: { Part } = {}
-	for i = 0, 2 do
-		fingers[i + 1] = block(
-			hand,
-			"Finger",
-			V(0.26, 0.107, 0.11),
-			fingerPose(sign, i, 0),
-			if i == 2 then glove else leather
-		)
+	hand.PrimaryPart = block(hand, "Palm", if sign < 0 then "Palm" else "Fist", glove)
+	local fingers: { BasePart } = {}
+	for i, finger in if sign < 0 then supportFingers else triggerFingers do
+		fingers[i] = block(hand, "Finger", finger.shape, glove)
+		fingers[i].CFrame = fingerPose(sign, finger, 0)
 	end
 	return {
 		hand = hand,
-		thumb = thumb,
 		fingers = fingers,
-		sleeve = block(model, "Sleeve", V(0.42, 0.40, 1), C(), cloth),
-		cuff = block(model, "Cuff", V(0.44, 0.42, 0.16), C(), seam),
-		band = block(model, "Band", V(0.445, 0.425, 0.045), C(), leather),
+		sleeve = block(model, "Sleeve", "Sleeve", cloth),
+		cuff = block(model, "Cuff", "Cuff", trim),
 	}
 end
 
-function Arms.new(model: Model): Pair
+function Arms.new(model: Model, weapon: string): Pair
 	local grip = model.PrimaryPart :: BasePart
 	local support = grip:FindFirstChild("Support") :: Attachment
 	local magazine = grip:FindFirstChild("MagGrip") :: Attachment
-	return { left = limb(model, -1), right = limb(model, 1), rest = support.CFrame, mag = magazine.CFrame }
+	return {
+		left = limb(model, -1),
+		right = limb(model, 1),
+		rest = support.CFrame,
+		mag = magazine.CFrame,
+		model = model,
+		meshed = meshed,
+		arm = ArmPose[weapon] or ArmPose.default,
+	}
 end
 
-local function pose(l: Limb, hand: CFrame, view: CFrame, elbow: Vector3)
+local function pose(l: Limb, hand: CFrame, view: CFrame, elbow: Vector3, shift: number, behind: number)
 	l.hand:PivotTo(hand)
-	local wrist = hand:PointToWorldSpace(V(0, -0.06, 0.19))
+	local wrist = hand:PointToWorldSpace(V(shift, -0.05, 0.18))
 	-- Follow a low draw below frame. Keep the elbow behind the wrist so
 	-- even a fully lowered magazine cannot collapse or invert the sleeve.
 	local localWrist = view:PointToObjectSpace(wrist)
 	local anchor = view:PointToWorldSpace(
-		V(elbow.X, math.min(elbow.Y, localWrist.Y - 0.32), math.max(elbow.Z, localWrist.Z + 0.4))
+		V(elbow.X, math.min(elbow.Y, localWrist.Y - 0.32), math.max(elbow.Z, localWrist.Z + behind))
 	)
 	local span = (anchor - wrist).Magnitude
-	-- Carry part of the palm's roll into the fabric. All three pieces share
-	-- one axis and the cuff overlaps the glove's leather wrist block.
+	-- Carry part of the palm's roll into the fabric. Both pieces share
+	-- one axis and the cuff overlaps the back of the palm.
 	local twist = hand.RightVector:Dot(view.UpVector)
 	local frame = CFrame.lookAt(wrist, anchor, view.UpVector) * CFrame.Angles(0, 0, -0.42 * twist)
-	l.sleeve.Size = V(0.42, 0.40, span)
+	l.sleeve.Size = V(sizes.Sleeve.X, sizes.Sleeve.Y, span)
 	l.sleeve.CFrame = frame * C(0, 0, -span / 2)
 	l.cuff.CFrame = frame * C(0, 0, -0.085)
-	l.band.CFrame = frame * C(0, 0, -0.15)
 end
 
 function Arms.update(
@@ -117,10 +217,20 @@ function Arms.update(
 	mag: CFrame,
 	reach: number,
 	poseMotion: PoseMotion,
+	inspection: number,
 	touch: CFrame?,
 	touching: number
 )
 	local m = poseMotion
+	-- A rig equipped before the meshes were ready takes them now.
+	if meshed and not pair.meshed then
+		for _, old in { pair.left, pair.right } do
+			old.hand:Destroy()
+			old.sleeve:Destroy()
+			old.cuff:Destroy()
+		end
+		pair.left, pair.right, pair.meshed = limb(pair.model, -1), limb(pair.model, 1), true
+	end
 	-- Drive both arms from the weapon stride. The elbows travel in opposing arcs
 	-- while each palm rotates in place around its contact with the weapon.
 	local swing = m.swing * (0.075 + 0.065 * m.sprint)
@@ -132,11 +242,13 @@ function Arms.update(
 		-1.65 + lift + 0.55 * swing + 0.16 * m.slide - 0.1 * m.air,
 		-0.18 - swing - 0.13 * m.mantle - 0.07 * m.brace
 	)
-	local rightElbow = V(
-		1.19 - tuck + lean + 0.05 * m.air,
-		-1.35 + lift - 0.45 * swing - 0.12 * m.slide + 0.08 * m.brace,
-		-0.16 + 0.8 * swing - 0.1 * m.sprint - 0.06 * m.mantle
-	)
+	local arm = pair.arm
+	local rightElbow = arm.elbow:Lerp(arm.inspectElbow, inspection)
+		+ V(
+			-tuck + lean + 0.05 * m.air,
+			lift - 0.45 * swing - 0.12 * m.slide + 0.08 * m.brace,
+			0.8 * swing - 0.1 * m.sprint - 0.06 * m.mantle
+		)
 
 	local t = math.clamp(reach, 0, 1)
 	-- A bell curve with exact zeroes at both grips. During extraction and
@@ -158,15 +270,16 @@ function Arms.update(
 		support = support:Lerp(touch, touching)
 		elbow += V(-0.7, 0.45, 0) * touching
 	end
-	pose(left, support, view, elbow)
-	left.thumb.CFrame = support * thumbPose(-1, arc)
+	pose(left, support, view, elbow, 0, 0.4)
 	for index, finger in left.fingers do
-		finger.CFrame = support * fingerPose(-1, index - 1, arc)
+		finger.CFrame = support * fingerPose(-1, supportFingers[index], arc)
 	end
+	-- The fist sits on the grip and leans with it (the handles rake about 13 degrees).
 	local trigger = pivot
-		* C(0.195, -0.02, 0.025)
-		* CFrame.Angles(-0.16 - 0.22 * swing + 0.04 * m.air, 0, 0.04 * m.slide - 0.3 * lean)
-	pose(pair.right, trigger, view, rightElbow)
+		* C(0.01, -0.035, 0.045)
+		* CFrame.Angles(-0.23 - 0.22 * swing + 0.04 * m.air, 0, 0.04 * m.slide - 0.3 * lean)
+	local wrist = arm.wrist + (arm.inspectWrist - arm.wrist) * inspection
+	pose(pair.right, trigger, view, rightElbow, wrist, arm.behind)
 end
 
 return Arms
