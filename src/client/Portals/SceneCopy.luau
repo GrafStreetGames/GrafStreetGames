@@ -31,7 +31,8 @@ type View = {
 	exit: CFrame?,
 	hidden: Instance?, -- the exit portal itself: the eye looks out of it, so it is not in the picture
 	lamps: { ViewLighting.Lamp },
-	queue: { Scenery }, -- to copy, the most noticeable last
+	queue: { Scenery }, -- to copy if chosen, or else to remove, starting with the last
+	chosen: { [Scenery]: true },
 	count: number,
 	moving: { [Scenery]: true },
 	ready: boolean, -- has enough to be shown
@@ -191,6 +192,7 @@ function SceneCopy.new(targets: { ViewportFrame }): SceneCopy
 			hidden = nil,
 			lamps = {},
 			queue = {},
+			chosen = {},
 			count = 0,
 			moving = {},
 			ready = false,
@@ -383,6 +385,7 @@ function SceneCopy._choose(self: SceneCopy, index: number)
 	local queue: { Scenery } = {}
 	local room = PortalView.MaxCopies - PortalView.SpareCopies
 	local chosen: { [Scenery]: true } = {}
+	view.chosen = chosen
 	for bucket = 0, PortalView.Detail do
 		for _, item in buckets[bucket] or {} do
 			if room > 0 then
@@ -474,7 +477,7 @@ function SceneCopy._build(self: SceneCopy)
 		while #view.queue > untilLeft and hasTime() do
 			local item = table.remove(view.queue) :: Scenery
 			if self.find[item.source] == item then
-				if self:_belongs(item, view) then
+				if view.chosen[item] then
 					self:_put(item, index)
 				else
 					self:_drop(item, index)

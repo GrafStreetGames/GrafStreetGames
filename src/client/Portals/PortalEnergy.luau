@@ -194,7 +194,7 @@ function PortalEnergy.ring(slot: Slot): Energy
 			local edge = 0.07 + 0.02 * quick + 0.02 * fine
 			local thick = 0.03 + 0.03 * heat * math.clamp(0.6 + quick + fine, 0, 1)
 			local glow = body:Lerp(hot, heat)
-			put(CORE, -0.03, 0.2, body, 0.5)
+			put(CORE, -0.15, 0.2, body, 0.35)
 			put(CORE + 1, edge - thick, 0.24, glow, 1)
 			put(CORE + 2, edge + thick, 0.24, glow, 1)
 			put(CORE + 3, 0.17, 0.2, body, 0.8)
