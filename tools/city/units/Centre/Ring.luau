@@ -19,8 +19,7 @@ return function(k: Kit.Kit)
 		Layout.DIAGONALS,
 		Layout.radius,
 		Layout.near
-	local STONE, STONE2, EDGE, GREEN, STEEL =
-		Palette.STONE, Palette.STONE2, Palette.EDGE, Palette.GREEN, Palette.STEEL
+	local STONE, STONE2, EDGE, STEEL = Palette.STONE, Palette.STONE2, Palette.EDGE, Palette.STEEL
 	local box, cells, curve, part, CF = k.box, k.cells, k.curve, k.part, k.CF
 	local decor = { solid = false, shadow = false }
 
@@ -67,10 +66,10 @@ return function(k: Kit.Kit)
 		nil,
 		nil
 	)
-	-- The planted rim, open where bridges and diagonals arrive.
+	-- The raised rim, open where bridges and diagonals arrive: a grille on top and a rail of dark metal.
 	curve(
 		"Edges",
-		"ring planter",
+		"ring rim",
 		R_GLASS + 0.5,
 		R_GLASS + 4,
 		RING - 2.4,
@@ -83,31 +82,31 @@ return function(k: Kit.Kit)
 		open
 	)
 	curve(
-		"Green",
-		"ring hedge",
+		"Edges",
+		"rim grille",
 		R_GLASS + 1.2,
 		R_GLASS + 3.3,
 		RING + 1.8,
-		RING + 3,
+		RING + 2.1,
 		0,
 		360,
 		7.5,
-		GREEN,
-		{ material = "Grass", solid = false },
+		STEEL,
+		{ material = "DiamondPlate", solid = false, shadow = false },
 		open
 	)
 	curve(
-		"Green",
-		"ring hedge top",
+		"Edges",
+		"rim duct",
 		R_GLASS + 1.7,
 		R_GLASS + 2.8,
-		RING + 3,
-		RING + 3.6,
+		RING + 2.1,
+		RING + 2.8,
 		0,
 		360,
 		7.5,
-		Palette.LEAF2,
-		{ material = "Grass", solid = false, shadow = false },
+		{ 104, 108, 112 },
+		{ material = "Metal", solid = false, shadow = false },
 		function(mid)
 			return open(mid) or math.floor(mid / 7.5) % 3 == 1
 		end
@@ -115,7 +114,7 @@ return function(k: Kit.Kit)
 	for i = 0, 47 do
 		local a = i * 7.5 + 3.75
 		if not open(a) then
-			-- A timber bench against the outer side of the planter, and the light line under its coping.
+			-- A timber bench against the outer side of the rim, and the light line under its coping.
 			part(
 				"Edges",
 				"bench",

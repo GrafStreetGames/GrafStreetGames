@@ -1,156 +1,95 @@
 --!strict
--- Trees with layered crowns in stone planters with timber seats, moving in the wind; shrubs along the rift; flags.
+-- Where the trees once stood: lamp, sign and vent pylons, and six potted trees in all; channels along the rift; flags.
 local Kit = require("../../kit")
 local Layout = require("../../layout")
 local Lib = require("./Lib")
+local Tech = require("../../tech")
 
 local UP, RING, TERRACE = Layout.UP, Layout.RING, Layout.TERRACE
 
 return function(k: Kit.Kit)
 	local cos, sin, rad = math.cos, math.sin, math.rad
 	local box, CF = k.box, k.CF
-	local leaf = { material = "Grass", solid = false }
-	local greens = { Lib.LEAF, Lib.LEAF2, Lib.LEAF3 }
-	local trees = 0
-
-	local function tree(x: number, y: number, z: number, small: boolean)
-		trees += 1
-		local w = if small then 2 else 3.5
-		box("Green", "planter", x - w, y, z - w, x + w, y + 1.6, z + w, Lib.STONE)
-		if y == UP then
-			box(
-				"Green",
-				"tree grate",
-				x - w - 1.7,
-				y - 0.26,
-				z - w - 1.7,
-				x + w + 1.7,
-				y + 0.27,
-				z + w + 1.7,
-				{ 104, 92, 78 },
-				{ material = "DiamondPlate", solid = false, shadow = false }
-			)
-		end
-		box(
-			"Green",
-			"seat",
-			x - w - 0.45,
-			y + 1.6,
-			z - w - 0.45,
-			x + w + 0.45,
-			y + 2,
-			z + w + 0.45,
-			Lib.TIMBER,
-			{ material = "WoodPlanks", solid = false }
-		)
-		box(
-			"Green",
-			"soil",
-			x - w + 0.6,
-			y + 2,
-			z - w + 0.6,
-			x + w - 0.6,
-			y + 2.35,
-			z + w - 0.6,
-			Lib.SOIL,
-			Lib.SOFT
-		)
-		local high = 7.5 + trees % 3 * 0.8
-		box(
-			"Green",
-			"trunk",
-			x - 0.5,
-			y + 2.35,
-			z - 0.5,
-			x + 0.5,
-			y + high,
-			z + 0.5,
-			{ 110, 82, 60 },
-			{ material = "Wood", solid = false }
-		)
-		local group = k.mover(
-			"tree",
-			CF.new(x, y + high - 2, z),
-			{ { "sway", Degrees = 1.6, Seconds = 5 + trees % 4 * 0.6 } },
-			{ range = 240, phase = trees * 0.73 }
-		)
-		local g = (if small then 2.6 else 3.6 + trees % 3 * 0.35) + (trees * 0.0217) % 0.41
-		local sx, sz = (Lib.noise(trees, 1) - 0.5) * 2.4 + 0.013, (Lib.noise(trees, 2) - 0.5) * 2.4 + 0.019
-		local base = y + high - 0.6
-		local c = trees % 3
-		box(group, "leaves", x - g, base, z - g * 0.8, x + g, base + 2.6, z + g * 0.8, greens[c + 1], leaf)
-		box(
-			group,
-			"leaves",
-			x - g * 0.7 + sx,
-			base + 1.8,
-			z - g + sz,
-			x + g * 0.7 + sx,
-			base + 4.6,
-			z + g + sz,
-			greens[(c + 1) % 3 + 1],
-			leaf
-		)
-		box(
-			group,
-			"leaves",
-			x - g * 0.55 - sx,
-			base + 3.9,
-			z - g * 0.5 - sz,
-			x + g * 0.55 - sx,
-			base + 6,
-			z + g * 0.5 - sz,
-			greens[(c + 2) % 3 + 1],
-			leaf
-		)
+	local spots = 0
+	local function spot(x: number, y: number, z: number, small: boolean)
+		spots += 1
+		Tech.pylon(k, x, y, z, if small then 2 else 3.5, spots)
 	end
 
 	for i = 0, 15 do
 		local a = rad(i * 22.5 + 11.25)
-		tree(102 * cos(a), UP, 102 * sin(a), false)
-		if i % 2 == 1 then
-			tree(55 * cos(a), RING, 55 * sin(a), true)
+		-- Six trees on the whole map, in pairs that are each other turned half round.
+		if i == 4 or i == 12 then
+			Tech.tree(k, 102 * cos(a), UP, 102 * sin(a))
+		else
+			spot(102 * cos(a), UP, 102 * sin(a), false)
+		end
+		if i == 3 or i == 11 then
+			Tech.tree(k, 55 * cos(a), RING, 55 * sin(a))
+		elseif i % 2 == 1 then
+			spot(55 * cos(a), RING, 55 * sin(a), true)
 		end
 	end
 	for _, a in Layout.BRIDGES do
 		for _, o in { -17, -8, 8, 17 } do
-			tree(122 * cos(rad(a + o)), TERRACE, 122 * sin(rad(a + o)), true)
+			spot(122 * cos(rad(a + o)), TERRACE, 122 * sin(rad(a + o)), true)
 		end
 	end
 	for n, g in Layout.grid do
 		-- Every second spot, and the same for a spot and its twin in the other half.
 		local twin = (math.abs(g[1]) + math.abs(g[2])) % 84 < 42
 		if n > 0 and twin and Layout.upperFree(g[1], g[2], 7) and Layout.radius(g[1], g[2]) > 190 then
-			tree(g[1], UP, g[2], false)
+			spot(g[1], UP, g[2], false)
 		end
 	end
 
-	-- A pair of trees marks the foot of each terrace stair.
+	-- A pair of pylons marks the foot of each terrace stair.
 	for _, a in Layout.BRIDGES do
 		for _, o in { -7.5, 7.5 } do
 			local x, z = 170 * cos(rad(a + o)), 170 * sin(rad(a + o))
 			if Layout.upperFree(x, z, 4) and not Layout.rift(x, z) then
-				tree(x, UP, z, true)
+				if o > 0 and a % 180 == 0 then
+					Tech.tree(k, x, UP, z)
+				else
+					spot(x, UP, z, true)
+				end
 			end
 		end
 	end
 
-	-- Low planting outside the rift, a soft green edge to the glass.
+	-- A cable channel outside the rift, a lit edge to the glass.
 	for _, a in { 0, 180 } do
 		for i = 0, 11 do
 			local q = rad(a - 30 + i * 5.45)
 			local x, z = 183.5 * cos(q), 183.5 * sin(q)
 			if Layout.upperFree(x, z, 2) then
 				local at = CF.new(x, 0, z) * CF.Angles(0, -q, 0)
-				k.part("Green", "bed", { 3, 0.9, 11 }, at * CF.new(0, UP + 0.45, 0), Lib.PLINTH, Lib.SOFT)
 				k.part(
 					"Green",
-					"shrub",
-					{ 2.4, 1 + i % 3 * 0.35, 9 },
-					at * CF.new(0, UP + 1.4 + i % 3 * 0.17, 0),
-					greens[i % 3 + 1],
-					leaf
+					"cable channel",
+					{ 3, 0.3, 11 },
+					at * CF.new(0, UP + 0.15, 0),
+					Tech.DARK,
+					Tech.GRATE
 				)
+				k.part(
+					"Glow",
+					"channel line",
+					{ 0.3, 0.2, 9 },
+					at * CF.new(1.75, UP + 0.11, 0),
+					Tech.WARM,
+					Lib.GLOW
+				)
+				if i % 3 == 1 then
+					k.part(
+						"Green",
+						"junction box",
+						{ 1.8, 1.1, 2.4 },
+						at * CF.new(0, UP + 0.85, 0),
+						Tech.WORN,
+						Tech.METAL
+					)
+				end
 			end
 		end
 	end

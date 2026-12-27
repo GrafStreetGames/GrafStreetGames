@@ -6,6 +6,7 @@ local Kit = require("../../kit")
 local Layout = require("../../layout")
 local Lib = require("./Lib")
 local Shop = require("./Shop")
+local Tech = require("../../tech")
 
 type Rgb = Lib.Rgb
 
@@ -622,7 +623,7 @@ return function(k: Kit.Kit)
 							{ material = "SmoothPlastic", solid = false, shadow = false }
 						)
 					elseif b.look == "warm" and s % 2 == 1 and p % 3 == 1 then
-						-- A balcony with a planter.
+						-- A balcony with an air unit, a washing line or a small screen.
 						if
 							f.box(
 								"UpperBlocks",
@@ -661,18 +662,114 @@ return function(k: Kit.Kit)
 								{ 150, 186, 196 },
 								{ material = "Glass", clear = 0.55, solid = false, shadow = false }
 							)
-							f.box(
-								"UpperGreen",
-								"balcony plant",
-								a0 + 0.8,
-								a0 + 0.8 + (a1 - a0) * (0.3 + roll * 0.4),
-								sy + 0.3,
-								sy + 1.4 + roll,
-								0.3,
-								1.5,
-								if s % 4 == 1 then Lib.LEAF else Lib.LEAF2,
-								{ material = "Grass", solid = false }
-							)
+							local what, u = (s + p + n) % 3, a0 + 0.8 + roll * 6
+							if what == 0 then
+								f.box(
+									"UpperGreen",
+									"air unit",
+									u,
+									u + 1.8,
+									sy + 0.3,
+									sy + 1.9,
+									0.3,
+									1.3,
+									Tech.CONCRETE,
+									Lib.METAL
+								)
+								f.box(
+									"UpperGreen",
+									"air slot",
+									u + 0.3,
+									u + 1.5,
+									sy + 0.6,
+									sy + 1.6,
+									1.3,
+									1.5,
+									Tech.DARK,
+									Lib.DECOR
+								)
+							elseif what == 1 then
+								-- The line hangs between two posts.
+								for _, post in { a0 + 0.7, a1 - 0.85 } do
+									f.box(
+										"UpperGreen",
+										"line post",
+										post,
+										post + 0.15,
+										sy + 0.3,
+										sy + 4.2,
+										1.2,
+										1.35,
+										Lib.STEEL,
+										Lib.DECOR
+									)
+								end
+								f.box(
+									"UpperGreen",
+									"washing line",
+									a0 + 0.6,
+									a1 - 0.6,
+									sy + 4,
+									sy + 4.15,
+									1.2,
+									1.35,
+									Lib.STEEL,
+									Lib.DECOR
+								)
+								for c = 0, 1 do
+									f.box(
+										"UpperGreen",
+										"washing",
+										u + c * 1.7,
+										u + c * 1.7 + 1.2,
+										sy + 2.6 + c * 0.3,
+										sy + 4,
+										1.22,
+										1.33,
+										({ { 186, 102, 76 }, { 88, 134, 146 }, { 204, 196, 178 } })[(s + p + c) % 3 + 1],
+										Lib.DECOR
+									)
+								end
+							else
+								-- On a post from the balcony floor, and no wider than the bay.
+								local at = math.max(a0 + 0.7, math.min(u, a1 - 2.9))
+								f.box(
+									"UpperGreen",
+									"screen post",
+									at + 1.03,
+									at + 1.17,
+									sy + 0.3,
+									sy + 1.2,
+									0.08,
+									0.21,
+									Lib.STEEL,
+									Lib.DECOR
+								)
+								f.box(
+									"UpperGreen",
+									"small screen",
+									at,
+									at + 2.2,
+									sy + 1.2,
+									sy + 2.6,
+									-0.05,
+									0.3,
+									Tech.DARK,
+									Lib.DECOR
+								)
+								f.box(
+									"UpperGreen",
+									"screen picture",
+									at + 0.2,
+									at + 2,
+									sy + 1.4,
+									sy + 2.4,
+									0.3,
+									0.45,
+									Tech.TEAL,
+									Lib.GLOW
+								)
+							end
 						end
 					elseif b.look == "pale" and roll > 0.9 then
 						f.box(
@@ -690,7 +787,7 @@ return function(k: Kit.Kit)
 					end
 				end
 			end
-			-- A hanging garden climbs one bay of every third face.
+			-- Services climb one bay of every third face: pipes with junction boxes.
 			if
 				(i + n) % 3 == 0
 				and b.look ~= "warm"
@@ -703,24 +800,37 @@ return function(k: Kit.Kit)
 				local a0 = f.from + bay * (1 + (i % (bays - 2))) + family.thick / 2
 				local mx, mz = f.point(a0 + 2, 1)
 				if not covered(mx, mz, b) then
-					local gy = UP + ground + 0.4
-					local part = 0
-					while gy < roof - 4 do
-						part += 1
-						local tall = math.min(4 + Lib.noise(i, part) * 5, roof - 4 - gy)
+					local top = roof - 4
+					for q = 0, 1 do
 						f.box(
 							"UpperGreen",
-							"wall garden",
-							a0 + Lib.noise(part, n) + j,
-							a0 + math.min(bay - 3, 5) + Lib.noise(n, part),
-							gy,
-							gy + tall,
+							"service pipe",
+							a0 + 0.6 + q * 1.1 + j,
+							a0 + 1.1 + q * 1.1 + j,
+							UP + ground + 0.4 + q,
+							top - q * 2,
 							-0.023,
-							0.55 + part % 2 * 0.3 + j,
-							({ Lib.LEAF, Lib.LEAF2, Lib.LEAF3 })[part % 3 + 1],
-							{ material = "Grass", solid = false, shadow = false }
+							0.6 + q * 0.15,
+							if q == 0 then Tech.RUST else Tech.STEEL,
+							Lib.METAL
 						)
-						gy += tall
+					end
+					local gy, part = UP + ground + 2, 0
+					while gy < top - 3 do
+						part += 1
+						f.box(
+							"UpperGreen",
+							"service box",
+							a0 + 0.2 + j,
+							a0 + 2.4 + Lib.noise(part, n),
+							gy,
+							gy + 1.6,
+							-0.06,
+							1.2,
+							Tech.WORN,
+							Lib.METAL
+						)
+						gy += 9
 					end
 				end
 			end
@@ -776,7 +886,7 @@ return function(k: Kit.Kit)
 						)
 					end
 				end
-				-- Raised garden steps out at the edge of the pavement: green along the street and cover to fight from.
+				-- Raised blocks step out at the edge of the pavement: cable banks along the street and cover to fight from.
 				-- The strip between them and the shop fronts stays free for walking.
 				for p = 0, shops - 1 do
 					local a = f.from + (p + 0.5) * each
@@ -818,15 +928,27 @@ return function(k: Kit.Kit)
 							)
 							f.box(
 								"UpperGreen",
-								"front hedge",
+								"bank grille",
 								a - 4.6,
 								a + 4.6,
 								UP + 2.4 + j,
-								UP + 3.6 + p % 3 * 0.2,
+								UP + 2.75 + j,
 								6.6,
 								8.6,
-								({ Lib.LEAF, Lib.LEAF2, Lib.LEAF3 })[(i + p) % 3 + 1],
-								{ material = "Grass", solid = false }
+								Tech.DARK,
+								Tech.GRATE
+							)
+							f.box(
+								"UpperGreen",
+								"bank box",
+								a - 3.8 + p % 3,
+								a - 1.4 + p % 3,
+								UP + 2.75 + j,
+								UP + 3.9,
+								6.9,
+								8.3,
+								Tech.WORN,
+								Tech.METAL
 							)
 						end
 					end
@@ -981,34 +1103,8 @@ return function(k: Kit.Kit)
 					({ { 92, 100, 112 }, { 146, 118, 100 }, { 84, 112, 112 } })[i % 3 + 1]
 				)
 			elseif kind == 1 then
-				-- Roof garden.
-				for g = 0, 2 do
-					local gx = x0 + 3 + g * (w - 10) / 2
-					box(
-						"UpperRoofs",
-						"roof bed",
-						gx,
-						deck,
-						z0 + 3,
-						gx + 4,
-						deck + 1.2,
-						z1 - 3 - g * 3,
-						Lib.PLINTH,
-						Lib.SOFT
-					)
-					box(
-						"UpperGreen",
-						"roof shrubs",
-						gx + 0.4,
-						deck + 1.2,
-						z0 + 3.4,
-						gx + 3.6,
-						deck + 2.8 + g * 0.6,
-						z1 - 3.4 - g * 3,
-						if g == 1 then Lib.LEAF2 else Lib.LEAF,
-						{ material = "Grass", solid = false }
-					)
-				end
+				-- Roof plant.
+				Tech.roof(k, x0, deck, z0, x1, z1, i)
 			elseif kind == 2 then
 				box("UpperRoofs", "step", x0 + 2, deck, z0 + 2, x0 + w * 0.6, deck + 8, z1 - 2, wall)
 				box(

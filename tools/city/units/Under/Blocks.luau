@@ -79,8 +79,8 @@ return function(k: Kit.Kit)
 			glow("blind", at - 1.6, at + 1.6, low, 17.4, 0, 0.32, blind)
 			on("sill", at - 2.3, at + 2.3, 13.1, 13.6, 0, 0.6, Shared.TRIM)
 		end
-		-- A front with real depth, 1.8 studs: a lit room with shelves and goods, a lamp, a counter, sometimes the
-		-- keeper, a blind half down and a poster.
+		-- A front with real depth, 1.8 studs: a lit room with shelves and goods, a lamp, a counter,
+		-- a blind half down and a poster.
 		local function front(at: number, half: number, glass: Shared.Rgb, seed: number, stall: boolean)
 			local top = if stall then 8 else 9.2
 			glow("room", at - half, at + half, 2.6, top, 0, 0.15, glass)
@@ -106,12 +106,6 @@ return function(k: Kit.Kit)
 				on("goods", x, x + 0.9, 6.12, 6.12 + high, 0.15, 0.65, Shared.CLOTH[(g + seed) % 4 + 1])
 			end
 			glow("hanging lamp", at + half - 2.35, at + half - 1.5, 7.4, top, 0.75, 1.6, Shared.PALE)
-			if seed % 3 ~= 2 then
-				-- The keeper, behind the counter.
-				local x = at - 0.4 + hash(seed, 7)
-				on("keeper", x - 0.75, x + 0.75, 2.6, 4.7, 0.75, 1.45, { 96, 118, 100 })
-				on("keeper head", x - 0.45, x + 0.45, 4.7, 5.6, 0.8, 1.35, { 172, 128, 100 })
-			end
 			on(
 				"half blind",
 				at - half + 0.35,

@@ -17,6 +17,8 @@ North is -z. The south half is the north half turned by 180 degrees. Distances a
 | -24 | Plaza floor, objective B, the service tunnel |
 | -90 | Kill height. Anyone who falls into the rifts dies here |
 
+The rifts have a parapet 3 studs high, lit on top, on every edge of the under layer that drops into them.
+
 - **Objectives:** B is on the plaza floor in the middle, A (west) and C (east) are on the upper courts at x = ±384, open to the street below. The match captures them: the zones are in `src/shared/Config/Maps/CityMatch.luau`, and the painted ring (parts named `A`, `B`, `C` in a folder called `Objectives`) fills with the capturing team's colour.
 - **Working assumptions, not decided:** A and C above with B below, 12 gate pairs, and a glass roof that starts closed (the greybox still has 12 of 60 panes open).
 - **Bases:** north and south ends (z = ±450), two storeys, 15 neutral spawns each, facing the plaza. The match switches them off and makes its own 15 team pads per base (`Config/Maps/CityMatch.luau`).
@@ -50,7 +52,7 @@ North is -z. The south half is the north half turned by 180 degrees. Distances a
 | Walls, floors, parapets, stair flanks, gate frames, planters, columns | yes | yes |
 | Glass roof panes and floor grates (`Breakable` marks the panes for later) | yes | yes |
 | Visible stair steps (players and shots meet the smooth slope just above) | the slope | the slope |
-| Lamps, neon, signs, shop glass, people, trees, hedges, the hologram, markers (wall-run markers too) | no | no |
+| Lamps, neon, signs, shop glass, trees, the hologram, markers (wall-run markers too) | no | no |
 | Invisible map walls (made by the server, `src/server/MapRules.server.luau`) | yes | yes |
 
 The map walls run through the outermost buildings. A shot only meets one high above them, on its way out of the map.
