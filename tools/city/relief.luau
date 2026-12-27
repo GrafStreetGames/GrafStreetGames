@@ -260,7 +260,7 @@ function Relief.scan(model: any): Scan
 				and tail <= face + Relief.max
 				and math.min(m.max[across], box.max[across]) - math.max(m.min[across], box.min[across]) > 0.05
 				and box.max[2] > floor + 1
-				and box.min[2] < floor + 15
+				and box.min[2] < m.max[2] + 0.5
 			then
 				table.insert(scan.marked, { part = part, box = box, out = tip - face })
 				break
