@@ -112,11 +112,12 @@ return function(k: Kit.Kit)
 			end
 		end
 		for _, e in { -1, 1 } do
+			-- Wide enough to cover the steps of the terrace's 2-stud columns on one side and to meet the high walk.
 			part(
 				"Terraces",
 				"terrace end",
-				{ R_T1 - R_T0 - 1, TERRACE - UP - 0.1, 1.6 },
-				polar(122, a + e * 27.6, (UP + TERRACE) / 2 - 0.05),
+				{ R_T1 - R_T0 - 1, TERRACE - UP, 3.2 },
+				polar(122, a + e * 27.35, (UP + TERRACE) / 2),
 				Lib.STONE,
 				{}
 			)

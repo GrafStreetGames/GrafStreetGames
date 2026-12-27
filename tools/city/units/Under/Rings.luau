@@ -16,7 +16,7 @@ return function(k: Kit.Kit)
 		Layout.rift,
 		Layout.STAIRS8,
 		Layout.near
-	local part, curve, CF = k.part, k.curve, k.CF
+	local part, box, curve, CF = k.part, k.box, k.curve, k.CF
 	local DECOR, GLOW, hash = Shared.DECOR, Shared.GLOW, Shared.hash
 
 	-- A piece on a round wall that faces the middle: `side` studs along the wall, `out` studs in front of radius d.
@@ -330,12 +330,13 @@ return function(k: Kit.Kit)
 		end)
 	end
 
+	-- The rift is a deadly drop beside the running routes: a solid parapet 3 studs high all round it, lit on top.
 	for _, d in { 150, 177 } do
-		curve("Edges", "rift edge", d, d + 3, -1.4, 0.5, 0, 360, 3, Shared.CONCRETE, nil, function(mid)
+		curve("Edges", "rift edge", d, d + 2, -1.4, 3, 0, 360, 3, Shared.CONCRETE, nil, function(mid)
 			return not rift(165 * cos(rad(mid)), 165 * sin(rad(mid)))
 		end)
 		-- A long unbroken light rail shows where one can fall.
-		curve("Glow", "rift line", d + 1.2, d + 1.7, 0.5, 0.68, 0, 360, 3, Shared.PALE, GLOW, function(mid)
+		curve("Glow", "rift line", d + 0.8, d + 1.2, 3.05, 3.22, 0, 360, 3, Shared.PALE, GLOW, function(mid)
 			return not rift(165 * cos(rad(mid)), 165 * sin(rad(mid)))
 		end)
 	end
@@ -343,10 +344,45 @@ return function(k: Kit.Kit)
 		part(
 			"Edges",
 			"rift edge",
-			{ 30, 2, 3 },
-			CF.new(165 * cos(rad(a)), -0.38, 165 * sin(rad(a))) * CF.Angles(0, -rad(a), 0),
+			{ 30, 4.34, 2 },
+			CF.new(165 * cos(rad(a)), 0.8, 165 * sin(rad(a))) * CF.Angles(0, -rad(a), 0),
 			Shared.CONCRETE,
 			{}
 		)
+	end
+	-- The same parapet along both sides of the four street crossings over the rift.
+	for _, sx in { -1, 1 } do
+		for _, sz in { -1, 1 } do
+			-- Its inner face, and which way the street lies from it.
+			for _, side in { { 20, 1 }, { 40, -1 } } do
+				local z, way = side[1], side[2]
+				local x0, x1 = math.sqrt(151 ^ 2 - z ^ 2), math.sqrt(178 ^ 2 - z ^ 2)
+				local far, mid = z + way * 1.6, z + way * 0.8
+				box(
+					"Edges",
+					"rift edge",
+					sx * x0,
+					-1.4,
+					sz * (z - way * 0.1),
+					sx * x1,
+					3,
+					sz * far,
+					Shared.CONCRETE,
+					{}
+				)
+				box(
+					"Glow",
+					"rift line",
+					sx * x0,
+					3.05,
+					sz * (mid - 0.2),
+					sx * x1,
+					3.22,
+					sz * (mid + 0.2),
+					Shared.PALE,
+					GLOW
+				)
+			end
+		end
 	end
 end

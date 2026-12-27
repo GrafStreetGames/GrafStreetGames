@@ -17,6 +17,8 @@ North is -z. The south half is the north half turned by 180 degrees. Distances a
 | -24 | Plaza floor, objective B, the service tunnel |
 | -90 | Kill height. Anyone who falls into the rifts dies here |
 
+The rifts have a parapet 3 studs high, lit on top, on every edge of the under layer that drops into them.
+
 - **Objectives:** B is on the plaza floor in the middle, A (west) and C (east) are on the upper courts at x = ±384, open to the street below. The match captures them: the zones are in `src/shared/Config/Maps/CityMatch.luau`, and the painted ring (parts named `A`, `B`, `C` in a folder called `Objectives`) fills with the capturing team's colour.
 - **Working assumptions, not decided:** A and C above with B below, 12 gate pairs, and a glass roof that starts closed (the greybox still has 12 of 60 panes open).
 - **Bases:** north and south ends (z = ±450), two storeys, 15 neutral spawns each, facing the plaza. The match switches them off and makes its own 15 team pads per base (`Config/Maps/CityMatch.luau`).
@@ -95,7 +97,7 @@ These are nominal values from the configured speeds on straight, level paths, no
 - **A portal does not ride a moving wall.** Tried with a test part: the portal stayed where it was placed after the wall moved 30 studs, and walking into the empty spot still teleported. Shuttle portals need the portals lane to attach a portal to the part it is on, and to remove it when that part goes.
 - **A portal on an ordinary wall** can no longer happen with marked walls on. It opens only the part its rays hit, so a tagged wall with another solid part just behind it needs that part in the portals' collision group, as `MapRules` does for the gate panels.
 - Shuttles fly and carry riders (`src/simulation/Shuttles.luau`). With the merged movement code, a solo player stood on the `loop east` deck for 30 s and drifted at most 0.74 studs. Jumping on a deck, the two crossing shuttles and two players are untested.
-- **Gates run short.** There are 24 panels for up to 60 portals, a portal stays after its owner dies, and one in the middle of a 14-wide panel leaves no room for a second (6.5 each). A few players can hold the gates for a match. Open for the team: replace the portal in the way, or close portals on death.
+- **Gates run short.** There are 24 panels for up to 60 portals, and one in the middle of a 14-wide panel leaves no room for a second (6.5 each). A few living players can hold the gates; portals close when their owner dies or leaves (`CloseOnOwnerDeath`). Open for the team: replace the portal in the way.
 - **Gates 7 and 8 look into the base doorways**, and shots now go through them. From gate 7 both doors of the north base are in clear sight 68 studs away, and from gate 8 both south doors at 49 (rays against collidable parts). The spawn pads stay hidden behind the lobby wall. Left for the layout work.
 - The south reaches B about 1.5 s sooner than the north, the open ground around the terraces is exposed, and under-layer sight lines are long (earlier review, not re-measured here).
 - Enemies can walk or portal into a base. Spawns only have short protection and a pad choice away from them.

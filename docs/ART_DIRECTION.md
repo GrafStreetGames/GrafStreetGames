@@ -1,6 +1,6 @@
 # Art direction
 
-> **The city now has two levels (2026-12-27).** The night rules in this guide (always night, rain, the 70 / 20 / 10 light balance) apply to the **under layer**. The upper level is in daylight; its rules follow in a separate change. See [GAME_DESIGN](GAME_DESIGN.md) and [MAP](MAP.md).
+> **The city now has two levels (2026-12-27).** The night rules in this guide (always night, rain, the 70 / 20 / 10 light balance) apply to the **under layer**. The upper level is in late afternoon: see the next section. See [GAME_DESIGN](GAME_DESIGN.md) and [MAP](MAP.md).
 
 The one style guide for everything you can see: maps, models, props, weapons, characters, effects and UI. Read it before making any of them. If another document disagrees about the look, this one wins. Change it through a PR.
 
@@ -9,6 +9,16 @@ The one style guide for everything you can see: maps, models, props, weapons, ch
 **Reference.** The voxel city of **Cloudpunk**, for mood and technique only. We ship original work: never copy its (or any game's) names, buildings, layouts, signs, vehicles, characters, logos or UI, and don't commit reference images.
 
 **Example.** [CITY_EXAMPLE](CITY_EXAMPLE.md) shows many of these ideas in one small scene. It is not the final map and its look is not approved. Where the example and this guide differ, follow this guide.
+
+## Upper level: late afternoon
+
+One fixed sun for both levels, due west and 21 degrees high (`ClockTime` 16.6, `GeographicLatitude` 23.5), so it is side-on for both teams. It never moves. The numbers of both looks are in `src/shared/Config/CityLight.luau`; `default.project.json` holds the day one.
+
+- Streets and near roofs mostly in cool dark shade, warm sun on edges and top faces, long shadows.
+- A pale gold sky near the sun, teal away from it; teal-blue haze that lifts the blacks far away and separates the towers in layers. It is an `Atmosphere`: `Decay` stays bluer than `Color`, and too much `Haze` with `Glare` burns out the view into the sun.
+- Filmic contrast, muted colours with few strong ones. Signs and windows still glow, because the shade is dark enough.
+- In play the client blends to the under layer's night by the camera's height (y 16 to 31): low `Brightness`, a blue `Atmosphere` and blue `Clouds` turn the same sky into night. Rain, ripples, drips and haze puffs are below; dust in the sun is above.
+- Lamps throw shadows only near the camera, as many as the graphics setting carries.
 
 ## The look in short
 

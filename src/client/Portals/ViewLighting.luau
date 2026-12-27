@@ -5,6 +5,7 @@
 local Lighting = game:GetService("Lighting")
 
 local PortalView = require(game:GetService("ReplicatedStorage").Shared.Config.PortalView)
+local Profile = require(script.Parent.Parent.CityLight.Profile)
 
 -- A light, as it is remembered while a view is built.
 export type Lamp = { position: Vector3, facing: Vector3?, range: number, light: Vector3 }
@@ -19,45 +20,74 @@ local function toColor(light: Vector3): Color3
 	return Color3.new(math.min(1, light.X ^ 0.5), math.min(1, light.Y ^ 0.5), math.min(1, light.Z ^ 0.5))
 end
 
-local function hasFog(): boolean
-	return Lighting.FogEnd < 10000
+-- The light of a place: the city's look at that height, or where there is no city, what Lighting holds.
+type Look = {
+	outdoor: Color3,
+	brightness: number,
+	sun: Color3,
+	fogColor: Color3,
+	fogStart: number,
+	fogEnd: number,
+}
+
+local function lookAt(position: Vector3): Look
+	local city = Profile.at(position)
+	local lighting: any = if city then city.lighting else Lighting
+	return {
+		outdoor = lighting.OutdoorAmbient,
+		-- The city's real Brightness would clip a view's one sun, so its looks name their own.
+		brightness = if city then city.portal.brightness else Lighting.Brightness,
+		sun = if city then city.portal.sun else Color3.new(1, 1, 1),
+		fogColor = lighting.FogColor,
+		fogStart = lighting.FogStart,
+		fogEnd = lighting.FogEnd,
+	}
 end
 
-local function ambient(): Vector3
-	return linear(Lighting.OutdoorAmbient) + Vector3.one * PortalView.FillLight * Lighting.Brightness
+local function hasFog(look: Look): boolean
+	return look.fogEnd < 10000
+end
+
+local function ambient(look: Look): Vector3
+	return linear(look.outdoor) + Vector3.one * PortalView.FillLight * look.brightness
 end
 
 -- The view's own ambient light, a plain grey. Colours can only be darkened below it, so it is as bright as the scene's
 -- light or haze, whichever is more.
-local function level(): number
-	local light = ambient()
+local function level(look: Look): number
+	local light = ambient(look)
 	local most = math.max(light.X, light.Y, light.Z)
-	if hasFog() then
-		local fog = linear(Lighting.FogColor)
+	if hasFog(look) then
+		local fog = linear(look.fogColor)
 		most = math.max(most, fog.X, fog.Y, fog.Z)
 	end
 	return math.min(1, most)
 end
 
 -- How much of the haze lies over something this far away.
-local function haze(distance: number): number
-	if not hasFog() then
+local function haze(look: Look, distance: number): number
+	if not hasFog(look) then
 		return 0
 	end
-	return math.clamp((distance - Lighting.FogStart) / (Lighting.FogEnd - Lighting.FogStart), 0, 1)
+	return math.clamp((distance - look.fogStart) / (look.fogEnd - look.fogStart), 0, 1)
 end
 
-function ViewLighting.apply(viewport: ViewportFrame)
+function ViewLighting.apply(viewport: ViewportFrame, exit: Vector3)
+	local look = lookAt(exit)
 	local sun = Lighting:GetSunDirection()
 	viewport.LightDirection = if sun.Y > 0 then -sun else -Lighting:GetMoonDirection()
-	viewport.LightColor = toColor(Vector3.one * PortalView.SunLight * Lighting.Brightness)
-	viewport.Ambient = toColor(Vector3.one * level())
-	viewport.BackgroundColor3 = if hasFog() then Lighting.FogColor else PortalView.SkyColor
+	local strength = toColor(Vector3.one * PortalView.SunLight * look.brightness)
+	viewport.LightColor =
+		Color3.new(strength.R * look.sun.R, strength.G * look.sun.G, strength.B * look.sun.B)
+	viewport.Ambient = toColor(Vector3.one * level(look))
+	viewport.BackgroundColor3 = if hasFog(look) then look.fogColor else PortalView.SkyColor
 end
 
--- The haze between the eye and the opening, which lies over the whole view.
+-- The haze between the eye and the opening, which lies over the whole view. It is the viewer's own.
 function ViewLighting.veil(distance: number): (Color3, number)
-	return Lighting.FogColor, haze(distance)
+	local camera = workspace.CurrentCamera
+	local look = lookAt(if camera then camera.CFrame.Position else Vector3.zero)
+	return Lighting.FogColor, haze(look, distance)
 end
 
 -- The lamps that can matter to a view out of this exit, nearest first.
@@ -103,12 +133,13 @@ end
 function ViewLighting.bake(part: BasePart, lamps: { Lamp }, eye: Vector3): Color3
 	local color = linear(part.Color)
 	local position, size = part.Position, part.Size
-	local hazy = haze((position - eye).Magnitude)
-	local base = level()
+	local look = lookAt(eye)
+	local hazy = haze(look, (position - eye).Magnitude)
+	local base = level(look)
 	if part.Material == Enum.Material.Neon then
 		base = 1 -- shines by itself
 	else
-		local light = ambient()
+		local light = ambient(look)
 		local reach = size.Magnitude / 2
 		for _, lamp in lamps do
 			local offset = position - lamp.position
@@ -123,7 +154,7 @@ function ViewLighting.bake(part: BasePart, lamps: { Lamp }, eye: Vector3): Color
 		color *= light
 	end
 	if hazy > 0 then
-		color = color:Lerp(linear(Lighting.FogColor), hazy)
+		color = color:Lerp(linear(look.fogColor), hazy)
 	end
 	return toColor(color / base)
 end
