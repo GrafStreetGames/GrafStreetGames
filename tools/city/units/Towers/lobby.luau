@@ -1,17 +1,12 @@
 --!strict
--- Base below and open lobby on the promenade, the same for all towers: routes run through it. Finished towers call
--- it too and dress it, by at most 0.6 studs and never on the side of a wall run or gate.
+-- Base below and open lobby on the promenade, the same for all towers: routes run through it. The side of the wall
+-- run stays one flat wall, the gate side stays closed behind the gate, the plaza side is open between columns, and
+-- the street side has three doors and a band of windows for the floor above. The floors inside come from family.luau.
 local Kit = require("../../kit")
 local Layout = require("../../layout")
 local Palette = require("../../palette")
 
--- The core of each lobby in the tower's own material, pale enough that a player stands out against it.
-local CORE: { [string]: { rgb: { number }, material: string } } = {
-	ORVANE = { rgb = { 206, 214, 218 }, material = "SmoothPlastic" },
-	TESSUM = { rgb = { 112, 96, 80 }, material = "Concrete" },
-	KALLUM = { rgb = { 146, 144, 140 }, material = "Metal" },
-	BRISK = { rgb = { 176, 150, 116 }, material = "WoodPlanks" },
-}
+local WALL = { 70, 78, 94 }
 
 return function(k: Kit.Kit, t: Layout.Tower)
 	local UP, UNDER, inside = Layout.UP, Layout.UNDER, Layout.inside
@@ -33,19 +28,6 @@ return function(k: Kit.Kit, t: Layout.Tower)
 	for _, q in rects do
 		box("UnderBlocks", t.name, q[1], -9, q[2], q[3], UNDER, q[4], { 50, 50, 58 })
 	end
-	-- Lobby: wall-run side and gate side closed, core in the middle, columns on the open sides.
-	box(
-		"Towers",
-		"lobby core",
-		cx - 28,
-		UP - 0.5,
-		cz - 22,
-		cx + 28,
-		LOBBY,
-		cz + 22,
-		CORE[t.name].rgb,
-		{ material = CORE[t.name].material }
-	)
 	local wallX = if t.wall == "+x" then x1 - 3 else x0
 	local wz0, wz1 = z0, z1
 	if t.notch then
@@ -55,7 +37,7 @@ return function(k: Kit.Kit, t: Layout.Tower)
 			wz1 = t.notch[2]
 		end
 	end
-	box("Towers", "lobby wall", wallX, UP - 0.5, wz0, wallX + 3, LOBBY, wz1, EDGE)
+	box("Towers", "lobby wall", wallX, UP - 0.5, wz0, wallX + 3, LOBBY, wz1, WALL)
 	local other = if t.wall == "+x" then x0 else x1 - 3
 	box(
 		"Towers",
@@ -66,20 +48,23 @@ return function(k: Kit.Kit, t: Layout.Tower)
 		other + 3,
 		LOBBY,
 		if cz < 0 then cz + 40 else z1,
-		EDGE
+		WALL
 	)
-	-- The street side is a wall with one door, in line with the core.
+	-- The street side: doors at -30, 0 and +30, windows above them.
 	local back = if cz < 0 then z0 else z1 - 3
-	box("Towers", "street wall", x0 + 3, UP - 0.5, back, cx - 11, LOBBY, back + 3, EDGE)
-	box("Towers", "street wall", cx + 11, UP - 0.5, back, x1 - 3, LOBBY, back + 3, EDGE)
-	box("Towers", "street door head", cx - 11, UP + 14, back, cx + 11, LOBBY, back + 3, EDGE)
-	do
-		local z = if cz < 0 then z1 - 3 else z0 + 3
-		for x = x0 + 10, x1 - 10, (x1 - x0 - 20) / 3 do
-			local cut = t.notch and inside(t.notch, x, z, 3)
-			if not cut then
-				box("Towers", "lobby column", x - 2, UP - 0.5, z - 2, x + 2, LOBBY, z + 2, EDGE)
-			end
+	local from = x0 + 3
+	for _, door in { cx - 27, cx, cx + 27 } do
+		box("Towers", "street wall", from, UP - 0.5, back, door - 7, LOBBY, back + 3, WALL)
+		box("Towers", "door head", door - 7, UP + 11, back, door + 7, UP + 16, back + 3, EDGE)
+		box("Towers", "window sill", door - 7, UP + 22, back + 0.2, door + 7, LOBBY, back + 2.8, EDGE)
+		from = door + 7
+	end
+	box("Towers", "street wall", from, UP - 0.5, back, x1 - 3, LOBBY, back + 3, WALL)
+	local z = if cz < 0 then z1 - 3 else z0 + 3
+	for x = x0 + 10, x1 - 10, (x1 - x0 - 20) / 3 do
+		local cut = t.notch and inside(t.notch, x, z, 3)
+		if not cut then
+			box("Towers", "lobby column", x - 2, UP - 0.5, z - 2, x + 2, LOBBY, z + 2, EDGE)
 		end
 	end
 end
