@@ -4,7 +4,7 @@ local Allow = {}
 
 -- Parts that are things put into the world, by words in their name. Everything else is structure.
 Allow.props = {
-	{ kind = "person", words = { "^torso$", "^head$", "^thigh", "^shin", "^arm [LR]", "^fore " } },
+	{ kind = "person", words = { "^torso$", "^thigh", "^shin", "^arm [LR]", "^fore " } },
 	{ kind = "seat", words = { "bench", "stool", "chair", "table" } },
 	{ kind = "stand", words = { "crate", "barrel", "bin$", "stall", "cart", "vending", "bollard", "kiosk" } },
 	{ kind = "hung", words = { "sign", "blade", "awning", "lamp", "lantern", "screen", "banner", "flag" } },
@@ -15,6 +15,12 @@ function Allow.joint(kind: string, p: any, q: any, other: string?): boolean
 	-- One thing is made of several parts of one group.
 	if other == kind and (kind == "person" or p.unit == q.unit) then
 		return true
+	end
+	-- A bracket, leg or post is a fixing: its end runs into what holds it.
+	for _, word in { "bracket$", "leg$", "post$" } do
+		if string.find(p.name, word) then
+			return true
+		end
 	end
 	-- Leaves, water and light are soft.
 	return q.name == "leaves"
@@ -62,8 +68,18 @@ function Allow.gap(x: number, level: number, z: number): boolean
 	return false
 end
 
--- Moving parts that may pass into what holds them.
-function Allow.sweep(_p: any, q: any): boolean
+-- What goes into its own housing, or ends at the ground: moving part = what it may enter.
+local SWEEPS = {
+	["shutter"] = "hatch box", -- a shutter rolls up into its box
+	["belt goods"] = "belt mouth", -- goods on a belt go into the opening at its end
+	["drip"] = "road", -- a drop lands
+	["ripple"] = "base", -- a ring of water spreads under the rim of its basin
+}
+function Allow.sweep(q: any, root: string): boolean
+	local moving = string.match(root, "[^/]*$") :: string
+	if SWEEPS[moving] == q.name then
+		return true
+	end
 	return q.name == "leaves" or string.find(q.name, "water") ~= nil
 end
 

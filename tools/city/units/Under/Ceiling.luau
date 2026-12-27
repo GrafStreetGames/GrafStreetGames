@@ -108,10 +108,10 @@ return function(k: Kit.Kit)
 						"cable run",
 						x - thick / 2,
 						y,
-						z0 + 0.3,
+						z0,
 						x + thick / 2,
 						y + thick,
-						z1 - 0.3,
+						z1,
 						if j == 2 then (if n % 2 == 0 then Shared.PIPE2 else Shared.PIPE) else { 12, 12, 16 },
 						{ material = "Metal", solid = false, shadow = false }
 					)

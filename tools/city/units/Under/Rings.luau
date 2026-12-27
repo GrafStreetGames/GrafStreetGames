@@ -354,6 +354,22 @@ return function(k: Kit.Kit)
 	for _, sx in { -1, 1 } do
 		for _, sz in { -1, 1 } do
 			-- Its inner face, and which way the street lies from it.
+			-- The rings stop short of the crossings and leave a hole in the road at their ends: blocks close them.
+			-- Their sides stand a little off the road's, so that no two faces share a plane.
+			for _, c in { { 149.9, 152.05, 16, 20 }, { 171.95, 174.05, 40, 46 } } do
+				box(
+					"Edges",
+					"rift edge",
+					sx * c[1],
+					-9.9,
+					sz * c[3],
+					sx * c[2],
+					2.95,
+					sz * c[4],
+					Shared.CONCRETE,
+					{}
+				)
+			end
 			for _, side in { { 20, 1 }, { 40, -1 } } do
 				local z, way = side[1], side[2]
 				local x0, x1 = math.sqrt(151 ^ 2 - z ^ 2), math.sqrt(178 ^ 2 - z ^ 2)

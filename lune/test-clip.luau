@@ -80,9 +80,14 @@ check(stuck(box({ 0, 0, 0 }, { 2, 6, 6 }, { look = "g", name = "leaves" }), crat
 check(
 	stuck(
 		box({ 0, 0, 0 }, { 1, 1, 1 }, { look = "coat", name = "torso" }),
-		box({ 0.4, 0, 0 }, { 1, 1, 1 }, { look = "skin", name = "head" })
+		box({ 0.4, 0, 0 }, { 1, 1, 1 }, { look = "skin", name = "arm L" })
 	) == 0,
 	"the parts of a person may overlap"
+)
+-- A door "head" is its lintel, built into the piers beside it.
+check(
+	stuck(wall, box({ 1, 0, 0 }, { 2, 1, 2 }, { look = "steel", name = "head" })) == 0,
+	"a lintel is structure"
 )
 
 ------------------------------------------------------------------------------------------------------------- floating
@@ -112,6 +117,14 @@ check(
 	gaps(left, box({ 6, -0.5, 0 }, { 10, 1, 10 }), box({ 0.5, -1.5, 0 }, { 1, 1, 10 })) == 0,
 	"a slot with a floor just under it is closed"
 )
+
+-- One tooth of a saw-tooth edge: a hole half a stud square. Teeth lie apart, so each must count alone.
+local tooth = {
+	box({ 5, -0.5, -2.5 }, { 10, 1, 5 }),
+	box({ 5, -0.5, 2.75 }, { 10, 1, 4.5 }),
+	box({ 5.25, -0.5, 0.25 }, { 9.5, 1, 0.5 }),
+}
+check(gaps(left, table.unpack(tooth)) == 1, "a single notch half a stud square is a gap")
 
 --------------------------------------------------------------------------------------------------------------- moving
 local post = box({ 0, 3, 0 }, { 1, 6, 1 }, { name = "post", look = "p" })
