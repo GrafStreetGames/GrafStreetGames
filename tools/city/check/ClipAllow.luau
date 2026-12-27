@@ -42,7 +42,6 @@ local FLOATING = {
 	"sky car",
 	"ripple",
 	"glint",
-	"route dash",
 	"Labels",
 }
 function Allow.floats(p: any): boolean
