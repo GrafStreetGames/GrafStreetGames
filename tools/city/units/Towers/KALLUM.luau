@@ -6,9 +6,10 @@ local Kit = require("../../kit")
 local Layout = require("../../layout")
 local Marks = require("./marks")
 local Palette = require("../../palette")
-local RUST = { 156, 68, 44 }
+local Signs = require("./signs")
+local RUST = { 126, 60, 42 }
 local RUST2 = { 122, 52, 36 }
-local PLATE = { 92, 44, 34 }
+local PLATE = { 56, 44, 44 }
 local BOLT = { 208, 190, 170 }
 local STEEL = { 70, 70, 74 }
 local ORANGE = { 255, 150, 70 }
@@ -20,14 +21,15 @@ return function(k: Kit.Kit, t: Layout.Tower)
 	local cx, cz = (t.box[1] + t.box[3]) / 2, (t.box[2] + t.box[4]) / 2
 	local FAR = Common.FAR_METAL
 	local centre = CF.new(cx, 0, cz)
-	local HALF, TOP = 32, 276
+	local HALF, TOP = 32, 332
+	local UPBY = TOP - 276 -- the crane was drawn for a roof at 276
 	local MARK = Marks.KALLUM
 	Family.build(k, t, c.glow, MARK)
 	local core = Family.shaftRect(t)
 	-- Steps back twice towards the plaza and the sides; the face of the hoist stays one line.
 	local stages = {
-		{ top = 162, inset = { 0, 0, 0, 0 }, slot = true },
-		{ top = 218, inset = { 5, 5, 5, 0 }, slot = true },
+		{ top = 196, inset = { 0, 0, 0, 0 }, slot = true },
+		{ top = 266, inset = { 5, 5, 5, 0 }, slot = true },
 		{ top = TOP, inset = { 8, 11, 8, 0 } },
 	}
 	Family.stack(k, t, core, stages, c.glow, 4, "-x")
@@ -49,11 +51,11 @@ return function(k: Kit.Kit, t: Layout.Tower)
 	end
 
 	-- Fans on the faces that look at the plaza and at the street.
-	for index, fan in { { "-z", -9, 133.2 }, { "-x", 14, 190 }, { "+z", -12, 181.2 }, { "-z", 9, 229.2 } } do
+	for index, fan in { { "+x", -9, 143.2 }, { "-x", 14, 214 }, { "+z", -12, 214.2 }, { "+x", 9, 289.2 } } do
 		local side, u, y = fan[1] :: string, fan[2] :: number, fan[3] :: number
 		local frame = Common.face(k, faceAt(y), side)
 		local put = Common.put(k, frame)
-		put("Fans", "fan house", u - 7, u + 7, y - 7, y + 7, 0.9, 1.6, STEEL, Common.METAL)
+		put("Fans", "fan house", u - 7, u + 7, y - 7, y + 7, -0.1, 1.6, STEEL, Common.METAL)
 		for _, e in { -1, 1 } do
 			put(
 				"Fans",
@@ -95,7 +97,7 @@ return function(k: Kit.Kit, t: Layout.Tower)
 	end
 
 	-- Steam at two levels.
-	for index, at in { { cx - 12, 120, cz - 33 }, { cx - 28, 208, cz + 8 } } do
+	for index, at in { { cx - 12, 120, cz - 33 }, { cx - 28, 236, cz + 8 } } do
 		k.box(
 			"Machines",
 			"steam pipe",
@@ -153,12 +155,12 @@ return function(k: Kit.Kit, t: Layout.Tower)
 			put("Hoist", "hoist rung", 16.5, 23.5, y, y + 0.5, 5.2, 5.8, STEEL, Common.METAL)
 		end
 		for y = 100, TOP - 10, 40 do
-			put("Hoist", "hoist tie", 19.5, 20.5, y - 0.5, y + 0.5, -1.4, 5.2, STEEL, Common.METAL)
+			put("Hoist", "hoist tie", 19.5, 20.5, y - 0.5, y + 0.5, -4.6, 5.2, STEEL, Common.METAL)
 		end
 		local car = k.mover(
 			"Kallum hoist",
 			frame * CF.new(20, 93, 9),
-			{ { "lift", Studs = 172, Seconds = 24, Wait = 4 } },
+			{ { "lift", Studs = 228, Seconds = 30, Wait = 4 } },
 			Common.SEEN
 		)
 		put(car, "car floor", 14.5, 25.5, 92, 93.4, 6.2, 12.6, PLATE, Common.METAL)
@@ -187,10 +189,22 @@ return function(k: Kit.Kit, t: Layout.Tower)
 			strut(frame, "crane brace", -4 * way, y, 4 * way, y + 8, 0.9, side * 0.03, FAR)
 		end
 	end
-	k.box("KALLUM", "turntable", cx - 7, 314, cz - 7, cx + 7, 316.6, cz + 7, STEEL, FAR)
-	local crane = k.mover("Kallum crane", CF.new(cx, 318, cz), { { "spin", Seconds = 110 } }, Common.SEEN)
+	k.box("KALLUM", "turntable", cx - 7, 314 + UPBY, cz - 7, cx + 7, 316.6 + UPBY, cz + 7, STEEL, FAR)
+	local crane =
+		k.mover("Kallum crane", CF.new(cx, 318 + UPBY, cz), { { "spin", Seconds = 110 } }, Common.SEEN)
 	local function jib(name, x0, y0, z0, x1, y1, z1, rgb, options)
-		return k.box(crane, name, cx + x0, y0, cz + z0, cx + x1, y1, cz + z1, rgb, options or Common.METAL)
+		return k.box(
+			crane,
+			name,
+			cx + x0,
+			y0 + UPBY,
+			cz + z0,
+			cx + x1,
+			y1 + UPBY,
+			cz + z1,
+			rgb,
+			options or Common.METAL
+		)
 	end
 	for _, z in { -3.4, 3.4 } do
 		jib("jib chord", -30, 317, z - 0.7, 78, 318.4, z + 0.7, RUST)
@@ -199,8 +213,8 @@ return function(k: Kit.Kit, t: Layout.Tower)
 	for i = 0, 8 do
 		local x = 6 + i * 8
 		for _, z in { -3.4, 3.4 } do
-			local a, b = V.new(cx + x, 318.4, cz + z), V.new(cx + x + 4, 325.2, cz + z * 0.1)
-			local e = V.new(cx + x + 8, 318.4, cz + z)
+			local a, b = V.new(cx + x, 318.4 + UPBY, cz + z), V.new(cx + x + 4, 325.2 + UPBY, cz + z * 0.1)
+			local e = V.new(cx + x + 8, 318.4 + UPBY, cz + z)
 			k.part(
 				crane,
 				"jib brace",
@@ -235,7 +249,7 @@ return function(k: Kit.Kit, t: Layout.Tower)
 	jib("slew box", -6, 316.6, -5.6, 6, 320, 5.6, RUST)
 	jib("tower head", -1, 320, -1, 1, 340, 1, RUST)
 	for _, tie in { { 46, 326.4 }, { -28, 318.4 } } do
-		local a, b = V.new(cx, 339.4, cz), V.new(cx + tie[1], tie[2], cz)
+		local a, b = V.new(cx, 339.4 + UPBY, cz), V.new(cx + tie[1], tie[2] + UPBY, cz)
 		k.part(
 			crane,
 			"tie rod",
@@ -283,11 +297,22 @@ return function(k: Kit.Kit, t: Layout.Tower)
 		)
 		k.box(lamp, "beacon", x - 1.6, TOP + 2, z - 1.6, x + 1.6, TOP + 5.4, z + 1.6, c.glow, Common.LINE)
 	end
-	-- The name high up on all four sides, the mark above it.
+	-- A lit edge under the roof, and the one picture sign, towards the north for the south tower.
 	local top = faceAt(TOP - 1)
 	for _, side in { "+x", "-x", "+z", "-z" } do
-		local frame = Common.face(k, top, side)
-		Family.name(k, frame, t.name, 242, 44, 0.6, c.glow, true)
-		Common.emblem(k, frame * k.CF.new(0, 0, 0.6), 257, 1.5, MARK, c.glow)
+		local frame, half = Common.face(k, top, side)
+		Common.put(k, frame)(
+			"Marks",
+			"crown line",
+			-half + 4,
+			half - 4,
+			TOP - 2.2,
+			TOP - 1.4,
+			0.3,
+			0.6,
+			c.glow,
+			Common.FAR_LINE
+		)
 	end
+	Signs.build(k, (Common.face(k, faceAt(230), "-z")), t.name, 0, 200)
 end
