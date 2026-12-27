@@ -158,9 +158,11 @@ local function ownSpot(root: BasePart, normal: Vector3, along: Vector3): (Vector
 		end
 	end
 	params.FilterDescendantsInstances = exclude
+	local right = view.RightVector:Dot(out) < 0
 	local from = Vector3.new(root.Position.X, eye.Y - config.OwnBelowEye, root.Position.Z)
 	local hit = workspace:Raycast(from + along * config.OwnAhead, -out * config.ContactRay, params)
-	if hit then
+	-- On the right a wall point low in the view is behind the weapon, so always use the view spot.
+	if hit and not right then
 		local spot = hit.Position + out * 0.15
 		local screen, seen = camera:WorldToViewportPoint(spot)
 		local size = camera.ViewportSize
@@ -170,9 +172,11 @@ local function ownSpot(root: BasePart, normal: Vector3, along: Vector3): (Vector
 			return spot, out
 		end
 	end
-	local side = if view.RightVector:Dot(out) > 0 then -1 else 1
+	local side = if right then 1 else -1
 	local spot = view:PointToWorldSpace(
-		Vector3.new(side * config.OwnViewSide, -config.OwnViewDown, -config.OwnViewAhead)
+		if right
+			then Vector3.new(config.OwnRightSide, -config.OwnRightDown, -config.OwnRightAhead)
+			else Vector3.new(-config.OwnViewSide, -config.OwnViewDown, -config.OwnViewAhead)
 	)
 	-- Keep them this side of the wall. Pulled in along the eye's line, they stay at the same place on screen.
 	local line = spot - eye
@@ -240,6 +244,28 @@ local function voice(runner: Runner, asset: string, mine: boolean): AudioPlayer
 	return player
 end
 
+-- A short sound that cleans up after itself. An empty id is silent.
+local function once(runner: Runner, asset: string, mine: boolean, volume: number, chain: number)
+	if asset == "" then
+		return
+	end
+	local sound = voice(runner, asset, mine)
+	-- Others get an emitter of their own per sound, so it goes with the sound.
+	local emitter = if mine then nil else runner.sounds[#runner.sounds - 1]
+	sound.Volume = volume
+	sound.PlaybackSpeed = 1 + config.KickPitchStep * math.clamp(chain, 0, config.KickPitchSteps)
+	sound:Play()
+	sound.Ended:Once(function()
+		for _, made: Instance? in { sound, emitter } do
+			local index = table.find(runner.sounds, made)
+			if index then
+				table.remove(runner.sounds, index)
+				made:Destroy()
+			end
+		end
+	end)
+end
+
 local function forget(player: Player)
 	local runner = runners[player]
 	if runner then
@@ -289,6 +315,7 @@ local function follow(player: Player, root: BasePart, mine: boolean, dt: number)
 		if position then
 			groups += 1
 			runner.group, runner.startedAt, runner.travelled = groups, os.clock(), 0
+			once(runner, config.ContactAsset, mine, config.ContactVolume, chain)
 			if mine then
 				ownBurst(
 					groups,
@@ -323,22 +350,14 @@ local function follow(player: Player, root: BasePart, mine: boolean, dt: number)
 						0
 					)
 				end
-				if config.KickAsset ~= "" then
-					local kick = voice(runner, config.KickAsset, mine)
-					kick.Volume = config.KickVolume
-					kick.PlaybackSpeed = 1
-						+ config.KickPitchStep * math.clamp(chain - 1, 0, config.KickPitchSteps)
-					kick:Play()
-					kick.Ended:Once(function()
-						kick:Destroy()
-					end)
-				end
+				once(runner, config.KickAsset, mine, config.KickVolume, chain - 1)
 			end
 		end
 	elseif state == "WallRun" then
 		runner.travelled += flat.Magnitude * dt
 		if runner.travelled >= config.PuffSpacing then
 			runner.travelled -= config.PuffSpacing
+			once(runner, config.StepAsset, mine, config.StepVolume, chain)
 			local position = contact(root, normal)
 			if mine then
 				ownBurst(runner.group, root, normal, along, config.PuffChips, 1, config.DustColor)

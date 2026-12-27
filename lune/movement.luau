@@ -736,7 +736,7 @@ for _, hz in { 30, 60, 120 } do
 	end
 	local atSpeed = beside(10.5, wallRun.next, along, 0, h)
 	assert(
-		atSpeed.next.State == "WallRun" and near(atSpeed.accel.Z, 0) and atSpeed.next.RunUntil == 11.5,
+		atSpeed.next.State == "WallRun" and atSpeed.accel.Z > 0 and atSpeed.next.RunUntil == 11.5,
 		"target speed and fixed duration"
 	)
 	local heldRun = run({
@@ -964,7 +964,7 @@ for _, hz in { 30, 60, 120 } do
 	assert(10 - low <= 4, "a fall is caught within 4 studs")
 
 	-- Each kick raises the next run's speed to a cap, and a real run earns another kick.
-	for chain, speed in { [0] = 44, [1] = 47, [2] = 50, [3] = 52, [4] = 52 } do
+	for chain, speed in { [0] = 48, [1] = 51, [2] = 52, [3] = 52, [4] = 52 } do
 		local result =
 			run({ air = true, wallNormal = out, wish = forth, velocity = forth * speed, WallCount = 0 })
 		result.next.WallChain = chain
@@ -1208,5 +1208,120 @@ for _, hz in { 30, 60, 120 } do
 	-- Running off the end of a wall falls at half weight during the grace.
 	local ledge = run({ air = true, now = 10.1, wish = forth, velocity = forth * 44 }, ran)
 	assert(near(ledge.accel.Y, -gravity.Y * config.WallRunEndSupport), "gentle wall end")
+
+	-- Twenty kicks between two close walls, looking ahead or a little off, never outgrow a chain.
+	local limit = math.sqrt(config.WallRunChainMax ^ 2 + config.WallJumpImpulse ^ 2)
+	for _, degrees in { 0, 20 } do
+		local snapshot = run({ air = true }).next
+		local velocity, x, now, kicks, top = forth * 41, -1.9, 10, 0, 0
+		local heading, pressed = -1, false
+		for _ = 1, 40 * hz do
+			now += 1 / hz
+			local face = if x <= -1.75 then out elseif x >= 1.75 then -out else nil
+			local a = math.rad(degrees)
+			local look = V(-heading * math.sin(a), 0, math.cos(a))
+			local press = face ~= nil
+				and snapshot.State == "WallRun"
+				and now - snapshot.StateAt >= 0.3
+				and not pressed
+			pressed = press
+			local result = run({
+				air = true,
+				now = now,
+				wallNormal = face,
+				wish = forth,
+				look = look,
+				velocity = velocity,
+				buttons = if press then 1 else 0,
+			}, snapshot)
+			snapshot = result.next
+			velocity += result.kick + V(result.accel.X, 0, result.accel.Z) / hz
+			if result.next.State == "WallJump" and result.next.StateAt == now then
+				kicks += 1
+				heading = if velocity.X > 0 then 1 else -1
+			end
+			x = math.clamp(x + velocity.X / hz, -3, 3)
+			if math.abs(x) >= 3 and result.next.State == "WallRun" then
+				velocity = V(0, 0, velocity.Z)
+			end
+			top = math.max(top, V(velocity.X, 0, velocity.Z).Magnitude)
+			if kicks >= 20 then
+				break
+			end
+		end
+		assert(kicks >= 20, "alley kicks " .. kicks)
+		assert(top <= limit + 0.1, "alley speed " .. top)
+	end
+
+	-- A first run builds speed from the entry to the run speed over the ramp.
+	local snapshot = run({ air = true, wallNormal = out, wish = forth, velocity = forth * 41 }).next
+	local speed, half = 41, 0
+	for i = 1, math.ceil(0.7 * hz) do
+		local result = run(
+			{ air = true, now = 10 + i / hz, wallNormal = out, wish = forth, velocity = forth * speed },
+			snapshot
+		)
+		snapshot = result.next
+		speed += result.accel.Z / hz
+		if i == math.floor(0.3 * hz) then
+			half = speed
+		end
+		assert(speed <= config.WallRunSpeed + 0.001, "ramp does not overshoot")
+	end
+	assert(half > 43 and half < 46, "half way up the ramp " .. half)
+	assert(near(speed, config.WallRunSpeed), "full ramp " .. speed)
+
+	-- Slide held at touchdown carries the speed into a slide one step later.
+	local falling = run({ air = true, velocity = forth * 51, buttons = 2 }).next
+	local touch =
+		run({ now = 10.1, velocity = forth * 51, buttons = 2, wish = forth, sprint = true }, falling)
+	assert(touch.drive == zero and touch.accel == zero and touch.kick == zero, "no braking at touchdown")
+	local slid = run({ now = 10.1 + 1 / hz, velocity = forth * 51, buttons = 2 }, touch.next)
+	assert(slid.next.State == "Slide" and near(slid.kick.Z, 2), "slide after landing tops up to 53 only")
+	local fastSlide = run({ now = 10.1 + 1 / hz, velocity = forth * 58, buttons = 2 }, touch.next)
+	assert(fastSlide.next.State == "Slide" and fastSlide.kick == zero, "faster speed is kept, not raised")
+	local letGo = run({ now = 10.1 + 1 / hz, velocity = forth * 51, sprint = true, wish = forth }, touch.next)
+	assert(
+		letGo.next.State == "Sprint" and letGo.drive == forth * config.SprintSpeed,
+		"released is a landing"
+	)
+	local plain = run({ now = 10.1, velocity = forth * 51, sprint = true, wish = forth }, falling)
+	assert(
+		plain.next.State == "Sprint" and plain.drive == forth * config.SprintSpeed,
+		"plain landing is crisp"
+	)
+	local cooling = table.clone(falling)
+	cooling.SlideReadyAt = 11
+	assert(
+		not run({ now = 10.1, velocity = forth * 51, buttons = 2 }, cooling).next.SlideQueued,
+		"cooldown holds at touchdown"
+	)
+	assert(
+		not run({ velocity = forth * 41, buttons = 2, PrevButtons = 2 }).next.SlideQueued,
+		"walking is not a landing"
+	)
+
+	-- Backing or strafing past a wall is not a first catch. Looking along it is.
+	for degrees, caught in
+		{ [0] = true, [60] = true, [80] = false, [90] = false, [-90] = false, [180] = false }
+	do
+		local a = math.rad(degrees)
+		local look = V(math.sin(a), 0, math.cos(a))
+		local state =
+			run({ air = true, wallNormal = out, wish = forth, velocity = forth * 41, look = look }).next.State
+		assert((state == "WallRun") == caught, "first catch looking " .. degrees)
+	end
+
+	-- A steep first contact keeps less the steeper it is, without a cliff.
+	for _, row in { { 30, 0.95 }, { 45, 0.95 }, { 55, 0.856 }, { 65, 0.75 } } do
+		local a = math.rad(row[1])
+		local slanted = V(-math.sin(a), 0, math.cos(a))
+		local result = run({ air = true, wallNormal = out, wish = slanted, velocity = slanted * 41 })
+		local kept = (slanted * 41 + result.kick).Z / 41
+		assert(
+			result.next.State == "WallRun" and math.abs(kept - row[2]) < 0.015,
+			"entry " .. row[1] .. " " .. kept
+		)
+	end
 end
 print("Movement rules passed at 30/60/120 Hz")

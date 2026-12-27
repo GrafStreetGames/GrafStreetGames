@@ -75,6 +75,8 @@ type Rig = {
 	carrySensitivity: number,
 	touch: number,
 	slid: number,
+	brushed: number,
+	onRight: boolean,
 	touchPose: CFrame?,
 	outgoing: Model?,
 	outgoingPose: CFrame,
@@ -228,6 +230,8 @@ local function equip(camera: Camera, root: BasePart, weapon: Weapon): Rig?
 		carrySensitivity = 0,
 		touch = 0,
 		slid = 0,
+		brushed = math.huge,
+		onRight = false,
 		touchPose = nil,
 		outgoing = nil,
 		outgoingPose = CFrame.identity,
@@ -467,9 +471,19 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 		math.clamp(math.max(reach, 1 - ease(0.65, 1, rig.drawPhase), rig.inspection, 0.75 * firing), 0, 1),
 		rig.profile.weight
 	)
-	local pose = CFrame.new(gait.x, gait.y, gait.z)
+	-- The weapon side knocks the wall as a run starts on the right. Viewmodel only.
+	local onRight = mode == "WallRun" and side < -0.5
+	rig.brushed = if onRight and not rig.onRight then 0 else rig.brushed + dt
+	rig.onRight = onRight
+	local knock = math.sin(math.pi * math.min(rig.brushed / feel.BrushTime, 1)) * (1 - rig.aim)
+	local pose = CFrame.new(-feel.BrushIn * knock, 0, feel.BrushBack * knock)
+		* CFrame.new(gait.x, gait.y, gait.z)
 		* restPose:Lerp(rig.aimPose, rig.aim)
-		* CFrame.Angles(math.rad(gait.pitch), math.rad(gait.yaw), math.rad(gait.roll))
+		* CFrame.Angles(
+			math.rad(gait.pitch),
+			math.rad(gait.yaw),
+			math.rad(gait.roll + feel.BrushRoll * knock)
+		)
 		* motion(rig, view, dt)
 	local lift = math.rad(stock.X * rig.profile.lift * (1 - rig.aim * (1 - handling.adsLift)))
 	local twist = math.rad(stock.Y * rig.profile.lift)

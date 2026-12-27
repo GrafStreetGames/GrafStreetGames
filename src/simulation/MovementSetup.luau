@@ -367,6 +367,7 @@ local function setupCharacter(player: Player, character: Model)
 		humanoid:SetAttribute("MovePlain", false)
 		humanoid:SetAttribute("MoveRunDir", Vector3.zero)
 		humanoid:SetAttribute("MoveBoostSpent", false)
+		humanoid:SetAttribute("MoveSlideQueued", false)
 		setupCharacterActuators(character, root, humanoid)
 		-- A wall the body touches must not drag on it. The controllers own walking and sliding.
 		if RunService:IsServer() then

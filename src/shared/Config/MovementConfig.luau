@@ -38,7 +38,9 @@ return table.freeze({
 	JetRiseSpeed = 19,
 	JetAccel = 180,
 	WallReach = 1.25,
-	WallRunSpeed = 44,
+	-- A first run ramps from the speed it was entered with up to this.
+	WallRunSpeed = 48,
+	WallRunRampTime = 0.6,
 	WallRunMinSpeed = 8,
 	WallRunDuration = 1.5,
 	WallRunGrace = 0.22,
@@ -50,6 +52,12 @@ return table.freeze({
 	-- A first contact this close to parallel (cosine, about 46 degrees) keeps this share of its speed.
 	WallRunEntryDot = 0.7,
 	WallRunEntryKeep = 0.95,
+	-- Steeper than that the share kept eases down, to this at about 65 degrees.
+	WallRunSteepDot = 0.42,
+	WallRunSteepKeep = 0.75,
+	-- A first catch wants the view at least this much along the run, so backing or strafing past a
+	-- wall does not grab it.
+	WallRunEntryLook = 0.3,
 	WallRunAccel = 165,
 	-- A run lifts, then sags harder the older it gets, so the end can be felt coming.
 	WallRunGravity = 14,

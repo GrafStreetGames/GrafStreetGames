@@ -29,6 +29,8 @@ export type Snapshot = {
 	RunDir: Vector3?,
 	-- The jetpack's opening boost is used once per airtime.
 	BoostSpent: boolean?,
+	-- Slide was held at touchdown, so it starts on the next step.
+	SlideQueued: boolean?,
 }
 export type Frame = {
 	now: number,
@@ -93,6 +95,10 @@ type Config = {
 	read WallRunLeaveSpeed: number,
 	read WallRunEntryDot: number,
 	read WallRunEntryKeep: number,
+	read WallRunSteepDot: number,
+	read WallRunSteepKeep: number,
+	read WallRunEntryLook: number,
+	read WallRunRampTime: number,
 	read WallRunAccel: number,
 	read WallRunGravity: number,
 	read WallRunEndGravity: number,
@@ -217,7 +223,20 @@ local function climb(chain: number, c: Config): number
 	return math.clamp(1 - c.WallChainFade * math.max(0, chain - 2), c.WallChainFloor, 1)
 end
 
--- The kick turns the run toward the look. It redirects speed and never adds to it.
+-- A kick never ends faster than a full chain can, or than it arrived, so kicking between two
+-- close walls cannot keep adding speed.
+local function capKick(kick: Vector3, velocity: Vector3, up: Vector3, c: Config): Vector3
+	local flat = velocity - up * velocity.Y
+	local after = flat + kick - up * kick.Y
+	local most = math.max(flat.Magnitude, math.sqrt(c.WallRunChainMax ^ 2 + c.WallJumpImpulse ^ 2))
+	if after.Magnitude <= most then
+		return kick
+	end
+	return after.Unit * most - flat + up * kick.Y
+end
+
+-- The kick turns the run toward the look. It redirects speed and never adds to it, except for
+-- the push out from the wall.
 local function wallKick(
 	velocity: Vector3,
 	h: Vector3,
@@ -335,6 +354,17 @@ local function wallDrive(s: Snapshot, n: Snapshot, f: Frame, wish: Vector3, c: C
 		return nil, nil
 	end
 	local chain = s.WallChain or 0
+	-- A first catch is for someone looking the way they run. Backing or strafing past is a jump.
+	if
+		fresh
+		and not corner
+		and chain == 0
+		and look
+		and look.Magnitude > 1e-3
+		and look.Unit:Dot(dir) < c.WallRunEntryLook
+	then
+		return nil, nil
+	end
 	local goal = math.min(c.WallRunSpeed + c.WallRunChainSpeed * chain, c.WallRunChainMax)
 	local velocity = f.velocity
 	local flat = velocity - f.up * velocity.Y
@@ -343,12 +373,16 @@ local function wallDrive(s: Snapshot, n: Snapshot, f: Frame, wish: Vector3, c: C
 		-- Turn before contact, so the new face neither stops the run nor bounces it back.
 		local keep = math.max(c.WallRunCornerKeep * flat.Magnitude, speed)
 		turn = dir * keep - flat - h * c.WallRunPull
-	elseif fresh and (chain > 0 or speed >= c.WallRunEntryDot * flat.Magnitude) then
+	elseif fresh then
 		-- The speed goes along the wall instead of being lost against it: after a kick,
-		-- and on a first contact that was already heading mostly along it.
+		-- and on a first contact, less of it the steeper the approach.
+		local heading = if flat.Magnitude > 1e-3 then speed / flat.Magnitude else 1
+		local steep =
+			math.clamp((c.WallRunEntryDot - heading) / (c.WallRunEntryDot - c.WallRunSteepDot), 0, 1)
+		local keep = c.WallRunEntryKeep + (c.WallRunSteepKeep - c.WallRunEntryKeep) * steep
 		local want = if chain > 0
 			then math.min(c.WallRunCornerKeep * flat.Magnitude, math.max(speed, goal))
-			else math.min(c.WallRunEntryKeep * flat.Magnitude, c.WallRunChainMax)
+			else math.min(keep * flat.Magnitude, c.WallRunChainMax)
 		turn = dir * math.max(0, want - speed) + h * math.max(0, -c.WallRunPull - velocity:Dot(h))
 	end
 	if turn then
@@ -367,10 +401,11 @@ local function wallDrive(s: Snapshot, n: Snapshot, f: Frame, wish: Vector3, c: C
 	n.Plain = false
 	n.JumpAvailable, n.CoyoteUntil, n.BufferUntil = false, -1, -1
 	-- Preserve faster approaches. A light inward force keeps the runner against the surface.
-	local forward = math.clamp((goal - speed) / f.dt, 0, c.WallRunAccel)
+	local age = f.now - (n.RunUntil - c.WallRunDuration)
+	-- Spread what is left to gain over what is left of the ramp, so the speed is felt building.
+	local forward = math.clamp((goal - speed) / math.max(c.WallRunRampTime - age, f.dt), 0, c.WallRunAccel)
 	local inward = math.clamp((-c.WallRunPull - velocity:Dot(h)) / f.dt, -c.WallRunAccel, c.WallRunAccel)
 	local vy = f.velocity.Y
-	local age = f.now - (n.RunUntil - c.WallRunDuration)
 	local lift = c.WallRunLift * climb(chain, c)
 	local g = c.WallRunGravity
 		+ (c.WallRunEndGravity - c.WallRunGravity) * math.clamp(age / c.WallRunDuration, 0, 1)
@@ -436,6 +471,7 @@ function Rules.Step(s: Snapshot, f: Frame, c: Config): Result
 		n.BoostSpent = true
 	end
 	n.WasGrounded = f.grounded
+	n.SlideQueued = false
 	if f.grounded then
 		n.WallCount, n.LastWallNormal = 0, zero
 		n.RunNormal, n.RunUntil, n.WallSeenUntil = zero, -1, -1
@@ -508,10 +544,20 @@ function Rules.Step(s: Snapshot, f: Frame, c: Config): Result
 			local h = (face - up * face.Y).Unit
 			-- The speed a real run had reached. A touch has none to give back.
 			local ran = (s.WallSeenUntil - c.WallRunGrace) - (s.RunUntil - c.WallRunDuration)
-			local had = if s.WallSeenUntil > 0 and ran >= c.WallRunEarn
-				then math.min(c.WallRunSpeed + c.WallRunChainSpeed * (s.WallChain or 0), c.WallRunChainMax)
-				else 0
-			kick = wallKick(f.velocity, h, f.look, climb(s.WallChain or 0, c), up, had, c)
+			local had = 0
+			if s.WallSeenUntil > 0 and ran >= c.WallRunEarn then
+				local goal =
+					math.min(c.WallRunSpeed + c.WallRunChainSpeed * (s.WallChain or 0), c.WallRunChainMax)
+				-- A short run had not finished building its speed.
+				local built = math.clamp(ran / c.WallRunRampTime, 0, 1)
+				had = c.SprintSpeed + (goal - c.SprintSpeed) * built
+			end
+			kick = capKick(
+				wallKick(f.velocity, h, f.look, climb(s.WallChain or 0, c), up, had, c),
+				f.velocity,
+				up,
+				c
+			)
 			n.State, n.StateAt = "WallJump", f.now
 			n.WallCount, n.LastWallNormal = math.min(s.WallCount + 1, c.MaxWallJumps), h
 			n.WallChain = (s.WallChain or 0) + 1
@@ -626,6 +672,8 @@ function Rules.Step(s: Snapshot, f: Frame, c: Config): Result
 		local horiz = f.velocity - up * f.velocity:Dot(up)
 		local enterSlide = false
 		local staySlide = false
+		local fast = horiz.Magnitude >= c.SlideMinSpeed and pSpeed > c.SlideExitSpeed
+		local landed = not s.WasGrounded and slideHeld and fast and f.now >= s.SlideReadyAt
 		if wasSlide then
 			if slideHeld and pSpeed > c.SlideExitSpeed and f.now < s.StateAt + c.SlideDuration then
 				staySlide = true
@@ -634,17 +682,22 @@ function Rules.Step(s: Snapshot, f: Frame, c: Config): Result
 			end
 		elseif
 			s.WasGrounded
-			and slidePressed
+			and (slidePressed or (s.SlideQueued and slideHeld))
 			and f.now >= s.SlideReadyAt
-			and horiz.Magnitude >= c.SlideMinSpeed
-			and pSpeed > c.SlideExitSpeed
+			and fast
 		then
 			enterSlide = true
 		end
 
-		if enterSlide then
+		if landed then
+			-- Slide held at touchdown: coast this one step without braking, then slide.
+			n.SlideQueued = true
+			n.State = "Airborne"
+		elseif enterSlide then
 			n.State = "Slide"
-			local room = math.max(0, c.SlideMaxSpeed - pSpeed)
+			-- A slide off a landing only tops up to what a sprint slide gives, so hops cannot pump it.
+			local most = if s.SlideQueued then c.SprintSpeed + c.SlideImpulse else c.SlideMaxSpeed
+			local room = math.max(0, most - pSpeed)
 			local kickMag = math.min(c.SlideImpulse, room)
 			kick = (p / pSpeed) * kickMag
 		elseif staySlide then

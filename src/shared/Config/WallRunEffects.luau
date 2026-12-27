@@ -32,6 +32,15 @@ return table.freeze({
 	OwnViewSide = 2.6,
 	OwnViewDown = 1.9,
 	OwnViewAhead = 4,
+	-- A wall on the right hides behind the weapon, so its bits go further ahead and higher.
+	OwnRightSide = 3.2,
+	OwnRightDown = 0.7,
+	OwnRightAhead = 4.5,
+	-- The weapon knocks off a wall on the right as the run starts: studs inward and back, degrees.
+	BrushTime = 0.22,
+	BrushIn = 0.14,
+	BrushBack = 0.08,
+	BrushRoll = 6,
 
 	-- The hand slides back and is planted again as the wall goes by.
 	HandSlide = 0.4,
@@ -59,6 +68,11 @@ return table.freeze({
 	-- Sound hook. An empty id creates no player. No audio is uploaded yet.
 	RunLoopAsset = "",
 	KickAsset = "",
+	ContactAsset = "",
+	-- One per PuffSpacing studs of run, pitched up with the chain like the kick.
+	StepAsset = "",
+	ContactVolume = 0.6,
+	StepVolume = 0.35,
 	LoopVolume = 0.45,
 	LoopIn = 0.08,
 	LoopOut = 0.12,
