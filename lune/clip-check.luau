@@ -103,7 +103,11 @@ local function line(unit: string, name: string): string
 			if string.find(text, word, 1, true) then
 				table.insert(
 					found,
-					{ file = file, index = index, own = string.find(file, "/" .. unit .. "/", 1, true) ~= nil }
+					{
+						file = file,
+						index = index,
+						own = string.find(file, "/" .. unit .. "/", 1, true) ~= nil,
+					}
 				)
 			end
 		end

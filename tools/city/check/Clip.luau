@@ -470,7 +470,7 @@ function Clip.stuck(parts: { P }): { Finding }
 end
 
 ---------------------------------------------------------------------------------------------------------------- (c)
-local TOUCH = 0.12
+local TOUCH = 0.2
 
 -- Separating axes of two boxes, grown by TOUCH. A wedge counts as its box.
 local function touches(a: P, b: P, grow: number): boolean
@@ -548,10 +548,34 @@ function Clip.floating(parts: { P }, least: number?): { Finding }
 		if allowed or area < 0.5 then
 			continue
 		end
+		-- How far it is from holding on to something.
+		local gap, to = 8, "nothing within 8"
+		local mine: { [P]: boolean } = {}
+		for _, p in members do
+			mine[p] = true
+		end
+		for _, p in members do
+			for _, q in near(g, p, gap) do
+				if not mine[q] and touches(p, q, gap) then
+					local low, high = TOUCH, gap
+					for _ = 1, 8 do
+						local half = (low + high) / 2
+						if touches(p, q, half) then
+							high = half
+						else
+							low = half
+						end
+					end
+					if high < gap then
+						gap, to = high, `{p.name} to {q.unit}/{q.name}`
+					end
+				end
+			end
+		end
 		table.insert(found, {
 			unit = biggest.unit,
 			name = biggest.name,
-			other = `group of {#members}`,
+			other = string.format("group of %d, %.2f: %s", #members, gap, to),
 			area = area,
 			at = { biggest.x, biggest.y, biggest.z },
 			out = { 0.7, -0.15, 0.7 },
@@ -802,14 +826,11 @@ local function walkerSpots(a: { [string]: any }): { { number } }
 		for s = 0, (to - from) * radius, 1.5 do
 			local angle = from + s / radius
 			for _, side in { -half, half } do
-				table.insert(
-					out,
-					{
-						middle.X + math.cos(angle) * (radius + side),
-						middle.Y,
-						middle.Z + math.sin(angle) * (radius + side),
-					}
-				)
+				table.insert(out, {
+					middle.X + math.cos(angle) * (radius + side),
+					middle.Y,
+					middle.Z + math.sin(angle) * (radius + side),
+				})
 			end
 		end
 	elseif a.A and a.B then
