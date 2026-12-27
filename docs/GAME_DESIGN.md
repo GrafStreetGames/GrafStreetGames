@@ -30,7 +30,7 @@ Use these to settle arguments. If a feature doesn't serve one, cut it.
 | Neon signs | Animated. Breaking any part of a sign switches the whole sign off | 2026-12-27 |
 | Do buildings have interiors? | Buildings that players can reach do | 2026-12-27 |
 
-These are decisions, not working features. `main` has an [example scene](CITY_EXAMPLE.md) that shows the style. It is not the game's map, which doesn't exist yet.
+These are decisions, not working features. `main` has an [example scene](CITY_EXAMPLE.md) that shows the style. It is not the game's map. The map exists only as a [greybox](MAP.md).
 
 ### Proposed interfaces from the map work
 

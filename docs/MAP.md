@@ -1,0 +1,77 @@
+# The city map (greybox)
+
+`Workspace.City` is a **greybox** of the two-level map: the layout is approved, the look is not made. A prettier bake with the same layout is meant to replace the model. Team size, teams and mode are still [undecided](GAME_DESIGN.md).
+
+## Layout
+
+North is -z. The south half is the north half turned by 180 degrees. Distances are in studs.
+
+| Height (y) | What is there |
+|---|---|
+| 58 to 80 | Shuttles (58 on the round loop, 74 on the two crossing routes) |
+| 40 | Raised terraces and the two high walks |
+| 36 | Inner ring around the glass roof. Gate pair 1 and 2 on the column |
+| 28 | Upper level, in daylight: the promenade, streets, courts A and C, both bases |
+| 0 | Under layer: the old streets, lit by work lamps |
+| -8 | Gallery around the sunken plaza |
+| -24 | Plaza floor, objective B, the service tunnel |
+| -90 | Kill height. Anyone who falls into the rifts dies here |
+
+- **Objectives:** B is on the plaza floor in the middle, A (west) and C (east) are on the upper courts at x = ±384, open to the street below. They are markers only: no capture logic exists.
+- **Bases:** north and south ends (z = ±450), two storeys, four spawns each. The spawns are neutral: the game has no teams yet, so anyone can appear in either base.
+- **Ways between levels:** stairs in wells, stairs to the gallery and plaza, two long flights through the open gap, the tunnel ramps, the court openings, open panes in the glass roof and the rifts.
+- **Towers:** four, standing on the plaza's edge, named in the model.
+
+## Contracts for other lanes
+
+`lune run map-check` tests these on the baked file.
+
+| Tag | On | Attributes |
+|---|---|---|
+| `PortalSurface` | One flat part per gate panel (12 gates on two levels) and under each of 4 shuttles | `Front` (unit vector out of the face), `Width`, `Height`, `ClearDepth` (free studs in front, measured at bake, at most 60), `Pair`, `Moving` |
+| `WallRun` | One flat, invisible part flush on each run face, 12 high, from 1 above its floor | `Front` (unit vector out of the wall), `Level` (`under` or `upper`) |
+
+- `Pair`: 1 to 12 are the gate numbers; a gate's upper and under panel share one, and the sign over it shows the way to the other. 13 and 14 are the two shuttle routes. What a pair *means* is for the portals lane: nothing here assumes it limits where portals go.
+- `Moving = true` is set under the shuttles. **The shuttles do not move yet**: there is no timetable or server code, and the lines in the air only show the planned routes.
+- Both tagged parts are queryable and take bullet hits. Gate panels do not collide; wall-run faces do.
+
+## Shots and players
+
+| Part of the map | Stops players | Stops shots |
+|---|---|---|
+| Walls, floors, parapets, stair flanks, gate frames, planters, columns | yes | yes |
+| Glass roof panes and floor grates (`Breakable` marks the panes for later) | yes | yes |
+| Visible stair steps (players and shots meet the smooth slope just above) | the slope | the slope |
+| Lamps, neon, signs, shop glass, people, trees, hedges, the hologram, markers | no | no |
+| Invisible map walls (made by the server, `src/server/MapRules.server.luau`) | yes | no |
+
+The bounds and the kill height are in `src/shared/Config/Maps/City.luau`, outside the model, so a new bake keeps them.
+
+## Rebuild and test
+
+```
+lune run city-scaffold    # rebakes assets/maps/City.rbxm from tools/city/scaffold_plan.json
+lune run map-check        # portal surfaces, wall runs, spawns, falls
+lune run map-movement     # calculation: how the proposed movement numbers fit
+lune run place            # builds build/<worktree>.rbxl, open it in Studio and press Play
+```
+
+Never edit the model in Studio: the next bake overwrites it. A new bake that comes from other code must keep the model name `City`, the two tags and their attributes, the SpawnLocations and no solid floor below the kill height, and must pass `map-check` with its own model file as the argument.
+
+The test range of the combat lane only appears in a place with no parts, so it stays out of this map. The [example scene](CITY_EXAMPLE.md) is a different place.
+
+## Movement fit (calculation, not a playtest)
+
+`lune run map-movement` applies the numbers of the [movement spec](MOVEMENT_SPEC.md) with Roblox's default gravity to the baked parts. The movement code does not exist, and wall running has no numbers yet.
+
+- A jump is 6.4 high and clears 18 studs at a sprint; with a burst about 10.9 high and roughly 29 far. The 22-stud gap around the inner ring and the 26-stud rifts need the burst.
+- All stairs and ramps are 19 to 33 degrees, well under the 48 limit. Sliding down any of them reaches the 64 speed limit within about a second, so **stairs will launch players**: try this early.
+- A wall kick carries about 18.6 studs. **No wall-run face has a facing wall that close**: the nearest are 20 to 35 studs off, and some have none. Chaining kicks or runs between two walls is not possible yet; it needs a layout change or a burst.
+- Runs are 46 to 148 long: 1.3 to 4.1 seconds at sprint speed.
+
+## Still placeholder
+
+- Every surface, building, tower, tree, sign and person is greybox. People are static (`person_greybox`) and do not flee.
+- Shuttles, hologram, traffic and lifts do not move. No destruction, no interiors, no living signs.
+- No objective or team logic, no spawn protection.
+- Known from earlier review: the south reaches B about 1.5 s sooner than the north, the open ground around the terraces is exposed, and under-layer sight lines are long.
