@@ -19,10 +19,10 @@ local StructureDamage = {
 		wood = 150,
 		cladding = 150,
 		brick = 220,
-		concrete = 300,
+		concrete = 240,
 		steel = 600,
 	} :: { [string]: number },
-	defaultToughness = 300,
+	defaultToughness = 240,
 	pierFactor = 2, -- piers hold a building up, so they take this much more
 	paneToughness = 30,
 

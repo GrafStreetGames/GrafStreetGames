@@ -140,6 +140,21 @@ local function loadPiece(origin: CFrame, model: Instance): PieceState
 	}
 end
 
+-- Studio joins touching parts that have the old studded surfaces, and a falling chunk would then drag standing
+-- neighbours along. Removes every joint on the structure's parts, whatever a map was generated with.
+local function unjoin(model: Model)
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") then
+			part.TopSurface, part.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
+			for _, joint in part:GetJoints() do
+				if joint:IsA("JointInstance") then
+					joint:Destroy()
+				end
+			end
+		end
+	end
+end
+
 local function load(model: Model): State?
 	local id = model:GetAttribute("StructureId")
 	local origin = model:GetAttribute("Origin")
@@ -151,6 +166,7 @@ local function load(model: Model): State?
 		return states[id]
 	end
 	local pieces: { [string]: PieceState }, order: { PieceState }, count = {}, {}, 0
+	unjoin(model) -- before the copy, so that a reset cannot bring joints back
 	local backup = model:Clone()
 	for _, child in model:GetChildren() do
 		if child:IsA("Model") and child:GetAttribute("PieceId") then

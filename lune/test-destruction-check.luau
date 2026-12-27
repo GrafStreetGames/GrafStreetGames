@@ -47,6 +47,9 @@ end)
 expect("anchored", "not anchored", function(m)
 	firstPart(m).Anchored = false
 end)
+expect("surface", "not Smooth", function(m)
+	firstPart(m).TopSurface = roblox.Enum.SurfaceType.Studs
+end)
 expect("grid", "half stud grid", function(m)
 	local p = firstPart(m)
 	p.CFrame = p.CFrame + roblox.Vector3.new(0, 0.2, 0)

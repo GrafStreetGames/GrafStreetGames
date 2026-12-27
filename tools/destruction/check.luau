@@ -25,6 +25,8 @@ local MATS = {
 	sign = true,
 	prop = true,
 }
+local SURFACES =
+	{ "TopSurface", "BottomSurface", "LeftSurface", "RightSurface", "FrontSurface", "BackSurface" }
 local PER_BUILDING, ALL_BUILDINGS = 900, 4500
 
 local function insideStructure(instance: any): boolean
@@ -143,6 +145,14 @@ function Check.run(roots: { any }): ({ string }, number, number)
 				count += 1
 				if not part.Anchored then
 					fail(`{where}: {part.Name} is not anchored`)
+				end
+				for _, face in SURFACES do
+					if part[face] ~= roblox.Enum.SurfaceType.Smooth then
+						fail(
+							`{where}: {part.Name} has a {face} that is not Smooth, so Studio joins it to others`
+						)
+						break
+					end
 				end
 				if not MATS[part:GetAttribute("Mat")] then
 					fail(`{where}: {part.Name} has a bad Mat`)

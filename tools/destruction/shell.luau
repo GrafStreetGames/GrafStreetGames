@@ -48,6 +48,8 @@ local function box(
 	local part = Instance.new("Part")
 	part.Name = mat
 	part.Anchored = true
+	part.TopSurface = roblox.Enum.SurfaceType.Smooth -- the default studs join touching parts
+	part.BottomSurface = roblox.Enum.SurfaceType.Smooth
 	part.Size = Vector3.new(sx, sy, sz)
 	part.CFrame = origin * CFrame.new(x + sx / 2, y + sy / 2, z + sz / 2)
 	local c = COLORS[color or mat] or COLORS.concrete
