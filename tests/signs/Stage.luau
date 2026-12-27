@@ -3,6 +3,7 @@ local r = require("@lune/roblox")
 
 local LiveSigns = require("../../tools/city/parts/LiveSigns")
 local Rails = require("../../tools/city/parts/Rails")
+local Shell = require("../../tools/destruction/shell")
 local StubKit = require("./StubKit")
 
 return function()
@@ -24,7 +25,8 @@ return function()
 	box("floor", -80, -2, -20, 80, 0, 90, { 54, 48, 53 })
 	box("wall", -40, 0, -24, 40, 30, -20, { 50, 52, 64 })
 	local function sign(kind: any, x: number, y: number, options: any?)
-		return LiveSigns.place(k, kind, { face = "+z", x = x, y = y, z = -20 }, options)
+		local z = (options and options.z) or -20
+		return LiveSigns.place(k, kind, { face = "+z", x = x, y = y, z = z }, options)
 	end
 	sign("shop", -26, 11, { name = "VOLU", light = true })
 	sign("blade", -15, 17, { name = "KETTA" })
@@ -46,6 +48,17 @@ return function()
 	-- The two rest pieces of the fourth side, beside the stair.
 	Rails.line(k, { { 20.35, 8, 20.35 }, { 20.35, 8, 25.8 } }, { from = "joined", to = "post" })
 	Rails.line(k, { { 20.35, 8, 32.2 }, { 20.35, 8, 39.65 } }, { from = "post", to = "joined" })
+
+	-- A breakable building with a sign on the front wall of its upper storey.
+	local house = Shell.build({
+		id = "signhouse",
+		origin = r.CFrame.new(-66, 0, -8),
+		width = 20,
+		depth = 16,
+		storeys = 2,
+	})
+	house.Parent = stage
+	sign("arrow", -56, 15, { z = 8, structure = house, host = "w2_2" })
 
 	local spawn = r.Instance.new("SpawnLocation")
 	spawn.Anchored, spawn.Size = true, r.Vector3.new(6, 0.4, 6)

@@ -5,13 +5,17 @@ local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
+local task = require("@lune/task")
 
+local Check = require("../tools/destruction/check")
 local Config = require("../src/shared/Config/Signs")
+local DestructionRules = require("../src/shared/Config/Destruction")
 local LiveSigns = require("../tools/city/parts/LiveSigns")
 local Names = require("../src/shared/Signs/Names")
 local Patterns = require("../src/shared/Signs/Patterns")
 local Stage = require("../tests/signs/Stage")
 local StubKit = require("../tests/signs/StubKit")
+local Support = require("../src/shared/Destruction/Support")
 
 local failures, checks = 0, 0
 local function check(ok: boolean, name: string)
@@ -93,6 +97,7 @@ local function machine(root: any): (path: string) -> any
 			for _, name in { "Instance", "Vector3", "Color3", "Enum", "CFrame" } do
 				environment[name] = roblox[name]
 			end
+			environment.task = task
 			loaded[file] =
 				luau.load(fs.readFile(`{file}.luau`), { debugName = file, environment = environment })()
 		end
@@ -231,7 +236,7 @@ local load = machine(stage)
 local power = load("src/server/Signs/SignPower")
 local board = load("src/client/Signs/Board")
 local circuits = tagged(stage, Names.circuitTag)
-check(#circuits == 7, `{#circuits} circuits`)
+check(#circuits == 8, `{#circuits} circuits`)
 local ids = {}
 for _, c in circuits do
 	check(not ids[c:GetAttribute(Names.id)], "ids are unique")
@@ -289,6 +294,93 @@ for _, c in circuits do
 	board.refresh(c, serverTime, clock, false, true)
 	local on, all = lit(c)
 	check(on == all, `{c.Name}: {on} of {all} pieces glow after the reset`)
+end
+
+-- Destruction --------------------------------------------------------------------------------------------------
+do
+	local house = stage:FindFirstChild("signhouse")
+	local problems = Check.run({ house })
+	check(#problems == 0, `a building with a sign meets the contract: {problems[1]}`)
+
+	local circuit, piece
+	for _, c in tagged(house, Names.circuitTag) do
+		circuit, piece = c, c.Parent
+	end
+	check(circuit ~= nil and piece:GetAttribute("Role") == "facade", "the sign is a facade piece")
+	local id = circuit:GetAttribute(Names.id)
+
+	-- A bullet: the simulation's queue takes sign parts as they are.
+	local hits = load("src/simulation/Combat/StructureHits")
+	local struck = circuit:FindFirstChild("board")
+	hits.queue({}, "Any", struck, struck.CFrame.Position, eye, eye)
+	check(#hits.drain() == 1, "a bullet on a sign is noted")
+
+	-- The wall behind it goes: what Support says, then what destruction does with the parts of a failed piece.
+	local function pieces(): { any }
+		local out = {}
+		for _, model in house:GetChildren() do
+			local rests = string.split(model:GetAttribute("RestsOn") or "", ",")
+			local gone = model.Name == "w2_2"
+			table.insert(out, {
+				id = model:GetAttribute("PieceId"),
+				role = model:GetAttribute("Role"),
+				storey = model:GetAttribute("Storey"),
+				intact = if model == piece then 0 else 1,
+				remaining = if gone or model == piece then 0 else 1,
+				restsOn = if rests[1] == "" then {} else rests,
+			})
+		end
+		return out
+	end
+	local failed = Support.evaluate(pieces(), DestructionRules)
+	check(table.find(failed, piece.Name) ~= nil, "the sign falls with its wall")
+
+	local backup = house:Clone()
+	local body = load("src/server/DestructionBody")
+	body.onPartBroken(function(part, position, player)
+		power.PartBroken(part, position, player)
+	end)
+	local rubble = roblox.Instance.new("Model")
+	rubble.Parent = stage
+	for _, part in circuit:GetDescendants() do
+		if part:IsA("BasePart") then
+			part.Position = part.CFrame.Position -- Lune parts have none; DestructionBody reads it
+			part:AddTag("RubblePart")
+			body.leaving(part, nil)
+			part.Parent = rubble
+		end
+	end
+	check(circuit:GetAttribute(Names.deadSince) ~= nil, "a fallen sign has no power")
+	board.refresh(circuit, serverTime, clock, false, true)
+	clock = frames(Config.death.seconds + 0.3, clock)
+	local function alight(): (number, number)
+		return lit(circuit)
+	end
+	local on = alight()
+	check(on == 0, `{on} fallen pieces still glow`)
+	power.Reset()
+	check(circuit:GetAttribute(Names.deadSince) ~= nil, "a new round leaves the rubble dark")
+
+	-- The round restores the building from its copy: the old one and the rubble go, a whole sign arrives.
+	board.removeCircuit(circuit)
+	for _, item in tagged(stage, Names.glowTag) do
+		if item:GetAttribute(Names.id) == id then
+			board.removeGlow(item)
+		end
+	end
+	house:Destroy()
+	rubble:Destroy()
+	backup.Parent = stage
+	power.Reset()
+	for _, c in tagged(backup, Names.circuitTag) do
+		circuit = c
+		board.addCircuit(c, serverTime, clock)
+	end
+	for _, item in tagged(backup, Names.glowTag) do
+		board.addGlow(item)
+	end
+	local back, all = alight()
+	check(all > 0 and back == all, `restored sign: {back} of {all} pieces glow`)
 end
 
 -- Far signs cost nothing but the look for them.

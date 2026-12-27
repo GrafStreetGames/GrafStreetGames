@@ -10,7 +10,9 @@ local Board = require("./Board")
 local Sparks = require("./Sparks")
 local deathSound = require("./DeathSound_placeholder")
 
-local Names = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Signs"):WaitForChild("Names"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"):WaitForChild("Signs"))
+local Names = require(Shared:WaitForChild("Signs"):WaitForChild("Names"))
 
 local watched: { [Instance]: RBXScriptConnection } = {}
 -- Circuits whose power changed. Read at the next frame, when all attributes of the change have arrived.
@@ -44,7 +46,26 @@ local function removeCircuit(circuit: Instance)
 	Board.removeCircuit(circuit)
 end
 
+-- Whatever fell off a building has no current: neon on rubble turns to dead glass, its lamps and screens go off.
+-- Pieces of living signs follow their sign.
+local DEAD_GLASS = Color3.fromRGB(Config.deadGlass[1], Config.deadGlass[2], Config.deadGlass[3])
+
+local function unplug(part: Instance)
+	if not part:IsA("BasePart") or part:HasTag(Names.glowTag) then
+		return
+	end
+	if part.Material == Enum.Material.Neon then
+		part.Material, part.Color = Enum.Material.Glass, DEAD_GLASS
+	end
+	for _, child in part:GetDescendants() do
+		if child:IsA("Light") or child:IsA("SurfaceGui") then
+			(child :: any).Enabled = false
+		end
+	end
+end
+
 Sparks.start()
+watch("RubblePart", unplug, function() end)
 watch(Names.circuitTag, addCircuit, removeCircuit)
 watch(Names.glowTag, Board.addGlow, Board.removeGlow)
 

@@ -9,6 +9,7 @@ return {
 	pattern = "Pattern",
 	strokes = "Strokes",
 	centre = "Centre",
+	parts = "Parts", -- how many it was built with: a sign that lost some stays dark
 	-- On a circuit, set by the server when it breaks. Nil means it has power.
 	deadSince = "DeadSince", -- server time
 	deadAt = "DeadAt", -- where it was hit

@@ -17,6 +17,10 @@ export type Options = {
 	name: string?, -- shop and blade: invented, from the letters below
 	pattern: string?, -- "steady", "sequence", "chase" or "buzz"
 	light: boolean?, -- a real light on the wall: the budget allows few
+	-- On a breakable wall: the structure's model and the PieceId of the wall behind the sign. The sign then is a
+	-- "facade" piece of that structure: it falls with the wall and comes back with the building.
+	structure: any?,
+	host: string?,
 }
 
 local BOARD = { 16, 15, 22 }
@@ -24,7 +28,9 @@ local STEEL = { 46, 42, 46 }
 local OUT = 2.6 -- the back of a board stands this far from the wall, so that ledges fit behind it
 local DEEP = 0.5
 local TUBE = 0.3 -- how far strokes stand before the board
-local SPILL = 2.5 -- how far the glow on the wall runs past the sign
+local SPILL = 3.5 -- how far the glow on the wall runs past the sign
+local PIXELS = 8 -- per stud, on the sheet
+local GLOW_CLEAR = 0.86 -- how faint it is
 
 local LETTERS: { [string]: { string } } = {
 	A = { ".#.", "#.#", "###", "#.#", "#.#" },
@@ -83,12 +89,22 @@ function LiveSigns.place(k: any, kind: Kind, at: Mount, options: Options?): any
 	local circuit = k.I.new("Folder")
 	circuit.Name = id
 	local home = k.unit:FindFirstChild("LiveSigns")
-	if not home then
+	if o.structure then
+		local host = assert(o.structure:FindFirstChild(o.host), `{id}: no wall piece {o.host}`)
+		home = k.I.new("Model")
+		home.Name = (string.gsub(id, ",", "_")) -- RestsOn lists are split at commas
+		home:SetAttribute("PieceId", home.Name)
+		home:SetAttribute("Role", "facade")
+		home:SetAttribute("Storey", host:GetAttribute("Storey"))
+		home:SetAttribute("RestsOn", o.host)
+		home.Parent = o.structure
+	elseif not home then
 		home = k.I.new("Folder")
 		home.Name = "LiveSigns"
 		home.Parent = k.unit
 	end
 	circuit.Parent = home
+	local parts = 0
 
 	-- u runs right seen from the street, v up, d out of the wall.
 	local function world(u: number, v: number, d: number): (number, number, number)
@@ -126,7 +142,11 @@ function LiveSigns.place(k: any, kind: Kind, at: Mount, options: Options?): any
 		)
 		-- Players and portals pass (they respect CanCollide), bullets hit.
 		p.CanCollide, p.CanTouch = false, false
+		-- The destruction contract: bullets on it are noted, and it is no part of the wall's volume.
+		p:SetAttribute("Mat", "sign")
+		p:SetAttribute("Detail", true)
 		p.Parent = circuit
+		parts += 1
 		return p
 	end
 	local function glow(item: any, stroke: number)
@@ -321,8 +341,8 @@ function LiveSigns.place(k: any, kind: Kind, at: Mount, options: Options?): any
 		rim(8, 6, Palette.neon.ember)
 	end
 
-	-- Coloured light on the wall, without a light source: stepped see-through panes on an unseen sheet.
-	local reach = if kind == "blade" then 1.8 else SPILL
+	-- Coloured light on the wall, without a light source: one soft shadow in the sign's colour on an unseen sheet.
+	local reach = if kind == "blade" then 2.6 else SPILL
 	local sheet = box(
 		"spill",
 		-wide / 2 - reach,
@@ -341,22 +361,21 @@ function LiveSigns.place(k: any, kind: Kind, at: Mount, options: Options?): any
 	local gui = k.I.new("SurfaceGui")
 	gui.Face = k.r.Enum.NormalId[faces[at.face]]
 	gui.LightInfluence, gui.Brightness = 0, 2
-	gui.SizingMode, gui.PixelsPerStud = k.r.Enum.SurfaceGuiSizingMode.PixelsPerStud, 4
-	for step = 0, 3 do
-		local pane = k.I.new("Frame")
-		pane.Name = "Pane"
-		pane.AnchorPoint = k.r.Vector2.new(0.5, 0.5)
-		pane.Position = k.r.UDim2.fromScale(0.5, 0.5)
-		pane.Size = k.r.UDim2.fromScale(1 - step * 0.14, 1 - step * 0.16)
-		pane.BorderSizePixel = 0
-		pane.BackgroundColor3 = k.C.fromRGB(
-			math.min(255, tint[1] * 1.6),
-			math.min(255, tint[2] * 1.6),
-			math.min(255, tint[3] * 1.6)
-		)
-		pane.BackgroundTransparency = 0.95
-		pane.Parent = gui
-	end
+	gui.SizingMode, gui.PixelsPerStud = k.r.Enum.SurfaceGuiSizingMode.PixelsPerStud, PIXELS
+	local core = k.I.new("Frame")
+	core.Name = "Core"
+	core.AnchorPoint = k.r.Vector2.new(0.5, 0.5)
+	core.Position = k.r.UDim2.fromScale(0.5, 0.5)
+	-- As wide as the sign: the blur has the margin around it to fade out in, before the sheet ends.
+	core.Size = k.r.UDim2.new(1, -2 * reach * PIXELS, 1, -2 * reach * PIXELS)
+	core.BorderSizePixel, core.BackgroundTransparency = 0, 1
+	core.Parent = gui
+	local soft = k.I.new("UIShadow")
+	soft.Color =
+		k.C.fromRGB(math.min(255, tint[1] * 1.6), math.min(255, tint[2] * 1.6), math.min(255, tint[3] * 1.6))
+	soft.BlurRadius = k.r.UDim.new(0, reach * PIXELS)
+	soft.Transparency = GLOW_CLEAR
+	soft.Parent = core
 	gui.Parent = sheet
 	glow(gui, 0)
 	if o.light then
@@ -370,6 +389,7 @@ function LiveSigns.place(k: any, kind: Kind, at: Mount, options: Options?): any
 	circuit:SetAttribute(Names.strokes, strokes)
 	local x, y, z = world(0, 0, OUT)
 	circuit:SetAttribute(Names.centre, k.V.new(x, y, z))
+	circuit:SetAttribute(Names.parts, parts)
 	circuit:AddTag(Names.circuitTag)
 	return circuit
 end

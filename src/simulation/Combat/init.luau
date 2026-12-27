@@ -9,6 +9,7 @@ local Config = require(ReplicatedStorage.Shared.Config.Combat)
 local Health = require(script.Health)
 local Lean = require(script.Lean)
 local Range = require(script.Range_greybox)
+local StructureHits = require(script.StructureHits)
 local WeaponState = require(script.WeaponState)
 
 local bloomTuning = Config.Bloom
@@ -25,14 +26,6 @@ type ActiveShot = {
 	weapon: Weapon,
 	projectiles: { Ballistics.Projectile },
 }
-
--- Server only: a bullet that hit the world rather than a player. Listeners may change the world, never the shot.
-type Impact = (part: BasePart, position: Vector3, attacker: Player) -> ()
-local impactListeners: { Impact } = {}
-
-function Combat.OnImpact(listener: Impact)
-	table.insert(impactListeners, listener)
-end
 
 local actions: { Action } = {}
 local function button(name: string, ...: Enum.KeyCode)
@@ -151,11 +144,17 @@ local function stepShots(now: number, dt: number)
 					hits[victim] = hit
 				end
 			end
-			local struck = projectile.impactPart
-			if finished and not victim and struck then
-				for _, listener in impactListeners do
-					task.spawn(listener, struck, projectile.position, shot.attacker)
-				end
+			local struck = if finished then projectile.impactPart else nil
+			if struck then
+				-- This step runs on the server only, so one bullet is queued once.
+				StructureHits.queue(
+					shot.attacker,
+					shot.weapon.name,
+					struck,
+					projectile.position,
+					projectile.impactNormal or Vector3.zero,
+					projectile.velocity.Unit
+				)
 			end
 			if not finished then
 				shot.projectiles[remaining] = projectile

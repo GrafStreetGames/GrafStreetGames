@@ -26,12 +26,26 @@ function SignPower.PartBroken(part: Instance, position: Vector3, player: Player?
 	return true
 end
 
--- Every sign gets its power back. Call it when a round starts, after the buildings are restored.
+-- False once destruction has taken parts of it away.
+local function whole(circuit: Instance): boolean
+	local parts = 0
+	for _, item in circuit:GetDescendants() do
+		if item:IsA("BasePart") then
+			parts += 1
+		end
+	end
+	return parts >= ((circuit:GetAttribute(Names.parts) :: number?) or 0)
+end
+
+-- Every sign gets its power back, when a round starts. A sign that lost parts with its wall stays dark: its
+-- building comes back from a copy that has the whole sign.
 function SignPower.Reset()
 	-- Copies that destruction keeps in ServerStorage carry the tag too, and are cleared with the rest.
 	for _, circuit in CollectionService:GetTagged(Names.circuitTag) do
-		for _, name in { Names.deadSince, Names.deadAt, Names.deadBy } do
-			circuit:SetAttribute(name, nil)
+		if whole(circuit) then
+			for _, name in { Names.deadSince, Names.deadAt, Names.deadBy } do
+				circuit:SetAttribute(name, nil)
+			end
 		end
 	end
 end

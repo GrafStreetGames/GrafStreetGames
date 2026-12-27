@@ -16,7 +16,8 @@ export type Glow = {
 	color: Color3?,
 	material: Enum.Material?,
 	brightness: number,
-	panes: { [Frame]: number }?, -- how clear the panes of a wall sheet were built
+	soft: UIShadow?, -- the light on the wall, and how clear it was built
+	clear: number,
 }
 
 local function rgb(colour: { number }): Color3
@@ -36,17 +37,13 @@ function Glow.new(item: Instance): Glow
 		pages = (item:GetAttribute(Names.pages) :: number?) or 1,
 		dead = false,
 		brightness = 0,
+		clear = 1,
 	}
 	if item:IsA("BasePart") then
 		glow.color, glow.material = item.Color, item.Material
 	elseif item:IsA("SurfaceGui") then
-		local panes: { [Frame]: number } = {}
-		for _, child in item:GetChildren() do
-			if child:IsA("Frame") then
-				panes[child] = child.BackgroundTransparency
-			end
-		end
-		glow.panes = panes
+		local soft = item:FindFirstChildWhichIsA("UIShadow", true)
+		glow.soft, glow.clear = soft, if soft then soft.Transparency else 1
 	elseif item:IsA("Light") then
 		glow.brightness = item.Brightness
 	end
@@ -63,12 +60,11 @@ function Glow.level(glow: Glow, level: number): number
 	elseif item:IsA("SurfaceGui") then
 		-- Light on a wall must fade, not turn black.
 		item.Enabled = level > 0
-		local writes = 1
-		for pane, clear in glow.panes or {} do
-			pane.BackgroundTransparency = 1 - (1 - clear) * level
-			writes += 1
+		if glow.soft then
+			glow.soft.Transparency = 1 - (1 - glow.clear) * level
+			return 2
 		end
-		return writes
+		return 1
 	elseif item:IsA("Light") then
 		item.Brightness = glow.brightness * level
 		return 1
