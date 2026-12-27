@@ -68,6 +68,23 @@ function Allow.gap(x: number, level: number, z: number): boolean
 	return false
 end
 
+-- Open edges that are meant, by the part that ends there and its level. A fall to the kill height is never one.
+local EDGES: { [string]: number } = {
+	["gallery edge"] = -8, -- the gallery looks down into the plaza
+	["street edge"] = 0, -- the old streets end in a ledge above the gallery
+	["gallery stairs side"] = 0, -- 3 studs of stair flank on the same ledge
+	["rim"] = 28, -- the opening round the inner ring (docs/MAP.md)
+	["ring outside"] = 36, -- the ring stands free in that opening
+	["court"] = 28, -- courts A and C are open to the street below
+	["coping"] = 40, -- raised terraces: a jump down to the street
+	["terrace end"] = 40,
+	["terrace wall"] = 40, -- 3 studs of wall end on the same terraces
+	["frame"] = -8, -- the top of the lower gate frame on the column, a ledge and not a floor
+}
+function Allow.hole(name: string, level: number, deadly: boolean): boolean
+	return not deadly and EDGES[name] == level
+end
+
 -- What goes into its own housing, or ends at the ground: moving part = what it may enter.
 local SWEEPS = {
 	["shutter"] = "hatch box", -- a shutter rolls up into its box
