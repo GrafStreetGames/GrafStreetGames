@@ -42,7 +42,7 @@ for _, panel in CollectionService:GetTagged("PortalSurface") do
 		check(`gate panel at {panel.Position}, spot {offset[1]} {offset[2]}`, cframe ~= nil, `refused, {why}`)
 	end
 end
-check("panel count", panels == 24, `{panels} panels`)
+check("panel count", panels == 56, `{panels} panels`)
 
 -- A face of `part`, aimed at from just in front. Counts only if the ray really meets that part first.
 local function refuses(part: BasePart, height: number?): boolean?

@@ -4,7 +4,7 @@
 export type Unit = { name: string, pieces: { string } }
 
 return {
-	{ name = "Play", pieces = { "Stairs", "Gates", "WallRuns", "Bases", "Objectives" } },
+	{ name = "Play", pieces = { "Stairs", "Spots", "WallRuns", "Bases", "Objectives" } },
 	{ name = "Towers", pieces = { "ORVANE", "TESSUM", "KALLUM", "BRISK" } },
 	{ name = "Centre", pieces = { "Ring", "Roof", "Column" } },
 	{

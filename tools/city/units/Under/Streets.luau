@@ -218,7 +218,7 @@ return function(k: Kit.Kit)
 	end
 
 	local function free(x0: number, x1: number, z: number): boolean
-		if Layout.gateZone(x0 + 1, z, 9) or Layout.gateZone(x1 - 1, z, 9) then
+		if Layout.spotZone(x0 + 1, z, 9, 1, 20) or Layout.spotZone(x1 - 1, z, 9, 1, 20) then
 			return false
 		end
 		for x = x0, x1, 2 do
@@ -327,7 +327,7 @@ return function(k: Kit.Kit)
 			m += 1
 			local h = hash(at + run.plane * 3, index)
 			local x, z = at3(at, 1.5)
-			if not clear(x, z, 4.5) or Layout.gateZone(x, z, 3) then
+			if not clear(x, z, 4.5) or Layout.spotZone(x, z, 3, 1, 20) then
 				continue
 			end
 			local kind = math.floor(h * 4)
@@ -469,7 +469,7 @@ return function(k: Kit.Kit)
 			if
 				not (main or close)
 				or not clear(x, z, 8)
-				or Layout.gateZone(x, z, 5)
+				or Layout.spotZone(x, z, 5, 1, 20)
 				or Layout.hit(Layout.wells, x, z, 2)
 			then
 				continue
@@ -540,7 +540,11 @@ return function(k: Kit.Kit)
 		end
 		for _, side in { -1, 1 } do
 			local zz = z + side * (hz + 0.95)
-			if not clear(x, zz, 5) or Layout.gateZone(x, zz, 3) or Layout.hit(Layout.solidLow, x, zz, 0) then
+			if
+				not clear(x, zz, 5)
+				or Layout.spotZone(x, zz, 3, 1, 20)
+				or Layout.hit(Layout.solidLow, x, zz, 0)
+			then
 				continue
 			end
 			seed += 1
@@ -582,7 +586,11 @@ return function(k: Kit.Kit)
 		end
 		for _, side in { -1, 1 } do
 			local xx = x + side * (hx + 0.95)
-			if not clear(xx, z, 5) or Layout.gateZone(xx, z, 3) or Layout.hit(Layout.solidLow, xx, z, 0) then
+			if
+				not clear(xx, z, 5)
+				or Layout.spotZone(xx, z, 3, 1, 20)
+				or Layout.hit(Layout.solidLow, xx, z, 0)
+			then
 				continue
 			end
 			seed += 1

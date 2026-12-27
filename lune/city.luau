@@ -9,6 +9,7 @@ local Budget = require("../tools/city/budget")
 local Geometry = require("../tools/city/geometry")
 local Kit = require("../tools/city/kit")
 local Layout = require("../tools/city/layout")
+local Spots = require("../tools/city/spots")
 local Units = require("../tools/city/units")
 
 local FOLDER = "tools/city/units/"
@@ -62,6 +63,7 @@ for _, unit in Units do
 	end
 	kit.unit:SetAttribute("Greybox", #rough > 0)
 end
+Spots.finish(root)
 -- Free space in front of every portal surface, measured on the finished map.
 local solids = Geometry.collect(root, function(p)
 	return p.CanCollide

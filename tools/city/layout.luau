@@ -47,7 +47,20 @@ local function near(mid, list, width)
 end
 
 -- Turn the north half into both halves.
-local blocks, towers, stairs, gates, runs, signs = {}, {}, {}, {}, {}, {}
+local blocks, towers, stairs, runs, signs = {}, {}, {}, {}, {}
+-- A portal spot: a sheet 12.5 high lying flat on a wall. `x, y, z` is the middle of its foot on the wall face.
+export type Spot = {
+	code: string,
+	twin: string,
+	pair: number, -- one per twin pair; 13 and 14 are the shuttle routes
+	level: string,
+	x: number,
+	y: number,
+	z: number,
+	face: string,
+	width: number,
+}
+local spots: { Spot } = {}
 local function turned(b)
 	return { -b[3], -b[4], -b[1], -b[2] }
 end
@@ -74,16 +87,23 @@ for _, s in plan.stairs do
 		{ name = s.name, low = { -s.low[1], -s.low[2] }, way = { -s.way[1], -s.way[2] }, wide = s.wide }
 	)
 end
-for _, g in plan.gates do
+for index, p in plan.spots do
+	-- A1's twin is C1; B1's twin is B2.
+	local letter, number = p.spot:sub(1, 1), tonumber(p.spot:sub(2)) :: number
+	local twin = if letter == "A" then `C{number}` else `B{number + 1}`
+	local pair = if index > 12 then index + 2 else index
 	for i = 1, 2 do
 		local k = if i == 1 then 1 else -1
-		table.insert(gates, {
-			x = k * g.at[1],
-			z = k * g.at[2],
-			face = if i == 1 then g.face else FLIP[g.face],
-			number = g.numbers[i],
-			upper = g.upper or UP,
-			lower = g.lower or 0,
+		table.insert(spots, {
+			code = if i == 1 then p.spot else twin,
+			twin = if i == 1 then twin else p.spot,
+			pair = pair,
+			level = p.level,
+			x = k * p.at[1],
+			y = p.at[2],
+			z = k * p.at[3],
+			face = if i == 1 then p.face else FLIP[p.face],
+			width = p.width,
 		})
 	end
 end
@@ -204,17 +224,20 @@ local busy = {}
 local function mark(face, at)
 	busy[face .. "/" .. at] = true
 end
-for _, g in gates do
-	mark(g.face, if WAY[g.face][1] ~= 0 then g.x else g.z)
-end
 for _, w in runs do
 	mark(w.face, w.at)
 end
-local function gateZone(x, z, m)
-	for _, g in gates do
-		local n = WAY[g.face]
-		local out, along = (x - g.x) * n[1] + (z - g.z) * n[2], abs((x - g.x) * n[2]) + abs((z - g.z) * n[1])
-		if out > -2 and out < 18 + m and along < 11 + m then
+-- True within `m` of the ground in front of a portal spot that reaches into the heights y0 to y1. Every generator keeps
+-- out of it; tools/city/spots.luau cuts away whatever still stands there.
+local SHEET = 12.5
+local function spotZone(x, z, m, y0, y1)
+	for _, p in spots do
+		if p.y >= y1 or p.y + SHEET + 2 <= y0 then
+			continue
+		end
+		local n = WAY[p.face]
+		local out, along = (x - p.x) * n[1] + (z - p.z) * n[2], abs((x - p.x) * n[2]) + abs((z - p.z) * n[1])
+		if out > -2 and out < 14 + m and along < p.width / 2 + 4 + m then
 			return true
 		end
 	end
@@ -227,7 +250,7 @@ local function lowerFree(x, z, m)
 		or hit(wells, x, z, m + 4)
 		or around(rift, x, z, m)
 		or around(rampHole, x, z, m + 2)
-		or gateZone(x, z, m)
+		or spotZone(x, z, m, 1, 20)
 	then
 		return false
 	end
@@ -240,7 +263,12 @@ export type GardenWall = { angle: number, from: number, to: number, r0: number, 
 local gardens: { GardenWall } = {}
 local function gardenFree(angle: number, r: number): boolean
 	local x, z = r * math.cos(rad(angle)), r * math.sin(rad(angle))
-	if hit(solidHigh, x, z, 8) or hit(wells, x, z, 9) or gateZone(x, z, 6) or around(rift, x, z, 3) then
+	if
+		hit(solidHigh, x, z, 8)
+		or hit(wells, x, z, 9)
+		or spotZone(x, z, 6, UP + 1, UP + 20)
+		or around(rift, x, z, 3)
+	then
 		return false
 	end
 	for _, t in towers do
@@ -306,7 +334,12 @@ local function upperFree(x, z, m)
 	if inGarden(x, z, m) then
 		return false
 	end
-	if hit(solidHigh, x, z, m) or hit(wells, x, z, m + 4) or gateZone(x, z, m) or court(x, z) < 34 + m then
+	if
+		hit(solidHigh, x, z, m)
+		or hit(wells, x, z, m + 4)
+		or spotZone(x, z, m, UP + 1, UP + 20)
+		or court(x, z) < 34 + m
+	then
 		return false
 	end
 	for _, t in towers do
@@ -364,7 +397,8 @@ return {
 	blocks = blocks,
 	towers = towers,
 	stairs = stairs,
-	gates = gates,
+	spots = spots,
+	SHEET = SHEET,
 	runs = runs,
 	signs = signs,
 	wells = wells,
@@ -392,7 +426,7 @@ return {
 	dug = dug,
 	court = court,
 	floorKind = floorKind,
-	gateZone = gateZone,
+	spotZone = spotZone,
 	lowerFree = lowerFree,
 	upperFree = upperFree,
 }

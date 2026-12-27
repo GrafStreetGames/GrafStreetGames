@@ -136,34 +136,34 @@ local function front(
 	return blocker(math.min(x0, x1), y0, math.min(z0, z1), math.max(x0, x1), y1, math.max(z0, z1))
 end
 
--- Gates: panel there, 14 x 12 studs clear for 12 studs in front, floor in front, reachable by both teams.
+-- Portal spots: panel there, clear for 12 studs in front, floor in front, reachable by both teams. A high spot has its
+-- floor the street 13.5 below its sill.
+local HIGH_SILL = 13.5
 local panels = 0
 for _, item in model:GetDescendants() do
 	if item:HasTag("PortalSurface") and not item:GetAttribute("Moving") then
 		panels += 1
 	end
 end
-local gateFaults = {}
-for _, g in Layout.gates do
-	for level, y in { upper = g.upper, lower = g.lower } do
-		local stuck = front(g.face, g.x, g.z, 7, y + 0.6, y + 12, 1.8, 14)
-		local n = Layout.WAY[g.face]
-		local foot = { g.x + n[1] * 8, y, g.z + n[2] * 8 }
-		for side, walk in walks do
-			if reach(walk, foot[1], y, foot[3], 3) == math.huge then
-				stuck = stuck or `no way from {side}`
-			end
+local spotFaults = {}
+for _, p in Layout.spots do
+	local stuck = front(p.face, p.x, p.z, p.width / 2, p.y + 0.6, p.y + Layout.SHEET, 0.2, 12)
+	local n = Layout.WAY[p.face]
+	local floor = if p.level == "high" then p.y - HIGH_SILL else p.y
+	for side, walk in walks do
+		if reach(walk, p.x + n[1] * 8, floor, p.z + n[2] * 8, 4) == math.huge then
+			stuck = stuck or `no way from {side}`
 		end
-		if stuck then
-			table.insert(gateFaults, `{g.number} {level}: {stuck}`)
-		end
+	end
+	if stuck then
+		table.insert(spotFaults, `{p.code}: {stuck}`)
 	end
 end
 check(
-	"portal gates",
-	panels == #Layout.gates * 2 and #gateFaults == 0,
-	`{panels} panels in {#Layout.gates} pairs; {if #gateFaults > 0
-		then table.concat(gateFaults, "; ")
+	"portal spots",
+	panels == 56 and #Layout.spots == 56 and #spotFaults == 0,
+	`{panels} panels at {#Layout.spots} spots; {if #spotFaults > 0
+		then table.concat(spotFaults, "; ")
 		else "all clear and reachable"}`
 )
 

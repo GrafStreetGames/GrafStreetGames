@@ -116,7 +116,7 @@ local function open(face: string, plane: number, at: number): boolean
 	if math.abs(px) > 434 or math.abs(pz) > 472 or (math.abs(px) < 72 and math.abs(pz) > 366) then
 		return false
 	end
-	return not Layout.gateZone(x + n[1], z + n[2], 0)
+	return not Layout.spotZone(x + n[1], z + n[2], 0, 1, 20)
 end
 
 local function passes(face: string, plane: number, a0: number, a1: number): boolean

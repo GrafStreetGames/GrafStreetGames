@@ -64,6 +64,20 @@ function Rooms.strips(box: Rect): { Rect }
 	if Layout.busy["+z/" .. z1] then
 		table.insert(found, { x0, z1 - KEEP, x1, z1 })
 	end
+	-- Only behind a portal sheet itself, so that a spot does not close a whole front to shops.
+	for _, p in Layout.spots do
+		if p.y > Layout.UP then
+			continue
+		end
+		local n = Layout.WAY[p.face]
+		local half = p.width / 2 + 1
+		local ax, az = p.x - math.abs(n[2]) * half, p.z - math.abs(n[1]) * half
+		local bx, bz = p.x - n[1] * KEEP + math.abs(n[2]) * half, p.z - n[2] * KEEP + math.abs(n[1]) * half
+		local strip = { math.min(ax, bx), math.min(az, bz), math.max(ax, bx), math.max(az, bz) }
+		if strip[1] < x1 and strip[3] > x0 and strip[2] < z1 and strip[4] > z0 then
+			table.insert(found, strip)
+		end
+	end
 	return found
 end
 

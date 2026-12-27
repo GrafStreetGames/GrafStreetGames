@@ -23,7 +23,7 @@ return function(k: Kit.Kit, site: Site.Site)
 				return true
 			end
 		end
-		return Layout.gateZone(p.X, p.Z, 6)
+		return Layout.spotZone(p.X, p.Z, 6, p.Y - 7, p.Y + 7)
 	end
 
 	-- A wall seen from (x, z) along `way`, and a banner on it if there is room.

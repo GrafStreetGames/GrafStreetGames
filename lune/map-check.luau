@@ -12,10 +12,10 @@ local model = r.deserializeModel(fs.readFile(path))[1]
 local killHeight = tonumber(fs.readFile("src/shared/Config/Maps/City.luau"):match("KillHeight = (%-?%d+)"))
 assert(killHeight, "no KillHeight in the map config")
 
--- What a whole map holds. The plan has the north half only, and gates and wall runs are on two levels.
+-- What a whole map holds. The plan has the north half only, and wall runs are on two levels and each spot has a twin.
 local plan = serde.decode("json", fs.readFile("tools/city/plan.json"))
 local EXPECTED = {
-	{ name = "gate panels", count = #plan.gates * 2 * 2 },
+	{ name = "spot panels", count = #plan.spots * 2 },
 	{ name = "shuttle panels", count = 4 },
 	{ name = "wall runs", count = #plan.wallRuns * 2 * 2 },
 	-- One place per player of a team of 15, in both bases.
@@ -90,7 +90,7 @@ for _, p in portals do
 	if blocker then
 		fail(p, `{describe(blocker)} is within 6 studs in front`)
 	end
-	if depth < 6 then
+	if depth < (if moving then 6 else 12) then
 		fail(p, `ClearDepth is only {depth}`)
 	end
 	if not moving then
@@ -146,14 +146,14 @@ for _, s in spawns do
 	end
 end
 
--- Portals go only on what is tagged PortalWall: the gate panels and nothing else, and never inside a base.
+-- Portals go only on what is tagged PortalWall: the spot panels and nothing else, and never inside a base.
 for _, p in model:GetDescendants() do
 	if not p:IsA("BasePart") or not p:HasTag("PortalWall") then
 		continue
 	end
 	local at = p.CFrame.Position
 	if not p:HasTag("PortalSurface") or p:GetAttribute("Moving") ~= false then
-		fail(p, "PortalWall on something that is not a gate panel")
+		fail(p, "PortalWall on something that is not a spot panel")
 	end
 	if not p.CanCollide or not p.CanQuery or not p.Anchored then
 		fail(p, "a portal wall has to be solid, queryable and anchored")
@@ -163,15 +163,15 @@ for _, p in model:GetDescendants() do
 	end
 end
 
-local found = { ["gate panels"] = 0, ["shuttle panels"] = 0, ["wall runs"] = #runs, ["enabled spawns"] = 0 }
+local found = { ["spot panels"] = 0, ["shuttle panels"] = 0, ["wall runs"] = #runs, ["enabled spawns"] = 0 }
 for _, p in portals do
 	if p:GetAttribute("Moving") == true then
 		found["shuttle panels"] += 1
 	else
-		found["gate panels"] += 1
+		found["spot panels"] += 1
 		-- The tag the portal code reads once only marked walls take portals.
 		if not p:HasTag("PortalWall") then
-			fail(p, "a gate panel without the PortalWall tag")
+			fail(p, "a spot panel without the PortalWall tag")
 		end
 	end
 end

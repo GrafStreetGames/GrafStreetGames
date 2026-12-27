@@ -38,8 +38,27 @@ function Lib.noise(a: number, b: number?): number
 	return math.abs(math.sin(a * 12.9898 + (b or 0) * 78.233) * 43758.5453) % 1
 end
 
--- True if a box keeps out of the bare space in front of every wall run and portal gate of the upper level.
+-- True if a box keeps out of the bare space in front of every wall run of the upper level and every portal spot.
 function Lib.clear(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): boolean
+	for _, p in Layout.spots do
+		local n = Layout.WAY[p.face]
+		local ax, az =
+			p.x + n[1] * 0.05 - math.abs(n[2]) * (p.width / 2 + 1),
+			p.z + n[2] * 0.05 - math.abs(n[1]) * (p.width / 2 + 1)
+		local bx, bz =
+			p.x + n[1] * 12 + math.abs(n[2]) * (p.width / 2 + 1),
+			p.z + n[2] * 12 + math.abs(n[1]) * (p.width / 2 + 1)
+		if
+			y0 < p.y + Layout.SHEET + 2
+			and y1 > p.y + 0.3
+			and x1 > math.min(ax, bx)
+			and x0 < math.max(ax, bx)
+			and z1 > math.min(az, bz)
+			and z0 < math.max(az, bz)
+		then
+			return false
+		end
+	end
 	if y0 > UP + 18 or y1 < UP + 0.3 then
 		return true
 	end
@@ -54,13 +73,6 @@ function Lib.clear(x0: number, y0: number, z0: number, x1: number, y1: number, z
 	end
 	for _, w in Layout.runs do
 		if meets(w.face, w.at, math.min(w.from, w.to), math.max(w.from, w.to), 4.2) then
-			return false
-		end
-	end
-	for _, g in Layout.gates do
-		local along = Layout.WAY[g.face][1] ~= 0
-		local at, mid = if along then g.x else g.z, if along then g.z else g.x
-		if meets(g.face, at, mid - 12, mid + 12, 13) then
 			return false
 		end
 	end

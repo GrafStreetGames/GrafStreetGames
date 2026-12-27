@@ -1002,7 +1002,7 @@ return function(k: Kit.Kit)
 								and Layout.floorKind(x, z) == "paving"
 								and not covered(x, z, b)
 								and not Layout.hit(Layout.wells, x, z, 8)
-								and not Layout.gateZone(x, z, 4)
+								and not Layout.spotZone(x, z, 4, UP + 1, UP + 20)
 								and Layout.court(x, z) > 40
 						end
 						if ok then

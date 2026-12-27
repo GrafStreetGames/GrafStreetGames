@@ -26,7 +26,7 @@ return function(k: Kit.Kit)
 	box("Column", "column", -12, PLAZA, -12, 12, 58, 12, CORE, metal)
 	-- Ribs. On the faces with gates (north and south) they stop short of the frames.
 	local free = { { PLAZA, 58 } }
-	local gated = { { PLAZA + 17, RING - 1 }, { RING + 17, 58 } }
+	local gated = { { PLAZA, RING - 1 }, { RING + 15, 58 } }
 	for _, side in { -1, 1 } do
 		for _, z in { -10.6, 10.6 } do
 			for _, span in free do

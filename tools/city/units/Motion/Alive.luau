@@ -47,7 +47,7 @@ return function(k: Kit.Kit, site: Site.Site)
 				return true
 			end
 		end
-		return Layout.gateZone(p.X + out.X * 2, p.Z + out.Z * 2, 6)
+		return Layout.spotZone(p.X + out.X * 2, p.Z + out.Z * 2, 6, p.Y - 7, p.Y + 7)
 	end
 
 	-- A flat enough stretch of wall that faces back along `way`: nine rays must meet it within 0.8 studs of one depth.
