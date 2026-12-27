@@ -33,6 +33,11 @@ local path = `{root}/.worktrees/{lane}-{name}`
 local branch = `{lane}/{name}`
 
 if finishing then
+	local here = tostring(process.cwd):gsub("\\", "/"):gsub("/+$", "") .. "/"
+	if here:lower():sub(1, #path + 1) == path:lower() .. "/" then
+		print(`Run this from the main clone, not from inside the worktree:\n\n  cd "{root}"`)
+		process.exit(1)
+	end
 	-- No --force: git refuses if there is uncommitted work, which is what we want.
 	git("worktree", "remove", path)
 	print(

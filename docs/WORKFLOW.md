@@ -7,7 +7,7 @@ Four people and many Claude sessions share this repo. Worktrees keep tasks apart
 Each task gets its own folder in `.worktrees/`, with its own branch, place file, Studio window and sync port. Nothing is shared except git history, so you can run several tasks at once.
 
 - Start: `lune run worktree <lane> <short-name>`
-- Finish, after merging: `lune run worktree done <lane> <short-name>`. It refuses if you have uncommitted work.
+- Finish, after merging: `lune run worktree done <lane> <short-name>`. Run it from the main clone. It refuses if you have uncommitted work.
 - Keep the main clone on `main` and use it only for `git pull`.
 
 ## Lanes

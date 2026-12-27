@@ -9,7 +9,7 @@ Never edit or commit in the main clone. One task = one worktree = one branch = o
 ```
 lune run worktree <lane> <short-name>        # lanes: movement portals combat world infra
 cd .worktrees/<lane>-<short-name>
-lune run worktree done <lane> <short-name>   # after the PR merges
+lune run worktree done <lane> <short-name>   # after the PR merges, from the main clone
 ```
 
 - Before the first edit, run `git branch --show-current`. If it says `main`, stop and make a worktree.
