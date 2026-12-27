@@ -1,0 +1,120 @@
+--!strict
+-- The one piece of portal geometry that travel, shots, sound and the portal view all share.
+-- Pure: no services and no state, so it is safe in the simulation, in client effects and in tests.
+--
+-- A portal's CFrame sits at the centre of its opening, on the wall's surface.
+-- LookVector points out of the wall into the room, and UpVector is the portal's up.
+
+export type Portal = {
+	cframe: CFrame,
+	size: Vector2, -- width, height
+	exit: Portal?, -- nil until the other end is placed
+}
+
+export type Segment = { from: Vector3, to: Vector3 }
+
+export type CastResult = {
+	hit: RaycastResult?, -- what the cast finally hit, if anything
+	position: Vector3, -- where it ended
+	direction: Vector3, -- unit direction at the end, after every portal
+	distance: number, -- total distance travelled, not counting the jumps
+	segments: { Segment }, -- one straight piece per portal crossed, plus the last; for tracers
+}
+
+local PortalMath = {}
+
+-- Going in through the front of one portal means coming out of the front of the other: a half turn about up.
+local HALF_TURN = CFrame.new(0, 0, 0, -1, 0, 0, 0, 1, 0, 0, 0, -1)
+
+-- A portal lies exactly on its wall, so a ray reaches both together. The portal wins within this many studs.
+local SURFACE_TOLERANCE = 0.05
+local MINIMUM_STEP = 1e-4
+
+-- Maps world space at `entry` to world space at `exit`. Use it for points, directions and whole CFrames.
+function PortalMath.transform(entry: CFrame, exit: CFrame): CFrame
+	return exit * HALF_TURN * entry:Inverse()
+end
+
+-- Distance in front of the portal's plane. Negative means behind it, inside the wall.
+function PortalMath.signedDistance(portal: Portal, point: Vector3): number
+	return (point - portal.cframe.Position):Dot(portal.cframe.LookVector)
+end
+
+-- Where along `displacement` (0 to 1) the path enters the front of the opening, or nil if it doesn't.
+function PortalMath.crossing(portal: Portal, origin: Vector3, displacement: Vector3): number?
+	local from = portal.cframe:PointToObjectSpace(origin)
+	local along = portal.cframe:VectorToObjectSpace(displacement)
+	-- The front is -Z, so entering means moving towards +Z.
+	if from.Z > 0 or along.Z <= 0 then
+		return nil
+	end
+	local fraction = -from.Z / along.Z
+	if fraction > 1 then
+		return nil
+	end
+	local at = from + along * fraction
+	if math.abs(at.X) > portal.size.X / 2 or math.abs(at.Y) > portal.size.Y / 2 then
+		return nil
+	end
+	return fraction
+end
+
+-- Casts a ray that continues through linked portals. Portals with no exit behave like plain wall.
+-- `raycast` is normally `function(origin, displacement) return workspace:Raycast(origin, displacement, params) end`.
+-- After `maxHops` portals the next one is treated as solid, so facing portals can't loop forever.
+function PortalMath.cast(
+	portals: { Portal },
+	origin: Vector3,
+	displacement: Vector3,
+	raycast: (origin: Vector3, displacement: Vector3) -> RaycastResult?,
+	maxHops: number
+): CastResult
+	local remaining = displacement.Magnitude
+	local direction = if remaining > 0 then displacement.Unit else Vector3.zero
+	local segments: { Segment } = {}
+	local travelled = 0
+	local hops = 0
+
+	while remaining > MINIMUM_STEP do
+		local hit = raycast(origin, direction * remaining)
+		local reach = if hit then hit.Distance else remaining
+
+		local nearest: Portal? = nil
+		local nearestDistance = math.min(reach + SURFACE_TOLERANCE, remaining)
+		for _, portal in portals do
+			local fraction = if portal.exit
+				then PortalMath.crossing(portal, origin, direction * remaining)
+				else nil
+			if fraction and fraction * remaining <= nearestDistance then
+				nearest = portal
+				nearestDistance = fraction * remaining
+			end
+		end
+
+		local exit = if nearest then nearest.exit else nil
+		if not nearest or not exit or hops >= maxHops then
+			local position = origin + direction * reach
+			table.insert(segments, { from = origin, to = position })
+			return {
+				hit = hit,
+				position = position,
+				direction = direction,
+				distance = travelled + reach,
+				segments = segments,
+			}
+		end
+
+		local entryPoint = origin + direction * nearestDistance
+		table.insert(segments, { from = origin, to = entryPoint })
+		local through = PortalMath.transform(nearest.cframe, exit.cframe)
+		origin = through * entryPoint
+		direction = through:VectorToWorldSpace(direction).Unit
+		travelled += nearestDistance
+		remaining -= nearestDistance
+		hops += 1
+	end
+
+	return { hit = nil, position = origin, direction = direction, distance = travelled, segments = segments }
+end
+
+return PortalMath
