@@ -1268,10 +1268,11 @@ local function gate(g, y, upper)
 		14,
 		12.5,
 		{ 126, 142, 152 },
-		{ material = "SmoothPlastic", solid = false, shadow = false }
+		{ material = "SmoothPlastic", shadow = false }
 	)
-	p.CanQuery = true
 	p:AddTag("PortalSurface")
+	-- The tag the portal code reads. Its rays ignore parts without collision, so the panel collides.
+	p:AddTag("PortalWall")
 	p:SetAttribute("Width", 14)
 	p:SetAttribute("Height", 12)
 	p:SetAttribute("Height", 12.5)

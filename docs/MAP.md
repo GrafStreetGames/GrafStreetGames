@@ -25,16 +25,18 @@ North is -z. The south half is the north half turned by 180 degrees. Distances a
 
 ## Contracts for other lanes
 
-`lune run map-check` tests these on the baked file. The portal code does not exist yet.
+`lune run map-check` tests these on the baked file.
+
+**Portals today.** The merged portal code does not require the tag yet (`RequireMarkedWalls` in `src/shared/Config/Portals.luau` is false), so portals can be placed on any upright wall, although the design says designed spots only. That switch belongs to the portals lane. Gate panels work for placing and walking through: the server puts the wall behind each panel into the portals' collision group. Floor and ceiling surfaces take no portals, so **the shuttle undersides cannot take one yet**. The portal code's note on streaming maps (arrival areas must be loaded) is not handled: portals were tried solo over short distances only.
 
 | Tag | On | Attributes |
 |---|---|---|
-| `PortalSurface` | One flat part per gate panel (12 gates on two levels) and under each of 4 shuttles | `Front` (unit vector out of the face), `Width`, `Height`, `ClearDepth` (free studs in front, measured at bake, at most 60), `Pair`, `Moving` |
+| `PortalSurface` | One flat part per gate panel (12 gates on two levels) and under each of 4 shuttles. Gate panels also carry `PortalWall`, the tag the portal code reads | `Front` (unit vector out of the face), `Width`, `Height`, `ClearDepth` (free studs in front, measured at bake, at most 60), `Pair`, `Moving` |
 | `WallRun` | One flat, invisible part flush on each run face, 12 high, from 1 above its floor | `Front` (unit vector out of the wall), `Level` (`under` or `upper`) |
 
 - `Pair`: 1 to 12 are the gate numbers; a gate's upper and under panel share one, and the sign over it shows the way to the other. 13 and 14 are the two shuttle routes. What a pair *means* is for the portals lane: nothing here assumes it limits where portals go.
 - `Moving = true` is set under the shuttles. **The shuttles do not move yet**: there is no timetable or server code, and the lines in the air only show the planned routes.
-- Both tagged parts are queryable and take bullet hits. Gate panels do not collide; wall-run faces do. The two yellow strips on each run are untagged markers without collision: probe for the face, not the strips.
+- Both tagged parts collide, so rays and bullets hit them. The two yellow strips on each run are untagged markers without collision: probe for the face, not the strips.
 
 ## Shots and players
 
