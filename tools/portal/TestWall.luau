@@ -17,7 +17,7 @@ local TILE = 4
 local SHEET_BOTTOM = 2.4
 -- The reveal: thin steps from the wall's face in to the sheet.
 local STEPS = 3
-local STEP_WIDTH = 0.34
+local STEP_WIDTH = 0.17
 local STEP_DEPTH = 0.42
 
 local STONE = Color3.fromRGB(47, 51, 64)
@@ -100,7 +100,7 @@ local function letter(parent: Instance, name: string, corner: Vector3)
 			local length = last - first + 1
 			local center = corner + Vector3.new((first - 1 + length / 2) * cell, -(row - 0.5) * cell, 0.12)
 			local size = Vector3.new(length * cell, cell, 0.24)
-			box(parent, "Letter", center, size, Color3.fromRGB(206, 208, 216))
+			box(parent, "Letter", center, size, Color3.fromRGB(84, 86, 98), Enum.Material.Neon)
 			first, last = line:find("#+", last + 1)
 		end
 	end
@@ -110,37 +110,27 @@ local function spot(parent: Instance, x: number, name: string): BasePart
 	local model = Instance.new("Model")
 	model.Name = `Spot{name}`
 	local size = Config.SIZE
-	local sheetZ = -STEPS * STEP_DEPTH - 0.2
+	-- The sheet laps behind the last step, just far enough back that its flat rim clears it.
+	local lipBack = -STEPS * STEP_DEPTH
+	local sheetZ = lipBack - 0.12
 	local center = Vector3.new(x, SHEET_BOTTOM + size.Y / 2, 0)
 
 	for step = 1, STEPS do
 		local inner = size + Vector2.one * 2 * STEP_WIDTH * (step - 1)
-		local z = -(STEPS - step + 0.5) * STEP_DEPTH
+		local front = -(STEPS - step) * STEP_DEPTH
 		local tone = DARK:Lerp(TRIM, step / STEPS)
-		-- Each bar reaches back behind the one before it, so there are no gaps.
+		-- Every step runs back to the lip, so there are no gaps between them.
 		ring(
 			model,
 			"Step",
-			center + Vector3.new(0, 0, z - 0.6),
+			center + Vector3.new(0, 0, (front + lipBack) / 2),
 			inner,
 			STEP_WIDTH,
-			STEP_DEPTH + 1.2,
+			front - lipBack,
 			tone,
 			Enum.Material.Concrete
 		)
 	end
-	-- Inset light line, tucked in the corner of the outer step.
-	local lineInner = size + Vector2.one * 2 * (STEP_WIDTH * 2 - 0.05)
-	ring(
-		model,
-		"LightLine",
-		center + Vector3.new(0, 0, -STEP_DEPTH + 0.03),
-		lineInner,
-		0.05,
-		0.05,
-		Color3.fromRGB(92, 34, 210),
-		Enum.Material.Neon
-	)
 	-- Bolts on the outer trim.
 	local outer = size / 2 + Vector2.one * STEP_WIDTH * 2.5
 	for _, sx in { -1, 1 } do
@@ -149,36 +139,20 @@ local function spot(parent: Instance, x: number, name: string): BasePart
 				model,
 				"Bolt",
 				center + Vector3.new(sx * outer.X, sy * outer.Y, 0.03),
-				Vector3.new(0.14, 0.14, 0.1),
+				Vector3.new(0.1, 0.1, 0.1),
 				Color3.fromRGB(110, 112, 124),
 				Enum.Material.Metal
 			)
 		end
 	end
-	-- The dark back of the bay, and two shallow treads up to it.
+	-- The dark back of the bay, and two shallow treads up to it. The sheet's back layer reaches behind the tiles.
 	box(
 		model,
 		"BayBack",
 		center + Vector3.new(0, 0, sheetZ - 2.2),
-		Vector3.new(size.X + 1, size.Y + 1, 0.4),
+		Vector3.new(size.X + 5, size.Y + 4, 0.4),
 		Color3.fromRGB(8, 6, 16)
 	)
-	for _, side in { -1, 1 } do
-		box(
-			model,
-			"BaySide",
-			center + Vector3.new(side * (size.X / 2 + 0.2), 0, sheetZ - 1),
-			Vector3.new(0.4, size.Y + 0.8, 2.4),
-			DARK
-		)
-		box(
-			model,
-			"BaySide",
-			center + Vector3.new(0, side * (size.Y / 2 + 0.2), sheetZ - 1),
-			Vector3.new(size.X + 0.8, 0.4, 2.4),
-			DARK
-		)
-	end
 	box(
 		model,
 		"Tread",

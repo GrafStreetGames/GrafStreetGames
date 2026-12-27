@@ -1,8 +1,11 @@
 --!strict
+--!optimize 2
 -- The liquid sheet in every portal spot. Cosmetic only: no collision, no queries, no effect on shots.
 --
 -- One seamless mesh per sheet. A grid of vertices rides travelling waves (real relief with smooth normals), and the
--- same grid bends a single code-drawn texture through its UVs, so crest lines flow and fold without redrawing pixels.
+-- same grid bends code-drawn textures through its UVs, so crest lines flow and fold without redrawing pixels.
+-- The sheet itself is solid: see-through pixels next to solid ones tear into hard-edged holes. Depth comes from a second
+-- copy of the mesh just in front that only carries fine veins, and from a dark layer behind that a closed spot shows.
 -- Far panels all show a few shared meshes, so their cost does not grow with the number of panels. The nearest few
 -- get their own detailed mesh, a raking light and the opening and closing sweep.
 --
@@ -25,12 +28,15 @@ type Grid = {
 	vertices: { number },
 	normals: { number },
 	uvs: { number },
+	colors: { number },
 	xs: { number },
 	ys: { number },
 	-- Reused every update, so animation creates no tables.
 	positionValues: { Vector3 },
 	normalValues: { Vector3 },
 	uvValues: { Vector2 },
+	colorValues: { Color3 },
+	updates: number,
 }
 
 type Panel = {
@@ -44,11 +50,14 @@ type Panel = {
 	backLook: SurfaceAppearance,
 	spill: PointLight,
 	spillHome: Attachment,
+	edges: { Part },
 	phase: Phase,
 	progress: number,
 	-- Whether the current sweep began as an opening. Turning round mid-sweep keeps it, so nothing jumps.
 	sweptOpen: boolean,
 	near: number,
+	-- 1 while a sweep runs, easing back to 0 after it.
+	settle: number,
 	distance: number,
 	slot: Slot?,
 }
@@ -57,6 +66,7 @@ type Slot = {
 	grid: Grid,
 	part: MeshPart,
 	look: SurfaceAppearance,
+	veil: MeshPart,
 	line: Grid,
 	linePart: MeshPart,
 	rake: Part,
@@ -66,9 +76,22 @@ type Slot = {
 
 type Sweep = { front: number, opening: boolean }
 
-local WIDTH, HEIGHT = Config.SIZE.X, Config.SIZE.Y
+-- The opening, and the sheet that laps under its lip.
+local OPEN_WIDTH, OPEN_HEIGHT = Config.SIZE.X, Config.SIZE.Y
+local WIDTH, HEIGHT = OPEN_WIDTH + 2 * Config.LAP, OPEN_HEIGHT + 2 * Config.LAP
 local WAVES = Config.WAVES
+-- The floating veins stop just inside the light line instead of crossing it.
+local VEIL_TRIM = 2 * Config.EDGE_LINE
+local VEIL_SCALE = Vector3.new((OPEN_WIDTH - VEIL_TRIM) / WIDTH, (OPEN_HEIGHT - VEIL_TRIM) / HEIGHT, 1)
+local BACK_SCALE = Vector3.new(1 + 2 * Config.BACK_LAP / WIDTH, 1 + 2 * Config.BACK_LAP / HEIGHT, 1)
 local sin, cos = math.sin, math.cos
+
+-- Ready-made shades from trough to crest, so shading creates no colours while running.
+local SHADES = 64
+local shades: { Color3 } = {}
+for index = 0, SHADES do
+	shades[index + 1] = Config.SHADE_TROUGH:Lerp(Config.SHADE_CREST, index / SHADES)
+end
 
 local PortalSurface = {}
 
@@ -76,7 +99,11 @@ local running = false
 local clock = 0
 local farTimer, pickTimer = math.huge, math.huge
 local frameCount = 0
+local farNext = 0
 local textures: bake.Textures? = nil
+-- Single-colour images for roughness and metalness.
+local finish: { roughness: EditableImage, metalness: EditableImage }? = nil
+local frontImages: { EditableImage } = {}
 local panels: { [BasePart]: Panel } = {}
 local panelCount = 0
 local slots: { Slot } = {}
@@ -111,21 +138,25 @@ local function makeGrid(columns: number, rows: number): Grid
 	draft:BatchAdd(Enum.MeshAttribute.Face, faces)
 	local mesh = AssetService:CreateEditableMeshAsync(Content.fromObject(draft), { FixedSize = true })
 	draft:Destroy()
-	local normals, uvs = {}, {}
+	local normals, uvs, colors = {}, {}, {}
 	for index, vertex in vertices do
 		normals[index] = mesh:GetVertexNormals(vertex)[1]
 		uvs[index] = mesh:GetVertexUVs(vertex)[1]
+		colors[index] = mesh:GetVertexColors(vertex)[1]
 	end
 	return {
 		mesh = mesh,
 		vertices = vertices,
 		normals = normals,
 		uvs = uvs,
+		colors = colors,
 		xs = xs,
 		ys = ys,
 		positionValues = positions,
 		normalValues = table.create(#vertices, Vector3.zAxis),
 		uvValues = table.create(#vertices, Vector2.zero),
+		colorValues = table.create(#vertices, Config.SHADE_CREST),
+		updates = 0,
 	}
 end
 
@@ -153,10 +184,36 @@ local function makeGridPart(grid: Grid, name: string): MeshPart
 	return part
 end
 
-local function makeLook(color: Content, glow: Content): SurfaceAppearance
-	local look = AssetService:CreateSurfaceAppearanceAsync({ ColorMap = color, EmissiveMask = glow })
-	look.AlphaMode = Enum.AlphaMode.Transparency
+local function solidImage(color: Color3): EditableImage
+	local image = AssetService:CreateEditableImage({ Size = Vector2.new(4, 4) })
+	assert(image, "no memory left for a portal image")
+	image:DrawRectangle(Vector2.zero, image.Size, color, 0, Enum.ImageCombineType.Overwrite)
+	return image
+end
+
+local function makeSheetLook(maps: bake.Textures): SurfaceAppearance
+	local surface = assert(finish, "the finish is made first")
+	local look = AssetService:CreateSurfaceAppearanceAsync({
+		ColorMap = Content.fromObject(maps.body),
+		EmissiveMask = Content.fromObject(maps.glow),
+		RoughnessMap = Content.fromObject(surface.roughness),
+		MetalnessMap = Content.fromObject(surface.metalness),
+	})
+	look.AlphaMode = Enum.AlphaMode.Overlay
+	look.EmissiveTint = Config.EMISSIVE
 	look.EmissiveStrength = Config.GLOW_IDLE
+	return look
+end
+
+-- For soft see-through layers. Their part needs a little transparency, or the engine cuts edges hard.
+local SOFT = 0.02
+local function makeSoftLook(color: EditableImage, glow: EditableImage, strength: number): SurfaceAppearance
+	local look = AssetService:CreateSurfaceAppearanceAsync({
+		ColorMap = Content.fromObject(color),
+		EmissiveMask = Content.fromObject(glow),
+	})
+	look.AlphaMode = Enum.AlphaMode.Transparency
+	look.EmissiveStrength = strength
 	return look
 end
 
@@ -177,10 +234,17 @@ local columnCos: { { number } } = {}
 for index = 1, waveCount do
 	columnSin[index], columnCos[index] = {}, {}
 end
+local shadeTotal = 0
+for index = 1, waveCount do
+	shadeTotal += Config.SHADE_WAVES[index]
+end
+-- How far out the sheet's edge stands in each row of the last sweeping grid, for the glow that rides on it.
+local frontTops: { number } = {}
 local rowSin, rowCos = table.create(waveCount, 0), table.create(waveCount, 0)
 
 -- Moves a grid to time t. Sines are taken per row and per column and combined, not per vertex.
 local function flow(grid: Grid, t: number, relief: number, variant: number, sweep: Sweep?)
+	local colors, shadeWaves = grid.colorValues, Config.SHADE_WAVES
 	local xs, ys = grid.xs, grid.ys
 	local positions, normals, uvs = grid.positionValues, grid.normalValues, grid.uvValues
 	local span = Config.TEXTURE_SPAN
@@ -197,7 +261,7 @@ local function flow(grid: Grid, t: number, relief: number, variant: number, swee
 	end
 
 	local index = 0
-	for _, y in ys do
+	for row, y in ys do
 		local bendTurn = bend.up * y + bend.speed * t + variant
 		local bendNow, bendSlope = bend.height * sin(bendTurn), bend.height * bend.up * cos(bendTurn)
 		for w, wave in WAVES do
@@ -206,30 +270,24 @@ local function flow(grid: Grid, t: number, relief: number, variant: number, swee
 		end
 		local v0 = 0.5 - y / span
 		local rowShift = 0.03 * sin(5.1 * v0 + 0.7 * t)
-		local rowEdge = math.min(1, (HEIGHT / 2 - math.abs(y)) / edgeWidth + edgeLeft)
+		-- Flat under the lip, rising from the opening's edge inwards.
+		local rowEdge = math.min(1, math.max(0, OPEN_HEIGHT / 2 - math.abs(y)) / edgeWidth + edgeLeft)
 		local front = if sweep then frontAt(sweep.front, y, t) else 0
+		local top = 0
 
 		for i, x in xs do
 			index += 1
-			local height, slopeX, slopeY = 0, 0, 0
+			local height, slopeX, slopeY, shade = 0, 0, 0, 0
 			for w, wave in WAVES do
 				local sa, ca, sb, cb = columnSin[w][i], columnCos[w][i], rowSin[w], rowCos[w]
 				-- Squaring sharpens crests and flattens troughs, like water.
 				local swell = 0.5 + 0.5 * (sa * cb + ca * sb)
+				shade += shadeWaves[w] * swell
 				height += wave.height * (2 * swell * swell - 0.75)
 				local slope = wave.height * 2 * swell * (ca * cb - sa * sb)
 				slopeX += slope * wave.across
 				slopeY += slope * (wave.up + bendSlope)
 			end
-			local edge = relief * rowEdge * math.min(1, (WIDTH / 2 - math.abs(x)) / edgeWidth + edgeLeft)
-			local z = height * edge
-			slopeX *= edge
-			slopeY *= edge
-
-			local u0 = x / span + 0.5
-			local u = u0 - scroll + rowShift + 0.018 * sin(9.3 * u0 + 4 * v0 - 0.9 * t) + 0.02 * height
-			local v = v0 + lift + 0.034 * sin(4.7 * u0 - 0.8 * t) + 0.016 * sin(8.1 * v0 + 5 * u0 + 0.6 * t)
-
 			local px = x
 			if sweep then
 				-- Columns past the front fold up onto it, so its edge is exact at any grid size.
@@ -238,20 +296,48 @@ local function flow(grid: Grid, t: number, relief: number, variant: number, swee
 				else
 					px = math.clamp(front, x, WIDTH / 2)
 				end
+			end
+			local edge = relief
+				* rowEdge
+				* math.min(1, math.max(0, OPEN_WIDTH / 2 - math.abs(px)) / edgeWidth + edgeLeft)
+			local z = height * edge
+			slopeX *= edge
+			slopeY *= edge
+
+			local u0 = x / span + 0.5
+			local u = u0 - scroll + rowShift + 0.018 * sin(9.3 * u0 + 4 * v0 - 0.9 * t) + 0.03 * height
+			local v = v0 + lift + 0.034 * sin(4.7 * u0 - 0.8 * t) + 0.016 * sin(8.1 * v0 + 5 * u0 + 0.6 * t)
+
+			if sweep then
 				u += (px - x) / span
 				local away = (px - front) / Config.FRONT_WIDTH
-				local rise = Config.FRONT_HEIGHT * math.exp(-away * away)
+				local crest = math.exp(-away * away)
+				local rise = Config.FRONT_HEIGHT * crest * edge / relief
+				shade += (shadeTotal - shade) * crest
 				z += rise
+				if px == front then
+					top = math.max(top, z)
+				end
 				slopeX -= rise * 2 * away / Config.FRONT_WIDTH
 			end
 			positions[index] = Vector3.new(px, y, z)
 			normals[index] = Vector3.new(-slopeX, -slopeY, 1).Unit
 			uvs[index] = Vector2.new(u, v)
+			shade = math.clamp(shade / shadeTotal, 0, 1)
+			colors[index] = shades[(shade * shade * (3 - 2 * shade) * SHADES + 0.5) // 1 + 1]
+		end
+		if sweep then
+			frontTops[row] = top
 		end
 	end
 	grid.mesh:BatchSetValues(grid.vertices, positions)
 	grid.mesh:BatchSetValues(grid.normals, normals)
 	grid.mesh:BatchSetValues(grid.uvs, uvs)
+	-- Shades change slowly, so they are sent every other time.
+	grid.updates += 1
+	if sweep or grid.updates % 2 == 1 then
+		grid.mesh:BatchSetValues(grid.colors, colors)
+	end
 end
 
 -- The layer behind stays flat and drifts slower and at another angle, which reads as depth when you move.
@@ -272,46 +358,66 @@ local function flowBack(grid: Grid, t: number, variant: number)
 	grid.mesh:BatchSetValues(grid.uvs, grid.uvValues)
 end
 
--- The thin bright line that runs along the front while a sheet opens or closes.
-local function flowLine(grid: Grid, t: number, sweep: Sweep, width: number)
+-- The glow that runs along the front while a sheet opens or closes. Call right after flow(), with the same rows. The image holds the glow's profile across and its
+-- strength down, so each row picks how bright it is: uneven along its height, and gone before it reaches the frame.
+local function flowLine(grid: Grid, t: number, sweep: Sweep, scale: number)
 	local index = 0
-	for _, y in grid.ys do
+	local columns = #grid.xs
+	for row, y in grid.ys do
 		local front = frontAt(sweep.front, y, t)
-		local inside = math.abs(front) < WIDTH / 2 - width
-		local columns = #grid.xs
+		local uneven = 0.62 + 0.26 * sin(0.7 * y + 2.2 * t) + 0.12 * sin(1.9 * y - 3.1 * t)
+		local room = smooth((OPEN_WIDTH / 2 - math.abs(front)) / 1.6)
+			* smooth((OPEN_HEIGHT / 2 - math.abs(y)) / 1.4)
+		local width = Config.FRONT_GLOW_WIDTH * scale * (0.45 + 0.55 * uneven)
+		local x = math.clamp(front, -OPEN_WIDTH / 2, OPEN_WIDTH / 2)
 		for column = 1, columns do
 			index += 1
 			local across = (column - 1) / (columns - 1) * 2 - 1
-			-- Where the front is off the sheet, the line shrinks to nothing.
-			local x = math.clamp(front, -WIDTH / 2, WIDTH / 2) + (if inside then across * width else 0)
-			local bulge = if inside then width * (1 - across * across) else 0
-			grid.positionValues[index] = Vector3.new(x, y, Config.FRONT_HEIGHT + bulge)
-			grid.normalValues[index] = Vector3.new(across, 0, 1).Unit
+			local reach = math.clamp(x + across * width, -OPEN_WIDTH / 2, OPEN_WIDTH / 2)
+			grid.positionValues[index] = Vector3.new(reach, y, frontTops[row] + Config.FRONT_LIFT)
+			grid.uvValues[index] = Vector2.new(across * 0.48 + 0.5, 0.98 - 0.96 * uneven * room)
 		end
 	end
 	grid.mesh:BatchSetValues(grid.vertices, grid.positionValues)
-	grid.mesh:BatchSetValues(grid.normals, grid.normalValues)
+	grid.mesh:BatchSetValues(grid.uvs, grid.uvValues)
 end
 
-local function solidImage(color: Color3): Content
-	local image = AssetService:CreateEditableImage({ Size = Vector2.new(4, 4) })
-	assert(image, "no memory left for the portal line")
-	image:DrawRectangle(Vector2.zero, image.Size, color, 0, Enum.ImageCombineType.Overwrite)
-	return Content.fromObject(image)
+local function drawFrontImage(): EditableImage
+	local size = Vector2.new(128, 32)
+	local pixels = buffer.create(size.X * size.Y * 4)
+	for y = 0, size.Y - 1 do
+		local strength = 1 - y / (size.Y - 1)
+		for x = 0, size.X - 1 do
+			local away = math.abs((x + 0.5) / size.X * 2 - 1)
+			local core = math.exp(-(away / Config.FRONT_CORE) ^ 2) * strength
+			local halo = 0.9 * math.exp(-away * 4.5) * (1 - away) * strength
+			local color = Config.FRONT_COLOR:Lerp(Config.FRONT_HOT, core)
+			local at = (y * size.X + x) * 4
+			buffer.writeu8(pixels, at, color.R * 255)
+			buffer.writeu8(pixels, at + 1, color.G * 255)
+			buffer.writeu8(pixels, at + 2, color.B * 255)
+			buffer.writeu8(pixels, at + 3, math.min(1, core + halo) * 255)
+		end
+	end
+	local image = AssetService:CreateEditableImage({ Size = size })
+	assert(image, "no memory left for the portal front")
+	image:WritePixelsBuffer(Vector2.zero, size, pixels)
+	return image
 end
 
-local function makeSlot(maps: bake.Textures, lineColor: Content, lineGlow: Content): Slot
+local function makeSlot(maps: bake.Textures, front: EditableImage, white: EditableImage): Slot
 	local grid = makeGrid(Config.NEAR_GRID.X, Config.NEAR_GRID.Y)
 	local part = makeGridPart(grid, "Sheet")
-	local look = makeLook(Content.fromObject(maps.color), Content.fromObject(maps.glow))
+	local look = makeSheetLook(maps)
 	look.Parent = part
+	local veil = makeGridPart(grid, "Veil")
+	veil.Size *= VEIL_SCALE
+	makeSoftLook(maps.veil, white, Config.VEIL_GLOW).Parent = veil
 
-	local line = makeGrid(2, Config.NEAR_GRID.Y)
+	local line = makeGrid(8, Config.NEAR_GRID.Y)
 	local linePart = makeGridPart(line, "Front")
-	local lineLook = makeLook(lineColor, lineGlow)
-	lineLook.AlphaMode = Enum.AlphaMode.Overlay
-	lineLook.EmissiveStrength = Config.FRONT_GLOW
-	lineLook.Parent = linePart
+	linePart.Transparency = SOFT
+	makeSoftLook(front, white, Config.FRONT_GLOW).Parent = linePart
 
 	local rake = Instance.new("Part")
 	rake.Name = "Rake"
@@ -333,6 +439,7 @@ local function makeSlot(maps: bake.Textures, lineColor: Content, lineGlow: Conte
 		grid = grid,
 		part = part,
 		look = look,
+		veil = veil,
 		line = line,
 		linePart = linePart,
 		rake = rake,
@@ -352,6 +459,7 @@ local function release(slot: Slot)
 		slot.panel = nil
 	end
 	slot.part.Parent = nil
+	slot.veil.Parent = nil
 	slot.linePart.Parent = nil
 	slot.rake.Parent = nil
 end
@@ -361,10 +469,40 @@ local function claim(slot: Slot, panel: Panel)
 	slot.panel = panel
 	panel.slot = slot
 	slot.part.CFrame = panel.frame
+	slot.veil.CFrame = panel.frame * CFrame.new(0, 0, Config.VEIL_GAP)
 	slot.linePart.CFrame = panel.frame
 	slot.rake.CFrame = CFrame.lookAt(panel.frame:PointToWorldSpace(Config.RAKE_OFFSET), panel.frame.Position)
 	slot.part.Parent = panel.folder
 	slot.rake.Parent = panel.folder
+end
+
+local function makeEdges(frame: CFrame, parent: Instance): { Part }
+	local thick = Config.EDGE_LINE
+	local edges = {}
+	for _, side in { -1, 1 } do
+		local across = Vector3.new(0, side * (OPEN_HEIGHT - thick) / 2, Config.EDGE_LINE_OFFSET)
+		local up = Vector3.new(side * (OPEN_WIDTH - thick) / 2, 0, Config.EDGE_LINE_OFFSET)
+		for _, bar in
+			{
+				{ at = across, size = Vector3.new(OPEN_WIDTH, thick, thick) },
+				{ at = up, size = Vector3.new(thick, OPEN_HEIGHT - thick * 2, thick) },
+			}
+		do
+			local part = Instance.new("Part")
+			part.Name = "Edge"
+			part.Anchored = true
+			part.CanCollide = false
+			part.CanQuery = false
+			part.CanTouch = false
+			part.CastShadow = false
+			part.Material = Enum.Material.Neon
+			part.Size = bar.size
+			part.CFrame = frame * CFrame.new(bar.at)
+			part.Parent = parent
+			table.insert(edges, part)
+		end
+	end
+	return edges
 end
 
 local function addPanel(anchor: BasePart)
@@ -378,15 +516,14 @@ local function addPanel(anchor: BasePart)
 	local folder = Instance.new("Folder")
 	folder.Name = "PortalSurface"
 
-	local color, glow = Content.fromObject(maps.color), Content.fromObject(maps.glow)
 	local far = makeGridPart(farGrids[variant + 1], "FarSheet")
 	far.CFrame = frame
-	makeLook(color, glow).Parent = far
+	makeSheetLook(maps).Parent = far
 	local back = makeGridPart(backGrids[variant + 1], "Depth")
 	back.CFrame = frame * CFrame.new(0, 0, -Config.BACK_DEPTH)
+	back.Size *= BACK_SCALE
 	back.Parent = folder
-	local backLook = makeLook(color, glow)
-	backLook.AlphaMode = Enum.AlphaMode.Overlay
+	local backLook = makeSheetLook(maps)
 	backLook.Color = Config.BACK_TINT
 	backLook.Parent = back
 
@@ -410,10 +547,12 @@ local function addPanel(anchor: BasePart)
 		backLook = backLook,
 		spill = spill,
 		spillHome = spillHome,
+		edges = makeEdges(frame, folder),
 		phase = if closed then "closed" else "open",
 		progress = if closed then 0 else 1,
 		sweptOpen = closed,
 		near = 0,
+		settle = 0,
 		distance = math.huge,
 		slot = nil,
 	}
@@ -500,18 +639,27 @@ local function advance(panel: Panel, dt: number, eye: Vector3)
 	local nearGoal = smooth(1 - (panel.distance - Config.PLAYER_NEAR) / Config.PLAYER_FADE)
 	panel.near += (nearGoal - panel.near) * (1 - math.exp(-dt * Config.NEAR_RESPONSE))
 
+	if panel.phase == "opening" or panel.phase == "closing" then
+		panel.settle = math.min(1, panel.settle + dt / 0.2)
+	else
+		panel.settle = math.max(0, panel.settle - dt / Config.SETTLE_TIME)
+	end
+	local settle = smooth(panel.settle)
+
 	local open = panel.progress
-	panel.backLook.EmissiveStrength = Config.BACK_GLOW_CLOSED
-		+ (Config.BACK_GLOW - Config.BACK_GLOW_CLOSED) * open
+	panel.backLook.EmissiveStrength = Config.BACK_GLOW * (1 + settle)
+	local edge = Config.EDGE_CLOSED:Lerp(Config.EDGE_OPEN, math.min(1, open + 0.3 * settle))
+	for _, part in panel.edges do
+		part.Color = edge
+	end
 	-- The spill follows the biggest wave across the sheet, so its light rolls over the reveal and floor.
 	local turn = clock * WAVES[1].speed + panel.variant * 2.1
 	local spillAt = Config.SPILL_OFFSET + Vector3.new(Config.SPILL_DRIFT * sin(turn * 0.5), 0, 0)
 	panel.spillHome.CFrame = CFrame.new(spillAt + Vector3.new(0, 0, Config.BACK_DEPTH))
-	panel.spill.Brightness = Config.SPILL_BRIGHTNESS
-		* open
-		* (1 + 0.35 * panel.near)
-		* (1 - Config.SPILL_PULSE * (0.5 + 0.5 * sin(turn)))
-	panel.spill.Enabled = open > 0
+	local rolling = (1 + 0.35 * panel.near) * (1 - Config.SPILL_PULSE * (0.5 + 0.5 * sin(turn)))
+	panel.spill.Brightness = Config.SPILL_CLOSED
+		+ (Config.SPILL_BRIGHTNESS * rolling - Config.SPILL_CLOSED) * open
+		+ Config.SETTLE_SPILL * settle
 
 	local showFar = panel.slot == nil and open >= 0.5
 	panel.far.Parent = if showFar then panel.folder else nil
@@ -520,7 +668,9 @@ end
 local function drawSlot(slot: Slot, panel: Panel)
 	local fade = smooth(1 - (panel.distance - 20) / (Config.NEAR_DISTANCE - 20))
 	local relief = Config.RELIEF_FAR + (Config.RELIEF_IDLE - Config.RELIEF_FAR) * fade
-	relief += (Config.RELIEF_NEAR - Config.RELIEF_IDLE) * panel.near
+	relief += (Config.RELIEF_NEAR - Config.RELIEF_IDLE) * panel.near + Config.SETTLE_RELIEF * smooth(
+		panel.settle
+	)
 	local sweep: Sweep? = nil
 	if panel.phase ~= "open" then
 		local front = if panel.sweptOpen then panel.progress else 1 - panel.progress
@@ -528,11 +678,15 @@ local function drawSlot(slot: Slot, panel: Panel)
 	end
 	flow(slot.grid, clock, relief, panel.variant, sweep)
 	if sweep then
-		-- Thicker from far away, or it would break up into dots.
-		flowLine(slot.line, clock, sweep, math.max(Config.FRONT_LINE, panel.distance * Config.FRONT_LINE_FAR))
+		flowLine(slot.line, clock, sweep, math.max(1, panel.distance / Config.FRONT_FAR))
 	end
 	slot.linePart.Parent = if sweep then panel.folder else nil
-	slot.look.EmissiveStrength = Config.GLOW_IDLE + (Config.GLOW_NEAR - Config.GLOW_IDLE) * panel.near
+	slot.look.EmissiveStrength = Config.GLOW_IDLE
+		+ (Config.GLOW_NEAR - Config.GLOW_IDLE) * panel.near
+		+ Config.SETTLE_GLOW * smooth(panel.settle)
+	local faded = smooth((panel.distance - Config.VEIL_FADE.X) / (Config.VEIL_FADE.Y - Config.VEIL_FADE.X))
+	slot.veil.Transparency = SOFT + (1 - SOFT) * faded
+	slot.veil.Parent = if faded < 1 then panel.folder else nil
 	slot.rakeLight.Brightness = Config.RAKE_BRIGHTNESS * panel.progress * fade
 end
 
@@ -555,18 +709,18 @@ function PortalSurface.step(dt: number, eye: Vector3)
 			panel.far.Parent = if panel.slot == nil and panel.progress >= 0.5 then panel.folder else nil
 		end
 	end
-	if farTimer >= Config.FAR_RATE then
+	-- One shared mesh at a time, so the work is spread over frames.
+	if farTimer >= Config.FAR_RATE / Config.VARIANTS then
 		farTimer = 0
-		for variant = 0, Config.VARIANTS - 1 do
-			flow(farGrids[variant + 1], clock, Config.RELIEF_FAR, variant, nil)
-			flowBack(backGrids[variant + 1], clock, variant)
-		end
+		farNext = (farNext + 1) % Config.VARIANTS
+		flow(farGrids[farNext + 1], clock, Config.RELIEF_FAR, farNext, nil)
+		flowBack(backGrids[farNext + 1], clock, farNext)
 	end
 	for index, slot in slots do
 		local panel = slot.panel
 		if panel then
 			-- Sheets you aren't standing at move every other frame.
-			local everyFrame = panel.near > 0.5 or panel.phase ~= "open"
+			local everyFrame = panel.near > 0.75 or panel.phase ~= "open"
 			if everyFrame or (frameCount + index) % 2 == 0 then
 				drawSlot(slot, panel)
 			end
@@ -576,15 +730,19 @@ end
 
 local function build()
 	local maps = bake()
+	textures = maps
+	local function grey(level: number): EditableImage
+		return solidImage(Color3.new(level, level, level))
+	end
+	finish = { roughness = grey(Config.ROUGHNESS), metalness = grey(Config.METALNESS) }
 	for variant = 0, Config.VARIANTS - 1 do
 		farGrids[variant + 1] = makeGrid(Config.FAR_GRID.X, Config.FAR_GRID.Y)
 		backGrids[variant + 1] = makeGrid(Config.BACK_GRID.X, Config.BACK_GRID.Y)
 	end
-	local lineColor, lineGlow = solidImage(Config.FRONT_COLOR), solidImage(Color3.new(1, 1, 1))
+	frontImages = { drawFrontImage(), grey(1) }
 	for index = 1, Config.NEAR_PANELS do
-		slots[index] = makeSlot(maps, lineColor, lineGlow)
+		slots[index] = makeSlot(maps, frontImages[1], frontImages[2])
 	end
-	textures = maps
 end
 
 -- Starts every part tagged Config.TAG, now and later. Yields while the texture is drawn.
@@ -651,6 +809,7 @@ function PortalSurface.stop()
 	end
 	for _, slot in slots do
 		slot.part:Destroy()
+		slot.veil:Destroy()
 		slot.linePart:Destroy()
 		slot.rake:Destroy()
 		slot.grid.mesh:Destroy()
@@ -664,10 +823,20 @@ function PortalSurface.stop()
 		table.clear(grids)
 	end
 	if textures then
-		textures.color:Destroy()
+		textures.body:Destroy()
 		textures.glow:Destroy()
+		textures.veil:Destroy()
 		textures = nil
 	end
+	if finish then
+		finish.roughness:Destroy()
+		finish.metalness:Destroy()
+		finish = nil
+	end
+	for _, image in frontImages do
+		image:Destroy()
+	end
+	table.clear(frontImages)
 end
 
 -- Both reverse cleanly if called mid-sweep, so a rolled back prediction can undo itself.
@@ -707,8 +876,8 @@ end
 -- Freezes the current look into plain content that is saved with the place, so edit mode shows the sheet without
 -- running code or uploading anything. Call after start(true) and step(). Studio only.
 function PortalSurface.bakeStill(anchor: BasePart): boolean
-	local panel, maps = panels[anchor], textures
-	if not panel or not maps then
+	local panel, maps, surface = panels[anchor], textures, finish
+	if not panel or not maps or not surface then
 		return false
 	end
 	local function freeze(object: Object): Content
@@ -716,36 +885,55 @@ function PortalSurface.bakeStill(anchor: BasePart): boolean
 		assert(result == Enum.CreateContentResult.Success, `could not freeze the still: {result}`)
 		return content
 	end
-	local color, glow = freeze(maps.color), freeze(maps.glow)
+	local body, glow, veil = freeze(maps.body), freeze(maps.glow), freeze(maps.veil)
+	local roughness, metalness = freeze(surface.roughness), freeze(surface.metalness)
 	-- CreateSurfaceAppearanceAsync only takes live images. Setting frozen ones directly works in Studio.
-	local function frozenLook(): SurfaceAppearance
+	local function frozenLook(strength: number): SurfaceAppearance
 		local look = Instance.new("SurfaceAppearance")
-		look.ColorMapContent = color
+		look.ColorMapContent = body
 		look.EmissiveMaskContent = glow
-		look.AlphaMode = Enum.AlphaMode.Transparency
-		look.EmissiveStrength = Config.GLOW_IDLE
+		look.RoughnessMapContent = roughness
+		look.MetalnessMapContent = metalness
+		look.AlphaMode = Enum.AlphaMode.Overlay
+		look.EmissiveTint = Config.EMISSIVE
+		look.EmissiveStrength = strength
 		return look
 	end
 	local still = Instance.new("Folder")
 	still.Name = Config.STILL
 	local source = panel.slot
 	local mesh = if source then source.grid.mesh else farGrids[panel.variant + 1].mesh
-	local sheet = makePart(freeze(mesh), "Sheet")
+	local frozenMesh = freeze(mesh)
 	-- The frozen part is centred on the relief, not on the sheet's plane.
-	sheet.CFrame = panel.frame * CFrame.new(mesh:GetCenter())
-	frozenLook().Parent = sheet
+	local middle = CFrame.new(mesh:GetCenter())
+	local sheet = makePart(frozenMesh, "Sheet")
+	sheet.CFrame = panel.frame * middle
+	frozenLook(Config.GLOW_IDLE).Parent = sheet
 	sheet.Parent = still
+	if source then
+		local veilPart = makePart(frozenMesh, "Veil")
+		veilPart.CFrame = panel.frame * CFrame.new(0, 0, Config.VEIL_GAP) * middle
+		veilPart.Transparency = SOFT
+		veilPart.Size *= VEIL_SCALE
+		local veilLook = Instance.new("SurfaceAppearance")
+		veilLook.ColorMapContent = veil
+		veilLook.EmissiveMaskContent = freeze(frontImages[2])
+		veilLook.AlphaMode = Enum.AlphaMode.Transparency
+		veilLook.EmissiveStrength = Config.VEIL_GLOW
+		veilLook.Parent = veilPart
+		veilPart.Parent = still
+		source.rake:Clone().Parent = still
+	end
 	local back = makePart(freeze(backGrids[panel.variant + 1].mesh), "Depth")
 	back.CFrame = panel.back.CFrame
-	local backLook = frozenLook()
-	backLook.AlphaMode = Enum.AlphaMode.Overlay
+	back.Size *= BACK_SCALE
+	local backLook = frozenLook(Config.BACK_GLOW)
 	backLook.Color = Config.BACK_TINT
-	backLook.EmissiveStrength = Config.BACK_GLOW
 	backLook.Parent = back
 	panel.spillHome:Clone().Parent = back
 	back.Parent = still
-	if source then
-		source.rake:Clone().Parent = still
+	for _, edge in panel.edges do
+		edge:Clone().Parent = still
 	end
 	still.Parent = anchor
 	return true
