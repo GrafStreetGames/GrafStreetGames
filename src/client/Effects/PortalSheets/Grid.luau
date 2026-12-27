@@ -143,10 +143,10 @@ function Grid.flow(grid: Grid, t: number, relief: number, variant: number, holes
 	local colors, shadeWaves = grid.colorValues, Config.SHADE_WAVES
 	local xs, ys = grid.xs, grid.ys
 	local positions, normals, uvs = grid.positionValues, grid.normalValues, grid.uvValues
-	local span = math.max(Config.TEXTURE_SPAN, grid.width + 1.5, grid.height + 1.5)
+	local span = Config.TEXTURE_SPAN
 	local bend = Config.BEND
-	local scroll = (Config.FLOW_SPEED * t) % 1 - variant * 0.37
-	local lift = variant * 0.29
+	-- Neighbours show another stretch of the same waves. Whole cells, so the voxels stay on their grid.
+	local shiftX, shiftY = variant * 5, variant * 3
 	local edgeLeft, edgeWidth = Config.EDGE_RELIEF, Config.EDGE_WIDTH
 	local halfWidth, halfHeight = grid.openWidth / 2, grid.openHeight / 2
 	local base, steep = Config.BASE, Config.RELIEF_SHADING
@@ -156,20 +156,18 @@ function Grid.flow(grid: Grid, t: number, relief: number, variant: number, holes
 	for w, wave in WAVES do
 		local sines, cosines = columnSin[w], columnCos[w]
 		for i, x in xs do
-			sines[i], cosines[i] = sin(wave.across * x), cos(wave.across * x)
+			sines[i], cosines[i] = sin(wave.across * (x + shiftX)), cos(wave.across * (x + shiftX))
 		end
 	end
 
 	local index = 0
 	for _, y in ys do
-		local bendTurn = bend.up * y + bend.speed * t + variant
+		local bendTurn = bend.up * (y + shiftY) + bend.speed * t
 		local bendNow, bendSlope = bend.height * sin(bendTurn), bend.height * bend.up * cos(bendTurn)
 		for w, wave in WAVES do
-			local turn = wave.up * y - wave.speed * t + bendNow + variant * 2.1
+			local turn = wave.up * (y + shiftY) - wave.speed * t + bendNow
 			rowSin[w], rowCos[w] = sin(turn), cos(turn)
 		end
-		local v0 = 0.5 - y / span
-		local rowShift = 0.03 * sin(5.1 * v0 + 0.7 * t)
 		-- Flat under the lip, rising from the wall part's edge inwards.
 		local rowEdge = math.min(1, math.max(0, halfHeight - math.abs(y)) / edgeWidth + edgeLeft)
 
@@ -221,10 +219,8 @@ function Grid.flow(grid: Grid, t: number, relief: number, variant: number, holes
 				end
 			end
 
-			-- From where the point ended up, so the folded ones don't smear the texture.
-			local u0, v1 = px / span + 0.5, 0.5 - py / span
-			local u = u0 - scroll + rowShift + 0.018 * sin(9.3 * u0 + 4 * v1 - 0.9 * t) + 0.03 * height
-			local v = v1 + lift + 0.034 * sin(4.7 * u0 - 0.8 * t) + 0.016 * sin(8.1 * v1 + 5 * u0 + 0.6 * t)
+			-- From where the point ended up, so the folded ones don't smear the texture. Not bent: the cells stay square.
+			local u, v = (px + shiftX) / span + 0.5, 0.5 - (py + shiftY) / span
 
 			positions[index] = Vector3.new(px, py, z)
 			normals[index] = Vector3.new(-slopeX * steep, -slopeY * steep, 1).Unit

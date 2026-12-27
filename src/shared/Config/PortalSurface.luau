@@ -6,20 +6,35 @@
 export type Wave = { across: number, up: number, speed: number, height: number }
 
 local waves: { Wave } = {
-	-- One long swell leads; the rest only roughen it.
-	{ across = 0.5, up = 0.15, speed = 1.1, height = 0.46 },
-	{ across = 0.98, up = -0.34, speed = 1.6, height = 0.14 },
-	{ across = 0.36, up = 0.5, speed = 0.75, height = 0.13 },
+	-- One long swell leads, in step with the bands of the texture: two of them per TEXTURE_SPAN across, one up.
+	{ across = 0.785, up = -0.393, speed = 1.3, height = 0.46 },
+	{ across = 1.178, up = 0.785, speed = 2.1, height = 0.14 },
+	{ across = 0.393, up = -1.178, speed = 0.8, height = 0.13 },
 	{ across = 1.8, up = 0.7, speed = 1.9, height = 0.035 },
+}
+
+-- One way of drawing the sheet. `cells` is how many voxels of light fit across TEXTURE_SPAN, `line` how many pixels
+-- wide the neon edge of a band is, `spark` which share of the cells just behind a front light up.
+export type Style = { cells: number, line: number, spark: number }
+
+local styles: { [string]: Style } = {
+	-- Voxels half a stud across: stair-stepped wave fronts.
+	Blocks = { cells = 32, line = 2, spark = 0.3 },
+	-- Small cells and thin lines: the same bands, nearly smooth.
+	Smooth = { cells = 128, line = 1, spark = 0 },
 }
 
 return table.freeze({
 	-- Skip the meshes and show the plain look, to check it. A player sees it when the meshes can't be made.
 	FORCE_FALLBACK = false,
 
+	-- Which of STYLES the sheets are drawn in.
+	STYLE = "Smooth", -- chosen by the owner on 2026-12-27
+	STYLES = styles,
+
 	WAVES = waves,
-	-- Bends the wave fronts so they are never straight.
-	BEND = { height = 0.5, up = 0.4, speed = 0.22 },
+	-- Bends the wave fronts so they are never straight. `up` keeps the bend in step with the texture's repeat.
+	BEND = { height = 0.9, up = 0.393, speed = 0.35 },
 	-- How far the sheet stands off the face of its part, and the least it ever does. It lies flat on the wall, so a
 	-- wall run carries over it: the crests stay within a few tenths of a stud.
 	BASE = 0.14,
@@ -54,23 +69,29 @@ return table.freeze({
 	MOAT_SHADE = 0.12,
 
 	-- Brightness follows the swell, so light and dark bands roll across. Colours multiply the texture.
-	SHADE_TROUGH = Color3.fromRGB(40, 32, 74),
+	SHADE_TROUGH = Color3.fromRGB(150, 132, 190),
 	SHADE_CREST = Color3.fromRGB(255, 255, 255),
 	-- How strongly the shade follows each wave, in the order of WAVES.
 	SHADE_WAVES = { 1, 0.3, 0.3, 0 },
 
-	-- Studs covered by one repeat of the texture. Wider panels stretch the span, so no repeat is ever visible.
+	-- Studs covered by one repeat of the texture, and how often a second it is redrawn: a voxel look likes steps.
 	TEXTURE_SPAN = 16,
-	-- Texture repeats per second, left to right.
-	FLOW_SPEED = 0.08,
+	TEXTURE_RATE = 15,
+	TEXTURE_PIXELS = 256,
 
-	-- Fine veins float this far in front of the sheet, which gives parallax. They fade out between the two distances.
-	VEIL_GAP = 0.3,
-	VEIL_FADE = Vector2.new(28, 60),
-	VEIL_GLOW = 1.0,
+	-- The flat tones from trough to crest, the neon edge in front of each band and the few brightest cells. The red of
+	-- each also says how much it glows.
+	TONES = {
+		Color3.fromRGB(30, 8, 62),
+		Color3.fromRGB(52, 12, 104),
+		Color3.fromRGB(80, 20, 150),
+		Color3.fromRGB(112, 36, 196),
+	},
+	LINE = Color3.fromRGB(196, 118, 255),
+	SPARK = Color3.fromRGB(222, 172, 255),
 
-	EMISSIVE = Color3.fromRGB(255, 218, 230),
-	GLOW_IDLE = 1.05,
+	EMISSIVE = Color3.fromRGB(255, 225, 245),
+	GLOW_IDLE = 1.0,
 	-- Aimed at with a portal ready.
 	GLOW_LIVE = 1.8,
 	-- Aimed at where no portal fits.
@@ -87,9 +108,9 @@ return table.freeze({
 
 	-- The one thin pale line round the sheet and the small marks off its corners: thickness, how far they stand off the
 	-- part's face, how long each arm of a corner mark is and how far out it sits.
-	EDGE_LINE = 0.14,
+	EDGE_LINE = 0.11,
 	EDGE_LINE_OFFSET = 0.12,
-	EDGE_COLOR = Color3.fromRGB(190, 214, 228),
+	EDGE_COLOR = Color3.fromRGB(116, 134, 156),
 	MARK_LENGTH = 1.1,
 	MARK_GAP = 0.45,
 
@@ -118,9 +139,7 @@ return table.freeze({
 	PLAIN_RATE = 15,
 	PLAIN_DISTANCE = 150,
 
-	TEXTURE_PIXELS = 512,
-	-- Milliseconds per frame spent drawing the texture while the game loads.
-	BAKE_BUDGET = 3,
+	-- The plain look's three colours, and what the sheet's own part is painted.
 	DEEP = Color3.fromRGB(32, 6, 64),
 	BODY = Color3.fromRGB(98, 22, 146),
 	CREST = Color3.fromRGB(178, 138, 214),

@@ -15,7 +15,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
-local Bake = require(script.Bake)
+local Cells = require(script.Cells)
 local Config = require(ReplicatedStorage.Shared.Config.PortalSurface)
 local Grid = require(script.Grid)
 local Placement = require(ReplicatedStorage.Simulation.Portals.Placement)
@@ -59,7 +59,8 @@ type Slot = {
 	grid: Grid.Grid,
 	part: MeshPart,
 	look: SurfaceAppearance,
-	veil: MeshPart?,
+	-- Shown instead of `look` while aimed at: the same texture on a faster clock.
+	liveLook: SurfaceAppearance?,
 	rake: Part?,
 	rakeLight: SpotLight?,
 	panel: Panel?,
@@ -70,9 +71,11 @@ type Variants = { grids: { Grid.Grid }, panels: number }
 local BASE = CFrame.new(0, 0, Config.BASE)
 
 local folder: Folder
-local textures: Bake.Textures? = nil
--- Single-colour images for roughness, metalness and the veins' glow.
-local finish: { roughness: EditableImage, metalness: EditableImage, white: EditableImage }? = nil
+-- One moving texture for every sheet at rest and one for the sheet aimed at.
+local textures: { calm: Cells.Cells, live: Cells.Cells }? = nil
+local drawTimer = 0
+-- Single-colour images for roughness and metalness.
+local finish: { roughness: EditableImage, metalness: EditableImage }? = nil
 local plainOnly = false
 
 local panels: { [BasePart]: Panel } = {}
@@ -120,11 +123,11 @@ local function solidImage(level: number): EditableImage
 end
 
 -- Yields.
-local function sheetLook(maps: Bake.Textures): SurfaceAppearance
+local function sheetLook(cells: Cells.Cells): SurfaceAppearance
 	local surface = assert(finish, "the finish is made first")
 	local look = AssetService:CreateSurfaceAppearanceAsync({
-		ColorMap = Content.fromObject(maps.body),
-		EmissiveMask = Content.fromObject(maps.glow),
+		ColorMap = Content.fromObject(cells.image),
+		EmissiveMask = Content.fromObject(cells.image),
 		RoughnessMap = Content.fromObject(surface.roughness),
 		MetalnessMap = Content.fromObject(surface.metalness),
 	})
@@ -135,29 +138,17 @@ local function sheetLook(maps: Bake.Textures): SurfaceAppearance
 end
 
 -- Yields.
-local function newSlot(maps: Bake.Textures, panel: Panel, detailed: boolean): Slot
+local function newSlot(panel: Panel, detailed: boolean): Slot
 	local grid = Grid.new(panel.width, panel.height, if detailed then Config.NEAR_GRID else Config.FAR_GRID)
 	local part = Grid.part(grid, "Sheet")
-	local look = sheetLook(maps)
+	local maps = assert(textures, "the textures are made first")
+	local look = sheetLook(maps.calm)
 	look.Parent = part
-	local veil: MeshPart? = nil
+	local liveLook: SurfaceAppearance? = nil
 	local rake: Part? = nil
 	local rakeLight: SpotLight? = nil
 	if detailed then
-		local surface = assert(finish, "the finish is made first")
-		local front = Grid.part(grid, "Veil")
-		-- Stop just inside the light line instead of crossing it.
-		front.Size *= Vector3.new((panel.width - 0.1) / grid.width, (panel.height - 0.1) / grid.height, 1)
-		-- A soft see-through layer needs a little transparency, or the engine cuts its edges hard.
-		front.Transparency = 0.02
-		local veilLook = AssetService:CreateSurfaceAppearanceAsync({
-			ColorMap = Content.fromObject(maps.veil),
-			EmissiveMask = Content.fromObject(surface.white),
-		})
-		veilLook.AlphaMode = Enum.AlphaMode.Transparency
-		veilLook.EmissiveStrength = Config.VEIL_GLOW
-		veilLook.Parent = front
-		veil = front
+		liveLook = sheetLook(maps.live)
 
 		local home = cosmetic("Rake")
 		home.Transparency = 1
@@ -177,7 +168,7 @@ local function newSlot(maps: Bake.Textures, panel: Panel, detailed: boolean): Sl
 		grid = grid,
 		part = part,
 		look = look,
-		veil = veil,
+		liveLook = liveLook,
 		rake = rake,
 		rakeLight = rakeLight,
 		panel = nil,
@@ -194,9 +185,6 @@ local function release(slot: Slot)
 	local panel = slot.panel
 	slot.panel = nil
 	slot.part.Parent = nil
-	if slot.veil then
-		slot.veil.Parent = nil
-	end
 	if slot.rake then
 		slot.rake.Parent = nil
 	end
@@ -209,9 +197,6 @@ end
 local function destroySlot(slot: Slot)
 	release(slot)
 	slot.part:Destroy()
-	if slot.veil then
-		slot.veil:Destroy()
-	end
 	if slot.rake then
 		slot.rake:Destroy()
 	end
@@ -235,19 +220,13 @@ local function draw(slot: Slot, panel: Panel)
 		glow += (Config.GLOW_IDLE - Config.GLOW_REFUSED) * panel.aim
 	end
 	slot.look.EmissiveStrength = glow
-	local veil = slot.veil
-	if veil then
-		-- The veins would hang over a portal, so a panel with one goes without.
-		local faded = math.clamp(
-			(panel.distance - Config.VEIL_FADE.X) / (Config.VEIL_FADE.Y - Config.VEIL_FADE.X),
-			0,
-			1
-		)
-		local shown = faded < 1 and #panel.holes == 0 and not low
-		if shown then
-			veil.Transparency = 0.02 + 0.98 * faded
-		end
-		veil.Parent = if shown then panel.folder else nil
+	-- A panel with a portal keeps the calm one, so the opening stays the busiest thing on it.
+	local lively = panel.aim > 0 and #panel.holes == 0
+	local liveLook = slot.liveLook
+	if liveLook then
+		liveLook.EmissiveStrength = glow
+		liveLook.Parent = if lively then slot.part else nil
+		slot.look.Parent = if lively then nil else slot.part
 	end
 	if slot.rakeLight then
 		slot.rakeLight.Brightness = if low then 0 else Config.RAKE_BRIGHTNESS * fade * (1 + live)
@@ -256,9 +235,6 @@ end
 
 local function place(slot: Slot, panel: Panel)
 	slot.part.CFrame = panel.frame * BASE
-	if slot.veil then
-		slot.veil.CFrame = panel.frame * BASE * CFrame.new(0, 0, Config.VEIL_GAP)
-	end
 	if slot.rake then
 		slot.rake.CFrame =
 			CFrame.lookAt(panel.frame:PointToWorldSpace(Config.RAKE_OFFSET), panel.frame.Position)
@@ -303,7 +279,7 @@ local function build()
 				end
 				local far = Grid.part(variants.grids[panel.variant + 1], "FarSheet")
 				far.CFrame = panel.frame * BASE
-				sheetLook(maps).Parent = far
+				sheetLook(maps.calm).Parent = far
 				if panels[anchor] == panel then
 					panel.far = far
 					showFar(panel)
@@ -598,9 +574,8 @@ local function pickSlots(eye: Vector3)
 			end
 			if count < limit then
 				building = true
-				local maps = textures
 				task.spawn(function()
-					local ok, made = pcall(newSlot, maps, panel, isDetailed)
+					local ok, made = pcall(newSlot, panel, isDetailed)
 					building = false
 					if ok then
 						table.insert(slots, made)
@@ -713,6 +688,16 @@ local function step(dt: number)
 		return
 	end
 
+	local maps = textures
+	drawTimer += dt
+	if maps and drawTimer >= 1 / Config.TEXTURE_RATE then
+		drawTimer = 0
+		maps.calm.draw(clock)
+		if aimed and aimed.aim > 0 then
+			maps.live.draw(clock + aimed.ahead)
+		end
+	end
+
 	-- A few meshes a frame at most, in turn, so the cost does not grow with the number of panels.
 	if not low or frameCount % 2 == 0 then
 		local slot, index = nextSlot(detailTurn, true)
@@ -737,7 +722,7 @@ local function step(dt: number)
 	build()
 end
 
--- Starts every wall tagged for portals, now and later. Yields while the texture is drawn.
+-- Starts every wall tagged for portals, now and later. Yields while the meshes' images are made.
 function PortalSheets.start()
 	folder = Instance.new("Folder")
 	folder.Name = "PortalSheets"
@@ -764,11 +749,13 @@ function PortalSheets.start()
 		local try = AssetService:CreateEditableMesh()
 		assert(try, "no memory left for a portal mesh")
 		try:Destroy()
-		textures = Bake()
+		local style = assert(Config.STYLES[Config.STYLE], "no such portal sheet style")
+		textures = { calm = Cells.new(style), live = Cells.new(style) }
+		textures.calm.draw(0)
+		textures.live.draw(0)
 		finish = {
 			roughness = solidImage(Config.ROUGHNESS),
 			metalness = solidImage(Config.METALNESS),
-			white = solidImage(1),
 		}
 	end)
 	if not ok then
