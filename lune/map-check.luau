@@ -13,7 +13,7 @@ local killHeight = tonumber(fs.readFile("src/shared/Config/Maps/City.luau"):matc
 assert(killHeight, "no KillHeight in the map config")
 
 -- What a whole map holds. The plan has the north half only, and gates and wall runs are on two levels.
-local plan = serde.decode("json", fs.readFile("tools/city/scaffold_plan.json"))
+local plan = serde.decode("json", fs.readFile("tools/city/plan.json"))
 local EXPECTED = {
 	{ name = "gate panels", count = #plan.gates * 2 * 2 },
 	{ name = "shuttle panels", count = 4 },

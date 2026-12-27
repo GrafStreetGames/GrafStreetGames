@@ -42,6 +42,10 @@ return function(k: Kit.Kit)
 				b("side", math.min(q * 67, q * 70), l[1], 375, math.max(q * 67, q * 70), l[2], 398, l[3])
 			end
 			b("lobby wall", -52, l[1], 404, 52, l[2], 407, l[3])
+			-- A deep jamb on the plaza side of each door, so that the gate in front cannot see into the base.
+			for _, q in { -1, 1 } do
+				b("door jamb", math.min(q * 41, q * 44), l[1], 360, math.max(q * 41, q * 44), l[2], 372, l[3])
+			end
 		end
 		b("roof", -70, 50, 372, 70, 53, 480, EDGE)
 		b("team band", -70.4, 54, 371.6, 70.4, 57, 390, team, { material = "SmoothPlastic" })

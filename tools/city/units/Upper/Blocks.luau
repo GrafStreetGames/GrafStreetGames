@@ -750,15 +750,19 @@ return function(k: Kit.Kit)
 			({ { 112, 116, 122 }, { 140, 130, 118 }, { 96, 108, 116 } })[i % 3 + 1],
 			{ solid = false, shadow = false }
 		)
+		-- Flush where a low roof would put it into the band of a wall run or a gate.
+		local function eave(face: string, at: number): number
+			return if roof < UP + 18 and Layout.busy[face .. "/" .. at] then 0 else 1 + i % 3 * 0.25 + j
+		end
 		box(
 			"UpperBlocks",
 			"cornice",
-			x0 - 1 - i % 3 * 0.25 - j,
+			x0 - eave("-x", x0),
 			roof,
-			z0 - 1 - i % 3 * 0.25 - j,
-			x1 + 1 + i % 3 * 0.25 + j,
+			z0 - eave("-z", z0),
+			x1 + eave("+x", x1),
 			roof + 1.6,
-			z1 + 1 + i % 3 * 0.25 + j,
+			z1 + eave("+z", z1),
 			family.trim,
 			{ shadow = true }
 		)
