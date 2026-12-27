@@ -1,0 +1,763 @@
+--!strict
+-- The liquid sheet on every wall that takes a portal (tag Portals.WallTag), used or not, so a player can see where
+-- portals go. Cosmetic only: no collision, no queries, no effect on placement, travel or shots.
+--
+-- Far panels of one size share a few moving meshes, so their cost does not grow with their number. The nearest few,
+-- the one aimed at and those with portals on them get a mesh of their own, cut to the portals' ovals.
+--
+-- Needs "Allow Mesh / Image APIs" (Game Settings, Security) in a published game. Without it the plain look shows.
+
+local AssetService = game:GetService("AssetService")
+local CollectionService = game:GetService("CollectionService")
+local GuiService = game:GetService("GuiService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local Bake = require(script.Bake)
+local Config = require(ReplicatedStorage.Shared.Config.PortalSurface)
+local Grid = require(script.Grid)
+local Placement = require(ReplicatedStorage.Simulation.Portals.Placement)
+local Plain = require(script.Plain)
+local PortalRegistry = require(ReplicatedStorage.Shared.PortalRegistry)
+local Portals = require(ReplicatedStorage.Shared.Config.Portals)
+local portalState = require(ReplicatedStorage.Shared.PortalState)
+
+type Panel = {
+	anchor: BasePart,
+	wallColor: Color3,
+	-- Sheet space: right and up as seen from the front, Z out of the wall, origin on the wall's face.
+	frame: CFrame,
+	width: number,
+	height: number,
+	size: string,
+	variant: number,
+	-- Too little free space in front for a portal ever to fit.
+	blocked: boolean,
+	folder: Folder,
+	far: MeshPart?,
+	plain: Plain.Plain?,
+	holes: { Grid.Hole },
+	-- -1 refused, 0 at rest, 1 aimed at with a portal ready.
+	aim: number,
+	goal: number,
+	-- How far this panel's own clock has run ahead of the shared one.
+	ahead: number,
+	distance: number,
+	slot: Slot?,
+}
+
+type Slot = {
+	-- Detailed slots have veins and a raking light; the others only carry panels with portals.
+	detailed: boolean,
+	size: string,
+	grid: Grid.Grid,
+	part: MeshPart,
+	look: SurfaceAppearance,
+	veil: MeshPart?,
+	rake: Part?,
+	rakeLight: SpotLight?,
+	panel: Panel?,
+}
+
+type Variants = { grids: { Grid.Grid }, panels: number }
+
+local BASE = CFrame.new(0, 0, Config.BASE)
+
+local folder: Folder
+local textures: Bake.Textures? = nil
+-- Single-colour images for roughness, metalness and the veins' glow.
+local finish: { roughness: EditableImage, metalness: EditableImage, white: EditableImage }? = nil
+local plainOnly = false
+
+local panels: { [BasePart]: Panel } = {}
+local panelCount = 0
+local sizes: { [string]: Variants } = {}
+local sizeList: { Variants } = {}
+local slots: { Slot } = {}
+local spills: { { home: Part, light: PointLight } } = {}
+
+local clock = 0
+local pickTimer, aimTimer, plainTimer = math.huge, 0, 0
+local frameCount = 0
+local detailTurn, occupiedTurn, farTurn = 0, 0, 0
+local building = false
+local aimed: Panel? = nil
+
+local calm, low = false, false
+
+local PortalSheets = {}
+
+local function cosmetic(name: string, parent: Instance?): Part
+	local part = Instance.new("Part")
+	part.Name = name
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.CastShadow = false
+	part.Archivable = false
+	part.Parent = parent
+	return part
+end
+
+local function solidImage(level: number): EditableImage
+	local image = AssetService:CreateEditableImage({ Size = Vector2.new(4, 4) })
+	assert(image, "no memory left for a portal image")
+	image:DrawRectangle(
+		Vector2.zero,
+		image.Size,
+		Color3.new(level, level, level),
+		0,
+		Enum.ImageCombineType.Overwrite
+	)
+	return image
+end
+
+-- Yields.
+local function sheetLook(maps: Bake.Textures): SurfaceAppearance
+	local surface = assert(finish, "the finish is made first")
+	local look = AssetService:CreateSurfaceAppearanceAsync({
+		ColorMap = Content.fromObject(maps.body),
+		EmissiveMask = Content.fromObject(maps.glow),
+		RoughnessMap = Content.fromObject(surface.roughness),
+		MetalnessMap = Content.fromObject(surface.metalness),
+	})
+	look.AlphaMode = Enum.AlphaMode.Overlay
+	look.EmissiveTint = Config.EMISSIVE
+	look.EmissiveStrength = Config.GLOW_IDLE
+	return look
+end
+
+-- Yields.
+local function newSlot(maps: Bake.Textures, panel: Panel, detailed: boolean): Slot
+	local grid = Grid.new(panel.width, panel.height, if detailed then Config.NEAR_GRID else Config.FAR_GRID)
+	local part = Grid.part(grid, "Sheet")
+	local look = sheetLook(maps)
+	look.Parent = part
+	local veil: MeshPart? = nil
+	local rake: Part? = nil
+	local rakeLight: SpotLight? = nil
+	if detailed then
+		local surface = assert(finish, "the finish is made first")
+		local front = Grid.part(grid, "Veil")
+		-- Stop just inside the light line instead of crossing it.
+		front.Size *= Vector3.new((panel.width - 0.1) / grid.width, (panel.height - 0.1) / grid.height, 1)
+		-- A soft see-through layer needs a little transparency, or the engine cuts its edges hard.
+		front.Transparency = 0.02
+		local veilLook = AssetService:CreateSurfaceAppearanceAsync({
+			ColorMap = Content.fromObject(maps.veil),
+			EmissiveMask = Content.fromObject(surface.white),
+		})
+		veilLook.AlphaMode = Enum.AlphaMode.Transparency
+		veilLook.EmissiveStrength = Config.VEIL_GLOW
+		veilLook.Parent = front
+		veil = front
+
+		local home = cosmetic("Rake")
+		home.Transparency = 1
+		home.Size = Vector3.one * 0.2
+		local light = Instance.new("SpotLight")
+		light.Face = Enum.NormalId.Front
+		light.Color = Config.RAKE_COLOR
+		light.Range = Config.RAKE_RANGE
+		light.Angle = Config.RAKE_ANGLE
+		light.Shadows = false
+		light.Parent = home
+		rake, rakeLight = home, light
+	end
+	return {
+		detailed = detailed,
+		size = panel.size,
+		grid = grid,
+		part = part,
+		look = look,
+		veil = veil,
+		rake = rake,
+		rakeLight = rakeLight,
+		panel = nil,
+	}
+end
+
+local function showFar(panel: Panel)
+	if panel.far then
+		panel.far.Parent = if panel.slot == nil and #panel.holes == 0 then panel.folder else nil
+	end
+end
+
+local function release(slot: Slot)
+	local panel = slot.panel
+	slot.panel = nil
+	slot.part.Parent = nil
+	if slot.veil then
+		slot.veil.Parent = nil
+	end
+	if slot.rake then
+		slot.rake.Parent = nil
+	end
+	if panel then
+		panel.slot = nil
+		showFar(panel)
+	end
+end
+
+local function destroySlot(slot: Slot)
+	release(slot)
+	slot.part:Destroy()
+	if slot.veil then
+		slot.veil:Destroy()
+	end
+	if slot.rake then
+		slot.rake:Destroy()
+	end
+	slot.grid.mesh:Destroy()
+end
+
+local function draw(slot: Slot, panel: Panel)
+	local t = clock + panel.ahead
+	local live = math.max(panel.aim, 0)
+	local fade = math.clamp(1 - (panel.distance - 20) / (Config.DETAIL_DISTANCE - 20), 0, 1)
+	local relief = Config.RELIEF_FAR + (Config.RELIEF_IDLE - Config.RELIEF_FAR) * fade
+	relief += (Config.RELIEF_LIVE - Config.RELIEF_IDLE) * live
+	if calm then
+		relief *= Config.CALM_RELIEF
+	end
+	Grid.flow(slot.grid, t, relief, panel.variant, if #panel.holes > 0 then panel.holes else nil)
+	local glow = Config.GLOW_IDLE + (Config.GLOW_LIVE - Config.GLOW_IDLE) * live
+	if panel.blocked then
+		glow = Config.GLOW_REFUSED
+	elseif panel.aim < 0 then
+		glow += (Config.GLOW_IDLE - Config.GLOW_REFUSED) * panel.aim
+	end
+	slot.look.EmissiveStrength = glow
+	local veil = slot.veil
+	if veil then
+		-- The veins would hang over a portal, so a panel with one goes without.
+		local faded = math.clamp(
+			(panel.distance - Config.VEIL_FADE.X) / (Config.VEIL_FADE.Y - Config.VEIL_FADE.X),
+			0,
+			1
+		)
+		local shown = faded < 1 and #panel.holes == 0 and not low
+		if shown then
+			veil.Transparency = 0.02 + 0.98 * faded
+		end
+		veil.Parent = if shown then panel.folder else nil
+	end
+	if slot.rakeLight then
+		slot.rakeLight.Brightness = if low then 0 else Config.RAKE_BRIGHTNESS * fade * (1 + live)
+	end
+end
+
+local function claim(slot: Slot, panel: Panel)
+	release(slot)
+	slot.panel = panel
+	panel.slot = slot
+	slot.part.CFrame = panel.frame * BASE
+	if slot.veil then
+		slot.veil.CFrame = panel.frame * BASE * CFrame.new(0, 0, Config.VEIL_GAP)
+	end
+	if slot.rake then
+		slot.rake.CFrame =
+			CFrame.lookAt(panel.frame:PointToWorldSpace(Config.RAKE_OFFSET), panel.frame.Position)
+		slot.rake.Parent = panel.folder
+	end
+	draw(slot, panel)
+	slot.part.Parent = panel.folder
+	showFar(panel)
+end
+
+-- Makes what a panel is missing without stalling the frame: its size's shared meshes, then its far sheet.
+local function build()
+	local maps = textures
+	if building or not maps then
+		return
+	end
+	building = true
+	task.spawn(function()
+		local ok, problem = pcall(function()
+			for anchor, panel in panels do
+				if panel.far then
+					continue
+				end
+				local variants = sizes[panel.size]
+				if not variants then
+					variants = { grids = {}, panels = 0 }
+					for index = 1, Config.VARIANTS do
+						variants.grids[index] = Grid.new(panel.width, panel.height, Config.FAR_GRID)
+						Grid.flow(variants.grids[index], clock, Config.RELIEF_FAR, index - 1)
+					end
+					sizes[panel.size] = variants
+					table.insert(sizeList, variants)
+				end
+				local far = Grid.part(variants.grids[panel.variant + 1], "FarSheet")
+				far.CFrame = panel.frame * BASE
+				sheetLook(maps).Parent = far
+				if panels[anchor] == panel then
+					panel.far = far
+					showFar(panel)
+				else
+					far:Destroy()
+				end
+			end
+		end)
+		building = false
+		if not ok then
+			warn(`Portal sheets use the plain look for new walls: {problem}`)
+			for anchor, panel in panels do
+				if not panel.far and not panel.plain then
+					panel.plain = Plain.new(anchor, panel.frame.ZVector, panel.variant * 2.1, panel.folder)
+				end
+			end
+		end
+	end)
+end
+
+local function addPanel(anchor: Instance)
+	if not anchor:IsA("BasePart") or panels[anchor] or not anchor:IsDescendantOf(Workspace) then
+		return
+	end
+	local front = anchor:GetAttribute("Front")
+	local out: Vector3 = if typeof(front) == "Vector3" and front.Magnitude > 0.5
+		then front.Unit
+		else anchor.CFrame.LookVector
+	if math.abs(out.Y) > 0.3 then
+		return -- floors and ceilings take no portals
+	end
+	local up = (Vector3.yAxis - out * out.Y).Unit
+	local right = up:Cross(out)
+	local function extent(axis: Vector3): number
+		local at = anchor.CFrame:VectorToObjectSpace(axis)
+		return math.abs(at.X) * anchor.Size.X
+			+ math.abs(at.Y) * anchor.Size.Y
+			+ math.abs(at.Z) * anchor.Size.Z
+	end
+	local width = (anchor:GetAttribute("Width") :: number?) or extent(right)
+	local height = (anchor:GetAttribute("Height") :: number?) or extent(up)
+	if width < Portals.Size.X or height < Portals.Size.Y - Portals.FloorSnap then
+		return -- no portal fits, so nothing invites one
+	end
+	local frame = CFrame.fromMatrix(anchor.Position + out * extent(out) / 2, right, up, out)
+	local holder = Instance.new("Folder")
+	holder.Name = "PortalSheet"
+	holder.Archivable = false
+	holder.Parent = folder
+	panelCount += 1
+	local clear = anchor:GetAttribute("ClearDepth")
+	local panel: Panel = {
+		anchor = anchor,
+		wallColor = anchor.Color,
+		frame = frame,
+		width = width,
+		height = height,
+		size = `{math.round(width * 10)}x{math.round(height * 10)}`,
+		variant = (panelCount - 1) % Config.VARIANTS,
+		blocked = type(clear) == "number" and clear < Portals.Clearance,
+		folder = holder,
+		far = nil,
+		plain = nil,
+		holes = {},
+		aim = 0,
+		goal = 0,
+		ahead = 0,
+		distance = math.huge,
+		slot = nil,
+	}
+	panels[anchor] = panel
+	anchor.Color = Config.PLAIN_WALL
+
+	-- The thin light line where the sheet meets the frame.
+	local thick = Config.EDGE_LINE
+	for _, side in { -1, 1 } do
+		for _, bar in
+			{
+				{
+					at = Vector3.new(0, side * (height - thick) / 2, 0),
+					size = Vector3.new(width, thick, thick),
+				},
+				{
+					at = Vector3.new(side * (width - thick) / 2, 0, 0),
+					size = Vector3.new(thick, height, thick),
+				},
+			}
+		do
+			local edge = cosmetic("Edge")
+			edge.Material = Enum.Material.Neon
+			edge.Color = Config.EDGE_COLOR
+			edge.Size = bar.size
+			edge.CFrame = frame * CFrame.new(bar.at + Vector3.new(0, 0, Config.EDGE_LINE_OFFSET))
+			edge.Parent = holder
+		end
+	end
+	if plainOnly then
+		panel.plain = Plain.new(anchor, out, panel.variant * 2.1, holder)
+	end
+	pickTimer = math.huge
+end
+
+local function removePanel(anchor: Instance)
+	local panel = panels[anchor :: BasePart]
+	if not panel then
+		return
+	end
+	panels[panel.anchor] = nil
+	if panel.slot then
+		release(panel.slot)
+	end
+	if panel.far then
+		panel.far:Destroy()
+	end
+	panel.anchor.Color = panel.wallColor
+	panel.folder:Destroy()
+	if aimed == panel then
+		aimed = nil
+	end
+end
+
+-- Which panels have a portal on them, and where.
+local function findHoles()
+	local placed = PortalRegistry.getPlaced()
+	for _, panel in panels do
+		local count = 0
+		for _, portal in placed do
+			local at = panel.frame:PointToObjectSpace(portal.cframe.Position)
+			if
+				math.abs(at.Z) < 0.3
+				and math.abs(at.X) < panel.width / 2
+				and math.abs(at.Y) < panel.height / 2
+				and portal.cframe.LookVector:Dot(panel.frame.ZVector) > 0.99
+			then
+				count += 1
+				local hole = panel.holes[count]
+				local a, b = portal.size.X / 2 + Config.HOLE_MARGIN, portal.size.Y / 2 + Config.HOLE_MARGIN
+				if not hole or hole.x ~= at.X or hole.y ~= at.Y then
+					panel.holes[count] = { x = at.X, y = at.Y, a = a, b = b }
+					pickTimer = math.huge
+				end
+			end
+		end
+		if #panel.holes > count then
+			for index = #panel.holes, count + 1, -1 do
+				panel.holes[index] = nil
+			end
+			pickTimer = math.huge
+		end
+	end
+end
+
+-- The panel aimed at while a portal is ready: livelier when one fits there, dimmed when none does.
+local function findAim(camera: Camera)
+	if aimed then
+		aimed.goal = 0
+		aimed = nil
+	end
+	local player = Players.LocalPlayer
+	local character = player.Character
+	local root = if character then character:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
+	if not root then
+		return
+	end
+	local state = portalState(root)
+	local readyA, readyB = state:GetAttribute("PortalAReadyAt"), state:GetAttribute("PortalBReadyAt")
+	if type(readyA) ~= "number" or type(readyB) ~= "number" or math.min(readyA, readyB) > time() then
+		return
+	end
+	local characters: { Instance } = {}
+	for _, other in Players:GetPlayers() do
+		if other.Character then
+			table.insert(characters, other.Character)
+		end
+	end
+	local origin, direction = Placement.aim(camera.CFrame, root, characters)
+	if not direction then
+		return
+	end
+	local params = RaycastParams.new()
+	params.FilterDescendantsInstances = characters
+	params.RespectCanCollide = true
+	local hit = Workspace:Raycast(origin, direction * Portals.PlaceRange, params)
+	local panel = if hit then panels[hit.Instance :: BasePart] else nil
+	if not panel then
+		return
+	end
+	-- Your own portals move out of the way of your next one.
+	local others = {}
+	for _, portal in PortalRegistry.getPlaced() do
+		if portal.part:GetAttribute("OwnerId") ~= player.UserId then
+			table.insert(others, portal)
+		end
+	end
+	local fits = not panel.blocked
+		and Placement.find(origin, direction, others, characters, Portals.RequireMarkedWalls) ~= nil
+	panel.goal = if fits then 1 else -1
+	aimed = panel
+end
+
+-- Gives the meshes of their own to the panel aimed at, the nearest ones and those with portals.
+local function pickSlots(eye: Vector3)
+	local detailed: { Panel } = {}
+	for _, panel in panels do
+		local toEye = eye - panel.frame.Position
+		panel.distance = toEye.Magnitude
+		-- Never spend one on a sheet seen from behind the wall.
+		local inFront = toEye:Dot(panel.frame.ZVector) > -1
+		if inFront and (panel.distance < Config.DETAIL_DISTANCE or #panel.holes > 0 or panel == aimed) then
+			table.insert(detailed, panel)
+		end
+	end
+	local function rank(panel: Panel): number
+		return panel.distance
+			- (if panel == aimed then 1000 else 0)
+			- (if #panel.holes > 0 then 30 else 0)
+			-- Keeps two panels at the same distance from trading places every time.
+			- (if panel.slot then 4 else 0)
+	end
+	table.sort(detailed, function(a, b)
+		return rank(a) < rank(b)
+	end)
+
+	local wanted: { [Panel]: boolean } = {} -- true: detailed
+	local detailLeft = if low then 1 else Config.DETAIL_PANELS
+	local occupiedLeft = Config.OCCUPIED_PANELS
+	local order: { Panel } = {}
+	for _, panel in detailed do
+		if detailLeft > 0 and (panel.distance < Config.DETAIL_DISTANCE or panel == aimed) then
+			detailLeft -= 1
+			wanted[panel] = true
+			table.insert(order, panel)
+		elseif occupiedLeft > 0 and #panel.holes > 0 then
+			occupiedLeft -= 1
+			wanted[panel] = false
+			table.insert(order, panel)
+		end
+	end
+	for _, slot in slots do
+		if slot.panel and wanted[slot.panel] ~= slot.detailed then
+			release(slot)
+		end
+	end
+	for _, panel in order do
+		if panel.slot then
+			continue
+		end
+		local isDetailed = wanted[panel]
+		local free: Slot? = nil
+		local spare: number? = nil
+		local count = 0
+		for index, slot in slots do
+			if slot.detailed == isDetailed then
+				count += 1
+				if not slot.panel then
+					if slot.size == panel.size then
+						free = slot
+						break
+					end
+					spare = index
+				end
+			end
+		end
+		if free then
+			claim(free, panel)
+		elseif not building and textures then
+			local limit = if isDetailed then Config.DETAIL_PANELS else Config.OCCUPIED_PANELS
+			if count >= limit and spare then
+				destroySlot(table.remove(slots, spare) :: Slot)
+				count -= 1
+			end
+			if count < limit then
+				building = true
+				local maps = textures
+				task.spawn(function()
+					local ok, made = pcall(newSlot, maps, panel, isDetailed)
+					building = false
+					if ok then
+						table.insert(slots, made)
+						pickTimer = math.huge
+					else
+						warn(`A portal sheet got no mesh of its own: {made}`)
+					end
+				end)
+			end
+		end
+	end
+	for _, panel in panels do
+		showFar(panel)
+		if panel.plain then
+			panel.plain.gui.Enabled = #panel.holes == 0
+		end
+	end
+end
+
+-- Puts the few violet lights by the nearest sheets.
+local function placeSpills()
+	local near: { Panel } = {}
+	for _, panel in panels do
+		if panel.distance < Config.SPILL_DISTANCE and not panel.blocked then
+			table.insert(near, panel)
+		end
+	end
+	table.sort(near, function(a, b)
+		return a.distance < b.distance
+	end)
+	for index, spill in spills do
+		local panel = if low then nil else near[index]
+		if panel then
+			spill.home.CFrame = panel.frame * CFrame.new(Config.SPILL_OFFSET)
+		end
+		spill.light.Enabled = panel ~= nil
+	end
+end
+
+local function readSettings()
+	calm = GuiService.ReducedMotionEnabled
+	local ok, level = pcall(function()
+		return UserSettings():GetService("UserGameSettings").SavedQualityLevel
+	end)
+	low = ok and level ~= Enum.SavedQualitySetting.Automatic and level.Value <= Config.LOW_QUALITY
+end
+
+local function nextSlot(turn: number, detailed: boolean): (Slot?, number)
+	for offset = 1, #slots do
+		local index = (turn + offset - 1) % #slots + 1
+		local slot = slots[index]
+		if slot.detailed == detailed and slot.panel then
+			return slot, index
+		end
+	end
+	return nil, turn
+end
+
+local function step(dt: number)
+	local camera = Workspace.CurrentCamera
+	if not camera then
+		return
+	end
+	local speed = if calm then Config.CALM_SPEED else 1
+	clock += dt * speed
+	frameCount += 1
+	pickTimer += dt
+	aimTimer += dt
+
+	findHoles()
+	if aimTimer >= 1 / Config.AIM_RATE then
+		aimTimer = 0
+		local before = aimed
+		findAim(camera)
+		if aimed ~= before then
+			pickTimer = math.huge
+		end
+	end
+	local blend = 1 - math.exp(-dt * Config.AIM_RESPONSE)
+	for _, panel in panels do
+		if panel.aim ~= panel.goal then
+			panel.aim += (panel.goal - panel.aim) * blend
+			if math.abs(panel.aim - panel.goal) < 0.01 then
+				panel.aim = panel.goal
+			end
+		end
+		if panel.aim > 0 and not calm then
+			panel.ahead += dt * Config.LIVE_SPEED * panel.aim
+		end
+	end
+
+	if pickTimer >= 0.25 then
+		pickTimer = 0
+		readSettings()
+		pickSlots(camera.CFrame.Position)
+		placeSpills()
+	end
+
+	if plainOnly then
+		plainTimer += dt
+		if plainTimer >= 1 / Config.PLAIN_RATE then
+			plainTimer = 0
+			for _, panel in panels do
+				if panel.plain and panel.distance < Config.PLAIN_DISTANCE then
+					panel.plain.move(clock + panel.ahead)
+				end
+			end
+		end
+		return
+	end
+
+	-- A few meshes a frame at most, in turn, so the cost does not grow with the number of panels.
+	if not low or frameCount % 2 == 0 then
+		local slot, index = nextSlot(detailTurn, true)
+		detailTurn = index
+		if slot and slot.panel then
+			draw(slot, slot.panel)
+		end
+	end
+	if frameCount % 2 == 0 then
+		local slot, index = nextSlot(occupiedTurn, false)
+		occupiedTurn = index
+		if slot and slot.panel then
+			draw(slot, slot.panel)
+		end
+	elseif #sizeList > 0 then
+		farTurn = (farTurn + 1) % (#sizeList * Config.VARIANTS)
+		local variants = sizeList[farTurn // Config.VARIANTS + 1]
+		local variant = farTurn % Config.VARIANTS
+		local relief = Config.RELIEF_FAR * (if calm then Config.CALM_RELIEF else 1)
+		Grid.flow(variants.grids[variant + 1], clock, relief, variant)
+	end
+	build()
+end
+
+-- Starts every wall tagged for portals, now and later. Yields while the texture is drawn.
+function PortalSheets.start()
+	folder = Instance.new("Folder")
+	folder.Name = "PortalSheets"
+	folder.Archivable = false
+	folder.Parent = Workspace
+
+	for index = 1, Config.SPILL_PANELS do
+		local home = cosmetic("Spill", folder)
+		home.Transparency = 1
+		home.Size = Vector3.one * 0.2
+		local light = Instance.new("PointLight")
+		light.Color = Config.SPILL_COLOR
+		light.Brightness = Config.SPILL_BRIGHTNESS
+		light.Range = Config.SPILL_RANGE
+		light.Shadows = false
+		light.Enabled = false
+		light.Parent = home
+		spills[index] = { home = home, light = light }
+	end
+
+	local ok, problem = pcall(function()
+		assert(not Config.FORCE_FALLBACK, "the plain look is forced in the config")
+		-- Fails at once where the APIs are switched off, before any time is spent drawing.
+		local try = AssetService:CreateEditableMesh()
+		assert(try, "no memory left for a portal mesh")
+		try:Destroy()
+		textures = Bake()
+		finish = {
+			roughness = solidImage(Config.ROUGHNESS),
+			metalness = solidImage(Config.METALNESS),
+			white = solidImage(1),
+		}
+	end)
+	if not ok then
+		plainOnly = true
+		textures = nil
+		warn(`Portal sheets use the plain look: {problem}`)
+	end
+
+	CollectionService:GetInstanceAddedSignal(Portals.WallTag):Connect(addPanel)
+	CollectionService:GetInstanceRemovedSignal(Portals.WallTag):Connect(removePanel)
+	for _, anchor in CollectionService:GetTagged(Portals.WallTag) do
+		addPanel(anchor)
+	end
+	RunService.PreRender:Connect(function(dt)
+		debug.profilebegin("PortalSheets")
+		local began = os.clock()
+		step(dt)
+		-- Read while measuring: milliseconds spent in this frame.
+		folder:SetAttribute("Cost", (os.clock() - began) * 1000)
+		debug.profileend()
+	end)
+end
+
+return PortalSheets
