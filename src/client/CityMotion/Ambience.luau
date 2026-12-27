@@ -1,6 +1,6 @@
 --!strict
--- Slow changes of the whole place: gusts of wind (steam and clouds feel it), drifting clouds, lamps below that breathe.
-local Lighting = game:GetService("Lighting")
+-- Slow changes of the whole place: gusts of wind (steam and clouds feel it) and lamps below that breathe.
+-- The sun and the sky are CityLight's.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
@@ -54,13 +54,6 @@ function Ambience.step(step: number)
 
 	local gust = math.sin(t / set.gustSeconds * 2 * math.pi) * 0.6 + math.sin(t / 7.3) * 0.4
 	Workspace.GlobalWind = Vector3.new(set.wind * (0.7 + 0.5 * gust), 0, set.wind * 0.35 * math.sin(t / 19))
-	local clouds = Workspace.Terrain:FindFirstChildOfClass("Clouds")
-	if clouds then
-		clouds.Cover = set.cover + set.coverSwing * math.sin(t / set.cloudSeconds * 2 * math.pi)
-	end
-	-- The sun moves a few minutes to and fro, so that shadows creep.
-	Lighting.ClockTime = set.clock + set.clockSwing * math.sin(t / set.sunSeconds * 2 * math.pi)
-
 	local count = #lamps
 	for _ = 1, math.min(count, set.lampsPerUpdate) do
 		if nextLamp > count then
@@ -69,7 +62,9 @@ function Ambience.step(step: number)
 		local lamp = lamps[nextLamp]
 		if lamp.Parent then
 			local wave = math.sin(t * 2 * math.pi / set.breathSeconds + nextLamp * 2.4)
-			lamp.Brightness = bases[lamp] * (1 + set.breath * wave)
+			-- CityLight may give a lamp a new base; read it here, because it may come after the lamp did.
+			local base = lamp:GetAttribute("CityLightBrightness") :: number? or bases[lamp]
+			lamp.Brightness = base * (1 + set.breath * wave)
 		end
 		nextLamp += 1
 	end
