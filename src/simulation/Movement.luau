@@ -380,12 +380,15 @@ local function stepPlayer(player: Player, now: number, dt: number)
 
 	local wallNormal: Vector3? = nil
 	local mantleTarget: Vector3? = nil
+	local wallDistance: number? = nil
+	local relief: RaycastParams? = nil
 	local jumpPressed = bit32.btest(buttons, JUMP_BUTTON_BIT)
 		and not bit32.btest(previous.PrevButtons, JUMP_BUTTON_BIT)
 	local running = previous.State == "WallRun"
 	if not grounded and (jumpPressed or running or wish.Magnitude > config.MoveDeadzone) then
 		local runNormal = if running then previous.RunNormal else Vector3.zero
-		wallNormal, mantleTarget = Traversal.Probe(
+		relief = Traversal.ProbeParams(params.FilterDescendantsInstances)
+		wallNormal, mantleTarget, wallDistance = Traversal.Probe(
 			root,
 			rootToSole,
 			wish,
@@ -393,7 +396,8 @@ local function stepPlayer(player: Player, now: number, dt: number)
 			previous.LastWallNormal,
 			runNormal,
 			jumpPressed,
-			if running then previous.RunDir else nil
+			if running then previous.RunDir else nil,
+			relief
 		)
 	end
 
@@ -405,7 +409,32 @@ local function stepPlayer(player: Player, now: number, dt: number)
 		height = if floor then floor.Distance - rootToSole else reach
 	end
 	-- A new run wants wall ahead too, so hopping past a post does not grab it.
-	local brush = wallNormal ~= nil and not running and Traversal.Brush(root, wish, wallNormal, params)
+	local brush = wallNormal ~= nil
+		and not running
+		and Traversal.Brush(
+			root,
+			wish,
+			wallNormal,
+			params,
+			if relief and wallDistance and wallDistance > 2.25 then config.WallReliefMax else 0
+		)
+
+	-- Relief ahead, along the way the run goes: the keys, else the run so far.
+	local gaps: MovementRules.Gaps? = nil
+	if wallNormal and wallDistance and relief then
+		local h = wallNormal
+		local function along(v: Vector3): Vector3?
+			local flat = v - UP * v.Y - h * v:Dot(h)
+			return if flat.Magnitude > 0.4 then flat.Unit else nil
+		end
+		local onward = if h:Dot(previous.RunNormal) >= config.SameWallDot
+			then previous.RunDir
+			else previous.RunNormal
+		local dir = along(wish) or (if running and onward then along(onward) else nil) or along(velocity)
+		if dir then
+			gaps = Traversal.Gaps(root, rootToSole, h, dir, wallDistance, velocity.Y, relief)
+		end
+	end
 
 	local gravity = Vector3.new(0, -workspace.Gravity, 0)
 	-- Measured in Studio: GroundController with Friction=0, FrictionWeight=100 passes free tangent gravity.
@@ -420,6 +449,7 @@ local function stepPlayer(player: Player, now: number, dt: number)
 		look = readLook(player) or (if wish.Magnitude > config.MoveDeadzone then wish else nil),
 		height = height,
 		brush = brush,
+		gaps = gaps,
 		velocity = velocity,
 		wish = wish,
 		normal = normal,

@@ -39,6 +39,8 @@ export type Snapshot = {
 	GroundWishDir: Vector3?,
 	GroundTurnUntil: number?,
 }
+-- Root centre to the first surface in front of the wall, in the stretches near, mid and far ahead.
+export type Gaps = { near: number?, mid: number?, far: number? }
 export type Frame = {
 	now: number,
 	dt: number,
@@ -62,6 +64,8 @@ export type Frame = {
 	height: number?,
 	-- The surface is too short to run on, such as a post. It can still be kicked off.
 	brush: boolean?,
+	-- Relief ahead on the run wall. Nil when it cannot be measured.
+	gaps: Gaps?,
 }
 export type Result = { next: Snapshot, drive: Vector3, kick: Vector3, accel: Vector3 }
 type Config = {
@@ -134,6 +138,10 @@ type Config = {
 	read WallJumpMaxAngle: number,
 	read WallRunFall: number,
 	read WallRunPull: number,
+	read WallClear: number,
+	read WallHoverTime: number,
+	read WallHoverIn: number,
+	read WallHoverOut: number,
 	read WallRunIntent: number,
 	read WallRunLookAway: number,
 	read WallMaxUpDot: number,
@@ -332,6 +340,26 @@ local function wallKick(
 	return h * (speed * math.sin(angle)) + t * (speed * math.cos(angle)) - flat + rise
 end
 
+-- The speed wanted along the wall normal (positive is away from the wall): out fast enough to be
+-- WallClear off the relief by the time it is reached, otherwise gently back in.
+function Rules.Hover(gaps: Gaps, speed: number, c: Config): number
+	if not (gaps.near or gaps.mid or gaps.far) then
+		return 0
+	end
+	local v = -c.WallHoverIn
+	local function ask(gap: number?, start: number)
+		if gap then
+			local time_ = math.max(c.WallHoverTime, start / math.max(speed, 1))
+			v = math.max(v, (c.WallClear - gap) / time_)
+		end
+	end
+	-- Start is where each stretch begins, in studs ahead.
+	ask(gaps.near, 0)
+	ask(gaps.mid, 3)
+	ask(gaps.far, 9)
+	return math.min(v, c.WallHoverOut)
+end
+
 -- Returns the run force and, at an inner corner, the one-shot turn onto the new face.
 local function wallDrive(s: Snapshot, n: Snapshot, f: Frame, wish: Vector3, c: Config): (Vector3?, Vector3?)
 	local face = f.wallNormal
@@ -427,10 +455,14 @@ local function wallDrive(s: Snapshot, n: Snapshot, f: Frame, wish: Vector3, c: C
 	local velocity = f.velocity
 	local flat = velocity - f.up * velocity.Y
 	local turn: Vector3? = nil
+	-- Speed wanted along the normal. Without a relief reading the runner presses on the wall.
+	local function side(along_: number): number
+		return if f.gaps then Rules.Hover(f.gaps, along_, c) else -c.WallRunPull
+	end
 	if corner then
 		-- Turn before contact, so the new face neither stops the run nor bounces it back.
 		local keep = math.max(c.WallRunCornerKeep * flat.Magnitude, speed)
-		turn = dir * keep - flat - h * c.WallRunPull
+		turn = dir * keep - flat + h * side(keep)
 	elseif fresh then
 		-- The speed goes along the wall instead of being lost against it: after a kick,
 		-- and on a first contact, less of it the steeper the approach.
@@ -441,7 +473,7 @@ local function wallDrive(s: Snapshot, n: Snapshot, f: Frame, wish: Vector3, c: C
 		local want = if chain > 0
 			then math.min(c.WallRunCornerKeep * flat.Magnitude, math.max(speed, goal))
 			else math.min(keep * flat.Magnitude, c.WallRunChainMax)
-		turn = dir * math.max(0, want - speed) + h * math.max(0, -c.WallRunPull - velocity:Dot(h))
+		turn = dir * math.max(0, want - speed) + h * math.max(0, side(want) - velocity:Dot(h))
 	end
 	if turn then
 		velocity += turn
@@ -458,11 +490,11 @@ local function wallDrive(s: Snapshot, n: Snapshot, f: Frame, wish: Vector3, c: C
 	n.State = "WallRun"
 	n.Plain = false
 	n.JumpAvailable, n.CoyoteUntil, n.BufferUntil = false, -1, -1
-	-- Preserve faster approaches. A light inward force keeps the runner against the surface.
+	-- Preserve faster approaches. Along the normal the runner follows the wall and its relief.
 	local age = f.now - (n.RunUntil - c.WallRunDuration)
 	-- Spread what is left to gain over what is left of the ramp, so the speed is felt building.
 	local forward = math.clamp((goal - speed) / math.max(c.WallRunRampTime - age, f.dt), 0, c.WallRunAccel)
-	local inward = math.clamp((-c.WallRunPull - velocity:Dot(h)) / f.dt, -c.WallRunAccel, c.WallRunAccel)
+	local inward = math.clamp((side(speed) - velocity:Dot(h)) / f.dt, -c.WallRunAccel, c.WallRunAccel)
 	local vy = f.velocity.Y
 	local lift = c.WallRunLift * climb(chain, c)
 	local g = c.WallRunGravity

@@ -92,6 +92,17 @@ return table.freeze({
 	WallChainFade = 0.15,
 	WallChainFloor = 0,
 	WallRunPull = 1.5,
+	-- The run keeps the root centre this far off the outermost relief on the wall (frames, ribs,
+	-- ledges), up to WallReliefMax deep. Deeper is an obstacle.
+	WallClear = 1.4,
+	WallReliefMax = 3.2,
+	-- How far the wall being run on may be: deepest relief, the clearance and a margin.
+	WallHoldDistance = 4.95,
+	WallHoverTime = 0.08,
+	WallHoverIn = 3,
+	WallHoverOut = 12,
+	-- Openings in the wall up to this long are run across.
+	WallGapBridge = 5,
 	WallRunIntent = 0.4,
 	-- Mid run, turning the view this far off the wall keeps the run, so a kick can be aimed.
 	WallRunLookAway = 0.97,
