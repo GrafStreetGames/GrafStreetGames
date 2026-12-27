@@ -8,9 +8,9 @@ local Kit = require("../../kit")
 type Rgb = { number }
 type Tone = { glass: Rgb, post: Rgb, band: Rgb }
 
-local PALE: Tone = { glass = { 70, 104, 132 }, post = { 126, 136, 152 }, band = { 204, 200, 192 } }
-local CHARCOAL: Tone = { glass = { 62, 74, 96 }, post = { 84, 92, 110 }, band = { 160, 162, 170 } }
-local BOARD, PLANT = { 20, 22, 30 }, { 96, 102, 116 }
+local PALE: Tone = { glass = { 30, 40, 52 }, post = { 58, 60, 68 }, band = { 70, 72, 80 } }
+local CHARCOAL: Tone = { glass = { 28, 36, 48 }, post = { 44, 46, 54 }, band = { 56, 58, 66 } }
+local BOARD, PLANT = { 20, 22, 30 }, { 62, 66, 74 }
 local LIT = { { 224, 174, 104 }, { 184, 140, 92 }, { 146, 122, 98 } }
 
 -- One mark per building: simple voxel patterns of our own.

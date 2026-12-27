@@ -7,8 +7,10 @@ local Kit = require("../../kit")
 local Layout = require("../../layout")
 local Marks = require("./marks")
 local Palette = require("../../palette")
+local Signs = require("./signs")
 
-local WHITE = { 232, 235, 236 }
+local WHITE = { 62, 66, 74 }
+local CAPGREY = { 46, 50, 58 }
 
 return function(k: Kit.Kit, t: Layout.Tower)
 	local c = Palette.towers.ORVANE
@@ -24,26 +26,38 @@ return function(k: Kit.Kit, t: Layout.Tower)
 	local shaft = Family.shaftRect(t)
 	-- Steps back twice, on different sides, so that the outline is not one box from any view.
 	Family.stack(k, t, shaft, {
-		{ top = 164, inset = { 0, 0, 0, 0 }, slot = true },
-		{ top = 228, inset = { 5, 0, 5, 0 }, slot = true },
-		{ top = 282, inset = { 7, 7, 7, 7 } },
-	}, c.glow, 1, "+z")
+		{ top = 200, inset = { 0, 0, 0, 0 }, slot = true },
+		{ top = 290, inset = { 5, 0, 5, 0 }, slot = true },
+		{ top = 356, inset = { 7, 7, 7, 7 } },
+	}, c.glow, 1, "-x")
 	local top = Family.inset(shaft, { 7, 7, 7, 7 })
-	block("ORVANE", "cap edge", centre, 40, 282.4, 285, WHITE, FAR)
-	block("ORVANE", "cap", centre, 30, 285, 294, c.trim, FAR)
-	local y = 291
+	block("ORVANE", "cap edge", centre, 40, 356.4, 359, WHITE, FAR)
+	block("ORVANE", "cap", centre, 30, 359, 367, CAPGREY, FAR)
+	local y = 351
 
-	-- The name high up on all four sides, the mark above it.
+	-- A lit edge under the cap, and the one picture sign, towards the south for the north tower.
 	for _, side in { "+x", "-x", "+z", "-z" } do
-		local frame = Common.face(k, top, side)
-		Family.name(k, frame, t.name, 248, 46, 0.6, c.glow, true)
-		Common.emblem(k, frame * k.CF.new(0, 0, 0.6), 264, 1.6, MARK, c.glow)
+		local frame, half = Common.face(k, top, side)
+		Common.put(k, frame)(
+			"Marks",
+			"crown line",
+			-half + 4,
+			half - 4,
+			353.8,
+			354.6,
+			0.3,
+			0.6,
+			c.glow,
+			Common.FAR_LINE
+		)
 	end
+	local lower = Family.inset(shaft, { 5, 0, 5, 0 })
+	Signs.build(k, (Common.face(k, lower, "+z")), t.name, 0, 214)
 
-	block("ORVANE", "mast foot", centre, 8, y + 15, y + 22, c.trim, FAR)
-	block("ORVANE", "mast", centre, 3, y + 22, 356, WHITE, Common.FAR_METAL)
-	for _, at in { 346, 351 } do
-		block("ORVANE", "mast ring", centre, 6, at, at + 0.8, c.trim, Common.FAR_METAL)
+	block("ORVANE", "mast foot", centre, 8, y + 15, y + 22, CAPGREY, FAR)
+	block("ORVANE", "mast", centre, 3, y + 22, 406, WHITE, Common.FAR_METAL)
+	for _, at in { 396, 401 } do
+		block("ORVANE", "mast ring", centre, 6, at, at + 0.8, CAPGREY, Common.FAR_METAL)
 	end
 	local beacon = k.mover(
 		"Orvane beacon",
@@ -51,9 +65,9 @@ return function(k: Kit.Kit, t: Layout.Tower)
 		{ { "pulse", Seconds = 2.4, Dim = 0.25 } },
 		{ range = 1600, far = true }
 	)
-	block(beacon, "beacon", centre, 4.4, 356, 359, c.glow, Common.LINE)
+	block(beacon, "beacon", centre, 4.4, 406, 409, c.glow, Common.LINE)
 
-	local pivot = CF.new(cx, 336, cz)
+	local pivot = CF.new(cx, 386, cz)
 	local tilted = pivot * CF.Angles(rad(15), 0, 0)
 	local halo = k.mover("Orvane ring", pivot, { { "spin", Seconds = 36 } }, Common.SEEN)
 	for i = 0, 23 do
@@ -65,7 +79,7 @@ return function(k: Kit.Kit, t: Layout.Tower)
 		k.part(halo, "ring", { 4.5, high, 10.4 }, cf, WHITE, Common.STONE)
 		k.part(halo, "ring light", { 0.6, 1.6, 9 }, cf * CF.new(2.5, 0, 0), c.glow, Common.LINE)
 		if i % 4 == 1 then
-			k.part(halo, "ring stay", { 34, 0.8, 0.8 }, cf * CF.new(-19, 0, 0), c.trim, Common.METAL)
+			k.part(halo, "ring stay", { 34, 0.8, 0.8 }, cf * CF.new(-19, 0, 0), CAPGREY, Common.METAL)
 		end
 	end
 	block(beacon, "crown glow", centre, 5.6, y + 22.2, y + 24, c.glow, Common.LINE)

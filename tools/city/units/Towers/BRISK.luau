@@ -7,11 +7,12 @@ local Kit = require("../../kit")
 local Layout = require("../../layout")
 local Marks = require("./marks")
 local Palette = require("../../palette")
+local Signs = require("./signs")
 local Tech = require("../../tech")
-local STONE2 = { 180, 158, 124 }
-local CAP = { 238, 228, 206 }
-local TIMBER = { 142, 98, 60 }
-local SAIL = { 255, 250, 232 }
+local STONE2 = { 58, 60, 62 }
+local CAP = { 72, 74, 76 }
+local TIMBER = { 70, 56, 44 }
+local SAIL = { 104, 112, 104 }
 
 return function(k: Kit.Kit, t: Layout.Tower)
 	local c = table.clone(Palette.towers.BRISK)
@@ -23,22 +24,22 @@ return function(k: Kit.Kit, t: Layout.Tower)
 	Family.build(k, t, c.glow, MARK)
 	local core = Family.shaftRect(t)
 	Family.stack(k, t, core, {
-		{ top = 174, inset = { 0, 0, 0, 0 }, slot = true },
-		{ top = 198, inset = { 0, 6, 0, 6 }, slot = true },
-		{ top = 226, inset = { 5, 8, 5, 8 } },
+		{ top = 210, inset = { 0, 0, 0, 0 }, slot = true },
+		{ top = 262, inset = { 0, 6, 0, 6 }, slot = true },
+		{ top = 300, inset = { 5, 8, 5, 8 } },
 	}, c.glow, 5, "+z")
 	for n, x in { -49, 49 } do
 		Tech.roof(k, cx + x - 6, Family.ROOF, cz - 30, cx + x + 6, cz + 28, n)
 	end
 
 	-- Water falling from one roof to the next, with a basin that catches it.
-	for index, fall in { { core, "+x", 96, 141, -14 }, { core, "-x", 96, 169, 12 } } do
+	for index, fall in { { core, "+x", 108, 177, -14 }, { core, "-x", 108, 205, 12 } } do
 		local frame = Common.face(k, fall[1] :: any, fall[2] :: string)
 		local low, top, u = fall[3] :: number, fall[4] :: number, fall[5] :: number
 		local put = Common.put(k, frame)
 		put("Water", "spout", u - 7, u + 7, top, top + 1.6, -1, 3, CAP, Common.STONE)
 		for _, e in { -6.6, 5.6 } do
-			put("Water", "channel", u + e, u + e + 1, low, top, 0.2, 2.2, STONE2, Common.STONE)
+			put("Water", "channel", u + e, u + e + 1, low, top, -0.2, 2.2, STONE2, Common.STONE)
 		end
 		put("Water", "basin", u - 8, u + 8, low - 5, low - 0.6, 0.2, 6, CAP, Common.STONE)
 		put("Water", "basin water", u - 7, u + 7, low - 0.6, low, 0.8, 5.4, { 120, 196, 204 }, {
@@ -84,9 +85,9 @@ return function(k: Kit.Kit, t: Layout.Tower)
 		})
 	end
 	-- Five sails of slats on the top roof. The wind runs along them from one to the next.
-	k.box("BRISK", "sail deck", cx - 19, 226.6, cz - 20, cx + 26, 231, cz + 14, TIMBER, FAR)
-	k.box("BRISK", "sail hub", cx + 1, 231, cz - 7, cx + 9, 240, cz + 1, CAP, FAR)
-	local hub = CF.new(cx + 5, 231, cz - 3)
+	k.box("BRISK", "sail deck", cx - 19, 300.6, cz - 20, cx + 26, 305, cz + 14, TIMBER, FAR)
+	k.box("BRISK", "sail hub", cx + 1, 305, cz - 7, cx + 9, 314, cz + 1, CAP, FAR)
+	local hub = CF.new(cx + 5, 305, cz - 3)
 	for i = 0, 4 do
 		local high = 36 + i * 4.5
 		local foot = hub * CF.Angles(0, rad(i * 72 + 18), 0) * CF.new(0, 0, 6)
@@ -112,11 +113,22 @@ return function(k: Kit.Kit, t: Layout.Tower)
 		end
 		k.part(sail, "sail tip", { 2.4, 2.4, 2.4 }, foot * CF.new(0, high + 1, 0), c.glow, Common.LINE)
 	end
-	-- The name high up on all four sides, the mark above it.
+	-- A lit edge under the roof, and the one picture sign, towards the north for the south tower.
 	local top = Family.inset(core, { 5, 8, 5, 8 })
 	for _, side in { "+x", "-x", "+z", "-z" } do
-		local frame = Common.face(k, top, side)
-		Family.name(k, frame, t.name, 205, 44, 0.6, c.glow, true)
-		Common.emblem(k, frame * k.CF.new(0, 0, 0.6), 218, 1.2, MARK, c.glow)
+		local frame, half = Common.face(k, top, side)
+		Common.put(k, frame)(
+			"Marks",
+			"crown line",
+			-half + 4,
+			half - 4,
+			297.8,
+			298.6,
+			0.3,
+			0.6,
+			c.glow,
+			Common.FAR_LINE
+		)
 	end
+	Signs.build(k, (Common.face(k, core, "-z")), t.name, 0, 140)
 end
