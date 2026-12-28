@@ -4,6 +4,7 @@
 local Kit = require("../../kit")
 local Layout = require("../../layout")
 local Shared = require("./shared")
+local Smooth = require("../../smooth")
 
 return function(k: Kit.Kit)
 	local cos, sin, rad = math.cos, math.sin, math.rad
@@ -33,6 +34,10 @@ return function(k: Kit.Kit)
 	-- The streets and courts. Warm is the rule; each side of the map has one second colour.
 	for i, spot in Shared.lamps() do
 		local x, y, z = spot.x, spot.y, spot.z
+		-- On a smooth front a lamp hangs above the height that players run at.
+		if Smooth.at(x, z) then
+			y = math.max(y, Smooth.RUN + 2.5)
+		end
 		local h = hash(x, z)
 		local colour = if h < 0.67 then WARM else COLD
 		local warm = colour == WARM
@@ -124,7 +129,7 @@ return function(k: Kit.Kit)
 	do
 		local best: Shared.Bay?, at, least = nil, 0, 40 * 40
 		for _, run in long do
-			if run.flush then
+			if run.flush or Smooth.front(run) then
 				continue
 			end
 			local n = Layout.WAY[run.face]
@@ -180,7 +185,7 @@ return function(k: Kit.Kit)
 		if tubes >= 10 then
 			break
 		end
-		if bay.flush or bay.tower or index % 7 ~= 3 or bay.wide < 9 then
+		if bay.flush or bay.tower or index % 7 ~= 3 or bay.wide < 9 or Smooth.front(bay) then
 			continue
 		end
 		local signed = false

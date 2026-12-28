@@ -7,6 +7,7 @@ local Layout = require("../../layout")
 local Lib = require("./Lib")
 local Rooms = require("../Shops/Rooms")
 local Shop = require("./Shop")
+local Smooth = require("../../smooth")
 local Tech = require("../../tech")
 
 type Rgb = Lib.Rgb
@@ -564,7 +565,7 @@ return function(k: Kit.Kit)
 		-- The band over the shops, then one floor band per storey.
 		-- It stands out a little, but is flush on a face with a wall run or a gate.
 		local function lip(face: string, at: number): number
-			return if Layout.busy[face .. "/" .. at] then 0 else 0.3
+			return if Layout.busy[face .. "/" .. at] or Smooth.face(face, at) then 0 else 0.3
 		end
 		box(
 			"UpperBlocks",
@@ -604,7 +605,10 @@ return function(k: Kit.Kit)
 		for n, c in { { x0, z0 }, { x1, z0 }, { x0, z1 }, { x1, z1 } } do
 			local s = corner(b, index)
 			local sx, sz = if c[1] == x0 then 1 else -1, if c[2] == z0 then 1 else -1
-			local cx0, cz0 = c[1] - sx * (0.55 + j), c[2] - sz * (0.55 + j)
+			-- On a smooth side the pillar lies a hair inside the wall.
+			local outX = if Smooth.face(if sx > 0 then "-x" else "+x", c[1]) then -0.02 else 0.55 + j
+			local outZ = if Smooth.face(if sz > 0 then "-z" else "+z", c[2]) then -0.02 else 0.55 + j
+			local cx0, cz0 = c[1] - sx * outX, c[2] - sz * outZ
 			local cx1, cz1 = c[1] + sx * s, c[2] + sz * s
 			local x2, x3, z2, z3 =
 				math.min(cx0, cx1), math.max(cx0, cx1), math.min(cz0, cz1), math.max(cz0, cz1)
@@ -621,6 +625,7 @@ return function(k: Kit.Kit)
 			local length = f.to - f.from
 			local bays = math.max(1, math.floor(length / family.pier + 0.5))
 			local bay = length / bays
+			local smooth = Smooth.face(f.name, f.at)
 			-- Piers and, on some bays, a deeper frame: two calm bays for each busy one.
 			for p = 1, bays - 1 do
 				local a = f.from + p * bay
@@ -635,7 +640,7 @@ return function(k: Kit.Kit)
 						UP + ground + 0.4,
 						roof - 0.1 - j,
 						-0.8,
-						0.45,
+						if smooth then -0.035 else 0.45,
 						if b.look == "warm" then wall else family.trim,
 						{ shadow = not remote }
 					)
@@ -655,7 +660,7 @@ return function(k: Kit.Kit)
 						sy + 0.02 + n * 0.011,
 						sy + 0.42 + n * 0.011,
 						-0.5,
-						0.24 + j / 9,
+						if smooth then -0.07 else 0.24 + j / 9,
 						if b.look == "glass" then { 206, 214, 218 } else family.trim,
 						Lib.DECOR
 					)
@@ -761,7 +766,12 @@ return function(k: Kit.Kit)
 							c,
 							{ material = "SmoothPlastic", solid = false, shadow = false }
 						)
-					elseif b.look == "warm" and s % 2 == 1 and p % 3 == 1 then
+					elseif
+						b.look == "warm"
+						and s % 2 == 1
+						and p % 3 == 1
+						and not (smooth and sy < UP + Smooth.RUN)
+					then
 						-- A balcony with an air unit, a washing line or a small screen.
 						if
 							f.box(
@@ -910,7 +920,7 @@ return function(k: Kit.Kit)
 								)
 							end
 						end
-					elseif b.look == "pale" and roll > 0.9 then
+					elseif b.look == "pale" and roll > 0.9 and not (smooth and sy < UP + Smooth.RUN) then
 						f.box(
 							"UpperBlocks",
 							"sun shade",
@@ -928,7 +938,8 @@ return function(k: Kit.Kit)
 			end
 			-- Services climb one bay of every third face: pipes with junction boxes.
 			if
-				(i + n) % 3 == 0
+				not smooth
+				and (i + n) % 3 == 0
 				and b.look ~= "warm"
 				and b.name ~= "Office south"
 				and b.name ~= "Exchange"
@@ -991,7 +1002,7 @@ return function(k: Kit.Kit)
 							UP - 0.11,
 							UP + 5.3 + j,
 							-0.3,
-							0.22 + j / 9,
+							if smooth then -0.05 else 0.22 + j / 9,
 							PLINTH,
 							Lib.DECOR
 						)

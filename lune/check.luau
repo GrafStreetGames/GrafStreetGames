@@ -29,6 +29,7 @@ local STEPS = {
 	{ "wall relief rules", "lune", { "run", "test-relief" } },
 	{ "destruction map contract", "lune", { "run", "destruction-check" } },
 	{ "destruction contract tests", "lune", { "run", "test-destruction-check" } },
+	{ "simulation services", "lune", { "run", "test-services" } },
 	{ "signs and rails", "lune", { "run", "test-signs" } },
 	{ "falling tower", "lune", { "run", "test-tower" } },
 	{ "build", "rojo", { "build", "--output", "build/check.rbxl" } },
