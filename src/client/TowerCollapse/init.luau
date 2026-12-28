@@ -26,8 +26,13 @@ type Piece = {
 	light: PointLight?,
 	bit: boolean,
 }
-type Shard =
-	{ pieces: { Piece }, offset: CFrame, track: TowerPlayback.Track?, settled: boolean, cut: boolean }
+type Shard = {
+	pieces: { Piece },
+	offset: CFrame,
+	root: Part, -- the copies are welded to it, so one move carries the whole shard
+	track: TowerPlayback.Track?,
+	settled: boolean,
+}
 type Band = { data: TowerModel.Band, strike: number, shards: { Shard }, struck: boolean }
 
 local TowerCollapse = {}
@@ -51,12 +56,18 @@ function TowerCollapse.start(tower: Model)
 		local band: Band = { data = data, strike = strike, shards = {}, struck = false }
 		for _, shard in data.shards do
 			local text = recording.shards[shard.name]
+			local root = Instance.new("Part")
+			root.Anchored, root.CanCollide, root.CanQuery, root.CanTouch = true, false, false, false
+			root.Transparency = 1
+			root.Size = Vector3.one
+			root.CFrame = base * shard.offset
+			root.Parent = copies
 			local entry: Shard = {
+				root = root,
 				pieces = {},
 				offset = shard.offset,
 				track = if text then TowerPlayback.decode(text, strike) else nil,
 				settled = false,
-				cut = false,
 			}
 			for _, part in shard.model:GetDescendants() do
 				if not part:IsA("BasePart") then
@@ -66,6 +77,13 @@ function TowerCollapse.start(tower: Model)
 				copy.CanCollide = false
 				copy.CanQuery = false
 				copy.CanTouch = false
+				copy.Anchored = false
+				copy.Massless = true
+				-- unseen until the fall, so nothing has to be parented at the drop
+				copy.LocalTransparencyModifier = 1
+				local weld = Instance.new("WeldConstraint")
+				weld.Part0, weld.Part1 = root, copy
+				weld.Parent = copy
 				-- only the big pieces cast: the heap stays light underneath and costs less
 				if part.Size.X * part.Size.Y * part.Size.Z < 120 then
 					copy.CastShadow = false
@@ -123,6 +141,17 @@ function TowerCollapse.start(tower: Model)
 			table.insert(band.shards, entry)
 		end
 		table.insert(bands, band)
+	end
+
+	copies.Parent = workspace
+	local function show(shown: boolean)
+		for _, band in bands do
+			for _, shard in band.shards do
+				for _, piece in shard.pieces do
+					piece.copy.LocalTransparencyModifier = if shown then 0 else 1
+				end
+			end
+		end
 	end
 
 	-- What this client changed, to put back on a rebuild.
@@ -209,7 +238,7 @@ function TowerCollapse.start(tower: Model)
 	local clock, crushed = 0, false
 
 	local function rebuild()
-		copies.Parent = nil
+		show(false)
 		for i = #undo, 1, -1 do
 			undo[i]()
 		end
@@ -219,9 +248,10 @@ function TowerCollapse.start(tower: Model)
 		shock.clear()
 		for _, band in bands do
 			band.struck = false
+			local base = CFrame.new(band.data.fall.x, band.data.fall.y, band.data.z)
 			for _, shard in band.shards do
 				shard.settled = false
-				shard.cut = false
+				shard.root.CFrame = base * shard.offset
 				for _, piece in shard.pieces do
 					if piece.dark == nil and not SIGN[piece.original.Name] then
 						piece.caked = if band.data.fall.side == "W"
@@ -262,21 +292,15 @@ function TowerCollapse.start(tower: Model)
 				if struck and shard.settled then
 					continue
 				end
-				local first = struck and not shard.cut
-				if first then
-					shard.cut = true
-				end
 				local track = shard.track
-				local from: CFrame? = nil
+				table.insert(parts, shard.root)
 				if struck and track then
-					from = TowerPlayback.at(track, recording.step, clock) * shard.offset:Inverse()
+					table.insert(poses, TowerPlayback.at(track, recording.step, clock))
 					shard.settled = clock > track.start + recording.step * #track.poses
+				else
+					table.insert(poses, bandCFrame * shard.offset)
 				end
 				for _, piece in shard.pieces do
-					if not (struck and (piece.bit or not shard.track)) then
-						table.insert(parts, piece.copy)
-						table.insert(poses, (from or bandCFrame) * piece.offset)
-					end
 					local caked = piece.caked
 					if caked and clock >= caked then
 						piece.caked = nil
@@ -328,7 +352,7 @@ function TowerCollapse.start(tower: Model)
 					end
 				end
 			end
-			copies.Parent = workspace
+			show(true)
 		end
 		if not fallAt then
 			return
