@@ -315,8 +315,11 @@ function Street.head(k: any, lot: any, which: number): number
 	}
 	for _, band in bands do
 		local y0, y1, tone = band[1] :: number, band[2] :: number, band[3] :: Wall.Colour
-		-- The slanted face looks along the end, not to a street.
-		tone = Wall.sided(s * frame.RightVector.X < -0.3, tone)
+		-- The slanted face looks between its street and the end: dark if either of those is in the sun.
+		tone = Wall.sided(
+			s * frame.RightVector.X < -0.3 or (if out > 0 then -1 else 1) * frame.LookVector.X < -0.3,
+			tone
+		)
 		local at =
 			CF.fromMatrix(V.new(x + s * h.w / 2, (y0 + y1) / 2, (lot.r0 + lot.r1) / 2), ry:Cross(rz), ry, rz)
 		Frame.wedge(k, frame, `{lot.id}/{i}`, "end wall", V.new(y1 - y0, h.w, depth), at, tone.rgb, {
