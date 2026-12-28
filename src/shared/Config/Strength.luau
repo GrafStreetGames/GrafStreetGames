@@ -34,6 +34,18 @@ local Strength = {
 		reinforcedReach = 6,
 	},
 
+	-- What an RPG's blast does: one breach, in one wall it can see. Its direct hit adds no wear to a wall.
+	rocket = {
+		weakRadius = 5,
+		weakReach = 5,
+		normalRadius = 3, -- the ragged edge
+		normalReach = 4,
+		reinforcedPoints = 600,
+		reinforcedReach = 6,
+		-- Aimed low on a flat wall, it also clears a doorway down to the wall's foot
+		door = { width = 4, height = 6, aim = 7, maxThickness = 4 },
+	},
+
 	-- Whole storeys falling, per match
 	limits = {
 		notBefore = 180, -- seconds after the round starts
