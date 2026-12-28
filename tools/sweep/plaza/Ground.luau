@@ -39,7 +39,8 @@ local function bands(k: any)
 			local frame = Frame.at(nil, (i + 0.5) * 5)
 			local w = Frame.chord(band.to, 5) / 2
 			local name = if asphalt then "street" else "paving"
-			Frame.put(k, frame, "ground")(name, -w, 25, r0, w, 28, band.to, band.rgb, {
+			-- A hair above the ceilings of the under layer, which end at 25.
+			Frame.put(k, frame, "ground")(name, -w, 25.06, r0, w, 28, band.to, band.rgb, {
 				material = if asphalt then "Asphalt" else "Concrete",
 			})
 			if asphalt then
@@ -109,7 +110,7 @@ local function wells(k: any)
 		local frame = CF.lookAt(foot, foot - way)
 		Frame.stair(k, frame, "wells", 28, way.Magnitude, 14, FLOOR)
 		local put = Frame.put(k, frame, "wells")
-		put("under floor", -9, -2, -14, 9, 0, 2, BODY)
+		put("under floor", -9, -2, -14, 9, -0.05, 2, BODY)
 		for _, side in { -1, 1 } do
 			put("parapet", side * 7, 28, 0, side * 8.2, 31, way.Magnitude - 12, BODY)
 			put("coping", side * 7, 31, 0, side * 8.2, 31.4, way.Magnitude - 12, COPING)

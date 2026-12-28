@@ -19,5 +19,8 @@ return {
 		x = { -40, -20, 0, 20, 40 },
 		z = { -618, -606, -594 },
 		floor = 28,
+		-- The doorways out of the pad room: each pad faces the one nearest to it.
+		doors = { -34, 0, 34 },
+		doorZ = -583,
 	},
 }
