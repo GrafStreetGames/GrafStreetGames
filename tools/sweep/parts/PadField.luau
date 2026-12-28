@@ -10,6 +10,7 @@ local MARGIN = 3 -- plain wall round the pad
 local TRIM = 0.7 -- the frame's width, at the field's outer edge
 local DEEP, PROUD = 3, 9 -- the cut reaches this far behind and before the wall's front plane
 local SLIVER = 0.06
+local KERB = 0.45 -- a pad at street level keeps the ground: the cut starts over the paving
 
 local PadField = {}
 
@@ -31,7 +32,7 @@ local function fields(pad: any): { any }
 			frame = CF.fromMatrix((from + to) / 2 + up * pad.high / 2, right, up, front),
 			x0 = -left,
 			x1 = rightEnd,
-			y0 = -pad.high / 2 - MARGIN,
+			y0 = -pad.high / 2 + if pad.on == "under" then KERB else -MARGIN,
 			y1 = pad.high / 2 + MARGIN,
 			first = i == 1,
 			last = i == n,
@@ -99,6 +100,30 @@ local function cut(part: any, f: any): number
 end
 
 -- A shop's sign hung just under a field goes whole, with its letters, and so does a canopy in front of or beside it.
+-- A neon sign with any part in the field goes whole: one with parts missing would stay dark for good after a round.
+local function unsign(model: any, f: any)
+	local gone = {}
+	for _, item in model:GetDescendants() do
+		if not item:HasTag("SignCircuit") then
+			continue
+		end
+		for _, part in item:GetDescendants() do
+			if not part:IsA("BasePart") then
+				continue
+			end
+			local m = f.frame:PointToObjectSpace(part.CFrame.Position)
+			local half = part.Size.Magnitude / 2
+			if m.X > f.x0 and m.X < f.x1 and m.Y > f.y0 and m.Y < f.y1 and m.Z + half > 0 and m.Z < PROUD then
+				table.insert(gone, item)
+				break
+			end
+		end
+	end
+	for _, item in gone do
+		item:Destroy()
+	end
+end
+
 local function unhang(model: any, f: any)
 	local parts, signs = {}, {}
 	for _, part in model:GetDescendants() do
@@ -152,6 +177,7 @@ function PadField.clear(k: any, model: any, pads: { any })
 			continue
 		end
 		for _, f in fields(pad) do
+			unsign(model, f)
 			unhang(model, f)
 			local removed = 0
 			local colours: { [string]: { any } } = {}
