@@ -25,6 +25,12 @@ The rifts have a parapet 3 studs high, lit on top, on every edge of the under la
 - **Ways between levels:** stairs in wells, stairs to the gallery and plaza, two long flights through the open gap, the tunnel ramps, the court openings, open panes in the glass roof and the rifts.
 - **Towers:** four dark monoliths on the plaza's edge, 360 to 410 studs high, with deep fins and closed wall. Each is told apart by its crown (two slants, ring and mast, crane, sails), its colour of light and one picture sign with its name, facing the plaza side. TESSUM carries whole amber window bands towards the plaza. Heights are visual only; `top` in `tools/city/plan.json` is the old value.
 
+## Tower lifts
+
+One lift in each tower, on the face towards the middle of the map. Stops: a hall under the tower (a mouth in its foot, next to the shaft), street, hall (third floor), terrace, an open gallery 14 under the roof, and the roof (ORVANE 356, TESSUM 340, KALLUM 334, BRISK 300). Call it at a door (T, D-pad right, or tap); the two buttons in the car go up to the roof or down. Two stairs also join gallery and roof, and a roof parapet gives cover with two open lookouts on two sides. The car is glazed on two sides: shots pass the glass both ways, bodies do not (collision group `LiftGlass`; shot rays use `Shots`). Built by `tools/city/units/Lifts`, which cuts the shafts out of what the other pieces built; numbers in `src/shared/Config/Lifts.luau`, motion in `src/shared/LiftMotion.luau` and `src/simulation/Lifts.luau`.
+
+Not done yet: a player outside a car sees its riders slightly behind it while it moves, and hit rewind does not follow the car; grenades and deployables treat the car as ordinary floor; a round reset does not send the cars back.
+
 ## Under-layer streets
 
 `tools/city/units/Under/Streets.luau` makes the old streets dense. Sign gantries cross them (every 42 studs on the long streets at x = ±240, every 84 elsewhere), hung signs are 14 studs or higher, and balconies, cooling boxes, awnings, pipes, windows (about 3 in 10 lit) and cables are on the walls above about 13.5. Lower down there is only flat paint, frames and joints, at most 0.2 studs deep. The signs are living signs (`panel` kind of `tools/city/parts/LiveSigns.luau`): a bullet puts one out; players and portals pass. The west half is built and turned by 180 degrees. None of the facade or gantry parts collides or can be queried. `settle.luau` then moves any new part whose face would flicker against another.

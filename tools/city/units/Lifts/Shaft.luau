@@ -100,6 +100,11 @@ return function(k: Kit.Kit)
 	end
 
 	local moving = k.unit.Parent
+	-- Neon this large blooms white in the dark.
+	local function dim(c: { number }): { number }
+		return { c[1] * 0.55, c[2] * 0.55, c[3] * 0.55 }
+	end
+
 	for _, t in Layout.towers do
 		local set = (Config.towers :: any)[t.name]
 		local stops = Config.stops(t.name)
@@ -170,7 +175,7 @@ return function(k: Kit.Kit)
 			)
 		end
 		local function glow(name, x0, y0, z0, x1, y1, z1, rgb)
-			local made = box(name, x0, y0, z0, x1, y1, z1, rgb or accent, "Neon", false)
+			local made = box(name, x0, y0, z0, x1, y1, z1, dim(rgb or accent), "Neon", false)
 			made.CastShadow = false
 			return made
 		end
@@ -368,7 +373,7 @@ return function(k: Kit.Kit)
 				mx + h - 0.8,
 				y + 8.7,
 				cz + e * (h - 0.25),
-				accent,
+				dim(accent),
 				"Neon",
 				false
 			)
@@ -378,13 +383,13 @@ return function(k: Kit.Kit)
 			local u = b[2] :: number
 			local button = car(
 				"lift button",
-				mx + u - 0.6,
-				y + 3,
+				mx + u - 0.35,
+				y + 3.2,
 				cz - h + 0.3,
-				mx + u + 0.6,
-				y + 4.2,
+				mx + u + 0.35,
+				y + 3.9,
 				cz - h + 0.6,
-				accent,
+				dim(accent),
 				"Neon",
 				false
 			)
