@@ -24,6 +24,7 @@ Glow.tubes = {
 
 Glow.thin = 0.15 -- a tube
 Glow.wide = 0.22 -- a tube seen from far: high up, or very long
+Glow.far = 0.45 -- the outline of a tower, seen from across the map
 local PLATE = 1.6 -- a part wider than this is a face, not a line
 local PRINT = 72 -- the brightest channel of dim print
 local FILL = 120 -- goods and furniture painted with Neon
@@ -207,7 +208,7 @@ function Glow.apply(p: any, unit: string, piece: string)
 		paint(p, capped(rgb, FILL))
 	elseif class == "tower pane" then
 		-- One in seven is a lit room; the rest is glass.
-		if pick(p) == 3 and long < 9 then
+		if pick(p) < 2 and long < 9 then
 			paint(p, { 108, 88, 66 })
 			class = "window"
 		else
@@ -238,7 +239,13 @@ function Glow.apply(p: any, unit: string, piece: string)
 		slim(p, Glow.thin)
 	else
 		local lies = name == "pad line" or name == "light line"
-		slim(p, if y > 50 or long > 20 then Glow.wide else Glow.thin, if lies then 0.19 else nil, lies)
+		local far = unit == "Towers" and y > 60
+		slim(
+			p,
+			if far then Glow.far elseif y > 50 or long > 20 then Glow.wide else Glow.thin,
+			if lies then 0.19 else nil,
+			lies
+		)
 		local tone = hueName(rgb)
 		local pale = Glow.tubes[tone]
 		-- Room strips light a room, they are no sign: warm and calm.

@@ -389,7 +389,12 @@ for _, item in model:GetDescendants() do
 		table.sort(s)
 		local hue, saturation = item.Color:ToHSV()
 		local top = math.max(item.Color.R, item.Color.G, item.Color.B) * 255
-		if THIN[class] and s[2] > THIN[class] then
+		-- A tower's outline is seen from across the map and may be wider.
+		local most = THIN[class]
+		if most and class == "tube" and item.CFrame.Position.Y > 60 then
+			most = 0.5
+		end
+		if most and s[2] > most then
 			fault = `thick {class} {s[2]}`
 		elseif DIM[class] and top > DIM[class] then
 			fault = `bright {class} {top}`
