@@ -48,7 +48,8 @@ into nothing.
 
 ## Lifts
 
-`tools/sweep/parts/Lift.luau` places a working lift in a building turned by any angle. No team calls it yet.
+`tools/sweep/parts/Lift.luau` places a working lift in a building turned by any angle. The six ring halls' cores, the four avenue halls (V1, S3)
+and the point halls C (and its twin) call it.
 
 ```luau
 Lift.put(k, frame, {
