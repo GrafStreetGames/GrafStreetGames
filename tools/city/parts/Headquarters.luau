@@ -84,7 +84,7 @@ Headquarters.styles = {
 		wood = { 128, 86, 56 },
 		accent = { 226, 160, 60 },
 		light = { 255, 206, 148 },
-		bright = 1.4,
+		bright = 1.2,
 		ceiling = { 150, 102, 68 },
 		ceilingMaterial = "WoodPlanks",
 		wallMaterial = "Slate",
@@ -938,7 +938,7 @@ function Headquarters.lobby(k: Kit.Kit, frame: any, options: Options): Room
 
 		-- Lamps: high ones over the front, which light the street too, low ones under the gallery.
 		for i, x in { -hw / 2, hw / 2 } do
-			t.lamp(x, height - 1, 12, 5, 56, 1.1, i == 1, 4)
+			t.lamp(x, height - 1, 18, 5, 56, 0.9, i == 1, 4)
 			t.lamp(x, height - 1, balcony - 8, 5, 48, 0.9, false, 4)
 		end
 		t.lamp(0, STOREY - 1, coreFront - 4.5, 3, 26, 1)
