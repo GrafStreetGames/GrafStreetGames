@@ -8,9 +8,9 @@ local STOREY, CLEAR, STOREYS = 14, 11, 3
 
 -- name = { Mat, Color, Material }
 local LOOKS: { [string]: { any } } = {
-	steel = { "steel", { 58, 62, 72 }, "Metal" },
-	armour = { "concrete", { 118, 110, 102 }, "Concrete" }, -- the faces of reinforced pieces
-	bare = { "steel", { 142, 146, 156 }, "Metal" }, -- inside them: what shows when the faces are gone
+	steel = { "steel", { 86, 138, 156 }, "Metal" }, -- a mid tone, unlike the dark frame and the pale walls
+	armour = { "concrete", { 72, 104, 120 }, "Concrete" }, -- the faces of reinforced pieces
+	bare = { "steel", { 188, 190, 196 }, "Metal" }, -- inside them: what shows when the faces are gone
 	wall = { "concrete", { 204, 196, 180 }, "Concrete" },
 	floor = { "concrete", { 128, 126, 124 }, "Concrete" },
 	pale = { "cladding", { 234, 226, 208 }, "SmoothPlastic" },
@@ -263,6 +263,13 @@ function Strongblock.build(options: { id: string, origin: any, objective: boolea
 			box(ring, origin, "frame", { x, deck, 5, x + 5, top, 39 })
 		end
 		box(ring, origin, "frame", { 16, deck, 16, 28, top, 28 })
+		if storey == 1 then
+			-- The landing under the upper stair and the two beams under the control room's reinforced floor:
+			-- on the frame, so no pillar or floor bay takes them away.
+			box(ring, origin, "frame", { 24, deck, 8, 39, top, 14 })
+			box(ring, origin, "frame", { 28, deck, 16, 39, top, 18 })
+			box(ring, origin, "frame", { 28, deck, 26, 39, top, 28 })
+		end
 
 		for i, b in BAYS do
 			local under = { `p{storey}{b[5]}`, `p{storey}{b[6]}`, `c{storey}{b[7]}` }
@@ -276,6 +283,11 @@ function Strongblock.build(options: { id: string, origin: any, objective: boolea
 				floor(38, 5, 39, 16)
 				floor(30, 5, 38, 8)
 				floor(30, 14, 38, 16)
+			elseif storey == 1 and i == 2 then
+				-- Round the landing of the upper stair.
+				floor(22, 5, 39, 8)
+				floor(22, 14, 39, 16)
+				floor(22, 8, 24, 14)
 			elseif storey == 1 and i == 5 then
 				-- The way into the control room from below: a 6 x 8 hatch.
 				floor(5, 16, 8, 28)
@@ -284,11 +296,9 @@ function Strongblock.build(options: { id: string, origin: any, objective: boolea
 				floor(8, 26, 14, 28)
 			elseif storey == 1 and i == 6 then
 				-- Round the reinforced floor of the control room.
-				floor(28, 16, 29, 28)
-				floor(37, 16, 39, 28)
-				floor(29, 16, 37, 18)
-				floor(29, 26, 37, 28)
-				local plate = piece(model, "v1", "slab", 1, under, "reinforced")
+				floor(28, 18, 29, 26)
+				floor(37, 18, 39, 26)
+				local plate = piece(model, "v1", "slab", 1, { "r1" }, "reinforced")
 				panel(plate, origin, { 29, deck, 18 }, { 37, top, 26 }, 2, 1)
 			else
 				floor(b[1], b[2], b[3], b[4])
@@ -330,17 +340,18 @@ function Strongblock.build(options: { id: string, origin: any, objective: boolea
 
 	-- Two chunky stairs of seven 2-high steps, each up into a hatch: into the control room and on to the top.
 	local function stair(id: string, storey: number, under: string, step: (number) -> { number })
-		local made = piece(model, id, "stair", storey, { under })
+		-- Reinforced, so that the way up is not shot away for next to nothing.
+		local made = piece(model, id, "stair", storey, { under }, "reinforced")
 		local y = 1 + (storey - 1) * STOREY
 		for k = 1, 7 do
 			local at = step(k)
-			box(made, origin, "floor", { at[1], y, at[2], at[3], y + 2 * k, at[4] })
+			box(made, origin, "steel", { at[1], y, at[2], at[3], y + 2 * k, at[4] })
 		end
 	end
 	stair("t1", 1, "f", function(k)
 		return { 8, 10 + 2 * k, 14, 12 + 2 * k }
 	end)
-	stair("t2", 2, "b12", function(k)
+	stair("t2", 2, "r1", function(k)
 		return { 22 + 2 * k, 8, 24 + 2 * k, 14 }
 	end)
 
