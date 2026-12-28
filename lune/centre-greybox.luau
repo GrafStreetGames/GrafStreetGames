@@ -78,7 +78,14 @@ for half = 1, 2 do
 	for _, a in SWEEP.arcs do
 		if not a.c then
 			ring += 1
-			arc(a, half, `PlazaRing{ring}`)
+			local given = a
+			-- Fix on the sketch's data: the avenue ran into the inner end of this building (its mouth on the plaza
+			-- was closed). Shorter segments and no end wedge leave 25 studs or more.
+			if math.abs(a.a0 + 68) < 0.1 then
+				given = table.clone(a)
+				given.step, given.head1 = 6.75, nil
+			end
+			arc(given, half, `PlazaRing{ring}`)
 		end
 	end
 end
