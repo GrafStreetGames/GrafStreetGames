@@ -221,6 +221,8 @@ local function build(playerGui: PlayerGui, root: BasePart)
 		hit = (weaponAttribute(root, "CombatHitCount") :: number?) or 0,
 		hitUntil = 0,
 		hitDuration = 0,
+		headshot = false,
+		kill = false,
 		reticleFade = 0,
 		hurt = (weaponAttribute(root, "CombatHurtCount") :: number?) or 0,
 		hurtUntil = 0,
@@ -308,12 +310,6 @@ local function updateStatus(ui: View, weapon: Weapon, now: number)
 	end
 end
 
-local function positionMark(frame: Frame, radius: number)
-	local angle = math.rad(frame.Rotation)
-	frame.Position =
-		UDim2.fromOffset(math.round(math.cos(angle) * radius), math.round(math.sin(angle) * radius))
-end
-
 local function fadeMark(arm: Frame, amount: number)
 	arm.BackgroundTransparency = amount
 	local outline = arm:FindFirstChildOfClass("UIStroke")
@@ -334,11 +330,17 @@ local function updateAim(ui: View, camera: Camera, weapon: Weapon, dt: number)
 	local ads = weaponAttribute(ui.root, "CombatADS")
 	local bloom = (weaponAttribute(ui.root, "CombatBloom") :: number?) or 0
 	local spread = (if ads then weapon.adsSpread else weapon.spread)
-		+ bloom
 		+ Accuracy.movement(ui.root.AssemblyLinearVelocity, ads == true)
 	local focal = camera.ViewportSize.Y / (2 * math.tan(math.rad(camera.FieldOfView / 2)))
-	local radius = math.clamp(focal * math.tan(math.rad(spread)), if ads then 6 else 10, 65)
-		+ math.min(20, focal * math.tan(math.rad(ui.kick)))
+	-- Add bloom outside the minimum gap so even a tight sight shows recovery.
+	-- Ease the extra emphasis out with simulated bloom, without a second timer.
+	local growth = focal * math.tan(math.rad(bloom))
+	local pulse = math.min(20, focal * math.tan(math.rad(ui.kick)))
+	if weapon.automatic or weapon.burst > 1 then
+		pulse = math.min(pulse, growth)
+	end
+	local base = math.max(if ads then 6 else 10, focal * math.tan(math.rad(spread)))
+	local radius = math.min(65, base + growth + growth * bloom / Combat.Bloom.limit) + pulse
 	local busy = ((weaponAttribute(ui.root, "CombatReloadUntil") :: number?) or 0) > 0
 		or ((weaponAttribute(ui.root, "CombatEquipUntil") :: number?) or 0) > 0
 	-- Use the same interpolation as the camera, including when lowering or reversing aim.
@@ -388,12 +390,45 @@ local function updateAim(ui: View, camera: Camera, weapon: Weapon, dt: number)
 	end
 end
 
+local function updateMarker(ui: View, age: number, active: boolean)
+	local duration = if ui.kill then 0.32 elseif ui.headshot then 0.23 else 0.16
+	local punch = math.exp(-age * 38)
+	for i, arm in ui.hits do
+		arm.Visible = active and age < duration
+		if not arm.Visible then
+			continue
+		end
+		-- Reuse four strokes for a closing diamond, rising chevrons or a split X.
+		local x = if i % 2 == 0 then 1 else -1
+		local y = if i > 2 then 1 else -1
+		if ui.kill then
+			local gap = math.round(6 + 6 * punch)
+			arm.Position = UDim2.fromOffset(x * gap, y * gap)
+			arm.Rotation = -45 * x * y
+			arm.Size = UDim2.fromOffset(16, 3)
+		elseif ui.headshot then
+			arm.Position = UDim2.fromOffset(x * 5, -18 + y * 4 + math.round(4 * punch))
+			arm.Rotation = 32 * x
+			arm.Size = UDim2.fromOffset(12, 3)
+		else
+			local gap = math.round(8 + 5 * punch)
+			arm.Position = UDim2.fromOffset(x * gap, y * gap)
+			arm.Rotation = 45 * x * y
+			arm.Size = UDim2.fromOffset(9, 2)
+		end
+		arm.BackgroundColor3 = ui.result.TextColor3
+		fadeMark(arm, math.clamp(2 * age / duration - 1, 0, 1))
+	end
+end
+
 local function updateFeedback(ui: View, camera: Camera, now: number)
 	local root = ui.root
 	local hit = (weaponAttribute(root, "CombatHitCount") :: number?) or 0
 	if hit > ui.hit then
 		local head = weaponAttribute(root, "CombatHeadshot")
 		local kill = weaponAttribute(root, "CombatKill")
+		ui.headshot = head == true
+		ui.kill = kill == true
 		local damage = math.round((weaponAttribute(root, "CombatHitDamage") :: number?) or 0)
 		ui.hitDuration = if kill then 0.85 else 0.4
 		ui.hitUntil = now + ui.hitDuration
@@ -412,14 +447,7 @@ local function updateFeedback(ui: View, camera: Camera, now: number)
 	ui.result.TextStrokeTransparency = math.max(0.45, ui.result.TextTransparency)
 	local age = ui.hitDuration - left
 	ui.result.Position = UDim2.fromOffset(0, 38 + 6 * math.exp(-age * 22))
-	for _, arm in ui.hits do
-		arm.Visible = left > 0 and age < 0.24
-		if arm.Visible then
-			arm.BackgroundColor3 = ui.result.TextColor3
-			positionMark(arm, 11 + 10 * math.exp(-age * 31))
-			fadeMark(arm, math.clamp((age - 0.12) / 0.12, 0, 1))
-		end
-	end
+	updateMarker(ui, age, left > 0)
 
 	local hurt = (weaponAttribute(root, "CombatHurtCount") :: number?) or 0
 	if hurt ~= ui.hurt then
