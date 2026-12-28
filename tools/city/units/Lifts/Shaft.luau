@@ -209,6 +209,9 @@ return function(k: Kit.Kit)
 			local face = CF.lookAt(at, at + out)
 			local wide = tall * 0.6
 			local step = wide + tall * 0.3
+			-- The tube is as thin against its letter at every size. The small ones are seen close, so they glow less.
+			local thick = math.max(tall * 0.057, 0.05)
+			local colour = if tall < 2.8 then dim(accent) else accent
 			local long = 3 * step + wide
 			k.part(
 				"Lifts",
@@ -226,12 +229,12 @@ return function(k: Kit.Kit)
 						"Lifts",
 						"lift letter",
 						{
-							math.abs(stroke[3] - stroke[1]) * tall + 0.16,
-							math.abs(stroke[4] - stroke[2]) * tall + 0.16,
+							math.abs(stroke[3] - stroke[1]) * tall + thick,
+							math.abs(stroke[4] - stroke[2]) * tall + thick,
 							0.16,
 						},
 						face * CF.new(-u, v, -0.02),
-						accent,
+						colour,
 						{
 							material = "Neon",
 							solid = false,
@@ -363,19 +366,22 @@ return function(k: Kit.Kit)
 						leaf:SetAttribute("Doorway", doorway)
 					end
 				end
-				-- The frame: thick and pale, lined with one thin tube.
+				-- The frame: thick and pale, lined with one thin tube. The sides and the top of the tube meet at the corners,
+				-- and it glows low enough to keep its colour.
 				local out = x - into * 0.7
+				local thin, inner = 0.07, D + 0.1
+				local high = y + H9 + 0.02 + thin
 				for _, e in { -1, 1 } do
 					box("lift jamb", x, y, cz + e * D, out, y + H9, cz + e * (D + 0.9), FRAME, "Metal", false)
 					tube(
 						"lift door light",
 						out,
 						y,
-						cz + e * (D + 0.1),
-						out - into * 0.14,
-						y + H9,
-						cz + e * (D + 0.24),
-						accent
+						cz + e * inner,
+						out - into * thin,
+						high,
+						cz + e * (inner + thin),
+						dim(accent)
 					):SetAttribute("LiftFrame", stop.index)
 				end
 				box(
@@ -393,12 +399,12 @@ return function(k: Kit.Kit)
 				tube(
 					"lift door light",
 					out,
-					y + H9 + 0.02,
-					cz - D,
-					out - into * 0.14,
-					y + H9 + 0.16,
-					cz + D,
-					accent
+					high - thin,
+					cz - inner,
+					out - into * thin,
+					high,
+					cz + inner,
+					dim(accent)
 				):SetAttribute("LiftFrame", stop.index)
 				local facing = if into < 0 then "Right" else "Left"
 				-- The call panel beside the door, off the way in: a large square button and what the car is doing.
@@ -584,20 +590,24 @@ return function(k: Kit.Kit)
 				"Glass"
 			)
 			pane.Transparency, pane.CastShadow, pane.CollisionGroup = 0.75, false, Config.group
+		end
+		-- Where the car is, over each of its two open sides: clear of the way out and of what is aimed at through the
+		-- glass.
+		for _, e in { -1, 1 } do
 			local show = car(
 				"lift display",
-				mx - 2,
-				y + 5.4,
-				cz + e * (h - 0.45),
-				mx + 2,
-				y + 6.4,
-				cz + e * (h - 0.3),
+				mx + e * (h - 0.35),
+				y + Config.height - 1.1,
+				cz - 2,
+				mx + e * (h - 0.2),
+				y + Config.height - 0.1,
+				cz + 2,
 				DARK,
 				"SmoothPlastic",
 				false
 			)
 			show:SetAttribute("LiftDisplay", 0)
-			show:SetAttribute("Face", if e > 0 then "Front" else "Back")
+			show:SetAttribute("Face", if e > 0 then "Left" else "Right")
 		end
 		-- The car's two controls have no place of their own: each client shows them in front of its own eyes.
 		for _, b in { "up", "down" } do
