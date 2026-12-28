@@ -21,6 +21,8 @@ local lost = { W = 0, E = 0 }
 local damage: { [Player]: number } = {}
 local undo: { () -> () } = {}
 local solid: { [string]: boolean } = {}
+local solids: { [string]: { TowerModel.Solid } } = {}
+local ramped = false
 local heap: Folder? = nil
 local clock, crushed = 0, false
 local killed = 0
@@ -45,7 +47,7 @@ function TowerCollapse.Drop()
 	if not model or model:GetAttribute("FallAt") then
 		return
 	end
-	clock, crushed, killed = 0, false, 0
+	clock, crushed, killed, ramped = 0, false, 0, false
 	model:SetAttribute("FallAt", time())
 	model:SetAttribute("TowerState", "Falling")
 	for _, band in bands do
@@ -167,18 +169,23 @@ local function settle()
 			if solid[shard.name] or not track or shard.size.Y == 0 then
 				continue
 			end
-			if clock < track.start + step * (#track.poses - 1) or made >= 20 then
+			if clock < track.start + step * (#track.poses - 1) or made >= 40 then
 				continue
 			end
 			solid[shard.name] = true
-			made += 1
-			local part = Instance.new("Part")
-			part.Name = shard.name
-			part.Anchored = true
-			part.Transparency = 1
-			part.Size = shard.size
-			part.CFrame = track.poses[#track.poses]
-			part.Parent = folder
+			local rest = track.poses[#track.poses]
+			for _, piece in solids[shard.name] do
+				made += 1
+				local part = Instance.new("Part")
+				part.Name = shard.name
+				part.Anchored = true
+				part.CanTouch = false
+				part.CastShadow = false
+				part.Transparency = 1
+				part.Size = piece.size
+				part.CFrame = rest * piece.at
+				part.Parent = folder
+			end
 		end
 	end
 end
@@ -186,6 +193,11 @@ end
 function TowerCollapse.Start(model: Model)
 	tower = model
 	bands = TowerModel.read(model)
+	for _, band in bands do
+		for _, shard in band.shards do
+			solids[shard.name] = TowerModel.solids(Config, band, shard)
+		end
+	end
 	local module = ReplicatedStorage.Shared.Destruction:FindFirstChild("TowerRecording")
 	if module then
 		local recording = require(module) :: any
@@ -226,6 +238,16 @@ function TowerCollapse.Start(model: Model)
 				open(part)
 			end
 			for _, part in if stump then stump:GetDescendants() else {} do
+				if part:IsA("BasePart") then
+					set(part, "CanCollide", true)
+					set(part, "CanQuery", true)
+				end
+			end
+		end
+		if clock >= Config.west[1].strike and not ramped then
+			ramped = true
+			local ramp = model:FindFirstChild("Ramp")
+			for _, part in if ramp then ramp:GetDescendants() else {} do
 				if part:IsA("BasePart") then
 					set(part, "CanCollide", true)
 					set(part, "CanQuery", true)

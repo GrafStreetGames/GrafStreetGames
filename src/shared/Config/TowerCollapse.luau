@@ -50,12 +50,25 @@ return {
 
 	crushAt = 5.0, -- the storeys between stumpTop and bandFoot go
 
-	-- Shards: cells of one band, up and along. Long faces and end faces give wall slabs, the middle floor slabs
-	wallCells = { 2, 3 },
-	endCells = { 2, 1 },
-	floorCells = { 3, 2 },
-	cellJitter = 4,
-	solidVolume = 9, -- cubic studs; smaller bits go into the dust
+	-- Chunks of one band, up and along (long faces, end faces, floors). Each is a cluster of `voxel`-sized cells,
+	-- so its edges are stepped. Bands up to `brokenBands` break finest; the top ones keep some big pieces.
+	wallChunks = { 3, 5 },
+	wallChunksHigh = { 2, 3 },
+	endChunks = { 2, 2 },
+	floorChunks = { 3, 1 },
+	brokenBands = 2,
+	voxel = 10,
+	cellJitter = 3,
+	-- Tears follow a jagged line: how far a strip of the cut sits above or below the band edge, along and across
+	tearStrip = 12,
+	tearAlong = { -7, 5, -2, 9, -8, 3, 7 },
+	tearAcross = { -5, 4, -3 },
+
+	-- Kept clear while the shards settle, both running along Z: a way through at street level and a ramp over
+	ground = 28, -- the upper street the heap lies on
+	lane = { x = -40, half = 9, high = 16 },
+	ramp = { x = 8, half = 8, height = 13, reach = 46, top = 10 }, -- `top` is half the flat's length
+	solidVolume = 22, -- cubic studs; smaller bits go into the dust
 	seed = 41,
 
 	-- Shatter recording. A shard is simulated at this share of its box: close to 1, so what is seen is what is solid
@@ -64,6 +77,8 @@ return {
 	-- Small rubble thrown where a band strikes (client only, not solid)
 	rubblePerBand = 26,
 	rubbleAtCrush = 40, -- thrown from the crushed storeys, so they do not just vanish
+	rubbleAtTear = 16, -- slabs, columns and strips trailing from each tear
+	rubbleAtFoot = 170, -- medium and small chunks round the foot and in the gaps of the heap
 	rubbleGravity = 90,
 
 	recordStep = 0.15,
@@ -92,4 +107,5 @@ return {
 	-- Dust
 	dustSpriteSize = 34,
 	dustClearAt = 15,
+	lampLights = 10, -- broken lamps that still give light while they fall
 }
