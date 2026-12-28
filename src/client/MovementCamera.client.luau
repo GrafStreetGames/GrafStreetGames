@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Motion = require(script.Parent.Combat.Motion)
+local Traversal = require(ReplicatedStorage.Simulation.Traversal)
 local config = require(ReplicatedStorage.Shared.Config.MovementConfig)
 local feel = require(ReplicatedStorage.Shared.Config.WallRunEffects)
 local weaponAttribute = require(script.Parent.Combat.WeaponAttributes)
@@ -68,6 +69,8 @@ end
 
 local bank = 0
 local bankRate = 0
+-- How far the eye is held out from the run wall, when lag has let it get too close.
+local push = 0
 local dipAt = -math.huge
 local dipState: string? = nil
 
@@ -93,7 +96,7 @@ end
 
 local function restoreCamera()
 	removeBank()
-	bank, bankRate = 0, 0
+	bank, bankRate, push = 0, 0, 0
 	dipAt, dipState = -math.huge, nil
 	local camera = trackedCamera
 	if camera then
@@ -258,9 +261,24 @@ local function updateCamera(dt: number)
 	else
 		bank, bankRate = Motion.follow(bank, bankRate, targetBank, config.WallBankEase, dt)
 	end
-	if math.abs(bank) > 0.0001 and camera.CameraType == Enum.CameraType.Custom then
+	-- Normally nothing: the run itself stays clear of the wall.
+	local out = Vector3.zero
+	local wanted = 0
+	local normal = root:GetAttribute("MoveRunNormal")
+	if state == "WallRun" and typeof(normal) == "Vector3" and normal.Magnitude > 0.5 then
+		out = normal.Unit
+		local eye = camera.CFrame.Position
+		local hit =
+			Traversal.Surface(eye + out * 0.5, -out * 1.1, { localPlayer.Character :: Instance, camera })
+		wanted = if hit then math.clamp(1.1 - hit.Distance, 0, 0.5) else 0
+	end
+	push += (wanted - push) * (1 - math.exp(-12 * dt))
+	if push < 0.001 or out == Vector3.zero then
+		push = 0
+	end
+	if (math.abs(bank) > 0.0001 or push > 0) and camera.CameraType == Enum.CameraType.Custom then
 		unbanked = camera.CFrame
-		camera.CFrame = camera.CFrame * CFrame.Angles(0, 0, bank)
+		camera.CFrame = camera.CFrame * CFrame.Angles(0, 0, bank) + out * push
 		applied = camera.CFrame
 	end
 

@@ -63,6 +63,7 @@ Two voxel fish with long soft fins swim over the plaza, at the height of the tow
 | Tag | On | Attributes |
 |---|---|---|
 | `PortalSurface` | One flat part per gate panel (12 gates on two levels) and under each of 4 shuttles. Gate panels also carry `PortalWall`, the tag the portal code reads | `Front` (unit vector out of the face), `Width`, `Height`, `ClearDepth` (free studs in front, measured at bake, at most 60), `Pair`, `Moving` |
+| `WallRelief` | Non-solid parts a wall run has to ride clear of, see below | none |
 | `WallRun` | One flat, invisible marker flush on each run face, 12 high, from 1 above its floor. It does not collide and cannot be queried | `Front` (unit vector out of the wall), `Level` (`under` or `upper`) |
 
 - `Pair`: 1 to 12 are the gate numbers; a gate's upper and under panel share one, and the sign over it shows the way to the other. 13 and 14 are the two shuttle routes. What a pair *means* is for the portals lane: nothing here assumes it limits where portals go.
@@ -164,7 +165,17 @@ These are nominal values from the configured speeds on straight, level paths, no
 - A wall jump carries about 11.7 studs before falling back to its start height, not counting speed kept from the run or air steering. The wall-run faces have no facing wall within 20 studs, and some none within 40, so **chaining wall runs between two walls probably needs the jetpack or a layout change**. Not tried in play.
 - One wall run covers about 66 studs at the configured run speed. A run entered faster than 44 keeps its speed and goes further. The runs of 82 to 148 are longer than 66.
 
-**Wall running and the tags.** The merged movement code does not read `WallRun`: it runs on any solid upright surface, so on these routes it runs on the building behind the marker. The tag marks the routes the map intends. The invisible map walls are solid too, so they can be run on from the roofs at the edge of the map.
+**Wall running and the tags.** The movement code does not read `WallRun`: it runs on any solid upright surface, so on these routes it runs on the building behind the marker. The tag marks the routes the map intends. The invisible map walls are solid too, so they can be run on from the roofs at the edge of the map.
+
+**Relief on walls.** Frames, ribs, ledges and signs stay non-solid, and a wall run rides clear of them. `tools/city/relief.luau` (run at the end of the bake) tags `WallRelief` on every still, visible, non-solid part sticking 0.2 to 3.2 out of a wall face at least 8 wide, at a height a runner reaches, and puts an invisible tagged box over what each moving piece sweeps. `src/server/WallRelief.server.luau` makes the tagged parts readable to rays of the `WallProbe` collision group. A part that rays could not hit before stays out of reach of shots, portals and floor probes; a living sign keeps its group, so bullets still break it.
+
+- The runner's middle stays `WallClear` (1.4) off the outermost relief, reading 40 studs ahead, and crosses openings up to `WallGapBridge` (5) long. Sideways it moves gently. Trim needing 1.1 studs or less of movement never moves the run faster than 4 studs/s (the camera brushes past what is left). Only something deeper, closer than 12 studs and out of reach of the gentle easing moves it faster, at most 18 studs/s. A new run is not caught in front of something that cannot be cleared in time (a 3 deep frame within about 9 studs) when the wall is clear again behind it: it catches once past. A rib, frame side or post no deeper than relief never ends a run or refuses one; what sticks out further is a face of its own. Where no relief is read the run keeps `WallRunClearance` off the solid face.
+- The side of a frame that sticks out no further than 3.2 is not an inner corner.
+- Living signs keep within 3.2 of their wall.
+- What is deeper than 3.2 and does not collide (beams, fins, awnings, banners and shop fittings) is tagged `WallDeep`. The run goes through it, and `src/client/WallRunLens.client.luau` hides the piece on that player's screen while the camera or the gun would be inside it, in any movement state (walking, sliding and jumping too). It tests the camera and the bounds of every drawn gun and arm part, keeps a piece hidden for 0.2 s after it was last in the way, and never hides anything solid. The gun tucks back and stays out of walls and their trim outside a run as well. It does the same for the parts of hung signs, which stand off every wall and carry no tag.
+- On a marked run face, relief deeper than 1 fails `map-check`.
+- **Limits for relief on run faces:** marked faces at most 1 out; any wall a runner passes out of doors at most 3.2 (`Relief.max`) unless it is solid. A thing that hangs on a wall, is deeper than that, is not level with the wall beside it and sits at run height (3 to 12 over a floor) fails `map-check`: pull it in or make it solid. Painted panels, lintels and shutters level with the wall beside them do not count; turned pieces are not judged.
+- Relief or deep trim that is not tagged fails `map-check`. After changing walls, bake again.
 
 ## Known issues
 

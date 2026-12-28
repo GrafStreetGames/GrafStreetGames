@@ -100,6 +100,29 @@ return table.freeze({
 	WallChainFade = 0.15,
 	WallChainFloor = 0,
 	WallRunPull = 1.5,
+	-- The run keeps the root centre this far off the outermost relief on the wall (frames, ribs,
+	-- ledges), up to WallReliefMax deep. Deeper is an obstacle.
+	WallClear = 1.4,
+	WallReliefMax = 3.2,
+	-- How far the wall being run on may be: deepest relief, the clearance and a margin.
+	WallHoldDistance = 4.95,
+	WallHoverTime = 0.08,
+	WallHoverIn = 3,
+	WallHoverOut = 12,
+	-- Something standing out closer than WallHoverNear studs ahead may be dodged faster than that.
+	-- The body reaches it WallHoverLead studs early, and sideways speed otherwise changes this fast.
+	WallHoverUrgent = 18,
+	-- Trim this shallow (studs to move out) is only ever stepped round this softly.
+	WallHoverShallow = 1.1,
+	WallHoverSoft = 4,
+	WallHoverNear = 12,
+	WallHoverLead = 1,
+	WallHoverEase = 60,
+	WallHoverBrake = 500,
+	-- Openings in the wall up to this long are run across.
+	WallGapBridge = 5,
+	-- A run also holds on a face found this far under the root.
+	WallRunLowHold = 1,
 	WallRunIntent = 0.4,
 	-- Mid run, turning the view this far off the wall keeps the run, so a kick can be aimed.
 	WallRunLookAway = 0.97,

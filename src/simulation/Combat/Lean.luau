@@ -22,7 +22,9 @@ function Lean.step(
 	ads: boolean,
 	left: boolean,
 	right: boolean,
-	dt: number
+	dt: number,
+	-- On a wall run, finds the relief a lean must stop at.
+	surface: ((Vector3, Vector3) -> RaycastResult?)?
 ): number
 	if not ads then
 		return 0
@@ -52,6 +54,10 @@ function Lean.step(
 	local center = workspace:Raycast(origin, sweep, params)
 	if center then
 		available = math.min(available, center.Distance - tuning.radius)
+	end
+	local relief = if surface then surface(origin, sweep) else nil
+	if relief then
+		available = math.min(available, relief.Distance - tuning.radius)
 	end
 	if available >= tuning.distance then
 		return nextAmount

@@ -35,6 +35,7 @@ local STEPS = {
 	{ "clip rules", "lune", { "run", "test-clip" } },
 	{ "sky traffic", "lune", { "run", "test-sky" } },
 	{ "map", "lune", { "run", "map-check" } },
+	{ "wall relief rules", "lune", { "run", "test-relief" } },
 	{ "curved city", "lune", { "run", "sweep-check" } },
 	{ "destruction map contract", "lune", { "run", "destruction-check" } },
 	{ "destruction contract tests", "lune", { "run", "test-destruction-check" } },

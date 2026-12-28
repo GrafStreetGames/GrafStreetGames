@@ -39,6 +39,9 @@ export type Snapshot = {
 	GroundWishDir: Vector3?,
 	GroundTurnUntil: number?,
 }
+-- Root centre to the first surface in front of the wall, in the stretches near, mid and far ahead.
+-- Root centre to what stands out ahead, per stretch; `at` is the studs ahead where the stretch begins.
+export type Gaps = { { at: number, gap: number } }
 export type Frame = {
 	now: number,
 	dt: number,
@@ -64,6 +67,8 @@ export type Frame = {
 	height: number?,
 	-- The surface is too short to run on, such as a post. It can still be kicked off.
 	brush: boolean?,
+	-- Relief ahead on the run wall. Nil when it cannot be measured.
+	gaps: Gaps?,
 }
 export type Result = { next: Snapshot, drive: Vector3, kick: Vector3, accel: Vector3 }
 type Config = {
@@ -137,6 +142,17 @@ type Config = {
 	read WallJumpMaxAngle: number,
 	read WallRunFall: number,
 	read WallRunPull: number,
+	read WallClear: number,
+	read WallHoverTime: number,
+	read WallHoverIn: number,
+	read WallHoverOut: number,
+	read WallHoverUrgent: number,
+	read WallHoverShallow: number,
+	read WallHoverSoft: number,
+	read WallHoverNear: number,
+	read WallHoverLead: number,
+	read WallHoverEase: number,
+	read WallHoverBrake: number,
 	read WallRunResponse: number,
 	read WallRunPush: number,
 	read WallRunIntent: number,
@@ -337,6 +353,56 @@ local function wallKick(
 	return h * (speed * math.sin(angle)) + t * (speed * math.cos(angle)) - flat + rise
 end
 
+-- The speed wanted along the wall normal (positive is away from the wall): out fast enough to be
+-- WallClear off the relief by the time it is reached, otherwise gently back in. True as well when
+-- something deep and close cannot be reached that gently and needs the full run acceleration.
+function Rules.Hover(gaps: Gaps, speed: number, c: Config): (number, boolean)
+	if #gaps == 0 then
+		return 0, false
+	end
+	local v, urgent = -c.WallHoverIn, false
+	for _, stretch in gaps do
+		-- The body arrives a little before its middle does.
+		local time_ = math.max(c.WallHoverTime, (stretch.at - c.WallHoverLead) / math.max(speed, 1))
+		local far = c.WallClear - stretch.gap
+		local need = math.min(far / time_, c.WallHoverOut)
+		if far > 0 then
+			-- The speed that, built up at WallHoverEase, has covered the distance when it is reached.
+			local spare = (c.WallHoverEase * time_) ^ 2 - 2 * c.WallHoverEase * far
+			local eased = if spare >= 0 then c.WallHoverEase * time_ - math.sqrt(spare) else nil
+			if far <= c.WallHoverShallow then
+				-- Shallow trim is never dodged hard: the camera has the room to brush past it.
+				need = math.min(eased or c.WallHoverSoft, c.WallHoverSoft)
+			elseif eased then
+				need = math.min(eased, c.WallHoverOut)
+			elseif stretch.at < c.WallHoverNear then
+				need = math.min(far / time_, c.WallHoverUrgent)
+				urgent = true
+			end
+		end
+		v = math.max(v, need)
+	end
+	return v, urgent
+end
+
+-- True when something close ahead sticks out too far to be cleared even at the fastest dodge, and the
+-- wall is clear again behind it: a new run waits until it is past, instead of catching and clipping it.
+local function tooLate(gaps: Gaps, speed: number, c: Config): boolean
+	local caught = false
+	for _, stretch in gaps do
+		local far = c.WallClear - stretch.gap
+		if far <= c.WallHoverShallow then
+			if caught then
+				return true
+			end
+		elseif stretch.at < c.WallHoverNear then
+			local time_ = math.max(0, stretch.at - c.WallHoverLead) / math.max(speed, 1)
+			caught = caught or far > c.WallHoverUrgent * time_
+		end
+	end
+	return false
+end
+
 -- Returns the run force and, at an inner corner, the one-shot turn onto the new face.
 local function wallDrive(s: Snapshot, n: Snapshot, f: Frame, wish: Vector3, c: Config): (Vector3?, Vector3?)
 	local face = f.wallNormal
@@ -428,14 +494,25 @@ local function wallDrive(s: Snapshot, n: Snapshot, f: Frame, wish: Vector3, c: C
 	then
 		return nil, nil
 	end
+	if fresh and not corner and f.gaps and tooLate(f.gaps, speed, c) then
+		return nil, nil
+	end
 	local goal = math.min(c.WallRunSpeed + c.WallRunChainSpeed * chain, c.WallRunChainMax)
 	local velocity = f.velocity
 	local flat = velocity - f.up * velocity.Y
 	local turn: Vector3? = nil
+	-- Speed wanted along the normal. Without a relief reading the runner presses on the wall.
+	local function side(along_: number): (number, boolean)
+		if f.gaps then
+			return Rules.Hover(f.gaps, along_, c)
+		end
+		return -c.WallRunPull, false
+	end
 	if corner then
 		-- Turn before contact, so the new face neither stops the run nor bounces it back.
 		local keep = math.max(c.WallRunCornerKeep * flat.Magnitude, speed)
-		turn = dir * keep - flat - h * c.WallRunPull
+		local out = side(keep)
+		turn = dir * keep - flat + h * out
 	elseif fresh then
 		-- The speed goes along the wall instead of being lost against it: after a kick,
 		-- and on a first contact, less of it the steeper the approach.
@@ -446,7 +523,8 @@ local function wallDrive(s: Snapshot, n: Snapshot, f: Frame, wish: Vector3, c: C
 		local want = if chain > 0
 			then math.min(c.WallRunCornerKeep * flat.Magnitude, math.max(speed, goal))
 			else math.min(keep * flat.Magnitude, c.WallRunChainMax)
-		turn = dir * math.max(0, want - speed) + h * math.max(0, -c.WallRunPull - velocity:Dot(h))
+		local out = side(want)
+		turn = dir * math.max(0, want - speed) + h * math.max(0, out - velocity:Dot(h))
 	end
 	if turn then
 		velocity += turn
@@ -463,15 +541,32 @@ local function wallDrive(s: Snapshot, n: Snapshot, f: Frame, wish: Vector3, c: C
 	n.State = "WallRun"
 	n.Plain = false
 	n.JumpAvailable, n.CoyoteUntil, n.BufferUntil = false, -1, -1
-	-- Preserve faster approaches. A light inward force keeps the runner against the surface.
+	-- Preserve faster approaches. Along the normal the runner follows the wall and its relief.
 	local age = f.now - (n.RunUntil - c.WallRunDuration)
 	-- Spread what is left to gain over what is left of the ramp, so the speed is felt building.
 	local forward = math.clamp((goal - speed) / math.max(c.WallRunRampTime - age, f.dt), 0, c.WallRunAccel)
-	-- Match the gap without teleporting or cancelling the solver's forward contacts.
-	local lateral = if f.wallGap
-		then math.clamp(-f.wallGap * c.WallRunResponse, -c.WallRunPull, c.WallRunPush)
-		else -c.WallRunPull
-	local inward = math.clamp((lateral - velocity:Dot(h)) / f.dt, -c.WallRunAccel, c.WallRunAccel)
+	-- Sideways it eases in and out, unless something is about to be hit. With no relief read, the gap
+	-- to the solid face is matched without teleporting or cancelling the solver's forward contacts.
+	local read = f.gaps ~= nil and #f.gaps > 0
+	local out, urgent = side(speed)
+	if not read and f.wallGap then
+		out = math.clamp(-f.wallGap * c.WallRunResponse, -c.WallRunPull, c.WallRunPush)
+	end
+	local most = if urgent or not read then c.WallRunAccel else c.WallHoverEase
+	-- A quick dodge holds its speed until it is nearly there and then stops at once: easing off early
+	-- would leave the body short, and late would throw the run off the wall.
+	local drift = velocity:Dot(h)
+	if drift > 0 and out < drift then
+		most = c.WallRunAccel -- stopping an outward move is never left to the easing
+	end
+	if drift > c.WallHoverOut / 2 and out < drift then
+		most = c.WallHoverBrake
+		if out > 0 then
+			-- `out` asks to arrive in WallHoverTime: this is the speed that can still stop in that distance.
+			out = math.min(drift, math.sqrt(c.WallHoverBrake * out * c.WallHoverTime))
+		end
+	end
+	local inward = math.clamp((out - velocity:Dot(h)) / f.dt, -most, most)
 	local vy = f.velocity.Y
 	local lift = c.WallRunLift * climb(chain, c)
 	local g = c.WallRunGravity

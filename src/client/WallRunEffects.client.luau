@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local SoundService = game:GetService("SoundService")
 
+local Traversal = require(ReplicatedStorage.Simulation.Traversal)
 local config = require(ReplicatedStorage.Shared.Config.WallRunEffects)
 
 type Bit = {
@@ -137,8 +138,7 @@ local function contact(root: BasePart, normal: Vector3): Vector3?
 			table.insert(exclude, player.Character)
 		end
 	end
-	params.FilterDescendantsInstances = exclude
-	local hit = workspace:Raycast(root.Position, -normal.Unit * config.ContactRay, params)
+	local hit = Traversal.Surface(root.Position, -normal.Unit * config.ContactRay, exclude)
 	return if hit then hit.Position + normal.Unit * 0.15 else nil
 end
 
@@ -160,7 +160,7 @@ local function ownSpot(root: BasePart, normal: Vector3, along: Vector3): (Vector
 	params.FilterDescendantsInstances = exclude
 	local right = view.RightVector:Dot(out) < 0
 	local from = Vector3.new(root.Position.X, eye.Y - config.OwnBelowEye, root.Position.Z)
-	local hit = workspace:Raycast(from + along * config.OwnAhead, -out * config.ContactRay, params)
+	local hit = Traversal.Surface(from + along * config.OwnAhead, -out * config.ContactRay, exclude)
 	-- On the right a wall point low in the view is behind the weapon, so always use the view spot.
 	if hit and not right then
 		local spot = hit.Position + out * 0.15
