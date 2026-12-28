@@ -8,12 +8,15 @@
 --
 -- Attributes on the root, besides those in init:
 --   PortalInside        the opening the body is partly in, or identity. If that closes, the body is pushed out.
+-- A portal facing down, under a shuttle, is never entered: reaching it moves the body at once (see Flat).
+--   PortalFace          see init
 --   PortalExitUntil     until then the aim may still be the one from before the trip. Combat turns it, see throughAim.
 --                       Movement keys need no such time: each says which way its camera was turned.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config.Portals)
+local Flat = require(script.Parent.Flat)
 local Opening = require(script.Parent.Opening)
 local PortalMath = require(ReplicatedStorage.Shared.PortalMath)
 local PortalRegistry = require(ReplicatedStorage.Shared.PortalRegistry)
@@ -118,20 +121,129 @@ local function turnMovement(root: BasePart, turn: number)
 	end
 end
 
+-- What movement was doing is over: the body is in the air, and a held jump must not fly it straight back up.
+local function resetMovement(root: BasePart, face: Vector3, isDownward: boolean)
+	root:SetAttribute("MoveState", "Airborne")
+	root:SetAttribute("MoveStateAt", time())
+	root:SetAttribute("MoveWasGrounded", false)
+	root:SetAttribute("MoveJumpAvailable", false)
+	root:SetAttribute("MoveCoyoteUntil", -1)
+	root:SetAttribute("MoveBufferUntil", -1)
+	root:SetAttribute("MoveMantleTarget", Vector3.zero)
+	if isDownward then
+		root:SetAttribute("MoveJetArmed", false)
+	end
+	local force = root:FindFirstChild("MovementForce")
+	if force and force:IsA("VectorForce") then
+		force.Force = Vector3.zero
+	end
+	local manager = (root.Parent :: Instance):FindFirstChildOfClass("ControllerManager")
+	if manager then
+		manager.FacingDirection = Vector3.new(face.X, 0, face.Z).Unit
+	end
+end
+
+-- A trip with an end that faces down. `at` is where the body went in, in the entry's space. You come out straight,
+-- as fast as you went in, facing out of the exit and upright.
+local function goFlat(humanoid: Humanoid, root: BasePart, exit: PortalRegistry.PlacedPortal, at: Vector3)
+	local velocity = Flat.exitVelocity(exit.cframe, root.AssemblyLinearVelocity, Config.MinFlatExit)
+	local face = Flat.face(exit.cframe, Config.ShuttleLook)
+	local turn = heading(face) - heading(root.CFrame.LookVector)
+	turn = (turn + math.pi) % (2 * math.pi) - math.pi
+	-- Never zero: combat notices a trip by the change.
+	if math.abs(turn) < SAME_DIRECTION then
+		turn = 2 * math.pi
+	end
+	local isDownward = Flat.isDown(exit.cframe)
+	local position: Vector3
+	if isDownward then
+		position = Flat.exitBelow(exit.cframe, exit.size, at, Config.ExitGap)
+		setGroup(root, "Default")
+		portalState(root):SetAttribute("PortalInside", CFrame.identity)
+	else
+		local footDepth = humanoid.HipHeight + root.Size.Y / 2
+		position = exit.cframe * Opening.fit(exit.size, Vector3.new(-at.X, -exit.size.Y, 0), footDepth)
+		setGroup(root, Config.BodyGroup)
+		portalState(root):SetAttribute("PortalInside", exit.cframe)
+	end
+
+	root.CFrame = CFrame.new(position) * CFrame.Angles(0, heading(face), 0)
+	root.AssemblyLinearVelocity = velocity
+	humanoid:SetAttribute("MovePlain", false)
+	resetMovement(root, face, isDownward)
+
+	portalState(root):SetAttribute("PortalExitUntil", time() + STALE_INPUT_TIME)
+	portalState(root):SetAttribute("PortalFace", face)
+	portalState(root):SetAttribute("PortalYaw", portalState(root):GetAttribute("PortalYaw") :: number + turn)
+	portalState(root):SetAttribute("PortalTrips", portalState(root):GetAttribute("PortalTrips") :: number + 1)
+end
+
+-- The portal facing down that this step brings the body to, and where on it: the nearest to a centre.
+local function underShuttle(
+	root: BasePart,
+	placed: { PortalRegistry.PlacedPortal },
+	deltaTime: number
+): PortalRegistry.PlacedPortal?
+	local nearest: PortalRegistry.PlacedPortal? = nil
+	local nearestFar = math.huge
+	for _, portal in placed do
+		local host = portal.host
+		if not portal.exit or not host or not Flat.isDown(portal.cframe) then
+			continue
+		end
+		local carried = host.AssemblyLinearVelocity
+			+ host.AssemblyAngularVelocity:Cross(portal.cframe.Position - host.Position)
+		local reached, far = Flat.contact(
+			portal.cframe,
+			portal.size,
+			root.Position,
+			root.AssemblyLinearVelocity,
+			carried,
+			deltaTime,
+			Config.HeadReach
+		)
+		if
+			not reached
+			or far > nearestFar
+			or (far == nearestFar and nearest ~= nil and portal.part.Name > nearest.part.Name)
+		then
+			continue
+		end
+		local up = -portal.cframe.LookVector
+		local gap = -PortalMath.signedDistance(portal, root.Position)
+		local params = RaycastParams.new()
+		params.FilterDescendantsInstances = { root.Parent :: Instance }
+		params.RespectCanCollide = true
+		params.IgnoreWater = true
+		local hit = workspace:Raycast(root.Position, up * math.abs(gap), params)
+		if not hit or not hit.Instance.Anchored or hit.Instance == host then
+			nearest, nearestFar = portal, far
+		end
+	end
+	return nearest
+end
+
 local function go(root: BasePart, entry: Portal, exit: PortalRegistry.PlacedPortal, shift: Vector3)
 	local through = PortalMath.transform(entry.cframe, exit.cframe)
 	local turn = turnBetween(entry.cframe, exit.cframe)
 	local velocity = through:VectorToWorldSpace(root.AssemblyLinearVelocity)
 
 	-- Only the turn about Y, so the body stays upright whatever the walls do. This moves the whole assembly.
-	root.CFrame = CFrame.new(through * (root.Position + shift))
+	root.CFrame = CFrame.new(through * (root.Position + (shift :: Vector3)))
 		* CFrame.Angles(0, turn, 0)
 		* root.CFrame.Rotation
 	root.AssemblyLinearVelocity = velocity
 	turnMovement(root, turn)
 
+	local face = portalState(root):GetAttribute("PortalFace") :: Vector3
+	local recent = time() < (portalState(root):GetAttribute("PortalExitUntil") :: number)
 	portalState(root):SetAttribute("PortalExitUntil", time() + STALE_INPUT_TIME)
 	portalState(root):SetAttribute("PortalInside", exit.cframe)
+	-- Straight after a trip with a flat end the camera may not have followed yet: turn that look along.
+	portalState(root):SetAttribute(
+		"PortalFace",
+		if recent then CFrame.Angles(0, turn, 0) * face else Vector3.zero
+	)
 	portalState(root):SetAttribute("PortalYaw", portalState(root):GetAttribute("PortalYaw") :: number + turn)
 	portalState(root):SetAttribute("PortalTrips", portalState(root):GetAttribute("PortalTrips") :: number + 1)
 end
@@ -148,12 +260,20 @@ function Travel.step(humanoid: Humanoid, root: BasePart, deltaTime: number)
 
 	-- The opening the body is at. The one reached first, and by name when two are reached together, as in a
 	-- corner. The order of getPlaced can differ between client and server.
+	local placed = PortalRegistry.getPlaced()
+	local under = underShuttle(root, placed, deltaTime)
+	if under and under.exit then
+		local at = under.cframe:PointToObjectSpace(root.Position)
+		goFlat(humanoid, root, under.exit :: PortalRegistry.PlacedPortal, at)
+		return
+	end
+
 	local soonest = math.huge
 	local nearest: PortalRegistry.PlacedPortal? = nil
 	local shift = Vector3.zero
 	local wasIsOpen = false
-	for _, portal in PortalRegistry.getPlaced() do
-		if not portal.exit then
+	for _, portal in placed do
+		if not portal.exit or Flat.isDown(portal.cframe) then
 			continue
 		end
 		local isInside = portal.cframe == was
@@ -199,7 +319,14 @@ function Travel.step(humanoid: Humanoid, root: BasePart, deltaTime: number)
 			"PortalInside",
 			if gap < OVERLAP then nearest.cframe else CFrame.identity
 		)
-		if gap + outSpeed * deltaTime < -REST then
+		if gap + outSpeed * deltaTime < -REST and Flat.isDown(exit.cframe) then
+			goFlat(
+				humanoid,
+				root,
+				exit,
+				nearest.cframe:PointToObjectSpace(root.Position + (shift :: Vector3))
+			)
+		elseif gap + outSpeed * deltaTime < -REST then
 			go(root, nearest, exit, shift :: Vector3)
 		elseif gap < OVERLAP then
 			guide(root, nearest.cframe, nearest.size, footDepth, deltaTime)

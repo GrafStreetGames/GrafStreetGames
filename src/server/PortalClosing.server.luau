@@ -8,6 +8,7 @@ local RunService = game:GetService("RunService")
 local shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(shared.Config.Portals)
 local PortalClosing = require(shared.PortalClosing)
+local PortalHosts = require(shared.PortalHosts)
 local PortalRegistry = require(shared.PortalRegistry)
 local PortalState = require(shared.PortalState)
 
@@ -15,7 +16,7 @@ type Pending = {
 	owner: number,
 	left: boolean, -- the parts go with their owner
 	since: number,
-	portals: { { part: BasePart, cframe: CFrame } },
+	portals: { { part: BasePart, count: any } },
 }
 
 local weak = { __mode = "k" }
@@ -47,7 +48,7 @@ local function close(userId: number, left: boolean)
 	for _, part in container:GetChildren() do
 		if part:IsA("BasePart") and part:GetAttribute("OwnerId") == userId then
 			if left or part:GetAttribute("Placed") == true then
-				table.insert(portals, { part = part, cframe = part.CFrame })
+				table.insert(portals, { part = part, count = part:GetAttribute("PlacedCount") })
 			end
 		end
 	end
@@ -76,7 +77,7 @@ local function finish(entry: Pending)
 	for _, portal in entry.portals do
 		if entry.left then
 			portal.part:Destroy()
-		elseif portal.part.CFrame == portal.cframe then -- not placed again since
+		elseif portal.part:GetAttribute("PlacedCount") == portal.count then -- not placed again since
 			portal.part:SetAttribute("Placed", false)
 		end
 	end
@@ -94,7 +95,24 @@ Players.PlayerAdded:Connect(function(player)
 	end
 end)
 
+-- A portal whose shuttle is gone is not listed any more: close it.
+local function sweepHosts()
+	local container = PortalRegistry.getContainer()
+	if not container then
+		return
+	end
+	for _, part in container:GetChildren() do
+		local rides = part:GetAttribute("Rides")
+		if type(rides) == "string" and rides ~= "" and part:GetAttribute("Placed") == true then
+			if not PortalHosts.get(rides) then
+				part:SetAttribute("Placed", false)
+			end
+		end
+	end
+end
+
 RunService.PostSimulation:Connect(function()
+	sweepHosts()
 	for _, player in Players:GetPlayers() do
 		local character = player.Character
 		if character and not counted[character] and isDead(character) then
@@ -113,7 +131,7 @@ RunService.PostSimulation:Connect(function()
 		local openings = {}
 		for _, portal in entry.portals do
 			if portal.part:GetAttribute("Placed") == true then
-				table.insert(openings, portal.cframe)
+				table.insert(openings, portal.part.CFrame)
 			end
 		end
 		if PortalClosing.mayClose(openings, bodies, time() - entry.since, Config.CloseHold) then

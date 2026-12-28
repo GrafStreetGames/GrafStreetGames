@@ -5,6 +5,7 @@
 -- Attributes on the HumanoidRootPart that the client shows:
 --   PortalYaw        radians turned about world Y by every trip so far. Turn the camera by the change.
 --   PortalTrips      how many trips so far
+--   PortalFace       where to look after a trip with an end facing down, else zero
 --   PortalRefusedAt  time() of the last refused placement
 --   PortalRefusedWhy why it was refused (Placement.Reason)
 --
@@ -19,6 +20,7 @@ local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config.Portals)
 local Placement = require(script.Placement)
+local PortalHosts = require(ReplicatedStorage.Shared.PortalHosts)
 local PortalMath = require(ReplicatedStorage.Shared.PortalMath)
 local PortalRegistry = require(ReplicatedStorage.Shared.PortalRegistry)
 local Travel = require(script.Travel)
@@ -50,6 +52,7 @@ local ROOT_ATTRIBUTES: { [string]: any } = {
 	PortalRefusedAt = 0,
 	PortalRefusedWhy = 0,
 	PortalExitUntil = 0, -- see Travel
+	PortalFace = Vector3.zero,
 	PortalInside = CFrame.identity,
 	-- Held until seen released, so a key kept down through a respawn doesn't place a portal.
 	PortalAHeld = true,
@@ -87,7 +90,7 @@ local function place(player: Player, root: BasePart, slot: string): number?
 	if not direction then
 		return Placement.Reason.NoRoom
 	end
-	local cframe, walls, refusal =
+	local cframe, walls, refusal, host, offset =
 		Placement.find(origin, direction, others, characters, Config.RequireMarkedWalls)
 	if not cframe or not walls then
 		return refusal
@@ -96,6 +99,9 @@ local function place(player: Player, root: BasePart, slot: string): number?
 		wall.CollisionGroup = Config.WallGroup -- changes nothing except for a body in a portal, so it can stay
 	end
 	part.CFrame = cframe
+	part:SetAttribute("Rides", if host then host.Name else "")
+	part:SetAttribute("RideOffset", offset or CFrame.identity)
+	part:SetAttribute("PlacedCount", (part:GetAttribute("PlacedCount") :: number) + 1)
 	part:SetAttribute("Placed", true)
 	return nil
 end
@@ -132,6 +138,9 @@ local function createPair(container: Model, player: Player)
 		part:SetAttribute("OwnerId", player.UserId)
 		part:SetAttribute("Slot", slot.name)
 		part:SetAttribute("Placed", false)
+		part:SetAttribute("PlacedCount", 0)
+		part:SetAttribute("Rides", "")
+		part:SetAttribute("RideOffset", CFrame.identity)
 		part.Parent = container
 	end
 end
@@ -165,6 +174,13 @@ local function startServer()
 		createPair(container, player)
 		createInput(player)
 	end
+	-- Makes the shuttle undersides take portals, and solid, so that nobody flies into a hull.
+	if PortalHosts.isEnabled() then
+		PortalHosts.watch(function(panel)
+			panel:AddTag(Config.WallTag)
+			panel.CanCollide = true
+		end)
+	end
 	Players.PlayerAdded:Connect(join)
 	for _, player in Players:GetPlayers() do
 		join(player)
@@ -190,6 +206,7 @@ local Portals = {}
 
 -- Runs once on each side, before the simulation starts.
 function Portals.Setup()
+	PortalHosts.start()
 	if RunService:IsServer() then
 		startServer()
 	else
