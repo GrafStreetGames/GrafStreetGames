@@ -100,6 +100,43 @@ function Traversal.Gaps(
 	local position = root.Position
 	local low, high = position.Y - sole + 0.6, position.Y + 2.6
 	local start = position + normal * (START_OUT - wallDistance)
+	-- A straight look-ahead cuts into an inside bend. Only discount the rise
+	-- of a solid panel if the intervening faces join continuously at body height.
+	local function followsBend(hit: RaycastResult, depth: number): boolean
+		if depth <= THIN or not hit.Instance.CanCollide or hit.Instance:HasTag(Traversal.ReliefTag) then
+			return false
+		end
+		local length = (hit.Position - position):Dot(dir)
+		if length < 0.2 or length > 18 then
+			return false
+		end
+		local count = math.ceil(length / 3)
+		local step = (length - 0.04) / count
+		local prev, rise, slope = normal, 0, 0
+		for i = 1, count do
+			local wall = workspace:Raycast(start + dir * (step * i), -normal * (START_OUT + 0.5), params)
+			if
+				not wall
+				or not wall.Instance.CanCollide
+				or math.abs(wall.Normal.Y) > 0.12
+				or wall.Normal:Dot(prev) < config.SameWallDot
+				or wall.Normal:Dot(normal) < 0.7
+			then
+				return false
+			end
+			local nextSlope = -wall.Normal:Dot(dir) / wall.Normal:Dot(normal)
+			local height = START_OUT - wall.Distance
+			local delta = height - rise
+			if
+				delta < step * math.min(slope, nextSlope) - 0.08
+				or delta > step * math.max(slope, nextSlope) + 0.08
+			then
+				return false
+			end
+			prev, rise, slope = wall.Normal, height, nextSlope
+		end
+		return slope > 0.005 and math.abs(depth - rise) < 0.12
+	end
 	-- Studs still to run before a climbing body is up at something overhead, so that a ledge above is
 	-- stepped round over the whole climb and not the moment it comes into the window.
 	local function climbing(part: BasePart): number
@@ -137,6 +174,9 @@ function Traversal.Gaps(
 		if not hit then
 			return nil, 0
 		end
+		if length <= 4.5 and followsBend(hit, protrusion(hit)) then
+			return wallDistance, 0
+		end
 		return wallDistance - protrusion(hit), climbing(hit.Instance :: BasePart)
 	end
 	local all = window(WINDOWS[1][1], WINDOWS[#WINDOWS][2])
@@ -153,6 +193,50 @@ function Traversal.Gaps(
 	return gaps
 end
 type WayThrough = (hit: RaycastResult) -> boolean
+
+-- Cast perpendicular to the last wall rather than choosing between world axes.
+-- Across a panel joint, the chord through two nearby contacts turns smoothly.
+-- Reject steps in depth, caps and isolated trim as evidence of a bend.
+function Traversal.Track(
+	position: Vector3,
+	previous: Vector3,
+	reach: number,
+	params: RaycastParams
+): (Vector3?, number?, RaycastResult?)
+	local ray = -previous * reach
+	local hit = workspace:Raycast(position, ray, params)
+	if not hit or math.abs(hit.Normal.Y) > config.WallMaxUpDot then
+		return nil, nil, nil
+	end
+	local face = (hit.Normal - up * hit.Normal.Y).Unit
+	if face:Dot(previous) < config.SameWallDot then
+		return nil, nil, nil
+	end
+	local span = 1.65
+	local tangent = up:Cross(previous)
+	local a = workspace:Raycast(position - tangent * span, ray, params)
+	local b = workspace:Raycast(position + tangent * span, ray, params)
+	if
+		a
+		and b
+		and a.Normal:Dot(b.Normal) >= config.SameWallDot
+		and a.Normal:Dot(b.Normal) < 0.99999
+		and a.Normal:Dot(face) >= config.SameWallDot
+		and b.Normal:Dot(face) >= config.SameWallDot
+		and math.abs(a.Distance - hit.Distance) < 0.65
+		and math.abs(b.Distance - hit.Distance) < 0.65
+	then
+		local slope = (b.Distance - a.Distance) / (2 * span)
+		local chord = (previous + tangent * slope).Unit
+		local low = a.Normal:Dot(tangent)
+		local high = b.Normal:Dot(tangent)
+		local side = chord:Dot(tangent)
+		if side >= math.min(low, high) - 0.01 and side <= math.max(low, high) + 0.01 then
+			face = chord
+		end
+	end
+	return face, hit.Distance * previous:Dot(face), hit
+end
 
 local function ledge(
 	root: BasePart,
@@ -363,6 +447,21 @@ function Traversal.Probe(
 		end
 	end
 	local heldDistance = config.WallHoldDistance
+	if running and travel and travel.Magnitude > 0.5 then
+		local reach = if relief
+			then heldDistance
+			else halfWidth(runNormal) + config.WallReach + config.WallHoldReach
+		local h, distance, hit = Traversal.Track(root.Position, runNormal, reach, params)
+		if
+			h
+			and distance
+			and hit
+			and h:Dot(last) < config.SameWallDot
+			and (wish:Dot(h) > -config.PortalSteerIn or not (isWayThrough and isWayThrough(hit)))
+		then
+			return result(h, distance)
+		end
+	end
 	for _, dir in directions do
 		local reach = halfWidth(dir) + config.WallReach
 		local far = reach + config.WallHoldReach
