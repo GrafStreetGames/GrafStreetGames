@@ -65,7 +65,7 @@ A see-through voxel fish, 84 studs long, swims round the plaza on an 80 s lap: h
 
 | Part of the map | Stops players | Stops shots |
 |---|---|---|
-| Walls, floors, parapets, stair flanks, gate frames, planters, columns | yes | yes |
+| Walls, floors, parapets, stair flanks, planters, columns | yes | yes |
 | Glass roof panes and floor grates (`Breakable` marks the panes for later) | yes | yes |
 | Visible stair steps (players and shots meet the smooth slope just above) | the slope | the slope |
 | Lamps, neon, signs, shop glass, trees, the holographic fish, markers (wall-run markers too) | no | no |

@@ -90,7 +90,7 @@ Then bake, look at it in Studio, and check it against the guide. Don't use the `
 - **The puddles are fake.** They show mirrored copies of lights below the plaza. Our rule is real engine reflections only, so they are being replaced.
 - **The look is not approved.** The plaza is too bright: in the latest captures 50% of the picture is dark, and the guide asks for at least 60%. The deck (66%) and aerial (67%) views are in range.
 - **Players in the dark are untested.** The visibility test in the guide hasn't been done.
-- **The sky and some haze drift towards violet**, which is reserved for portals.
+- **The sky and some haze drift towards violet**, which no light or sign may use (pink is for portal pads).
 - **The plaza needs its own arrangement.** Its composition leans too much on one reference picture. Change that before any of it goes into a real map.
 - **Signs can't be broken yet**, and most only flicker.
 - **There are no portal spots, no interiors and no destruction** in this scene.

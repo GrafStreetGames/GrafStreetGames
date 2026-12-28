@@ -24,6 +24,15 @@ Taken from Roblox's best practices (December 2026). Change one through a PR that
 | Audio | `AudioPlayer`, `AudioEmitter`, `Wire` | `Sound` |
 | Joints | `AnimationConstraint` | `Motor6D` |
 
+## Portal sheets
+
+Every part tagged `PortalWall` shows a sheet, drawn only on the client (`src/client/Effects/PortalSheets`, numbers in `Config/PortalSurface.luau`). It follows a part that moves and works on any face, down included. It has no collision or queries.
+
+- **Texture:** one `EditableImage` of liquid bands redrawn a quarter a frame, shared by every sheet, plus one on a faster clock for the sheet aimed at. Every pixel takes its colour from a smooth ramp (`Liquid.luau`), so the shapes have no steps.
+- **Relief:** far sheets of one size share a few moving `EditableMesh`es; the nearest few, the one aimed at and those with portals get their own.
+- **A portal opens in the sheet** (`Grid.flow`): a wave from the hit, the points parted to the oval, the bands bent round the rim, and a second see-through mesh with a colour per point that takes on the portal's blue or orange. The portal's own outline and fill are in `src/client/Portals/PortalEnergy.luau`.
+- **A published game needs "Allow Mesh / Image APIs"** (Game Settings, Security). Without it, or when memory runs out, the wall is painted pink with drifting bands.
+
 ## Strength classes
 
 A breakable piece has a `Strength` attribute. The numbers are in `Config/Strength`, the pure rules in `Destruction/Strength`.

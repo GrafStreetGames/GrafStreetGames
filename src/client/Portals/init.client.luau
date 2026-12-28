@@ -10,6 +10,7 @@ local CameraTurn = require(script.CameraTurn)
 local PortalEnergy = require(script.PortalEnergy)
 local PortalLook = require(script.PortalLook)
 local PortalRegistry = require(ReplicatedStorage.Shared.PortalRegistry)
+local PortalSurface = require(ReplicatedStorage.Shared.Config.PortalSurface)
 local PortalView = require(ReplicatedStorage.Shared.Config.PortalView)
 local PortalWindow = require(script.PortalWindow)
 local Projection = require(script.Projection)
@@ -50,6 +51,7 @@ end
 local scene = if #windows > 0 then SceneCopy.new(viewports) else nil -- none are copied when views are off
 
 local shown: { [BasePart]: Shown } = {}
+local frame = 0
 local closing: { Shown } = {}
 local assigned: { BasePart | false } = table.create(#windows, false) -- which portal each window is showing
 
@@ -74,10 +76,11 @@ end
 
 -- Bursts out from the centre, springs a little past full size and settles, with a flash that fades behind it.
 local function open(visual: Shown)
-	local burst = smooth(math.min(visual.openness * 1.7, 1))
+	local burst = smooth(math.clamp(visual.openness * 1.7, 0, 1))
 	local spring = math.sin(math.clamp(visual.openness * 1.7 - 0.7, 0, 1) * math.pi) * PortalView.Overshoot
 	visual.scale = burst + spring
-	visual.look.place(visual.cframe, visual.size, visual.scale, 1 - visual.openness)
+	local flare = if visual.openness < 0 then 0 else 1 - visual.openness
+	visual.look.place(visual.cframe, visual.size, visual.scale, flare)
 end
 
 -- Keeps one look per placed portal. A portal that moved closes where it was and opens again at the new place.
@@ -110,7 +113,8 @@ local function updateLooks(portals: { PortalRegistry.PlacedPortal }, deltaTime: 
 				count = part:GetAttribute("PlacedCount"),
 				cframe = portal.cframe,
 				size = portal.size,
-				openness = 0,
+				-- Below 0 while the shot is still on its way.
+				openness = -PortalView.ShotTime / PortalView.OpenTime,
 				scale = 0,
 				cover = 1,
 				host = portal.host,
@@ -136,7 +140,7 @@ local function updateLooks(portals: { PortalRegistry.PlacedPortal }, deltaTime: 
 			visual.cframe = visual.host.CFrame * visual.ride
 		end
 		if visual.openness > 0 then
-			visual.look.place(visual.cframe, visual.size, smooth(visual.openness), 0)
+			visual.look.place(visual.cframe, visual.size, smooth(math.max(visual.openness, 0)), 0)
 		else
 			visual.look.model:Destroy()
 			table.remove(closing, index)
@@ -300,7 +304,19 @@ RunService:BindToRenderStep("PortalView", Enum.RenderPriority.Last.Value, functi
 	local portals = PortalRegistry.getPlaced()
 	updateLooks(portals, deltaTime)
 	updateWindows(portals, deltaTime)
-	if #portals > 0 or #closing > 0 then
+	-- The outlines move only while a portal is on screen, and half as often when all of them are far.
+	local camera = workspace.CurrentCamera
+	local nearest = if #closing > 0 then 0 else math.huge
+	for _, visual in shown do
+		local point, onScreen = camera:WorldToViewportPoint(visual.cframe.Position)
+		-- Close up, the middle can be off screen while the rim is on it.
+		local away = (visual.cframe.Position - camera.CFrame.Position).Magnitude
+		if away < visual.size.Y or (onScreen and point.Z > 0) then
+			nearest = math.min(nearest, away)
+		end
+	end
+	frame += 1
+	if nearest < PortalSurface.FULL_RATE_DISTANCE or (nearest < math.huge and frame % 2 == 0) then
 		local hasDiscs = #closing > 0
 		for _, visual in shown do
 			hasDiscs = hasDiscs or visual.cover > 0
