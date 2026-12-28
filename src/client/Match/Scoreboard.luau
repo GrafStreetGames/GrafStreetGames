@@ -25,7 +25,6 @@ function Scoreboard.new(state: Folder)
 	board.Position = UDim2.new(0.5, 0, 1, -8)
 	board.Visible = false
 	Style.edge(board, Style.cyan, 2)
-	UiTheme.brackets(board, Style.cyan, 10, 2, 4)
 	UiTheme.topBar(board, Style.cyan, 2)
 	local scale = Style.scaled(board)
 	local title = Style.text(board, "Title", 25, true)

@@ -1,7 +1,5 @@
 --!strict
--- Shared arcade sci-fi UI palette, fonts, panel builders, and animation helpers.
--- Visual language: translucent dark navy panels with subtle vertical depth,
--- crisp cyan borders, angled accent ticks, and dynamic state colors.
+-- Shared HUD typography and surfaces.
 -- Never use glowing violet (hue 245-310); violet is reserved for portals.
 
 local GuiService = game:GetService("GuiService")
@@ -10,19 +8,19 @@ local TweenService = game:GetService("TweenService")
 local UiTheme = {}
 
 UiTheme.Colors = table.freeze({
-	Navy = Color3.fromRGB(16, 27, 51), -- #101B33
-	NavyTop = Color3.fromRGB(24, 41, 74), -- #18294A
-	NavyDeep = Color3.fromRGB(9, 16, 32), -- #091020
-	NavyPanel = Color3.fromRGB(22, 36, 66), -- #162442
-	Track = Color3.fromRGB(10, 20, 38), -- #0A1426
-	Cyan = Color3.fromRGB(0, 229, 255), -- #00E5FF
-	CyanSoft = Color3.fromRGB(115, 242, 255), -- #73F2FF
-	Lime = Color3.fromRGB(168, 255, 0), -- #A8FF00
-	Orange = Color3.fromRGB(255, 158, 0), -- #FF9E00
-	Coral = Color3.fromRGB(255, 59, 92), -- #FF3B5C
-	White = Color3.fromRGB(240, 248, 255), -- #F0F8FF
-	Muted = Color3.fromRGB(143, 170, 200), -- #8FAAC8
-	Ink = Color3.fromRGB(6, 11, 22), -- #060B16
+	Navy = Color3.fromRGB(22, 26, 32),
+	NavyTop = Color3.fromRGB(36, 42, 50),
+	NavyDeep = Color3.fromRGB(15, 18, 23),
+	NavyPanel = Color3.fromRGB(39, 45, 53),
+	Track = Color3.fromRGB(18, 21, 26),
+	Cyan = Color3.fromRGB(144, 207, 255),
+	CyanSoft = Color3.fromRGB(198, 228, 255),
+	Lime = Color3.fromRGB(145, 233, 188),
+	Orange = Color3.fromRGB(255, 193, 87),
+	Coral = Color3.fromRGB(255, 94, 80),
+	White = Color3.fromRGB(255, 253, 246),
+	Muted = Color3.fromRGB(204, 211, 220),
+	Ink = Color3.fromRGB(7, 10, 15),
 })
 
 UiTheme.Fonts = table.freeze({
@@ -88,7 +86,7 @@ function UiTheme.textConstraint(
 	return constraint
 end
 
--- Creates a styled dark navy panel with subtle depth gradient and crisp cyan border.
+-- Use quiet edges so selected controls stand out.
 function UiTheme.stylePanel(
 	frame: GuiObject,
 	accent: Color3?,
@@ -105,91 +103,19 @@ function UiTheme.stylePanel(
 		frame.BackgroundColor3 = Color3.new(1, 1, 1)
 		UiTheme.gradient(frame, UiTheme.Colors.NavyTop, UiTheme.Colors.NavyDeep, 90)
 	end
-	local border = UiTheme.stroke(frame, accent or UiTheme.Colors.Cyan, strokeThickness or 1.5, 0.15)
+	local border =
+		UiTheme.stroke(frame, accent or UiTheme.Colors.Cyan, math.min(strokeThickness or 1, 1), 0.74)
 	return border
 end
 
--- Adds crisp L-shaped sci-fi corner brackets inside a panel using Scale-relative sizing.
-function UiTheme.brackets(
-	parent: Instance,
-	color: Color3?,
-	armPx: number?,
-	thickPx: number?,
-	insetPx: number?
-): { Frame }
-	local col = color or UiTheme.Colors.Cyan
-	local arm = armPx or 8
-	local thick = thickPx or 2
-	local inset = insetPx or 3
-	local bars: { Frame } = {}
-	local corners = {
-		{ ax = 0, ay = 0, sx = 1, sy = 1 },
-		{ ax = 1, ay = 0, sx = -1, sy = 1 },
-		{ ax = 0, ay = 1, sx = 1, sy = -1 },
-		{ ax = 1, ay = 1, sx = -1, sy = -1 },
-	}
-	for _, cfg in corners do
-		local h = Instance.new("Frame")
-		h.Name = "BracketH"
-		h.AnchorPoint = Vector2.new(cfg.ax, cfg.ay)
-		h.Position = UDim2.new(cfg.ax, cfg.sx * inset, cfg.ay, cfg.sy * inset)
-		h.Size = UDim2.fromOffset(arm, thick)
-		h.BackgroundColor3 = col
-		h.BackgroundTransparency = 0.05
-		h.BorderSizePixel = 0
-		h.ZIndex = 4
-		h.Parent = parent
-		table.insert(bars, h)
-
-		local v = Instance.new("Frame")
-		v.Name = "BracketV"
-		v.AnchorPoint = Vector2.new(cfg.ax, cfg.ay)
-		v.Position = UDim2.new(cfg.ax, cfg.sx * inset, cfg.ay, cfg.sy * inset)
-		v.Size = UDim2.fromOffset(thick, arm)
-		v.BackgroundColor3 = col
-		v.BackgroundTransparency = 0.05
-		v.BorderSizePixel = 0
-		v.ZIndex = 4
-		v.Parent = parent
-		table.insert(bars, v)
-	end
-	return bars
+function UiTheme.hudScale(viewport: Vector2): number
+	return math.min(viewport.X / 795, math.clamp(viewport.Y / 860, 0.78, 1.4))
 end
 
--- Adds a clean strip of angled cyan accent ticks (like the reference panel caps).
-function UiTheme.slantTicks(
-	parent: Instance,
-	count: number,
-	color: Color3?,
-	width: number?,
-	height: number?,
-	gap: number?
-): { Frame }
-	local col = color or UiTheme.Colors.Cyan
-	local w = width or 4
-	local h = height or 6
-	local g = gap or 3
-	local strip = Instance.new("Frame")
-	strip.Name = "AccentTicks"
-	strip.BackgroundTransparency = 1
-	strip.BorderSizePixel = 0
-	strip.Size = UDim2.fromOffset(count * (w + g), h)
-	strip.Parent = parent
-
-	local frames: { Frame } = {}
-	for i = 1, count do
-		local tick = Instance.new("Frame")
-		tick.Name = "Tick" .. tostring(i)
-		tick.BorderSizePixel = 0
-		tick.BackgroundColor3 = col
-		tick.BackgroundTransparency = if i == count then 0.35 else 0.05
-		tick.Size = UDim2.fromOffset(w, h)
-		tick.Position = UDim2.fromOffset((i - 1) * (w + g), 0)
-		tick.Rotation = 22
-		tick.Parent = strip
-		table.insert(frames, tick)
-	end
-	return frames
+function UiTheme.inLoadout(): boolean
+	local gui = game:GetService("Players").LocalPlayer:FindFirstChildOfClass("PlayerGui")
+	local menu = gui and gui:FindFirstChild("LoadoutMenu")
+	return menu ~= nil and menu:IsA("ScreenGui") and menu.Enabled
 end
 
 -- Adds a sharp glowing top accent bar along the top edge of a panel.

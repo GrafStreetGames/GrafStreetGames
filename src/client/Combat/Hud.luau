@@ -18,7 +18,7 @@ local ink = Colors.Ink
 local white = Colors.White
 local muted = Colors.Muted
 local mint = Colors.Cyan
-local lime = Colors.Lime
+
 local amber = Colors.Orange
 local red = Colors.Coral
 local center = Vector2.new(0.5, 0.5)
@@ -112,42 +112,57 @@ local function build(playerGui: PlayerGui, root: BasePart)
 	gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
 	gui.ResetOnSpawn = false
 
-	local strip = box(gui, "Status", 360, 62, Colors.Navy)
-	strip.AnchorPoint = Vector2.new(0.5, 1)
-	strip.Position = UDim2.new(0.5, 0, 1, -16)
-	local stripBorder = UiTheme.stylePanel(strip, mint, 0.16, 6, 1.8)
-	local stripBrackets = UiTheme.brackets(strip, mint, 8, 2, 3)
-	local stripTop = UiTheme.topBar(strip, mint, 2)
-	local scale = Instance.new("UIScale")
-	scale.Parent = strip
-	local hp = label(strip, "Health", 54, 27, 72, 32)
+	local shade = box(gui, "Shade", 0, 0, ink)
+	shade.Size = UDim2.fromScale(1, 0.24)
+	shade.Position = UDim2.fromScale(0, 0.76)
+	local fade = Instance.new("UIGradient")
+	fade.Rotation = 90
+	fade.Transparency = NumberSequence.new(1, 0.25)
+	fade.Parent = shade
+
+	local function corner(name: string, side: number)
+		local group = box(gui, name, 226, 96, ink)
+		group.BackgroundTransparency = 1
+		group.AnchorPoint = Vector2.new(side, 1)
+		group.Position = UDim2.new(side, (1 - 2 * side) * 24, 1, -22)
+		local scale = Instance.new("UIScale")
+		scale.Parent = group
+		return group, scale
+	end
+	local left, leftScale = corner("Vitals", 0)
+	local strip, scale = corner("Equipment", 1)
+	local hp = label(left, "Health", 83, 23, 102, 44)
+	hp.TextXAlignment = Enum.TextXAlignment.Left
 	hp.Font = UiTheme.Fonts.Header
-	local unit = label(strip, "Unit", 101, 31, 26, 12)
-	unit.Font = UiTheme.Fonts.Header
-	unit.Text = "HP"
-	local weapon = label(strip, "Weapon", 180, 19, 120, 16)
-	weapon.Font = UiTheme.Fonts.Header
-	local hint = label(strip, "Slots", 180, 41, 120, 12)
+	local unit = box(left, "Cross", 22, 7, white)
+	unit.Position = UDim2.fromOffset(0, 20)
+	local vertical = box(unit, "Vertical", 7, 22, white)
+	vertical.Position = UDim2.fromOffset(7, -7)
+	local healthTrack = box(left, "HealthTrack", 226, 9, Colors.Track)
+	healthTrack.Position = UDim2.fromOffset(0, 51)
+	local healthBar = box(healthTrack, "HealthBar", 226, 9, white)
+	for i = 1, 3 do
+		local cut = box(healthTrack, "Division", 2, 9, ink)
+		cut.Position = UDim2.new(i / 4, -1, 0, 0)
+	end
+	local function aligned(name: string, x: number, y: number, w: number, size: number, right: boolean)
+		local t = label(strip, name, x + w / 2, y, w, size)
+		t.TextXAlignment = if right then Enum.TextXAlignment.Right else Enum.TextXAlignment.Left
+		return t
+	end
+	local weapon = aligned("Weapon", 0, 28, 107, 16, false)
+	local hint = aligned("Slots", 0, 81, 118, 13, false)
 	hint.TextColor3 = muted
-	local gadget = label(strip, "Gadget", 180, -18, 130, 13)
-	gadget.TextColor3 = mint
-	gadget.TextStrokeTransparency = 0.35
-	local ammo = label(strip, "Magazine", 268, 27, 62, 32)
+	local gadget = aligned("Gadget", 118, 81, 108, 13, true)
+	gadget.TextColor3 = amber
+	local ammo = aligned("Magazine", 106, 23, 68, 44, true)
 	ammo.Font = UiTheme.Fonts.Header
-	local reserve = label(strip, "Reserve", 318, 31, 52, 14)
+	local reserve = aligned("Reserve", 179, 30, 47, 17, true)
 	reserve.TextColor3 = muted
-	local healthTrack = box(strip, "HealthTrack", 98, 6, Colors.Track)
-	healthTrack.Position = UDim2.fromOffset(18, 49)
-	UiTheme.corner(healthTrack, 2)
-	local healthBar = box(healthTrack, "HealthBar", 98, 6, lime)
-	UiTheme.corner(healthBar, 2)
-	local ammoTrack = box(strip, "AmmoTrack", 98, 6, Colors.Track)
-	ammoTrack.Position = UDim2.fromOffset(244, 49)
-	UiTheme.corner(ammoTrack, 2)
-	local ammoBar = box(ammoTrack, "AmmoBar", 98, 6, mint)
-	UiTheme.corner(ammoBar, 2)
-	local status = label(strip, "Reload", 180, -18, 200, 15)
-	status.Font = UiTheme.Fonts.Header
+	local ammoTrack = box(strip, "AmmoTrack", 226, 5, Colors.Track)
+	ammoTrack.Position = UDim2.fromOffset(0, 53)
+	local ammoBar = box(ammoTrack, "AmmoBar", 226, 5, white)
+	local status = aligned("Reload", 0, -14, 226, 15, true)
 	status.TextColor3 = amber
 
 	local pivot = box(gui, "Aim", 0, 0, ink)
@@ -210,10 +225,8 @@ local function build(playerGui: PlayerGui, root: BasePart)
 		gui = gui,
 		root = root,
 		scale = scale,
-		stripBorder = stripBorder,
-		stripBrackets = stripBrackets,
-		stripTop = stripTop,
-		stripAccent = mint,
+		leftScale = leftScale,
+		vertical = vertical,
 		hp = hp,
 		unit = unit,
 		healthBar = healthBar,
@@ -267,11 +280,12 @@ local function updateStatus(ui: View, weapon: Weapon, now: number)
 	local reserve = (weaponAttribute(root, "CombatReserve") :: number?) or weapon.reserve
 	local remaining = ((weaponAttribute(root, "CombatReloadUntil") :: number?) or 0) - now
 	local fraction = math.clamp(health / Combat.MaxHealth, 0, 1)
-	local healthColor = if fraction <= 0.25 then red elseif fraction <= 0.5 then amber else lime
+	local healthColor = if fraction <= 0.25 then red elseif fraction <= 0.5 then amber else white
 	ui.hp.Text = tostring(math.ceil(health))
-	ui.unit.TextColor3 = healthColor
+	ui.unit.BackgroundColor3 = healthColor
+	ui.vertical.BackgroundColor3 = healthColor
 	ui.healthBar.BackgroundColor3 = healthColor
-	ui.healthBar.Size = UDim2.fromOffset(98 * fraction, 6)
+	ui.healthBar.Size = UDim2.fromScale(fraction, 1)
 	ui.weapon.Text = string.upper(weapon.name)
 	-- With a loadout the hint names the other weapon and how to take it out.
 	local character = root.Parent
@@ -318,10 +332,10 @@ local function updateStatus(ui: View, weapon: Weapon, now: number)
 		ui.status.Text = "RELOADING"
 		ui.status.TextColor3 = amber
 		ui.ammoBar.BackgroundColor3 = amber
-		ui.ammoBar.Size = UDim2.fromOffset(98 * math.clamp(1 - remaining / weapon.reloadTime, 0, 1), 6)
+		ui.ammoBar.Size = UDim2.fromScale(math.clamp(1 - remaining / weapon.reloadTime, 0, 1), 1)
 	else
-		ui.ammoBar.BackgroundColor3 = if ammo == 0 then red elseif lowAmmo then amber else mint
-		ui.ammoBar.Size = UDim2.fromOffset(98 * math.clamp(ammo / weapon.magazine, 0, 1), 6)
+		ui.ammoBar.BackgroundColor3 = if ammo == 0 then red elseif lowAmmo then amber else white
+		ui.ammoBar.Size = UDim2.fromScale(math.clamp(ammo / weapon.magazine, 0, 1), 1)
 		ui.status.Text = if ammo > 0
 			then ""
 			elseif reserve <= 0 and not Loadout.InfiniteReserve then "OUT OF AMMO"
@@ -329,15 +343,6 @@ local function updateStatus(ui: View, weapon: Weapon, now: number)
 			elseif input == Enum.PreferredInput.Gamepad then "[X]  RELOAD"
 			else "RELOAD"
 		ui.status.TextColor3 = if ammo == 0 then red else amber
-	end
-	local stripAccent = if fraction <= 0.25 then red elseif remaining > 0 or lowAmmo then amber else mint
-	if stripAccent ~= ui.stripAccent then
-		ui.stripAccent = stripAccent
-		local parts: { Frame } = { ui.stripTop }
-		for _, b in ui.stripBrackets do
-			table.insert(parts, b)
-		end
-		UiTheme.tint(stripAccent, ui.stripBorder, parts, 0.12)
 	end
 end
 
@@ -495,7 +500,9 @@ function Hud.update(dt: number, camera: Camera, root: BasePart, weapon: Weapon, 
 		return
 	end
 	local size = camera.ViewportSize
-	ui.scale.Scale = math.min(size.X / 390, math.clamp(size.Y / 850, 0.82, 1.35))
+	ui.gui.Enabled = not UiTheme.inLoadout()
+	ui.scale.Scale = UiTheme.hudScale(size)
+	ui.leftScale.Scale = ui.scale.Scale
 	updateStatus(ui, weapon, now)
 	updateAim(ui, camera, weapon, dt)
 	updateFeedback(ui, camera, now)

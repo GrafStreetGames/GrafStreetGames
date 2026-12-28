@@ -88,7 +88,7 @@ local function create(character: Model, root: BasePart): Body?
 		return copy
 	end
 	for _, part in character:GetChildren() do
-		if part:IsA("BasePart") and part ~= root and part.Archivable then
+		if part:IsA("BasePart") and part.Archivable then
 			copyPart(part)
 		elseif part:IsA("CharacterAppearance") then
 			part:Clone().Parent = model
@@ -103,7 +103,14 @@ local function create(character: Model, root: BasePart): Body?
 			continue
 		end
 		local parent, child = parts[a.Parent :: BasePart], parts[b.Parent :: BasePart]
-		if parent and child and child ~= root then
+		if parent and child and child ~= parts[root] then
+			-- Keep a named R15 skeleton for the clothing deformer. Anchored
+			-- parts still receive their final world poses from the FK pass.
+			local motor = Instance.new("Motor6D")
+			motor.Name = joint.Name
+			motor.Part0, motor.Part1 = parent, child
+			motor.C0, motor.C1 = a.CFrame, b.CFrame
+			motor.Parent = child
 			body.links[joint.Name] =
 				{ parent = parent, child = child, from = a.CFrame, into = b.CFrame:Inverse() }
 		end
@@ -114,18 +121,26 @@ local function create(character: Model, root: BasePart): Body?
 			return nil
 		end
 	end
+	local function attach(item: Accessory, handle: BasePart, target: BasePart, c0: CFrame, c1: CFrame)
+		local accessory = Instance.new("Accessory")
+		accessory.Name = item.Name
+		accessory.AccessoryType = item.AccessoryType
+		local copy = copyPart(handle)
+		copy.Parent = accessory
+		local binding = Instance.new("Weld")
+		binding.Name = "AccessoryWeld"
+		binding.Part0, binding.Part1 = copy, target
+		binding.C0, binding.C1 = c0, c1
+		binding.Parent = copy
+		accessory.Parent = model
+		table.insert(body.gear, { parent = target, child = copy, from = c1, into = c0:Inverse() })
+	end
 	for _, item in character:GetChildren() do
 		if not item:IsA("Accessory") then
 			continue
 		end
 		local handle = item:FindFirstChild("Handle")
 		if not handle or not handle:IsA("BasePart") or not handle.Archivable then
-			continue
-		end
-		-- A WrapLayer needs the skinned avatar. Rigidly attaching one to
-		-- the display rig leaves sleeves and trouser legs in the bind pose.
-		if handle:FindFirstChildOfClass("WrapLayer") then
-			body.hidden[handle] = handle.LocalTransparencyModifier
 			continue
 		end
 		local rigid = handle:FindFirstChildOfClass("RigidConstraint")
@@ -137,38 +152,21 @@ local function create(character: Model, root: BasePart): Body?
 			end
 			local target = parts[b.Parent :: BasePart]
 			if target and a.Parent == handle then
-				local accessory = Instance.new("Accessory")
-				accessory.Name = item.Name
-				accessory.AccessoryType = item.AccessoryType
-				local copy = copyPart(handle)
-				copy.Parent = accessory
-				accessory.Parent = model
-				table.insert(
-					body.gear,
-					{ parent = target, child = copy, from = b.CFrame, into = a.CFrame:Inverse() }
-				)
+				attach(item, handle, target, a.CFrame, b.CFrame)
 				continue
 			end
 		end
-		local weld = handle and handle:FindFirstChild("AccessoryWeld")
-		if
-			handle
-			and handle:IsA("BasePart")
-			and handle.Archivable
-			and weld
-			and weld:IsA("Weld")
-			and weld.Part1
-			and parts[weld.Part1 :: BasePart]
-		then
-			table.insert(body.gear, {
-				parent = parts[weld.Part1 :: BasePart],
-				child = copyPart(handle),
-				from = weld.C1,
-				into = weld.C0:Inverse(),
-			})
+		local weld = handle:FindFirstChild("AccessoryWeld")
+		if weld and weld:IsA("Weld") and weld.Part1 then
+			local target = parts[weld.Part1 :: BasePart]
+			if target then
+				attach(item, handle, target, weld.C0, weld.C1)
+			end
 		end
 	end
 	local human = Instance.new("Humanoid")
+	model.PrimaryPart = parts[root]
+	human.RigType = Enum.HumanoidRigType.R15
 	human.EvaluateStateMachine = false
 	human.RequiresNeck = false
 	human.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
@@ -185,8 +183,9 @@ local function create(character: Model, root: BasePart): Body?
 			item:IsA("Accessory")
 			or item:IsA("CharacterAppearance")
 			or (item:IsA("BasePart") and item.Parent == character)
-			or item.Name == "AccessoryWeld"
-			or item.Name == "AccessoryRigidConstraint"
+			or item:FindFirstAncestorOfClass("Accessory") ~= nil
+			or item:IsA("WrapTarget")
+			or item:IsA("SurfaceAppearance")
 		then
 			body.dirty = true
 		end
@@ -342,6 +341,7 @@ function RemoteBody.update(dt: number)
 			body = created
 			bodies[player] = body
 		end
+		body.links.Root.parent.CFrame = root.CFrame
 		for _, name in chain do
 			local link = body.links[name]
 			link.child.CFrame = link.parent.CFrame * link.from * (pose[name] or CFrame.identity) * link.into

@@ -138,6 +138,13 @@ local gui: ScreenGui = make("ScreenGui", player:WaitForChild("PlayerGui"), {
 	DisplayOrder = 10,
 	Enabled = false,
 })
+make("Frame", gui, {
+	Name = "Scrim",
+	BackgroundColor3 = ink,
+	BackgroundTransparency = 0.38,
+	Size = UDim2.fromScale(1, 1),
+	BorderSizePixel = 0,
+})
 local panel: Frame = make("Frame", gui, {
 	AnchorPoint = Vector2.new(0.5, 0.5),
 	Position = UDim2.fromScale(0.5, 0.5),
@@ -151,7 +158,6 @@ local panel: Frame = make("Frame", gui, {
 	SelectionBehaviorRight = Enum.SelectionBehavior.Stop,
 })
 UiTheme.stylePanel(panel, mint, 0.08, 6, 2)
-UiTheme.brackets(panel, mint, 12, 2, 4)
 UiTheme.topBar(panel, mint, 3)
 local scale: UIScale = make("UIScale", panel, {})
 

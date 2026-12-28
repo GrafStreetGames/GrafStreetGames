@@ -31,7 +31,6 @@ function DeathCard.new()
 	card.Position = UDim2.new(0.5, 0, 1, -16)
 	card.Visible = false
 	Style.edge(card, Style.coral, 2)
-	UiTheme.brackets(card, Style.coral, 8, 2, 3)
 	UiTheme.topBar(card, Style.coral, 2)
 	local scale = Style.scaled(card)
 	local title = Style.text(card, "Killer", 21, true)

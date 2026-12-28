@@ -4,9 +4,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
-local Workspace = game:GetService("Workspace")
 
-local DeathCard = require(script.Parent.Parent.Match.DeathCard)
 local Menu = require(script.Parent.Menu)
 local UiTheme = require(script.Parent.Parent.UiTheme)
 
@@ -87,8 +85,9 @@ open.TextSize = 13
 open.TextColor3 = UiTheme.Colors.White
 open.Selectable = false
 open.Parent = hint
-UiTheme.stylePanel(open, UiTheme.Colors.Cyan, 0.16, 5, 1.5)
-UiTheme.brackets(open, UiTheme.Colors.Cyan, 6, 2, 2)
+open.BorderSizePixel = 0
+open.BackgroundColor3 = UiTheme.Colors.Ink
+open.BackgroundTransparency = 0.43
 -- Reminds a locked player what they have already chosen.
 local pendingLine = Instance.new("TextLabel")
 pendingLine.BackgroundTransparency = 1
@@ -102,29 +101,17 @@ pendingLine.Text = ""
 pendingLine.Parent = hint
 hint.Parent = player:WaitForChild("PlayerGui")
 
--- Hugs the bottom-left edge now that MovementHUD sits cleanly above it; lifts over the death card.
-local HINT_BOTTOM = 16
-local raised = HINT_BOTTOM
-
 local function relabel()
 	local input = UserInputService.PreferredInput
-	if input == Enum.PreferredInput.Touch then
-		-- A top corner: clear of the targets, the movement stick and jump.
-		open.AnchorPoint = Vector2.new(1, 0)
-		open.Position = UDim2.new(1, -8, 0, 8)
-		open.Size = UDim2.fromOffset(112, 44)
-		pendingLine.AnchorPoint = Vector2.new(1, 0)
-		pendingLine.Position = UDim2.new(1, -8, 0, 56)
-		pendingLine.TextXAlignment = Enum.TextXAlignment.Right
-	else
-		-- Bottom-left corner below MovementHUD.
-		open.Size = UDim2.fromOffset(186, 40)
-		open.AnchorPoint = Vector2.new(0, 1)
-		open.Position = UDim2.new(0, 16, 1, -raised)
-		pendingLine.AnchorPoint = Vector2.new(0, 1)
-		pendingLine.Position = UDim2.new(0, 16, 1, -raised - 44)
-		pendingLine.TextXAlignment = Enum.TextXAlignment.Left
-	end
+	open.AnchorPoint = Vector2.new(1, 0)
+	open.Position = UDim2.new(1, -24, 0, 10)
+	open.Size = UDim2.fromOffset(
+		if input == Enum.PreferredInput.Gamepad then 186 else 120,
+		if input == Enum.PreferredInput.Touch then 44 else 32
+	)
+	pendingLine.AnchorPoint = Vector2.new(1, 0)
+	pendingLine.Position = UDim2.new(1, -24, 0, 58)
+	pendingLine.TextXAlignment = Enum.TextXAlignment.Right
 	open.Text = if input == Enum.PreferredInput.KeyboardAndMouse
 		then "[B]  LOADOUT"
 		elseif input == Enum.PreferredInput.Gamepad then "D-PAD DOWN  LOADOUT"
@@ -209,17 +196,6 @@ end
 RunService:BindToRenderStep("LoadoutMenu", Enum.RenderPriority.Camera.Value + 3, function(dt: number)
 	Menu.pump(os.clock())
 	hush()
-	local camera = Workspace.CurrentCamera
-	local at = player:GetAttribute("RespawnAt")
-	local bottom = if camera
-			and type(at) == "number"
-			and at > 0
-		then math.max(HINT_BOTTOM, DeathCard.space(camera.ViewportSize))
-		else HINT_BOTTOM
-	if bottom ~= raised then
-		raised = bottom
-		relabel()
-	end
 	if Menu.isOpen() then
 		UserInputService.MouseIconEnabled = true
 		Menu.step(dt)

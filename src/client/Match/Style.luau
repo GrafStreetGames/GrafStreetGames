@@ -1,6 +1,4 @@
 --!strict
--- The look of the match HUD: translucent dark navy panels, subtle depth gradient, crisp cyan borders,
--- GothamBlack headers and GothamBold labels.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
@@ -87,7 +85,8 @@ function Style.box(parent: Instance, name: string, width: number, height: number
 	frame.BackgroundColor3 = color or Style.ink
 	frame.BackgroundTransparency = if color then 0 else Style.inkFade
 	if not color then
-		UiTheme.corner(frame, 5)
+		frame.BackgroundColor3 = Color3.new(1, 1, 1)
+		UiTheme.corner(frame, 2)
 		UiTheme.gradient(frame, UiTheme.Colors.NavyTop, UiTheme.Colors.NavyDeep, 90)
 	end
 	frame.Parent = parent
@@ -95,7 +94,7 @@ function Style.box(parent: Instance, name: string, width: number, height: number
 end
 
 function Style.edge(frame: GuiObject, color: Color3?, thickness: number?): UIStroke
-	return UiTheme.stroke(frame, color or Style.cyan, thickness or 1.5, if color then 0.08 else 0.22)
+	return UiTheme.stroke(frame, color or Style.cyan, math.min(thickness or 1, 1), 0.54)
 end
 
 function Style.text(parent: Instance, name: string, size: number, header: boolean?): TextLabel
