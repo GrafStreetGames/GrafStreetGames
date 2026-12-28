@@ -51,19 +51,21 @@ end
 
 -- The ground under all of a footprint: its middle and corners, on one level.
 local function level(world: World, u: number, d: number, halfU: number, halfD: number, from: number): number?
-	local low, high = math.huge, -math.huge
+	local heights: { number } = {}
 	for _, at in { { 0, 0 }, { -1, -1 }, { -1, 1 }, { 1, -1 }, { 1, 1 } } do
 		local found = world.ground(u + at[1] * halfU, d + at[2] * halfD, from)
 		if not found then
 			return nil
 		end
-		low, high = math.min(low, found), math.max(high, found)
+		table.insert(heights, found)
 	end
-	return if high - low <= Config.sign.uneven then high else nil
+	table.sort(heights)
+	return if heights[5] - heights[1] <= Config.sign.uneven then heights[5] else nil
 end
 
--- `base` is the foot of the building. Nil: there is nowhere to lie.
-function SignFall.spot(sign: Sign, base: number, world: World): Spot?
+-- `base` is the foot of the building. Always a place to lie flat: where no level ground is found, in front of
+-- where it hung, on whatever is under its middle.
+function SignFall.spot(sign: Sign, base: number, world: World): Spot
 	local rules = Config.sign
 	local wide, high = sign.wide, sign.high
 	local best: Spot?, most = nil, -1
@@ -100,7 +102,12 @@ function SignFall.spot(sign: Sign, base: number, world: World): Spot?
 			end
 		end
 	end
-	return best
+	if best then
+		return best
+	end
+	local d = rules.gaps[1] + high / 2
+	local ground = world.ground(sign.u, d, sign.y) or base
+	return { u = sign.u, d = d, y = ground + sign.thick / 2 }
 end
 
 return SignFall

@@ -168,10 +168,6 @@ for _, model in structures do
 				end,
 			})
 			local where = `{model.Name}/{piece.Name}/{circuit.Name} ({shape.wide} x {shape.high})`
-			if not spot then
-				table.insert(failures, `{where}: nowhere to lie`)
-				continue
-			end
 			local u0_, u1_ = spot.u - shape.wide / 2, spot.u + shape.wide / 2
 			local dNear, dFar = spot.d - shape.high / 2, spot.d + shape.high / 2
 			local y0, y1 = spot.y - shape.thick / 2, spot.y + shape.thick / 2
@@ -195,6 +191,34 @@ for _, model in structures do
 				shortOfWall += 1
 			end
 		end
+	end
+end
+
+-- With no ground, or no level ground, it still gets a place in front of where it hung, on the ground there.
+local hung = { u = 3, y = 20, wide = 5, high = 5, thick = 0.5 }
+local tries = 0
+for _, ground in
+	{
+		function()
+			return nil
+		end,
+		function(u: number, d: number)
+			tries += 1
+			return (u + d + tries) % 3
+		end,
+	} :: { any }
+do
+	local spot = SignFall.spot(hung, 0, {
+		ground = ground,
+		clear = function()
+			return false
+		end,
+		wall = function()
+			return 0
+		end,
+	})
+	if spot.u ~= hung.u or spot.d < hung.high / 2 + 0.4 or spot.y > 3 then
+		table.insert(failures, `no level ground: left at {spot.u}, {spot.d}, {spot.y}`)
 	end
 end
 

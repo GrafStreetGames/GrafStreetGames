@@ -309,14 +309,10 @@ local function lay(structure: Structure, sign: Sign, items: { Item }, cause: any
 	})
 
 	local from = origin.Rotation + point(shape.u, shape.thick / 2, shape.y)
-	-- Nowhere to lie: straight down the face of the wall, which the next look for a floor takes over.
-	local goal = from
-	if spot then
-		local normal = origin:VectorToWorldSpace(if x then Vector3.zAxis * out else Vector3.xAxis * out)
-		-- On its back: what faced out of the wall faces up, and its top points at the wall.
-		local turn = CFrame.fromAxisAngle(normal:Cross(Vector3.yAxis), math.pi / 2)
-		goal = turn * origin.Rotation + point(spot.u, spot.d, spot.y)
-	end
+	local normal = origin:VectorToWorldSpace(if x then Vector3.zAxis * out else Vector3.xAxis * out)
+	-- On its back: what faced out of the wall faces up, and its top points at the wall.
+	local turn = CFrame.fromAxisAngle(normal:Cross(Vector3.yAxis), math.pi / 2)
+	local goal = turn * origin.Rotation + point(spot.u, spot.d, spot.y)
 	local fell = math.max(from.Position.Y - goal.Position.Y, 0)
 	local seconds = Config.sign.fallSeconds
 	DestructionChunks.DropSign(
