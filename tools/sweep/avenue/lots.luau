@@ -20,6 +20,18 @@ local TONES = Draw.TONES
 
 local Lots = {}
 
+-- The sketch's dark tones are black in the shade of the avenue: lift them until joints and edges can be read.
+local function toned(name: string): any
+	local tone = TONES[name]
+	local function lift(c: { number }): { number }
+		local light = (c[1] + c[2] + c[3]) / 3
+		local t = math.clamp((140 - light) / 140, 0, 1) * 0.55
+		return { c[1] + (168 - c[1]) * t, c[2] + (162 - c[2]) * t, c[3] + (156 - c[3]) * t }
+	end
+	return { wall = lift(tone.wall), deep = tone.deep, trim = lift(tone.trim) }
+end
+Lots.toned = toned
+
 local function upOf(lot: any): any
 	return lot.up or { style = "band", tone = "slate", top = 46 }
 end
@@ -30,15 +42,12 @@ local function split(face: any): { any }
 	local each = face.w / n
 	local list = {}
 	for i = 1, n do
-		table.insert(
-			list,
-			{
-				f = face.f * CF.new(-face.w / 2 + (i - 0.5) * each, 0, 0),
-				w = each,
-				side = face.side,
-				i = face.i,
-			}
-		)
+		table.insert(list, {
+			f = face.f * CF.new(-face.w / 2 + (i - 0.5) * each, 0, 0),
+			w = each,
+			side = face.side,
+			i = face.i,
+		})
 	end
 	return list
 end
@@ -51,7 +60,7 @@ end
 
 -- The closed mass from `foot` to the top, set back by 10 in its upper third.
 local function tower(k: any, lot: any, group: string, foot: number, up: any, seed: number)
-	local tone = TONES[up.tone]
+	local tone = toned(up.tone)
 	local top = up.top
 	if top < foot + 8 then
 		return
@@ -82,7 +91,7 @@ function Lots.closed(k: any, lot: any, seed: number)
 	local base = lot.id:gsub("t$", "")
 	local group = if base == "N4" then `{lot.id}/1` else `{lot.id}_greybox/1`
 	local up = upOf(lot)
-	local tone = TONES[up.tone]
+	local tone = toned(up.tone)
 	local street = math.min(46, math.max(up.top, 40))
 	for n, face in Shape.faces(lot) do
 		for m, part in split(face) do
@@ -499,7 +508,7 @@ local function hall(k: any, lot: any, tone: any, seed: number)
 end
 
 function Lots.crossing(k: any, lot: any, seed: number)
-	local tone = TONES[upOf(lot).tone]
+	local tone = toned(upOf(lot).tone)
 	local base = lot.id:gsub("t$", "")
 	if base == "V1" or base == "S3" then
 		headquarters(k, lot, tone, seed)

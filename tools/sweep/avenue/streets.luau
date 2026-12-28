@@ -93,9 +93,12 @@ return function(k: any)
 		local ends = { deck.a0 + 12 / turn * deck.step, deck.a0 + (deck.n - 12 / turn) * deck.step }
 		for i, a in ends do
 			local outer = deck.y0 > 80 and i == 1
-			local za, zb = if outer then deck.r1 else deck.r0 - 10, if outer then deck.r1 + 9 else deck.r0
+			local za, zb = if outer then deck.r1 else deck.r0 - 7, if outer then deck.r1 + 7 else deck.r0
 			local put = Frame.put(k, Frame.at(deck.c, a), "high road_greybox")
-			put("foot", -12, 28, za, 12, deck.y0 - 3, zb, DARK)
+			-- Two slim posts and a head: one sees past them.
+			for _, side in { -1, 1 } do
+				put("foot", side * 5, 28, za + 1.5, side * 8, deck.y0 - 3, zb - 1.5, TRIM)
+			end
 			put("foot head", -12, deck.y0 - 3, za, 12, deck.y0, zb, DECK)
 		end
 	end
@@ -112,7 +115,7 @@ return function(k: any)
 		put("deck", -5, bridge.y - 2, from, 5, bridge.y, to, DECK)
 		for _, side in { -1, 1 } do
 			put("parapet", side * 3.8, bridge.y, from + 2, side * 5, bridge.y + 3.4, to - 2, TRIM)
-			put("girder", side * 4, bridge.y - 3.2, from + 1, side * 5, bridge.y - 2, to - 1, DARK)
+			put("girder", side * 4, bridge.y - 3.2, from + 1, side * 5, bridge.y - 2, to - 1, TRIM)
 		end
 	end
 end
