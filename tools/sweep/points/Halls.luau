@@ -4,10 +4,10 @@
 local r = require("@lune/roblox")
 
 local Facade = require("./Facade")
-local Lobby = require("./Lobby")
 local Frame = require("../frame")
 local Glass = require("../parts/Glass")
 local Lift = require("../parts/Lift")
+local Lobby = require("./Lobby")
 local RunWall = require("../parts/RunWall")
 
 local V, CF = r.Vector3, r.CFrame
@@ -212,12 +212,12 @@ local function straight(k: any, lot: any, name: string, seed: number)
 	end
 
 	-- A polished floor, and a great square in the company's colour round the point.
-	put("floor finish", -hw + 2, 28, -hl + 2, hw - 2, 28.02, hl - 2, style.floor, SMOOTH)
+	put("floor finish", -hw + 2, 27.98, -hl + 2, hw - 2, 28.036, hl - 2, style.floor, SMOOTH)
 	for _, side in { -1, 1 } do
-		put("inlay", -30, 28.02, side * 30 - 1, 30, 28.035, side * 30 + 1, style.inlay, SMOOTH)
-		put("inlay", side * 30 - 1, 28.02, -29, side * 30 + 1, 28.035, 29, style.inlay, SMOOTH)
+		put("inlay", -30, 27.99, side * 30 - 1, 30, 28.046, side * 30 + 1, style.inlay, SMOOTH)
+		put("inlay", side * 30 - 1, 27.99, -29, side * 30 + 1, 28.046, 29, style.inlay, SMOOTH)
 		-- And a way in from the two front doors.
-		put("inlay", side * 30 - 5, 28.02, -hl + 2, side * 30 + 5, 28.035, -31, style.inlay, SMOOTH)
+		put("inlay", side * 30 - 5, 27.99, -hl + 2, side * 30 + 5, 28.046, -31, style.inlay, SMOOTH)
 	end
 
 	-- The gallery: 13 wide all round, its top at 42. A way out of the lift is left open at the back.
@@ -226,8 +226,28 @@ local function straight(k: any, lot: any, name: string, seed: number)
 	for _, side in { -1, 1 } do
 		put("fascia", -gx, 39, side * gz - 0.5, gx, 40, side * gz + 0.5, style.stone, SMOOTH)
 		put("fascia", side * gx - 0.5, 39, -gz + 0.5, side * gx + 0.5, 40, gz - 0.5, style.stone, SMOOTH)
-		put("light", -gx + 1, 39.4, side * (gz - 0.6) - 0.1, gx - 1, 39.62, side * (gz - 0.6) + 0.1, accent, NEON)
-		put("light", side * (gx - 0.6) - 0.1, 39.4, -gz + 1, side * (gx - 0.6) + 0.1, 39.62, gz - 1, accent, NEON)
+		put(
+			"light",
+			-gx + 1,
+			39.4,
+			side * (gz - 0.6) - 0.1,
+			gx - 1,
+			39.62,
+			side * (gz - 0.6) + 0.1,
+			accent,
+			NEON
+		)
+		put(
+			"light",
+			side * (gx - 0.6) - 0.1,
+			39.4,
+			-gz + 1,
+			side * (gx - 0.6) + 0.1,
+			39.62,
+			gz - 1,
+			accent,
+			NEON
+		)
 	end
 	slab(k, mid, group, -hw + 2, -hl + 2, hw - 2, -gz, 42)
 	slab(k, mid, group, -hw + 2, gz, -5.5, hl - 2, 42)
@@ -260,11 +280,22 @@ local function straight(k: any, lot: any, name: string, seed: number)
 	end
 
 	-- The company's one great piece in the middle, four columns round it and two reception desks: all the cover there is.
-	Lobby.centre(k, mid * CF.new(0, 28.035, 0), name)
+	Lobby.centre(k, mid * CF.new(0, 28.036, 0), name)
 	for _, x in { -27, 27 } do
 		for _, z in { -24, 24 } do
 			put("column", x - 3.5, 28, z - 3.5, x + 3.5, 54, z + 3.5, style.stone, SMOOTH, "reinforced")
-			put("column base", x - 3.7, 28, z - 3.7, x + 3.7, 29.2, z + 3.7, METAL, { material = "Metal" }, "reinforced")
+			put(
+				"column base",
+				x - 3.7,
+				28,
+				z - 3.7,
+				x + 3.7,
+				29.2,
+				z + 3.7,
+				METAL,
+				{ material = "Metal" },
+				"reinforced"
+			)
 			put("column band", x - 3.7, 39.2, z - 3.7, x + 3.7, 39.6, z + 3.7, accent, NEON)
 		end
 	end
@@ -281,7 +312,18 @@ local function straight(k: any, lot: any, name: string, seed: number)
 		},
 	})
 	for _, side in { -1, 1 } do
-		put("shaft wall", side * 5.5 - 0.5, 28, gz, side * 5.5 + 0.5, 54, hl - 2, style.stone, SMOOTH, "reinforced")
+		put(
+			"shaft wall",
+			side * 5.5 - 0.5,
+			28,
+			gz,
+			side * 5.5 + 0.5,
+			54,
+			hl - 2,
+			style.stone,
+			SMOOTH,
+			"reinforced"
+		)
 	end
 
 	-- Roof with a hatch in one corner, and the lamps under it.
@@ -299,26 +341,25 @@ local function straight(k: any, lot: any, name: string, seed: number)
 	end
 	for _, x in { -42, -14, 14, 42 } do
 		for _, z in { -gz - 6, gz + 6 } do
-			Lobby.lamp(k, mid, name, x, 40, z, 3, 28, 0.8)
+			Lobby.lamp(k, mid, name, x, 40, z, 3, 28, 0.8, 1.2)
 		end
 	end
 	for _, x in { -gx - 6, gx + 6 } do
 		for _, z in { -17, 17 } do
-			Lobby.lamp(k, mid, name, x, 40, z, 3, 28, 0.8)
+			Lobby.lamp(k, mid, name, x, 40, z, 3, 28, 0.8, 1.2)
 			Lobby.lamp(k, mid, name, x, 54, z, 3, 26, 0.6)
 		end
 	end
-	-- The letter again inside, high on each wall between the windows: whichever door one comes in by, one faces it.
-	local walls = {
-		{ mid * CF.new(0, 0, -hl + 2) * CF.Angles(0, math.pi, 0), 30, 8 },
-		{ mid * CF.new(0, 0, hl - 2), 28, 8 },
-		{ mid * CF.new(-hw + 2, 0, 0) * CF.Angles(0, -math.pi / 2, 0), 14, 8 },
-		{ mid * CF.new(hw - 2, 0, 0) * CF.Angles(0, math.pi / 2, 0), 14, 8 },
-	}
-	for _, at in walls do
-		for _, x in { -at[2], at[2] } do
-			Facade.letter(k, at[1], group, name, x, 48.5, at[3], -0.65)
+	-- The letter again inside, on the gallery's parapet on all four sides: whichever door one comes in by, one faces
+	-- it under no ceiling.
+	for _, side in { -1, 1 } do
+		local long = mid * CF.new(0, 0, side * gz) * CF.Angles(0, if side > 0 then 0 else math.pi, 0)
+		for _, x in { -20, 20 } do
+			Facade.letter(k, long, group, name, x, 42.6, 6, -0.65)
 		end
+		local short = mid * CF.new(side * gx, 0, 0) * CF.Angles(0, side * math.pi / 2, 0)
+		-- Clear of the stair's landing.
+		Facade.letter(k, short, group, name, side * 9, 42.6, 6, -0.65)
 	end
 
 	-- The tower stands back from the roof's edge, so that the roof is a ledge to fight on.
@@ -355,7 +396,20 @@ local function arc(k: any, lot: any, name: string, seed: number)
 			if not door then
 				table.insert(windows, { 0, 29.5, 40 })
 			end
-			front(k, face, group, wide, 28, 84, t.trim, t.wall, if door then { 0 } else {}, windows, accent, style.wall)
+			front(
+				k,
+				face,
+				group,
+				wide,
+				28,
+				84,
+				t.trim,
+				t.wall,
+				if door then { 0 } else {},
+				windows,
+				accent,
+				style.wall
+			)
 			if door then
 				Facade.letter(k, face, group, name, 0, 42.5, 6, -0.55)
 			end
@@ -390,7 +444,7 @@ local function arc(k: any, lot: any, name: string, seed: number)
 		for j = 1, 5 do
 			local a, b = r0 + 2 + (r1 - r0 - 4) * (j - 1) / 5, r0 + 2 + (r1 - r0 - 4) * j / 5
 			local half = Frame.chord(a, step) / 2
-			put("floor finish", -half, 28, a, half, 28.02, b, style.floor, SMOOTH)
+			put("floor finish", -half, 27.98, a, half, 28.036, b, style.floor, SMOOTH)
 		end
 		local ending = i == 1 or i == n
 		for _, y in { 42, 56 } do
@@ -436,7 +490,18 @@ local function arc(k: any, lot: any, name: string, seed: number)
 				accent = accent,
 			})
 			for _, x in { -6, 6 } do
-				put("shaft wall", x - 0.5, 28, r1 - 13, x + 0.5, 68, r1 - 2, style.stone, SMOOTH, "reinforced")
+				put(
+					"shaft wall",
+					x - 0.5,
+					28,
+					r1 - 13,
+					x + 0.5,
+					68,
+					r1 - 2,
+					style.stone,
+					SMOOTH,
+					"reinforced"
+				)
 			end
 		end
 		for _, z in if i == 2 then { r0 + 9 } else { r0 + 9, r1 - 9 } do
@@ -445,12 +510,21 @@ local function arc(k: any, lot: any, name: string, seed: number)
 		end
 		-- Great lamps hung low into the open hall, and a few under the roof for the bridge and galleries.
 		for _, z in { h0 + 17, h1 - 17 } do
-			Lobby.lamp(k, frame, name, 0, 84, z, 6, 60, 1.1, 32)
+			Lobby.lamp(k, frame, name, if i == 3 then 10 else 0, 84, z, 6, 60, 1.8, 37)
 		end
 		-- The letter on the upper gallery's edge, facing across the hall: every door looks at one.
 		if i == 2 or i == 4 then
 			Facade.letter(k, frame * CF.new(0, 0, h1), group, name, 0, 50.4, 7, -0.6)
-			Facade.letter(k, frame * CF.new(0, 0, h0) * CF.Angles(0, math.pi, 0), group, name, 0, 50.4, 7, -0.6)
+			Facade.letter(
+				k,
+				frame * CF.new(0, 0, h0) * CF.Angles(0, math.pi, 0),
+				group,
+				name,
+				0,
+				50.4,
+				7,
+				-0.6
+			)
 		end
 
 		if i == 2 or i == 4 then
@@ -479,7 +553,7 @@ local function arc(k: any, lot: any, name: string, seed: number)
 				parapet(k, frame, group, x, h0, x + 0.8, h1, 56)
 			end
 			local middle = (h0 + h1) / 2
-			Lobby.centre(k, frame * CF.new(0, 28.02, middle), name)
+			Lobby.centre(k, frame * CF.new(0, 28.036, middle), name)
 			for _, side in { -1, 1 } do
 				Lobby.desk(put, 0, middle + side * 18, 18, 4, style)
 			end

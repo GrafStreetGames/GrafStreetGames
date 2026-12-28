@@ -21,8 +21,9 @@ local function style(
 	ceiling: Rgb
 ): Headquarters.Style
 	local s = table.clone(Headquarters.styles.ORVANE)
-	s.accent, s.wall, s.upper, s.floor, s.inlay, s.stone, s.ceiling = accent, wall, wall, floor, inlay, stone, ceiling
-	s.metal = { 160, 166, 176 }
+	s.accent, s.wall, s.upper, s.floor, s.inlay, s.stone, s.ceiling =
+		accent, wall, wall, floor, inlay, stone, ceiling
+	s.metal = { 200, 204, 212 }
 	s.light = { 255, 232, 204 }
 	s.bright = 1
 	return s
@@ -35,7 +36,7 @@ local STYLES: { [string]: Headquarters.Style } = {
 		{ 158, 142, 122 },
 		{ 126, 112, 98 },
 		{ 196, 116, 34 },
-		{ 118, 102, 92 },
+		{ 150, 134, 120 },
 		{ 130, 96, 70 }
 	),
 	C = style(
@@ -43,7 +44,7 @@ local STYLES: { [string]: Headquarters.Style } = {
 		{ 138, 150, 166 },
 		{ 108, 118, 132 },
 		{ 38, 138, 172 },
-		{ 90, 102, 122 },
+		{ 126, 138, 158 },
 		{ 118, 100, 86 }
 	),
 	D = style(
@@ -51,7 +52,7 @@ local STYLES: { [string]: Headquarters.Style } = {
 		{ 142, 156, 148 },
 		{ 112, 124, 118 },
 		{ 48, 146, 108 },
-		{ 92, 108, 102 },
+		{ 128, 146, 138 },
 		{ 116, 100, 82 }
 	),
 	E = style(
@@ -59,7 +60,7 @@ local STYLES: { [string]: Headquarters.Style } = {
 		{ 162, 142, 138 },
 		{ 124, 108, 108 },
 		{ 182, 64, 52 },
-		{ 116, 96, 96 },
+		{ 150, 126, 124 },
 		{ 114, 88, 76 }
 	),
 }
