@@ -1438,8 +1438,8 @@ local function clearLanes(chunk: Chunk)
 	end
 end
 
-function DestructionChunks.KeepClear(structure: string, frame: CFrame, size: Vector3)
-	table.insert(lanes, { structure = structure, frame = frame, half = size / 2 })
+function DestructionChunks.KeepClear(structure: string, at: CFrame, size: Vector3)
+	table.insert(lanes, { structure = structure, frame = at, half = size / 2 })
 	for _, chunk in table.clone(chunks) do
 		if chunk.phase == "resting" then
 			clearLanes(chunk)
