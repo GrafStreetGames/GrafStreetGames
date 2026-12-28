@@ -20,9 +20,15 @@ return table.freeze({
 	LooksPerFrame = 6, -- of the parts looked at again, how many get the slower test for what hides them
 	CopyTime = 0.12, -- share of each frame spent copying: 2 ms at 60 a second
 	CopyTimeWaiting = 0.3, -- the same while a view can't be shown yet
-	FullDistance = 6, -- closer than this a view shows all its copies; twice as far away, half of them
+	FullDistance = 6, -- closer than this a view shows all its copies; twice as far away, a quarter, as it is that much smaller on the screen
 	FittedPerFrame = 600, -- copies per view and frame that are put in or taken out as the player comes closer or leaves
 	CheckedPerFrame = 150, -- parts looked at again per frame, to catch what has moved
+
+	-- A view whose exit is under a flying shuttle.
+	MaxRidingViews = 1,
+	RidingCopies = 1200,
+	RidingStep = 12, -- studs the exit flies before what to copy is chosen again
+	RidingPause = 0.4, -- and the least seconds between two such choices
 
 	-- ViewportFrames can't draw the sky, shadows or post effects. These bring the picture close to the scene:
 	-- sun and fill are measured at Lighting.Brightness 1 with the Soft lighting style. Check them on each map.
@@ -33,28 +39,28 @@ return table.freeze({
 	LampDistance = 150, -- from the exit
 	MaxLamps = 24,
 
-	OpenTime = 0.2,
-	CloseTime = 0.12,
+	-- A portal opens where the shot lands: the shot flies first, then the liquid parts to the oval.
+	ShotTime = 0.1,
+	ShotWidth = 0.14,
+	OpenTime = 0.35,
+	CloseTime = 0.35,
 	CoverTime = 0.12, -- for the disc to clear once the view is ready
-	Overshoot = 0.12, -- how far past full size a portal springs open
+	Overshoot = 0.08, -- how far past full size a portal springs open
+	CalmSpeed = 0.3, -- how fast the liquid flows with reduced motion on
 
-	-- Both ends are violet. They differ in lightness, in which way the energy flows round the rim, and in the rim itself:
-	-- end A is one whole ring, end B gathers into surges with thin gaps between them.
+	-- Slot A has a blue outline, slot B an orange one, more azure and more amber than the team colours, and a portal
+	-- is never tinted by team. They also flow opposite ways.
 	EndA = {
-		Deep = Color3.fromRGB(104, 34, 190),
-		Body = Color3.fromRGB(182, 96, 255),
-		Hot = Color3.fromRGB(246, 232, 255),
+		Deep = Color3.fromRGB(0, 72, 204),
+		Body = Color3.fromRGB(0, 170, 255),
+		Hot = Color3.fromRGB(214, 244, 255),
 		Flow = 1,
-		Surges = 0,
-		Twists = 9, -- how often its bright strands wind round the rim
 	},
 	EndB = {
-		Deep = Color3.fromRGB(72, 12, 140),
-		Body = Color3.fromRGB(140, 42, 240),
-		Hot = Color3.fromRGB(240, 205, 255),
+		Deep = Color3.fromRGB(190, 66, 0),
+		Body = Color3.fromRGB(255, 148, 0),
+		Hot = Color3.fromRGB(255, 236, 188),
 		Flow = -1,
-		Surges = 3,
-		Twists = 6,
 	},
 	-- Off shows the plain look used when the experience does not allow EditableMesh.
 	MovingEnergy = true,

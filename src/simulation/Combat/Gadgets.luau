@@ -3,6 +3,7 @@
 -- Grenade flight and damage run on the server's simulation step, and the parts
 -- everyone sees are made and removed after it, never inside it.
 local CollectionService = game:GetService("CollectionService")
+local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -12,6 +13,7 @@ local Health = require(script.Parent.Health)
 local Models = require(script.Parent.GadgetModels_greybox)
 local PortalRegistry = require(ReplicatedStorage.Shared.PortalRegistry)
 local PortalSettings = require(ReplicatedStorage.Shared.Config.Portals)
+local StructureHits = require(script.Parent.StructureHits)
 
 local burst = Config.Gadgets.Burst
 local barrier = Config.Gadgets.Barrier
@@ -196,6 +198,7 @@ local function explode(grenade: Grenade, now: number)
 		}
 	end
 	Health.resolve(grenade.player, grenade.root, hits, now, "Burst")
+	StructureHits.blast(grenade.player, point) -- src/server/DestructionHits breaks what it may
 end
 
 -- Server only, inside the simulation step.
@@ -270,7 +273,7 @@ local function present()
 		-- An unseen marker: each client draws the blast from it.
 		local marker = Models.blast(point, burst.radius)
 		marker.Parent = container()
-		game:GetService("Debris"):AddItem(marker, 1)
+		Debris:AddItem(marker, 1)
 	end
 	table.clear(flashes)
 	for player, wall in walls do

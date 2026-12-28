@@ -65,7 +65,7 @@ A see-through voxel fish, 84 studs long, swims round the plaza on an 80 s lap: h
 
 | Part of the map | Stops players | Stops shots |
 |---|---|---|
-| Walls, floors, parapets, stair flanks, gate frames, planters, columns | yes | yes |
+| Walls, floors, parapets, stair flanks, planters, columns | yes | yes |
 | Glass roof panes and floor grates (`Breakable` marks the panes for later) | yes | yes |
 | Visible stair steps (players and shots meet the smooth slope just above) | the slope | the slope |
 | Lamps, neon, signs, shop glass, trees, the holographic fish, markers (wall-run markers too) | no | no |
@@ -81,9 +81,9 @@ The bounds and the kill height are in `src/shared/Config/Maps/City.luau`, outsid
 
 Most shop fronts on both levels open into a small room (9 to 14 studs deep, doorway 6 wide, no door) with a second way out: a doorway into the neighbour's room, or a back or side door to open ground. A front with no space for that has a closed shutter. The windows are solid `BreakablePane` glass. The tower bases of the under layer keep their shallow display fronts.
 
-There are six kinds of shop: noodle bar, parts dealer, clinic, arcade, clothes and repair. Each has its own floor, wall colour, lamp colour and props against the walls, and the sign outside fits it. They take turns along a street. The back wall is a normal wall with lit things of some shape on it (a menu board, shelves over thin light strips, small screens, machines), never one glowing rectangle. No room has a real light: walls, ceiling and floor are painted on their faces (`SurfaceGui`) so that the night does not take them, and props are dim `Neon`. A closed bay has a ribbed roller shutter with guide tracks and a poster, a grille or pipes.
+There are six kinds of shop: noodle bar, parts dealer, clinic, arcade, clothes and repair. Each has its own floor, wall colour, lamp colour and props against the walls, and the sign outside fits it. They take turns along a street. The back wall is a normal wall with lit things of some shape on it (a menu board, shelves over thin light strips, small screens, machines), never one glowing rectangle. No room has a lamp of its own: walls, ceiling and floor are painted on their faces (`SurfaceGui`) so that the night does not take them, and props are dim `Neon`. A closed bay has a ribbed roller shutter with guide tracks and a poster, a grille or pipes.
 
-Each room has an invisible part `doorway`, tagged `ShopRoom`, with the attributes `Kind`, `Street`, `Middle`, `Exit` (positions), `Out` (unit vector) and `Level`. `test-city` walks every room in by the door and, with that door shut, out another way. Room code: `tools/city/units/Shops/Rooms.luau` (where rooms go, fronts, shutters) and `Shops/Inside.luau` (the six kinds).
+Each room has an invisible part `shop lamp` just outside its doorway (the city light puts the soft spill there), tagged `ShopRoom`, with the attributes `Kind`, `Street`, `Middle`, `Exit` (positions), `Out` (unit vector) and `Level`. `test-city` walks every room in by the door and, with that door shut, out another way. Room code: `tools/city/units/Shops/Rooms.luau` (where rooms go, fronts, shutters) and `Shops/Inside.luau` (the six kinds).
 
 ## Sky traffic
 
@@ -146,7 +146,9 @@ Portals under the shuttles ride along with them. **Off** (`UndersidePortals` in 
 - You face out of the exit: level at a gate, along the nose and 60 degrees down under a shuttle. Upright pairs behave as before.
 - The portal part gets `Rides` (the panel's name) and `RideOffset`; `PortalRegistry` puts it where the panel is now.
 
-Not built: the live view through a pair with an end facing down (both show the disc), the 0.15 s camera ease (the look changes at once), and upright side panels.
+Looking into the upright end of a pair shows the live view from under the shuttle (straight down when you look level). A portal under a shuttle shows only its disc. At most one view from a flying exit is live at a time.
+
+Not built: the live view into a portal under a shuttle, the 0.15 s camera ease (the look changes at once), and upright side panels.
 
 ## Still unfinished
 

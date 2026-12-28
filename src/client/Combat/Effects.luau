@@ -1,7 +1,6 @@
 --!strict
 local weaponAttribute = require(script.Parent.WeaponAttributes)
 -- Cosmetics only. Each observer keeps one reusable voice per streamed shooter.
-local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
@@ -10,6 +9,13 @@ local Ballistics = require(ReplicatedStorage.Simulation.Combat.Ballistics)
 local Combat = require(ReplicatedStorage.Shared.Config.Combat)
 local PortalRegistry = require(ReplicatedStorage.Shared.PortalRegistry)
 local PortalShots = require(ReplicatedStorage.Shared.PortalShots)
+local Pose = require(ReplicatedStorage.Shared.AvatarPose)
+local RemoteBody = require(script.Parent.Parent.RemoteBody)
+local SoloView = require(script.Parent.Parent.SoloView)
+local WeaponMotion = require(script.Parent.WeaponMotion)
+local avatar = require(ReplicatedStorage.Shared.Config.Avatar)
+local motionConfig = require(ReplicatedStorage.Shared.Config.WeaponMotion)
+local movement = require(ReplicatedStorage.Shared.Config.MovementConfig)
 type Weapon = Combat.Weapon
 type Projectile = Ballistics.Projectile
 local Sculta = require(script.Parent.Sculta)
@@ -20,6 +26,7 @@ local Effects = {}
 
 local MAX_DT = 0.25
 type Shooter = {
+	gait: typeof(WeaponMotion.new()),
 	root: BasePart,
 	weapon: Weapon,
 	container: Folder,
@@ -32,7 +39,8 @@ type Shooter = {
 	leftTarget: Attachment?,
 	voice: AudioPlayer,
 	shot: number,
-	burst: Folder?,
+	burst: Part?,
+	flashLeft: number,
 	seen: boolean,
 }
 
@@ -190,11 +198,12 @@ local function equip(root: BasePart, weapon: Weapon, device: AudioDeviceOutput, 
 	if model then
 		local character = root.Parent :: Instance
 		model.Name = "HeldWeapon"
-		model.Parent = character
+		local preview = character == Players.LocalPlayer.Character
+		model.Parent = if preview then workspace.CurrentCamera else character
 		local humanoid = character:FindFirstChildOfClass("Humanoid")
 		local grip = model.PrimaryPart
 		local torso = character:FindFirstChild("UpperTorso")
-		if humanoid and grip and torso and torso:IsA("BasePart") then
+		if not preview and humanoid and grip and torso and torso:IsA("BasePart") then
 			local right, rightHold = reachFor(humanoid, "Right", torso, grip, tuning.hold.rightElbow)
 			if right then
 				table.insert(arms, right)
@@ -230,9 +239,11 @@ local function equip(root: BasePart, weapon: Weapon, device: AudioDeviceOutput, 
 		model = model,
 		muzzle = muzzle,
 		arms = arms,
+		gait = WeaponMotion.new(),
 		rightTarget = rightTarget,
 		leftTarget = leftTarget,
 		voice = voice,
+		flashLeft = 0,
 		shot = (weaponAttribute(root, "CombatShot") :: number?) or 0,
 		seen = true,
 	}
@@ -287,29 +298,37 @@ local function streak(part: Part, start: Attachment, finish: Attachment, color: 
 	return beam
 end
 
-local function fire(state: Shooter, start: Vector3, direction: Vector3, aimed: boolean)
-	local scale = style.profiles[state.weapon.name].flash * (if aimed then 0.57 else 1)
-	local burst = Instance.new("Folder")
-	burst.Name = "MuzzleFlash"
-	burst.Parent = state.container
-	state.burst = burst
-	Debris:AddItem(burst, style.flashTime)
-	local flash = makePart(burst, lookAlong(start, direction), Vector3.one * 0.05, 1)
+local function fire(state: Shooter, start: Vector3, direction: Vector3, aimed: boolean, camera: Camera)
+	local profile = style.profiles[state.weapon.name]
+	local scale = profile.flash * (if aimed then style.flashADS else 1)
+	if state.burst and state.burst.Parent then
+		state.burst:Destroy()
+	end
+	-- In ADS keep both ports below the sight even when looking straight up or down.
+	local pose = if aimed then CFrame.new(start) * camera.CFrame.Rotation else lookAlong(start, direction)
+	local flash = makePart(state.container, pose, Vector3.one * 0.05, 1)
+	flash.Name = "MuzzleFlash"
+	state.burst = flash
+	state.flashLeft = style.flashTime
 	local base = Instance.new("Attachment")
 	base.Parent = flash
-	-- A narrow forward jet and two uneven side vents leave the sight picture clear.
-	for index = 0, 2 do
-		local angle = index * math.pi + state.shot * 0.47
-		local radius = if index == 0 then 0 else scale * 0.32
-		local depth = if index == 0 then scale else scale * (0.7 - 0.12 * index)
+	local function jet(reach: Vector3, width: number)
 		local tip = Instance.new("Attachment")
-		tip.Position = Vector3.new(math.cos(angle) * radius, math.sin(angle) * radius, -depth)
+		tip.Position = reach * scale
 		tip.Parent = flash
-		streak(flash, base, tip, style.flashColor, scale * (if index == 0 then 0.14 else 0.065))
+		local flame = streak(flash, base, tip, profile.color, width * scale)
+		flame.Brightness = style.glowBrightness
 	end
+	if not aimed then
+		jet(-Vector3.zAxis, style.flashWidth)
+	end
+	local side = if state.shot % 2 == 0 then 1 else -1
+	local vent = style.ventReach
+	jet(Vector3.new(side * vent.X, vent.Y, vent.Z), style.ventWidth)
+	jet(Vector3.new(-side * vent.X, vent.Y, vent.Z) * style.ventShortScale, style.ventWidth)
 	local light = Instance.new("PointLight")
 	light.Color = style.flashColor
-	light.Range = 6
+	light.Range = style.flashRange
 	light.Brightness = scale
 	light.Parent = flash
 	state.voice.TimePosition = 0
@@ -421,36 +440,48 @@ local function impact(tracer: Tracer, normal: Vector3, camera: Camera)
 		or material == Enum.Material.Brick
 		or material == Enum.Material.Asphalt
 		or material == Enum.Material.Rock
+	local glass = material == Enum.Material.Glass
+	local color = if wood then style.woodColor elseif glass then style.glassColor else style.chipColor
+	local surface = projectile.impactPart
+	if surface and (wood or glass or stone) then
+		color = color:Lerp(surface.Color, style.surfaceTint)
+	end
 	local count = if tracer.weapon.pellets > 1 then 2 elseif metal then 7 else 4
 	local incident = projectile.velocity.Unit
 	local reflection = incident - normal * (2 * incident:Dot(normal))
 	local pose = lookAlong(origin, normal)
+	-- Spread the fan around the reflection so even two pellet fragments separate immediately.
+	local sector = 2 * math.pi / count
+	local phase = random:NextNumber(0, 2 * math.pi)
 	for i = 1, count do
 		if #fragments >= style.maxDebris then
 			break
 		end
 		local hot = metal or (stone and i <= 2)
-		local angle = random:NextNumber(0, 2 * math.pi)
+		local angle = phase + sector * (i + random:NextNumber(-style.impactSpread, style.impactSpread))
 		local tangent = pose.RightVector * math.cos(angle) + pose.UpVector * math.sin(angle)
 		local spray = reflection * (if hot then 1.25 else 0.4)
 			+ normal * 0.35
 			+ tangent * random:NextNumber(0.5, 1.5)
 		local speed = if hot then random:NextNumber(18, 44) else random:NextNumber(6, 16)
-		local width = if hot then 0.027 else random:NextNumber(0.04, 0.095)
+		local width = if hot then style.sparkWidth else random:NextNumber(0.04, 0.095)
 		local length = if hot then speed * 0.014 elseif wood then width * 3 else width * 1.4
+		local center = origin + spray.Unit * (length * 0.5)
 		local chip =
-			makePart(getTracerFolder(), lookAlong(origin, spray), Vector3.new(width, width, length), 0)
+			makePart(getTracerFolder(), lookAlong(center, spray), Vector3.new(width, width, length), 0)
 		chip.Name = if hot then "Spark" else "Chip"
-		if not hot then
+		if hot then
+			chip.Color = style.coreColor
+		else
 			chip.Material = Enum.Material.SmoothPlastic
-			chip.Color = if wood then style.woodColor else style.chipColor
+			chip.Color = color
 		end
 		table.insert(fragments, {
 			part = chip,
-			origin = origin,
+			origin = center,
 			velocity = spray.Unit * speed,
 			age = 0,
-			lifetime = tuning.impactTime * random:NextNumber(0.45, 1),
+			lifetime = tuning.impactTime * random:NextNumber(style.minLifeFraction, 1),
 			hot = hot,
 		})
 	end
@@ -479,15 +510,21 @@ local function updateFragments(dt: number)
 end
 
 -- Places the streak for this moment. False once it has faded out.
-local function draw(tracer: Tracer, camera: Camera): boolean
+local function draw(tracer: Tracer, camera: Camera, justStopped: boolean): boolean
 	local projectile = tracer.projectile
 	local profile = style.profiles[tracer.weapon.name]
+	-- A short leg can finish and fade between renders. Sample its last visible
+	-- segment once without changing the true elapsed time or extending flight.
+	local sample = tracer.age
+	if justStopped and tracer.finishedAt then
+		sample = math.min(sample, tracer.finishedAt + profile.trail * style.firstFadeLimit)
+	end
 	local head, tail, fade = TracerPath.segment(
 		projectile.position,
 		projectile.velocity,
 		projectile.acceleration,
 		tracer.offset,
-		tracer.age,
+		sample,
 		tracer.finishedAt,
 		profile.trail,
 		style.muzzleBlend
@@ -536,7 +573,7 @@ local function hop(tracer: Tracer, first: number, now: number, camera: Camera)
 		leg.offset = tracer.offset
 		leg.age = now - tracer.born
 		leg.finishedAt = crossing.age - tracer.born
-		if not draw(leg, camera) then
+		if not draw(leg, camera, true) then
 			leg.part:Destroy()
 		end
 		tracer.offset = Vector3.zero
@@ -560,7 +597,8 @@ local function updateTracers(dt: number, camera: Camera)
 		end
 		local projectile = tracer.projectile
 		local hopped = false
-		if not tracer.finishedAt then
+		local flying = tracer.finishedAt == nil
+		if flying then
 			local start = projectile.position
 			local velocity = projectile.velocity
 			local age, trips = projectile.age, #projectile.crossings
@@ -590,7 +628,7 @@ local function updateTracers(dt: number, camera: Camera)
 		if not hopped then
 			tracer.age += clamped
 		end
-		if not draw(tracer, camera) then
+		if not draw(tracer, camera, flying and tracer.finishedAt ~= nil) then
 			tracer.part:Destroy()
 			table.remove(tracers, index)
 		end
@@ -604,14 +642,17 @@ local function observe(
 	torso: BasePart?,
 	camera: Camera,
 	device: AudioDeviceOutput,
-	muzzle: Vector3?
+	muzzle: Vector3?,
+	dt: number
 )
 	local state = shooters[player]
+	local parent = if player == Players.LocalPlayer and torso then camera else root.Parent
 	if
 		not state
 		or state.root ~= root
 		or state.weapon ~= weapon
-		or (state.model ~= nil and state.model.Parent ~= root.Parent)
+		or (state.model ~= nil) ~= (torso ~= nil)
+		or (state.model ~= nil and state.model.Parent ~= parent)
 		or (state.rightTarget ~= nil and state.rightTarget.Parent ~= torso)
 	then
 		if state then
@@ -633,17 +674,79 @@ local function observe(
 		local facing = if typeof(aim) == "Vector3" and aim.Magnitude > 0.5
 			then aim
 			else root.CFrame.LookVector
-		state.model:PivotTo(lookAlong(torso.Position, facing) * CFrame.new(tuning.hold.grip))
+		local clock = ReplicatedStorage:FindFirstChild("CombatClock")
+		local now: number = if clock then (clock:GetAttribute("Time") :: number?) or time() else time()
+		local reload = ((weaponAttribute(root, "CombatReloadUntil") or 0) - now) / weapon.reloadTime
+		local drawing = ((weaponAttribute(root, "CombatEquipUntil") or 0) - now) / weapon.equipTime
+		local firedAt = (weaponAttribute(root, "CombatNextFire") or 0) - 60 / weapon.rpm
+		local kick = if shot > 0 then 1 - (now - firedAt) / avatar.kickDuration else 0
+		local hold = Pose.hold(reload, drawing, kick, weaponAttribute(root, "CombatADS") == true)
+		local visible = torso.Parent and torso.Parent:FindFirstChild("VisibleAvatar")
+		local chest = visible and visible:FindFirstChild("UpperTorso")
+		local origin = if chest and chest:IsA("BasePart") then chest.Position else torso.Position
+		local frame = lookAlong(origin, facing)
+		local mode = (root:GetAttribute("MoveState") :: string?) or "Idle"
+		local normal = (root:GetAttribute("MoveRunNormal") :: Vector3?) or Vector3.zero
+		local speed = if mode == "Sprint"
+			then movement.SprintSpeed
+			elseif mode == "WallRun" then movement.WallRunSpeed
+			elseif mode == "Walk" then movement.WalkSpeed
+			else 0
+		local gait = WeaponMotion.step(
+			state.gait,
+			motionConfig,
+			dt,
+			mode,
+			speed,
+			root.AssemblyLinearVelocity.Y,
+			normal:Dot(frame.RightVector),
+			if weaponAttribute(root, "CombatADS") then 1 else 0,
+			math.clamp(math.max(drawing, reload, kick), 0, 1),
+			1
+		)
+		local sway = CFrame.new(gait.x, gait.y, gait.z)
+			* CFrame.Angles(math.rad(gait.pitch), math.rad(gait.yaw), math.rad(gait.roll))
+		state.model:PivotTo(frame * CFrame.new(tuning.hold.grip) * sway * hold)
 		muzzle = state.muzzle.WorldPosition
 		local grip = state.model.PrimaryPart
 		if grip then
+			RemoteBody.reach(player, "Right", grip.Position, frame)
 			if state.rightTarget then
 				state.rightTarget.WorldPosition = grip.Position
 			end
 			local support = grip:FindFirstChild("Support") :: Attachment?
+			local free = not weaponAttribute(root, "CombatADS") and reload <= 0 and drawing <= 0 and kick <= 0
+			if free and mode == "Slide" then
+				-- Brace the free arm behind the sliding hip until the weapon is needed.
+				RemoteBody.reach(
+					player,
+					"Left",
+					frame:PointToWorldSpace(Vector3.new(-1.25, -1.68, 0.52)),
+					frame
+				)
+			elseif free and mode == "WallRun" and normal:Dot(frame.RightVector) > 0.5 then
+				RemoteBody.reach(player, "Left", origin - normal * 2.2 + frame.LookVector * 0.85, frame)
+			elseif support then
+				RemoteBody.reach(player, "Left", support.WorldPosition, frame)
+			end
 			if state.leftTarget and support then
 				state.leftTarget.WorldPosition = support.WorldPosition
 			end
+		end
+	end
+	-- Age only flashes shown on a previous render. While still lit, keep
+	-- the jets on the moving barrel instead of leaving them in world space.
+	local flash = state.burst
+	if flash and flash.Parent then
+		state.flashLeft -= dt
+		if
+			state.flashLeft <= 0
+			or not muzzle
+			or (flash.Position - muzzle).Magnitude > style.maxMuzzleOffset
+		then
+			flash:Destroy()
+		else
+			flash.Position = muzzle
 		end
 	end
 	if shot < state.shot then
@@ -683,7 +786,7 @@ local function observe(
 		then direction.Unit
 		elseif look.Magnitude > 1e-4 then look.Unit
 		else -Vector3.zAxis
-	fire(state, visualStart, unitDirection, ads and torso == nil)
+	fire(state, visualStart, unitDirection, ads and torso == nil, camera)
 	local projectiles = Ballistics.launch(character, origin, unitDirection, weapon, ads, shot, bloom)
 	for _, projectile in projectiles do
 		spawnTracer(player, root, weapon, projectile, visualStart, shot, ads and torso == nil)
@@ -692,13 +795,17 @@ end
 
 -- `root` and `weapon` are this player's own, and nil while dead: the others are still drawn then.
 function Effects.update(root: BasePart?, weapon: Weapon?, muzzle: Vector3?, dt: number)
+	RemoteBody.update(dt)
 	local camera = workspace.CurrentCamera
 	if not camera then
 		return
 	end
 	local device = audioOutput(camera)
 	if root and weapon then
-		observe(Players.LocalPlayer, root, weapon, nil, camera, device, muzzle)
+		local display = SoloView.active() and camera:FindFirstChild("VisibleAvatar")
+		local chest = display and display:FindFirstChild("UpperTorso")
+		local preview = if chest and chest:IsA("BasePart") then chest else nil
+		observe(Players.LocalPlayer, root, weapon, preview, camera, device, muzzle, dt)
 	end
 	for _, player in Players:GetPlayers() do
 		local character = player.Character
@@ -712,7 +819,7 @@ function Effects.update(root: BasePart?, weapon: Weapon?, muzzle: Vector3?, dt: 
 		end
 		local equipped = Combat.Weapons[(weaponAttribute(other, "CombatWeapon") :: number?) or 0]
 		if equipped and ((other:GetAttribute("CombatHealth") :: number?) or 0) > 0 then
-			observe(player, other, equipped, torso, camera, device, nil)
+			observe(player, other, equipped, torso, camera, device, nil, dt)
 		end
 	end
 	updateTracers(dt, camera)
