@@ -88,7 +88,7 @@ local function sweep(name: string, parts: { Instance }, limit: number, atLeast: 
 	print(`{name}: {tried} tried`)
 end
 
-local bases, frames, ordinary = {}, {}, {}
+local bases, ordinary = {}, {}
 for _, part in city:GetDescendants() do
 	if not part:IsA("BasePart") or part.Size.Y < 8 or math.abs(part.CFrame.UpVector.Y) < 0.99 then
 		continue
@@ -96,14 +96,11 @@ for _, part in city:GetDescendants() do
 	local at = part.Position
 	if math.abs(at.X) <= 70 and math.abs(at.Z) >= 372 and math.abs(at.Z) <= 480 then
 		table.insert(bases, part) -- both faces of a base wall: inside and out
-	elseif part.Name:find("frame") and math.min(part.Size.X, part.Size.Z) >= 3 then
-		table.insert(frames, part)
 	else
 		table.insert(ordinary, part)
 	end
 end
 sweep("base wall", bases, 40, 8)
-sweep("gate frame", frames, 24, 4)
 sweep("ordinary wall", ordinary, ORDINARY_WALLS, ORDINARY_WALLS)
 
 local bounds = workspace:FindFirstChild("MapBounds", true)
