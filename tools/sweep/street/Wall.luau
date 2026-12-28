@@ -24,21 +24,20 @@ end
 
 local SMOOTH = "SmoothPlastic"
 Wall.colours = {
-	-- The band behind a figure, up to BAND: a matte mid grey-blue, so that dark clothes stand out in sun, in cast
-	-- shadow and in shade. In the sun only a matte weave does not glare white.
-	run = colour({ 125, 190, 225 }, "Fabric", 0),
+	-- The band behind a figure, up to run height: a matte cool grey, so that dark clothes stand out in sun, in cast
+	-- shadow and in shade. The sunlit tones lean hard to teal because the low sun is very warm.
+	run = colour({ 92, 148, 186 }, "Plaster", 0),
 	-- The same band on a face the sun never reaches.
-	runShade = colour({ 132, 164, 178 }, SMOOTH, 0),
-	-- Above the seam at BAND the wall is dark: a whole pale wall reads as plaster.
-	runHigh = colour({ 44, 68, 80 }, "Fabric", 0),
-	runHighShade = colour({ 66, 96, 110 }, SMOOTH, 0.02),
-	shutterShade = colour({ 88, 118, 132 }, "Metal", 0.02),
-	fieldShade = colour({ 96, 128, 142 }, SMOOTH, 0),
-	coal = colour({ 46, 68, 76 }, "Fabric", 0),
-	-- Smooth in the shade: the weave reads as static there.
-	coalShade = colour({ 40, 60, 70 }, SMOOTH, 0),
-	shutter = colour({ 70, 104, 120 }, "Fabric", 0),
-	field = colour({ 80, 118, 136 }, "Fabric", 0),
+	runShade = colour({ 122, 140, 156 }, SMOOTH, 0),
+	-- Above the seam at BAND, a step darker but still light enough behind a jumping figure.
+	runHigh = colour({ 70, 120, 158 }, "Plaster", 0),
+	runHighShade = colour({ 92, 110, 126 }, SMOOTH, 0),
+	shutterShade = colour({ 72, 88, 104 }, "Metal", 0.02),
+	fieldShade = colour({ 82, 100, 116 }, SMOOTH, 0),
+	coal = colour({ 28, 60, 82 }, "Plaster", 0),
+	coalShade = colour({ 44, 56, 70 }, SMOOTH, 0),
+	shutter = colour({ 48, 90, 120 }, "Plaster", 0),
+	field = colour({ 58, 102, 134 }, "Plaster", 0),
 	slate = colour({ 98, 106, 118 }, SMOOTH, 0.05),
 	steel = colour({ 120, 126, 136 }, "Metal", 0.08),
 	deep = colour({ 40, 44, 54 }, SMOOTH, 0),
@@ -46,8 +45,8 @@ Wall.colours = {
 	ochre = colour({ 156, 122, 80 }, SMOOTH, 0),
 	copper = colour({ 150, 104, 78 }, "Metal", 0.08),
 	bone = colour({ 186, 182, 172 }, SMOOTH, 0),
-	clear = colour({ 170, 196, 210 }, "Glass", 0.05, 0.75),
-	board = colour({ 16, 18, 24 }, SMOOTH, 0),
+	clear = colour({ 70, 92, 110 }, SMOOTH, 0, 0.8),
+	board = colour({ 12, 18, 26 }, "Plaster", 0),
 	warm = colour({ 146, 112, 78 }, SMOOTH, 0),
 	cool = colour({ 104, 110, 118 }, SMOOTH, 0),
 	lamp = colour({ 255, 214, 160 }, "Neon", 0),

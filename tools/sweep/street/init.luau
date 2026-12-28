@@ -30,6 +30,9 @@ export type Spec = {
 	keep: { Keep }?,
 	canopy: boolean?,
 	mark: boolean?,
+	-- For the many closed fronts off the ring, where parts are short: "plain" is the flush wall with its joints and
+	-- little else, "quiet" adds a canopy or a blade, "shops" adds windows and a door too.
+	lean: string?,
 }
 
 -- How deep a canopy stands, by the street it looks on.
@@ -58,26 +61,32 @@ local function panels(c: Wall.Ctx): { Wall.Paint }
 	return list
 end
 
-type Bay = { x: number, kind: number }
+type Bay = { x: number, kind: number, half: number }
 
 -- Up to three large bays on the free wall below run height: a shutter, the company's mark printed, or a small tube
 -- sign in a case behind glass. Everything stays in the wall's plane; the case is a hole with its glass flush.
 local function planBays(c: Wall.Ctx, holes: { Wall.Rect }, company: any): { Bay }
 	local list: { Bay } = {}
 	for n = 1, 3 do
-		local x = Wall.room(c, 12, 30, 43, 1)
+		local wide = 12
+		local x = Wall.room(c, wide, 30, 43, 0.6)
+		if not x then
+			wide = 9
+			x = Wall.room(c, wide, 30, 43, 0.4)
+		end
 		if not x then
 			break
 		end
-		local kind = (c.seed + n) % 3
+		-- 0 a shutter, 1 the company's mark in tubes in a case, 2 the same smaller in the accent, 3 a vent panel.
+		local kind = (c.seed + n) % 4
 		if kind == 1 and not company then
 			kind = 0
 		end
-		table.insert(list, { x = x, kind = kind })
-		if kind == 2 then
+		table.insert(list, { x = x, kind = kind, half = wide / 2 })
+		if kind == 1 or kind == 2 then
 			table.insert(holes, { x0 = x - 3.5, x1 = x + 3.5, y0 = 36, y1 = 43 })
 		end
-		Wall.take(c, x - 6, x + 6, Wall.LOW, 44)
+		Wall.take(c, x - wide / 2, x + wide / 2, Wall.LOW, 44)
 	end
 	return list
 end
@@ -85,44 +94,35 @@ end
 local function drawBays(c: Wall.Ctx, bays: { Bay }, company: any, accent: { number })
 	local colours = Wall.colours
 	for _, bay in bays do
-		local x = bay.x
+		local x, half = bay.x, bay.half
+		local inner = half - 0.6
 		-- The dark surround that makes it read as a bay.
-		Wall.print(c, x - 6, x - 5.4, Wall.BAND, 44, colours.deep, nil, 0.08)
-		Wall.print(c, x + 5.4, x + 6, Wall.BAND, 44, colours.deep, nil, 0.08)
-		Wall.print(c, x - 6, x + 6, 43.4, 44, colours.deep, nil, 0.08)
+		Wall.print(c, x - half, x - inner, Wall.BAND, 44, colours.deep, nil, 0.08)
+		Wall.print(c, x + inner, x + half, Wall.BAND, 44, colours.deep, nil, 0.08)
+		Wall.print(c, x - half, x + half, 43.4, 44, colours.deep, nil, 0.08)
 		if bay.kind == 0 then
-			Wall.print(c, x - 5.4, x + 5.4, Wall.BAND, 43.4, colours.shutter)
+			Wall.print(c, x - inner, x + inner, Wall.BAND, 43.4, colours.shutter)
 			for y = Wall.BAND + 1.4, 42.5, 1.6 do
-				Wall.print(c, x - 5.4, x + 5.4, y, y + 0.35, colours.deep, nil, 0.1)
+				Wall.print(c, x - inner, x + inner, y, y + 0.35, colours.deep, nil, 0.1)
 			end
-		elseif bay.kind == 1 then
-			Wall.print(c, x - 5.4, x + 5.4, Wall.BAND, 43.4, colours.board)
-			local rgb = {}
-			for i, v in company.tube do
-				rgb[i] = math.floor(v * 0.8)
-			end
-			for row, line in company.mark do
-				for i = 1, 5 do
-					if line:sub(i, i) == "#" then
-						-- The viewer's right is -x.
-						local x1 = x + (3.5 - i) * 1.4
-						local top = 43 - (row - 1) * 1.4
-						Wall.print(c, x1 - 1.4, x1, top - 1.4, top, colours.board, rgb, 0.1)
-					end
-				end
+		elseif bay.kind == 3 then
+			Wall.print(c, x - inner + 0.8, x + inner - 0.8, 37, 42.4, colours.board)
+			for y = 37.6, 41.6, 1.3 do
+				Wall.print(c, x - inner + 1.4, x + inner - 1.4, y, y + 0.5, colours.steel, nil, 0.1)
 			end
 		else
 			local h = { x0 = x - 3.5, x1 = x + 3.5, y0 = 36, y1 = 43 }
 			Wall.reveal(c, h, 2)
 			Wall.box(c, "case back", h.x0, h.x1, h.y0, h.y1, -2.4, -2, colours.board)
 			Wall.box(c, "case sill", h.x0, h.x1, h.y0 - 0.4, h.y0, -2.4, -0.1, colours.deep)
+			local own = bay.kind == 1 and company
 			Picture.mark(
 				c,
 				if company then company.mark else Look.companies.PALUDE.mark,
-				accent,
+				if own then company.tube else accent,
 				x,
-				36.5,
-				6,
+				if own then 37 else 36.5,
+				if own then 5 else 6,
 				-1.1
 			)
 			Wall.glass(c, h)
@@ -193,7 +193,7 @@ function Street.front(k: any, frame: any, spec: Spec): number
 
 	local shell = spec.shell ~= false
 	local own: { Wall.Rect }, shut: { Wall.Rect } = {}, {}
-	if shell and not spec.floors and not spec.run and not pad then
+	if shell and not spec.floors and not spec.run and not pad and (not spec.lean or spec.lean == "shops") then
 		shops(c, holes, own, shut)
 		for _, h in shut do
 			Wall.take(c, h.x0 - 0.5, h.x1 + 0.5, h.y0, h.y1 + 0.5)
@@ -215,15 +215,26 @@ function Street.front(k: any, frame: any, spec: Spec): number
 				table.insert(holes, niche :: Wall.Rect)
 			end
 		end
-		local bays = if spec.run or spec.floors == nil and #planned > 0
+		local bays = if spec.run
+				or spec.lean
+				or spec.floors == nil and #planned > 0
 			then {}
 			else planBays(c, holes, company)
-		local paints = panels(c)
+		local paints = if spec.lean then {} else panels(c)
 		-- Last, so that the frame round a pad stays calm.
 		for _, paint in frames do
 			table.insert(paints, paint)
 		end
 		Wall.shell(c, holes, paints)
+		-- Joints as single strips on the wall: large panels for a few parts.
+		if spec.lean and not spec.run and #holes == 0 then
+			local n = math.max(1, math.floor(c.width / 17))
+			for i = 1, n - 1 do
+				local x = -c.width / 2 + i * c.width / n
+				Wall.print(c, x - 0.5, x + 0.5, Wall.BAND, Wall.RUN_TOP, Wall.colours.coal)
+			end
+			Wall.print(c, -c.width / 2 + 2, c.width / 2 - 2, 59, 62, Wall.colours.slot)
+		end
 		drawBays(c, bays, company, accent)
 		for _, keep in planned do
 			if keep.kind == "window" then
@@ -281,9 +292,12 @@ function Street.front(k: any, frame: any, spec: Spec): number
 		return c.parts
 	end
 
-	-- The ring street lies in the towers' shade: a flush line of light under the course washes its wall and road, so
+	-- The streets lie in the towers' shade: a flush line of light under the course washes its wall and road, so
 	-- that a figure is seen there. Nothing stands proud of the wall.
-	if spec.use == "street" then
+	if spec.lean == "plain" then
+		return c.parts
+	end
+	if spec.use ~= "plaza" and spec.lean ~= "quiet" then
 		for _, x in if spec.width > 24 then { -spec.width / 4, spec.width / 4 } else { 0 } do
 			local wash = Wall.box(
 				c,
@@ -317,8 +331,10 @@ function Street.front(k: any, frame: any, spec: Spec): number
 
 	-- Every face without a canopy carries a blade: they are the colour of the street.
 	local blade = not canopy or (not spec.floors and spec.seed % 3 == 0)
-	local box = spec.use ~= "plaza" and spec.seed % (if spec.use == "avenue" then 4 else 3) == 1
-	local picture = spec.seed % 2 == 1 or spec.use == "street" and spec.seed % 3 == 2
+	local box = not spec.lean
+		and spec.use ~= "plaza"
+		and spec.seed % (if spec.use == "avenue" then 4 else 3) == 1
+	local picture = not spec.lean and (spec.seed % 2 == 1 or spec.use == "street" and spec.seed % 3 == 2)
 	local lowest = if pad then pad.y1 + 4 else 0
 
 	if blade then

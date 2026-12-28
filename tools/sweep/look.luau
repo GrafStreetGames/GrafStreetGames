@@ -12,24 +12,24 @@ local function c(r: number, g: number, b: number, material: string, shine: numbe
 	return { rgb = { r, g, b }, material = material, shine = shine, clear = clear }
 end
 
--- No plaster: always name a material. Below brightness 80 only `deep`, `glass` and `board`. The dark walls lean to
--- teal: a blue grey turns mauve in the low sun and its haze, and pink is for portals.
+-- Always name a material. The dark walls are matte and lean hard to teal: the low sun is so warm that a plain blue
+-- grey turns brown in it, and a smooth or woven surface glares or reads as brick.
 Look.colours = {
 	run = c(112, 114, 118, "SmoothPlastic", 0.03), -- walls from the street to run height, pad frames
-	coal = c(40, 60, 70, "Fabric", 0),
-	slate = c(52, 74, 82, "Fabric", 0),
-	steel = c(56, 80, 90, "Fabric", 0),
+	coal = c(28, 60, 82, "Plaster", 0),
+	slate = c(38, 72, 96, "Plaster", 0),
+	steel = c(46, 82, 106, "Plaster", 0),
 	deep = c(40, 44, 54, "SmoothPlastic", 0), -- waists, grooves, undersides, courses
-	stone = c(124, 108, 88, "Fabric", 0), -- warm blocks
+	stone = c(96, 96, 92, "Plaster", 0), -- warm blocks
 	ochre = c(156, 122, 80, "SmoothPlastic", 0),
 	copper = c(150, 104, 78, "Metal", 0.08),
 	rust = c(118, 80, 64, "SmoothPlastic", 0), -- low buildings only
 	bone = c(186, 182, 172, "SmoothPlastic", 0), -- fins and thin slabs, under 5 % of a front
 	glass = c(34, 40, 52, "Glass", 0.1), -- dark slots
-	clear = c(170, 196, 210, "Glass", 0, 0.75), -- before every real room
+	clear = c(70, 92, 110, "SmoothPlastic", 0, 0.8), -- before every real room; real glass burns out in the sun
 	room = c(146, 112, 78, "SmoothPlastic", 0),
 	roomCool = c(104, 110, 118, "SmoothPlastic", 0),
-	board = c(16, 18, 24, "Fabric", 0), -- sign boxes: anything smoother washes out in the low sun
+	board = c(12, 18, 26, "Plaster", 0), -- sign boxes: anything smoother washes out in the low sun
 	lamp = c(255, 214, 160, "Neon", 0),
 	line = c(255, 226, 178, "Neon", 0), -- the pale lines in grooves and under overhangs
 } :: { [string]: Colour }
