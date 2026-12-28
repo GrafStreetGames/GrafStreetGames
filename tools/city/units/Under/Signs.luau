@@ -125,7 +125,11 @@ return function(k: Kit.Kit)
 			-- A little off the round numbers: no face of a bracket in one plane with a pipe or a window behind it.
 			local bx = x + if n[1] ~= 0 then n[1] * 0.03 else 0.03
 			local bz = z + if n[1] ~= 0 then 0.03 else n[2] * 0.03
-			LiveSigns.place(k, "blade", { face = face(n), x = bx, y = 15.73, z = bz }, {
+			-- Two blades stand a hair higher: their lowest tubes would lie in the plane of a ledge.
+			local low = (math.abs(bx + 9) < 3 and math.abs(bz + 274) < 3)
+				or (math.abs(bx + 317) < 3 and math.abs(bz + 51) < 3)
+			local lift = if low then 15.77 else 15.73
+			LiveSigns.place(k, "blade", { face = face(n), x = bx, y = lift, z = bz }, {
 				colour = COLOURS[blades % #COLOURS + 1],
 				name = BLADES[blades % #BLADES + 1],
 				pattern = if blades % 3 == 0 then "chase" else "steady",
