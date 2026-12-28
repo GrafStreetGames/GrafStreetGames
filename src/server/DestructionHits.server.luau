@@ -1,5 +1,6 @@
 --!strict
 -- Starts destruction, and turns the bullets the simulation noted into wear and bites, after the simulation step.
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -121,6 +122,14 @@ local function blast(attacker: Player, position: Vector3)
 	local reach = { weak = burst.weakReach, normal = burst.normalReach, reinforced = burst.reinforcedReach }
 	local found: { [string]: { part: BasePart, at: Vector3, distance: number, piece: Instance } } = {}
 	local widest = math.max(burst.weakReach, burst.normalReach, burst.reinforcedReach)
+	-- Players are not cover.
+	local characters: { Instance } = {}
+	for _, player in Players:GetPlayers() do
+		if player.Character then
+			table.insert(characters, player.Character)
+		end
+	end
+	sight.ExcludeInstances = characters
 	-- Only parts of structures: a map without any is left as it was.
 	for _, part in workspace:GetPartBoundsInRadius(position, widest) do
 		local piece = pieceOf(part)
