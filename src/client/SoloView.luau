@@ -4,6 +4,7 @@
 local Input = game:GetService("UserInputService")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local config = require(game:GetService("ReplicatedStorage").Shared.Config.MovementConfig)
 local SoloView = {}
 local studio = RunService:IsStudio()
 local enabled = studio and script:GetAttribute("StartInPreview") == true
@@ -40,8 +41,11 @@ if studio then
 	end)
 	local params = RaycastParams.new()
 	params.RespectCanCollide = true
-	RunService:BindToRenderStep("SoloView", Enum.RenderPriority.Character.Value + 2, function()
+	local shoulder = 1
+	local chase = offsets[1]
+	RunService:BindToRenderStep("SoloView", Enum.RenderPriority.Character.Value + 2, function(dt)
 		if not enabled then
+			chase, shoulder = offsets[1], 1
 			return
 		end
 		local camera = workspace.CurrentCamera
@@ -57,12 +61,19 @@ if studio then
 			return
 		end
 		local eye = camera.CFrame
-		local focus = root.Position
-			- Vector3.yAxis * (if root:GetAttribute("MoveState") == "Slide" then 0.95 else 0.18)
+		local drop = (root:GetAttribute("MoveEyeDrop") :: number?) or 0
+		local focus = root.Position - Vector3.yAxis * (0.18 + 0.77 * drop / config.SlideCameraDrop)
 		local offset = offsets[angle]
 		local wall = root:GetAttribute("MoveRunNormal")
-		if angle == 1 and root:GetAttribute("MoveState") == "WallRun" and typeof(wall) == "Vector3" then
-			offset = Vector3.new(if wall:Dot(eye.RightVector) < 0 then -4 else 4, 1, 7)
+		if angle == 1 then
+			if root:GetAttribute("MoveState") == "WallRun" and typeof(wall) == "Vector3" then
+				local side = wall:Dot(eye.RightVector)
+				local left = if math.abs(side) < 0.1 then chase.X < 0 else side < 0
+				offset = Vector3.new(if left then -4 else 4, 1, 7)
+			end
+			-- Ease just the offset. The camera still follows the root without lag.
+			chase = chase:Lerp(offset, 1 - math.exp(-config.WallBankEase * dt))
+			offset = chase
 		end
 		local flat = Vector3.new(eye.LookVector.X, 0, eye.LookVector.Z)
 		local orientation = if angle == 1 or flat.Magnitude < 0.001
@@ -71,6 +82,15 @@ if studio then
 		local delta = orientation:VectorToWorldSpace(offset)
 		params.ExcludeInstances = { character, camera }
 		local hit = workspace:Spherecast(focus, 0.28, delta, params)
+		-- Beside a wall, give up the shoulder offset before zooming into the body.
+		if angle == 1 then
+			local available = if hit then math.clamp((hit.Distance - 0.08) / delta.Magnitude, 0, 1) else 1
+			shoulder = math.min(available, shoulder + dt * 4)
+			if shoulder < 1 then
+				delta = orientation:VectorToWorldSpace(Vector3.new(offset.X * shoulder, offset.Y, offset.Z))
+				hit = workspace:Spherecast(focus, 0.28, delta, params)
+			end
+		end
 		if hit then
 			delta = delta.Unit * math.max(0.15, hit.Distance - 0.08)
 		end

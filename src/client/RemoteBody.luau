@@ -58,7 +58,7 @@ local function create(character: Model, root: BasePart): Body?
 	model.Name = "VisibleAvatar"
 	local body: Body =
 		{ model = model, root = root, links = {}, hidden = {}, dirty = false, connections = {}, gear = {} }
-	local parts: { [BasePart]: BasePart } = { [root] = root }
+	local parts: { [BasePart]: BasePart } = {}
 	local function copyPart(part: BasePart)
 		local copy = part:Clone()
 		for _, child in copy:GetChildren() do
@@ -175,6 +175,11 @@ local function create(character: Model, root: BasePart): Body?
 		part.LocalTransparencyModifier = 1
 	end
 	model.Parent = if character == Players.LocalPlayer.Character then workspace.CurrentCamera else character
+	-- Entering Workspace makes the Humanoid enable torso collisions even
+	-- with its state machine disabled. Never let the display rig push players.
+	for _, copy in parts do
+		copy.CanCollide = false
+	end
 	local function changed(item: Instance)
 		if item:IsDescendantOf(model) then
 			return
@@ -320,8 +325,8 @@ function RemoteBody.update(dt: number)
 			release(player)
 			continue
 		end
-		local pose = Avatars.current(player, root, dt)
-		if not pose then
+		local pose, rotation = Avatars.current(player, root, dt)
+		if not pose or not rotation then
 			release(player)
 			continue
 		end
@@ -341,7 +346,8 @@ function RemoteBody.update(dt: number)
 			body = created
 			bodies[player] = body
 		end
-		body.links.Root.parent.CFrame = root.CFrame
+		-- Physics may have turned the root since the pose was sampled.
+		body.links.Root.parent.CFrame = CFrame.new(root.Position) * rotation
 		for _, name in chain do
 			local link = body.links[name]
 			link.child.CFrame = link.parent.CFrame * link.from * (pose[name] or CFrame.identity) * link.into
