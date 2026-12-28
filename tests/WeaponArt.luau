@@ -7,6 +7,8 @@ local r = require("@lune/roblox")
 
 -- Pin comments in authoring units: MagGrip, Muzzle, Sight, Support.
 local pins = {
+	Katana = { { -21, 0, 0 }, { 150, 0, 8 }, { 0, 0, 20 }, { -21, 0, 0 } },
+	RPG = { { 65, 11, 17 }, { 60, 0, 17 }, { -2, 0, 37 }, { 37, 10, 2 } },
 	Relay = { { 27, 8, -12 }, { 85.2, 0, 17 }, { -2, 0, 31 }, { 44, 11, 8 } },
 	Zip = { { -1, 9, -21 }, { 54.2, 0, 17 }, { -2, 0, 29 }, { 28, 10, 5 } },
 	Breaker = { { 21, 9, -9 }, { 78.2, 0, 17 }, { -2, 0, 30 }, { 42, 11, -1 } },
@@ -44,6 +46,13 @@ local function bounds(body: string): ({ number }, { number })
 	end
 	local radius, length, cx, cy, cz =
 		body:match("^cyl%(([^,]+),([^,]+),segs=8,axis=x,at=%(([^,]+),([^,]+),([^)]+)%)")
+	if not radius then
+		local a, b
+		a, b, length, cx, cy, cz =
+			body:match("^cone%(([^,]+),([^,]+),([^,]+),segs=8,axis=x,at=%(([^,]+),([^,]+),([^)]+)%)")
+		assert(a and b, body)
+		radius = math.max(tonumber(a) :: number, tonumber(b) :: number)
+	end
 	assert(cz, body)
 	local r_, half = tonumber(radius) :: number, tonumber(length) :: number / 2
 	cx, cy, cz = tonumber(cx), tonumber(cy), tonumber(cz)
@@ -72,10 +81,11 @@ local function fit(weapon: string, source: string)
 		end
 	end
 
-	-- Every static shape must hang together with the receiver: nothing floats.
+	-- Every static shape must hang together with the receiver or sword grip.
 	local held: { [Shape]: boolean } = {}
+	local root = if weapon == "Katana" then "Grip" else "Receiver"
 	for _, shape in shapes do
-		if shape.label == "Receiver" then
+		if shape.label == root then
 			held[shape] = true
 		end
 	end
@@ -188,7 +198,10 @@ for weapon, expected in pins do
 	end
 
 	fit(weapon, source)
-	arm(weapon, source)
+	local blade = weapon == "Katana"
+	if not blade then
+		arm(weapon, source)
+	end
 
 	local colors, count, shapes = {}, 0, 0
 	for line in source:gmatch("[^\r\n]+") do
@@ -219,15 +232,24 @@ for weapon, expected in pins do
 				end
 			end
 		end
-		for _, label in { "Grip", "Magazine", "Barrel", "Receiver" } do
+		local required = if blade
+			then { "Grip", "Blade", "Guard" }
+			else { "Grip", "Magazine", "Barrel", "Receiver" }
+		for _, label in required do
 			assert(model:FindFirstChild(label), model.Name .. " lacks " .. label)
+		end
+		for i, tag in names do
+			local p = expected[i]
+			local delta = model.Grip[tag].CFrame.Position - V(-p[2], p[3], -p[1]) / 40
+			-- Loading a binary model quantizes each attachment coordinate slightly.
+			assert(delta.Magnitude < 2e-5, model.Name .. " stale " .. tag)
 		end
 		assert((model:FindFirstChild("Pump") ~= nil) == (weapon == "Breaker"), model.Name .. " pump")
 		if suffix == "_Field" then
 			assert(parts <= 13, model.Name .. " parts")
 		else
 			assert(parts <= 48 and neon == 5, model.Name .. " parts")
-			for i = 1, 5 do
+			for i = 1, if blade then 0 else 5 do
 				assert(model:FindFirstChild("Cell" .. i), model.Name .. " cells")
 			end
 			local chunks = { model.Surface.Value }
@@ -242,6 +264,7 @@ for weapon, expected in pins do
 			local native = (1 + neon) * 12
 			local triangles = native
 			for _, group in require("@lune/serde").decode("json", table.concat(chunks)) do
+				assert(not blade or group.motion == "Static", "Blade must move with grip")
 				triangles += #group.faces / 7
 			end
 			assert(triangles > native and triangles <= 2200, weapon .. " triangles " .. triangles)
