@@ -54,8 +54,14 @@ end
 
 Shuttles.start()
 Ambience.start()
-Drones.start()
-Sky.start()
+-- The drones and the sky craft fly on today's map's paths; the other map has its own switched off.
+local off = require(ReplicatedStorage.Shared.Config.Maps.Current).Off
+if not off.Drones then
+	Drones.start()
+end
+if not off.Sky then
+	Sky.start()
+end
 
 -- Average script time of a frame in milliseconds, written on the script once a second, to be read while testing.
 local spent, frames, since = 0, 0, os.clock()

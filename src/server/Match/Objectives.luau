@@ -5,7 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(shared.Config.Match)
-local Layout = require(shared.Config.Maps.CityMatch)
+local Layout = require(shared.Config.Maps.Current).Match
 local MatchRules = require(shared.MatchRules)
 local Roster = require(script.Parent.Roster)
 local Spawning = require(script.Parent.Spawning)

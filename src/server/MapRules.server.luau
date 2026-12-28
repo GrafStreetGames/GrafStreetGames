@@ -8,7 +8,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local sharedFolder = ReplicatedStorage:WaitForChild("Shared")
-local Map = require(sharedFolder.Config.Maps.City)
+local Map = require(sharedFolder.Config.Maps.Current).Bounds
 local Portals = require(sharedFolder.Config.Portals)
 
 local city = Workspace:FindFirstChild(Map.Model)
@@ -45,7 +45,7 @@ end
 local bounds = Instance.new("Folder")
 bounds.Name = "MapBounds"
 
-local function wall(x: number, z: number, width: number, length: number)
+local function wall(x: number, z: number, width: number, length: number): Part
 	local part = Instance.new("Part")
 	part.Name = "Wall"
 	part.Anchored = true
@@ -56,12 +56,26 @@ local function wall(x: number, z: number, width: number, length: number)
 	part.CanTouch = false
 	part.CastShadow = false
 	part.Parent = bounds
+	return part
 end
 
 local THICK = 4
-for _, side in { -1, 1 } do
-	wall(side * (Map.HalfWidth + THICK / 2), 0, THICK, 2 * (Map.HalfLength + THICK))
-	wall(0, side * (Map.HalfLength + THICK / 2), 2 * Map.HalfWidth, THICK)
+local radius = Map.Radius
+if radius then
+	-- A round edge: 48 flat walls, their inner faces touching the circle.
+	local SIDES = 48
+	local wide = 2 * radius * math.tan(math.pi / SIDES) + 1
+	for i = 1, SIDES do
+		local turn = CFrame.Angles(0, (i - 0.5) * 2 * math.pi / SIDES, 0)
+		local at = turn * Vector3.new(0, 0, radius + THICK / 2)
+		wall(at.X, at.Z, wide, THICK).CFrame = turn
+			+ Vector3.new(at.X, (Map.WallTop + Map.WallBottom) / 2, at.Z)
+	end
+else
+	for _, side in { -1, 1 } do
+		wall(side * (Map.HalfWidth + THICK / 2), 0, THICK, 2 * (Map.HalfLength + THICK))
+		wall(0, side * (Map.HalfLength + THICK / 2), 2 * Map.HalfWidth, THICK)
+	end
 end
 bounds.Parent = Workspace
 
