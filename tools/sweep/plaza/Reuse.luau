@@ -89,6 +89,12 @@ return function(k: any)
 			folder:Destroy()
 		end
 	end
+	-- The four tower lifts went with their towers: what stayed of them under the ground has no car to run.
+	for _, item in city:GetDescendants() do
+		if item:HasTag("Lift") then
+			item:Destroy()
+		end
+	end
 	strip(city, function(part: any): boolean
 		if part:IsA("SpawnLocation") or part:HasTag("PortalWall") or part:HasTag("WallRun") then
 			return false

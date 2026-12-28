@@ -20,6 +20,12 @@ for _, name in { "Plaza", "Avenue", "Points" } do
 			return p.CanCollide
 		end)
 	do
+		-- A pane thinner than the grid would slip between two columns: widen it for this walk.
+		for i, a in s.axes do
+			if math.abs(a.Y) < 0.5 then
+				s.half[i] = math.max(s.half[i], 0.55)
+			end
+		end
 		for i = math.floor((s.at.X - s.reach.X) / CELL), math.floor((s.at.X + s.reach.X) / CELL) do
 			for j = math.floor((s.at.Z - s.reach.Z) / CELL), math.floor((s.at.Z + s.reach.Z) / CELL) do
 				local key = `{i},{j}`
