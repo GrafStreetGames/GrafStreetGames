@@ -140,15 +140,16 @@ return function(k: Kit.Kit)
 			})
 		end
 		b("frame", -8, -0.6, -8, 8, 0, 8, DARK, DECOR)
-		local under = b("Panel under " .. name, -7, -0.9, -7, 7, -0.6, 7, PANEL, {
+		-- No taller than a normal wall pad (PortalSurface.NORMAL_HEIGHT), so it has the same bright pattern.
+		local under = b("Panel under " .. name, -8, -0.9, -7.25, 8, -0.6, 7.25, PANEL, {
 			material = "SmoothPlastic",
 			solid = false,
 			shadow = false,
 		})
 		under.CanQuery = true
 		under:AddTag("PortalSurface")
-		under:SetAttribute("Width", 14)
-		under:SetAttribute("Height", 14)
+		under:SetAttribute("Width", 16)
+		under:SetAttribute("Height", 14.5)
 		under:SetAttribute("Facing", "down")
 		under:SetAttribute("Front", V.new(0, -1, 0))
 		under:SetAttribute("Pair", if entry.route == "loop" then 13 else 14)
