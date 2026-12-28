@@ -8,6 +8,7 @@ local Layout = require("../../layout")
 local LiveSigns = require("../../parts/LiveSigns")
 local Settle = require("./settle")
 local Shared = require("./shared")
+local Smooth = require("../../smooth")
 
 local SPACING = 42 -- between two gantries along a street
 -- The street lines. The first pair are the long streets, hung full; on the others every second place is taken.
@@ -273,7 +274,7 @@ return function(k: Kit.Kit)
 	end
 	local _, runs = Shared.walls()
 	for index, run in runs do
-		if not (run.z < 0 or (run.z == 0 and run.x < 0)) then
+		if not (run.z < 0 or (run.z == 0 and run.x < 0)) or Smooth.front(run) then
 			continue
 		end
 		local main = long(run)
