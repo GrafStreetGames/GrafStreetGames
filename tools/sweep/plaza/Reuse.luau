@@ -58,6 +58,11 @@ return function(k: any)
 		if far <= 86 then
 			return true
 		end
+		-- The old ground out here is made of square cells that reach into the new round paving: it lies a hair lower,
+		-- so that the paving shows where the two overlap.
+		if far > 84 and math.abs(at.Y + half - 28) < 0.04 then
+			part.CFrame = cf + r.Vector3.new(0, -0.03, 0)
+		end
 		if far <= 108 then
 			-- Nothing that stands on the old rim path.
 			return at.Y - half < 27.9 and at.Y + half <= 28.02

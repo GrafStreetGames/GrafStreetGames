@@ -23,16 +23,16 @@ local BANDS = {
 	{ to = 264, rgb = { 82, 84, 90 }, asphalt = true },
 }
 local FLOOR = { 152, 146, 136 }
-local BODY = { 74, 76, 84 }
+local BODY = { 132, 126, 116 }
 local COPING = { 186, 180, 168 }
 local WALL = { 58, 62, 72 }
 local PAINT = { 196, 160, 84 }
-local CRESCENT_TOP = { 140, 134, 124 }
+local CRESCENT_TOP = { 150, 144, 132 }
 
 local Ground = {}
 
 local function bands(k: any)
-	local r0 = 107
+	local r0 = 101
 	for _, band in BANDS do
 		local asphalt = (band :: any).asphalt
 		for i = 0, 71 do

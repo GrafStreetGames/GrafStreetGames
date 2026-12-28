@@ -119,7 +119,7 @@ local function builder(k: any, lot: any, seed: number)
 		local back = ROOM[math.floor(next01() * #ROOM) + 1]
 		local x0, x1 = at - wide / 2, at + wide / 2
 		if not lit then
-			put("window", x0, y0, 1.2, x1, y1, 1.6, DARK, { material = "Glass", shine = 0.25 })
+			put("window", x0, y0, 1.2, x1, y1, 1.6, DARK, { material = "Glass", shine = 0.05 })
 			return
 		end
 		put("window", x0, y0, 0.8, x1, y1, 1, { 170, 196, 210 }, { material = "Glass", clear = 0.75 })
@@ -405,11 +405,11 @@ local function strip(b: any, i: number, side: string, y0: number, y1: number, z:
 	if b.next01() < lit and y1 - y0 >= 8 then
 		local wide = 6 + math.floor(b.next01() * 4)
 		local at = a + wide / 2 + b.next01() * (c - a - wide)
-		put("window", a, y0, z + 1.4, at - wide / 2, y1, z + 1.8, DARK, { material = "Glass", shine = 0.25 })
-		put("window", at + wide / 2, y0, z + 1.4, c, y1, z + 1.8, DARK, { material = "Glass", shine = 0.25 })
+		put("window", a, y0, z + 1.4, at - wide / 2, y1, z + 1.8, DARK, { material = "Glass", shine = 0.05 })
+		put("window", at + wide / 2, y0, z + 1.4, c, y1, z + 1.8, DARK, { material = "Glass", shine = 0.05 })
 		b.shallow(i, side, at, wide, y0, y1, true)
 	else
-		put("window", a, y0, z + 1.4, c, y1, z + 1.8, DARK, { material = "Glass", shine = 0.25 })
+		put("window", a, y0, z + 1.4, c, y1, z + 1.8, DARK, { material = "Glass", shine = 0.05 })
 	end
 end
 
@@ -477,7 +477,7 @@ local function skin(b: any, i: number, side: string, y0: number, y1: number, z: 
 				else
 					put("window", at - wide / 2, y + 6, z + 1.4, at + wide / 2, top, z + 1.8, DARK, {
 						material = "Glass",
-						shine = 0.25,
+						shine = 0.05,
 					})
 				end
 				from = at + wide / 2
@@ -505,7 +505,7 @@ local function skin(b: any, i: number, side: string, y0: number, y1: number, z: 
 					top,
 					z + 3.6,
 					DARK,
-					{ material = "Glass", shine = 0.25 }
+					{ material = "Glass", shine = 0.05 }
 				)
 				if b.next01() < 0.25 then
 					local u = (if b.next01() < 0.5 then -1 else 1) * (b.half(side, z) * 0.5)
@@ -636,13 +636,13 @@ local function heads(k: any, b: any, lot: any)
 			Frame.wedge(k, frame, `{lot.id}/{e.i}`, name, V.new(y1 - y0, wide, DEPTH), at, rgb)
 		end
 		local y = LOW
-		for _, groove in { 50, 62, 110, 180, 250, 320 } do
+		for _, groove in { 58, 110, 180, 250, 320 } do
 			if groove + 3 >= top then
 				break
 			end
 			piece(y, groove, h.w, tone.wall, "end wall")
-			piece(groove, groove + 3, math.max(1, h.w - 1.2), DARK, "groove")
-			y = groove + 3
+			piece(groove, groove + 2, math.max(1, h.w - 0.6), tone.deep, "groove")
+			y = groove + 2
 		end
 		piece(y, top, h.w, tone.wall, "end wall")
 		-- The run wall on the slanted face.
