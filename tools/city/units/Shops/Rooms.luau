@@ -411,6 +411,16 @@ function Rooms.build(k: Kit.Kit, room: Room, look: Look, seed: number)
 		if to - from > 0.4 then
 			table.insert(found, { from, to })
 		end
+		-- The wall goes on above each way through, so that it reads as a doorway and not as a missing wall.
+		for _, c in cuts do
+			local u0 = math.max(c[1], if back then a0 else -deep + 0.1)
+			local u1 = math.min(c[2], if back then a1 else -0.6)
+			if u1 - u0 > 0.4 then
+				local over =
+					place("shop wall", wall, u0, u1, y + 8, top - 0.02, 0, 0.08 + j / 4, kind.foot, DECOR)
+				Inside.lintel(k, over, face(wall), kind, u1 - u0, top - y - 8)
+			end
+		end
 		return found
 	end
 
@@ -455,18 +465,6 @@ function Rooms.build(k: Kit.Kit, room: Room, look: Look, seed: number)
 		DECOR
 	)
 	Inside.ceiling(k, roof, kind, a1 - a0, deep, alongX)
-	box(
-		"ceiling lamp",
-		mid - 2.5,
-		mid + 2.5,
-		top - 0.32 - j,
-		top - 0.14,
-		-deep / 2 - 0.3,
-		-deep / 2 + 0.3,
-		kind.lamp,
-		GLOW
-	)
-
 	Inside.furnish(k, { place = place, face = face, y = y, seed = seed }, kind, spans)
 
 	-- The doorway, marked for the people who come and go and for the checks. Not seen, not solid. It stands just
