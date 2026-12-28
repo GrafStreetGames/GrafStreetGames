@@ -113,21 +113,18 @@ local function receive(
 		table.clear(q)
 		view.clock = stamp - 1 / 30
 	end
-	table.insert(
-		q,
-		{
-			stamp = stamp,
-			pos = pos,
-			vel = vel,
-			aim = aim,
-			mode = mode,
-			since = since,
-			normal = normal,
-			locking = locking,
-			fired = fired,
-			phase = phase,
-		}
-	)
+	table.insert(q, {
+		stamp = stamp,
+		pos = pos,
+		vel = vel,
+		aim = aim,
+		mode = mode,
+		since = since,
+		normal = normal,
+		locking = locking,
+		fired = fired,
+		phase = phase,
+	})
 	if #q > 10 then
 		table.remove(q, 1)
 	end
