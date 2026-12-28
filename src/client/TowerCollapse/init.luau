@@ -81,7 +81,9 @@ function TowerCollapse.start(tower: Model)
 				copy.Massless = true
 				-- unseen until the fall, so nothing has to be parented at the drop
 				copy.LocalTransparencyModifier = 1
-				local weld = Instance.new("WeldConstraint")
+				-- a Weld with its own offset: a WeldConstraint stayed inactive on some of the copies
+				local weld = Instance.new("Weld")
+				weld.C0 = root.CFrame:ToObjectSpace(copy.CFrame)
 				weld.Part0, weld.Part1 = root, copy
 				weld.Parent = copy
 				-- only the big pieces cast: the heap stays light underneath and costs less
