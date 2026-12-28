@@ -81,11 +81,12 @@ local function render(dt: number)
 	if source and source:IsA("InputBinding") then
 		source:Fire(camera.CFrame.LookVector)
 	end
+	Hud.update(dt, camera, root, weapon, now)
+	Effects.update(root, weapon, muzzle, dt)
+	-- After the others are drawn, so the moment reported is the one this frame shows.
 	if context then
 		ViewClock(context, dt)
 	end
-	Hud.update(dt, camera, root, weapon, now)
-	Effects.update(root, weapon, muzzle, dt)
 end
 
 -- Unwind recoil before wall bank, then apply zoom and recoil after movement.

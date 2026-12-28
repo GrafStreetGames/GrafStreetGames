@@ -2,7 +2,7 @@
 -- How other players' bodies are drawn between the positions that arrive. Times in seconds, distances in studs.
 -- The server is told the drawn moment (src/client/Combat/ViewClock), so hits are tested where bodies are shown.
 return {
-	Enabled = false,
+	Enabled = true,
 	-- How far behind the newest state others are drawn. A new position arrives about every 2 steps (33 ms), at
 	-- times after 4 frames (67 ms), so this covers the longest usual gap.
 	Delay = 0.07,
