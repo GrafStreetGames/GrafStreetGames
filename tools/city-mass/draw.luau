@@ -17,6 +17,7 @@ export type Hall = {
 	doors: { number }?, -- middles (along each side) of the ways in on the lowest floor
 	tone: string?,
 	open: boolean?, -- no roof
+	pad: number?, -- with d.flush: which long side (1 low z, 2 high z) carries a portal pad
 	lobby: boolean?, -- the atrium runs through to the front (the low z side): an entrance hall as high as the building
 	ramps: boolean?, -- two stairs inside the atrium, up to the first gallery
 }
@@ -39,7 +40,13 @@ local LIT: Rgb, PORTAL: Rgb, FLOOR: Rgb = { 150, 116, 78 }, { 235, 92, 186 }, { 
 
 function Draw.new(model: any)
 	-- `frame`: where the piece being drawn stands. Everything is drawn in its own straight space and turned as a whole.
-	local d = { count = 0, rooms = 0, fill = {} :: { [any]: number }, frame = CF.new(0, 0, 0) :: any }
+	local d = {
+		count = 0,
+		rooms = 0,
+		flush = false,
+		fill = {} :: { [any]: number },
+		frame = CF.new(0, 0, 0) :: any,
+	}
 
 	local function part(name: string, size: any, at: any, rgb: Rgb, o: Options?)
 		local p = roblox.Instance.new(if o and o.wedge then "WedgePart" else "Part") :: any
@@ -423,8 +430,8 @@ function Draw.new(model: any)
 						u + 2.5,
 						low,
 						h.top,
-						if side == 1 then f0 - 2 else f0,
-						if side == 1 then f1 else f1 + 2,
+						if side == 1 then f0 - (if d.flush then 0 else 2) else f0,
+						if side == 1 then f1 else f1 + (if d.flush then 0 else 2),
 						t.wall
 					)
 				end
@@ -442,7 +449,11 @@ function Draw.new(model: any)
 						if tall and f < #levels then
 							continue
 						end
-						put("beam", u0 - 2.5, u1 + 2.5, y - 5, y, f0, f1, t.trim)
+						if
+							not (d.flush and h.pad and f == 2 and axis == 1 and side == h.pad and i == n // 2)
+						then
+							put("beam", u0 - 2.5, u1 + 2.5, y - 5, y, f0, f1, t.trim)
+						end
 						if tall then
 							local g = { clear = 0.8 }
 							put(
@@ -451,11 +462,16 @@ function Draw.new(model: any)
 								u1,
 								low + 14,
 								y - 5,
-								f0 + 1.3,
-								f1 - 1.3,
+								if d.flush then (if side == 1 then f0 else f1 - 0.4) else f0 + 1.3,
+								if d.flush then (if side == 1 then f0 + 0.4 else f1) else f1 - 1.3,
 								{ 150, 180, 190 },
 								g
 							)
+							continue
+						end
+						-- A pad in the middle bay of one long side, flush, floor to floor.
+						if d.flush and h.pad and f == 2 and axis == 1 and side == h.pad and i == n // 2 then
+							put("portal pad", u0, u1, y0, y, f0, f1, PORTAL)
 							continue
 						end
 						local kind = (i + f + side) % 3
@@ -463,9 +479,27 @@ function Draw.new(model: any)
 							kind = if i == 0 or i == n - 1 then 0 else 1
 						end
 						if kind == 0 then
-							put("breakable wall", u0, u1, y0, y - 5, f0 + 1, f1 - 1, WEAK)
+							put(
+								"breakable wall",
+								u0,
+								u1,
+								y0,
+								y - 5,
+								f0 + (if d.flush then 0 else 1),
+								f1 - (if d.flush then 0 else 1),
+								WEAK
+							)
 						elseif f > 2 then
-							put("sill", u0, u1, y0, y0 + 3, f0 + 0.5, f1 - 0.5, t.trim)
+							put(
+								"sill",
+								u0,
+								u1,
+								y0,
+								y0 + 3,
+								f0 + (if d.flush then 0 else 0.5),
+								f1 - (if d.flush then 0 else 0.5),
+								t.trim
+							)
 							if kind == 2 then
 								put(
 									"breakable glass",
@@ -473,8 +507,8 @@ function Draw.new(model: any)
 									u1,
 									y0 + 3,
 									y - 5,
-									f0 + 1.3,
-									f1 - 1.3,
+									if d.flush then (if side == 1 then f0 else f1 - 0.4) else f0 + 1.3,
+									if d.flush then (if side == 1 then f0 + 0.4 else f1) else f1 - 1.3,
 									{ 150, 180, 190 },
 									{ clear = 0.7 }
 								)
@@ -518,7 +552,8 @@ function Draw.new(model: any)
 				)
 			end
 		end
-		for _, at in { { r[3] - 20, r[2] + 6 }, { r[1] + 6, r[4] - 20 } } do
+		-- The sketch's lifts are left out of the play test: the lift code works along world x and z only.
+		for _, at in if d.flush then {} else { { r[3] - 20, r[2] + 6 }, { r[1] + 6, r[4] - 20 } } do
 			for _, x in { 0, 12.5 } do
 				for _, z in { 0, 12.5 } do
 					box(

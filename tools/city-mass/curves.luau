@@ -38,6 +38,8 @@ export type Deck = {
 }
 
 local Curves = {}
+local FLUSH_TOP = 70
+local PAD = { 235, 92, 186 }
 
 function Curves.frame(c: { number }?, degrees: number): any
 	local at = c or { 0, 0 }
@@ -72,6 +74,9 @@ end
 function Curves.mass(d: any, a: Arc, y0: number, up: any, seed: number)
 	local t = Draw.TONES[up.tone]
 	local y1, r0, r1 = up.top, a.r0, a.r1
+	-- `d.flush` (play test): a closed building is one plane from the street to the top of the run height.
+	local plinth = if d.flush and y0 == 28 then FLUSH_TOP else nil
+	y0 = plinth or y0
 	for i = 1, a.n do
 		d.frame = Curves.frame(a.c, a.a0 + (i - 0.5) * a.step)
 		local w0, w1 = chord(r0, a.step) / 2, chord(r1, a.step) / 2
@@ -81,6 +86,10 @@ function Curves.mass(d: any, a: Arc, y0: number, up: any, seed: number)
 			local x0 = if last then -w1 + inset else -w1
 			local x1 = if first then w1 - inset else w1
 			d.box(name, x0, from, r0 + inset, x1, to, r1 - inset, rgb)
+		end
+		if plinth then
+			ring("block", 0, 28, plinth, t.wall)
+			heads(d, a, i, "block", r0, r1, 28, plinth, t.wall)
 		end
 		if up.style == "step" then
 			local low, mid = y0 + (y1 - y0) * 0.45, y0 + (y1 - y0) * 0.75
@@ -216,8 +225,8 @@ function Curves.hall(d: any, a: Arc, tone: string)
 					w - 2.5,
 					low + 14,
 					top - 5,
-					1,
-					1.4,
+					if d.flush then 0 else 1,
+					if d.flush then 0.4 else 1.4,
 					{ 150, 180, 190 },
 					{ clear = 0.8 }
 				)
@@ -225,6 +234,16 @@ function Curves.hall(d: any, a: Arc, tone: string)
 			end
 			for f = 2, #levels do
 				local y0, y = levels[f - 1], levels[f]
+				-- A portal pad is the wall piece itself: flush, one thick part, floor to floor.
+				local pad = d.flush
+					and f == 2
+					and a.pad ~= nil
+					and a.pad[1] == i
+					and a.pad[2] == (if side == 1 then "in" else "out")
+				if pad then
+					put("portal pad", -w + 2.5, w - 2.5, y0, y, 0, 3, PAD)
+					continue
+				end
 				put("beam", -w + 2.5, w - 2.5, y - 5, y, 0, 4, t.trim)
 				if f == 2 then
 					local door = if a.doors then table.find(a.doors, i) ~= nil else (i + side) % 2 == 0
@@ -234,7 +253,16 @@ function Curves.hall(d: any, a: Arc, tone: string)
 				else
 					local kind = (i + f + side) % 3
 					if kind == 0 then
-						put("breakable wall", -w + 2.5, w - 2.5, y0, y - 5, 0.6, 2.6, { 150, 88, 66 })
+						put(
+							"breakable wall",
+							-w + 2.5,
+							w - 2.5,
+							y0,
+							y - 5,
+							if d.flush then 0 else 0.6,
+							2.6,
+							{ 150, 88, 66 }
+						)
 					else
 						put("sill", -w + 2.5, w - 2.5, y0, y0 + 3, 0, 3, t.trim)
 						if kind == 2 then
@@ -244,8 +272,8 @@ function Curves.hall(d: any, a: Arc, tone: string)
 								w - 2.5,
 								y0 + 3,
 								y - 5,
-								1,
-								1.4,
+								if d.flush then 0 else 1,
+								if d.flush then 0.4 else 1.4,
 								{ 150, 180, 190 },
 								{ clear = 0.7 }
 							)
@@ -266,7 +294,7 @@ function Curves.hall(d: any, a: Arc, tone: string)
 			end
 		end
 	end
-	if a.pad then
+	if a.pad and not d.flush then
 		d.frame = Curves.frame(a.c, a.a0 + (a.pad[1] - 0.5) * a.step)
 		if a.pad[2] == "out" then
 			d.portalPlace(0, low, r1, "+z")
