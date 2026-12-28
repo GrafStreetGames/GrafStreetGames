@@ -369,8 +369,9 @@ local function hall(k: any, lot: any, tone: any, seed: number)
 			)
 		end
 	end
-	-- The gallery: at the front of S4, where the bridge lands, and at the back of V2, away from the pad.
-	local ga, gb = if v2 then d0 + depth - 24 else d0 + 0.1, if v2 then d0 + depth - 0.1 else d0 + 20
+	-- The gallery: at the front of S4, where the bridge lands, and at the back of V2, away from the pad. V2's reaches
+	-- past the foot of the upper stair, so that one walks onto it from the landing of the lower one.
+	local ga, gb = if v2 then d0 + depth - 36 else d0 + 0.1, if v2 then d0 + depth - 0.1 else d0 + 20
 	for i, p in pieces do
 		rest(i, p, ga, gb, 41, 42)
 		rest(i, p, d0 + 0.1, d0 + depth - 0.1, 55, 56)
