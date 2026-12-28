@@ -126,6 +126,28 @@ function Towers.build(k: any, lot: any, seed: number): number
 	local build = assert((Types :: any)[kind], `no type {kind} for {lot.id}`)
 	build(plan)
 
+	-- Each tower has its own rhythm: thin slots, wide bands of glass, or tall bays, changing from one side of the
+	-- tower (or one stacked box) to the other. The edge lines carry the company's colour.
+	local tint = {}
+	for i, v in plan.tube do
+		tint[i] = math.floor(v + (255 - v) * 0.15)
+	end
+	for _, m in plan.masses do
+		m.tint = tint
+		if m.groove then
+			m.groove.rgb = tint
+		end
+		if m.slots and m.slots.high < 5 then
+			local group = if kind == "STACK" then m.y0 // 40 else if m.col.i > #cols / 2 then 1 else 0
+			local style = (seed + group) % 3
+			if style == 1 then
+				m.slots = { step = 18, high = 8 }
+			elseif style == 2 and m.y1 - m.y0 >= 20 then
+				m.bays = true
+			end
+		end
+	end
+
 	-- What each mass hangs over, and which of its sides stand free.
 	local function at(i: number, y: number): Skin.Mass?
 		for _, m in plan.masses do

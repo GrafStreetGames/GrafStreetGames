@@ -7,7 +7,8 @@ local Skin = require("./Skin")
 
 local CF, Angles = r.CFrame.new, r.CFrame.Angles
 
-export type Spec = { from: any, to: any, y0: number, y1: number, wide: number, kind: string }
+export type Spec =
+	{ from: any, to: any, y0: number, y1: number, wide: number, kind: string, tint: { number }? }
 
 -- `from` and `to` are the ends of the middle line, already inside the towers; only their x and z count.
 return function(k: any, spec: Spec, count: { n: number })
@@ -19,10 +20,13 @@ return function(k: any, spec: Spec, count: { n: number })
 	local function box(name, x0, y0, z0, x1, y1, z1, colour, more)
 		count.n += 1
 		local rgb, options = Skin.paint(colour, more)
+		if options.rgb then
+			rgb, options.rgb = options.rgb, nil
+		end
 		put(name, x0, y0, math.min(z0, z1), x1, y1, math.max(z0, z1), rgb, options)
 	end
 	local h, w, y0, y1 = long / 2, spec.wide / 2, spec.y0, spec.y1
-	local line = { solid = false, shadow = false }
+	local line = { rgb = spec.tint, solid = false, shadow = false }
 	if spec.kind == "foot" then
 		for _, s in { 1, -1 } do
 			box("bridge side", -h, y0, s * w, h, y0 + 4, s * (w - 1), "deep")

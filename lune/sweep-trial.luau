@@ -13,11 +13,11 @@ local Headquarters = require("../tools/city/parts/Headquarters")
 local Kit = require("../tools/city/kit")
 local Layout = require("../tools/sweep/layout")
 local Look = require("../tools/sweep/look")
+local Pad = require("../tools/sweep/parts/Pad")
 local Reuse = require("../tools/sweep/plaza/Reuse")
 local Skin = require("../tools/sweep/parts/towers/Skin")
-local Towers = require("../tools/sweep/parts/towers")
-local Pad = require("../tools/sweep/parts/Pad")
 local Street = require("../tools/sweep/street")
+local Towers = require("../tools/sweep/parts/towers")
 local Wall = require("../tools/sweep/street/Wall")
 
 local V, CF = roblox.Vector3, roblox.CFrame
@@ -248,9 +248,9 @@ local function polar(radius: number, degrees: number): any
 end
 for _, b in
 	{
-		{ at = 204, from = 16.2, to = 31.6, y0 = 92, y1 = 106 }, -- R1 to R2
-		{ at = 204, from = 72.5, to = 87.8, y0 = 140, y1 = 154 }, -- R2 to R3
-		{ at = 204, from = 309, to = 335, y0 = 104, y1 = 124 }, -- the gate, R3t to R1
+		{ at = 204, from = 16.2, to = 31.6, y0 = 92, y1 = 106, tint = "ORVANE" }, -- R1 to R2
+		{ at = 204, from = 72.5, to = 87.8, y0 = 140, y1 = 154, tint = "TESSUM" }, -- R2 to R3
+		{ at = 204, from = 309, to = 335, y0 = 104, y1 = 124, tint = "VESKAR" }, -- the gate, R3t to R1
 	}
 do
 	Towers.bridge(kit, {
@@ -260,6 +260,7 @@ do
 		y1 = b.y1,
 		wide = 16,
 		kind = "closed",
+		tint = Look.companies[b.tint].tube,
 	})
 end
 Towers.far(kit)

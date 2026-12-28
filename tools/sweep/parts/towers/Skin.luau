@@ -90,6 +90,9 @@ function Skin.put(k: any, lot: any, col: Column, count: { n: number }): Put
 		end
 		count.n += 1
 		local rgb, options = Skin.paint(colour, more)
+		if options.rgb then
+			rgb, options.rgb = options.rgb, nil
+		end
 		return put(name, x0, y0, z0, x1, y1, z1, rgb, options)
 	end
 end
@@ -104,6 +107,8 @@ export type Mass = {
 	dout: number,
 	colour: string,
 	slots: { step: number, high: number }?,
+	bays: boolean?, -- tall upright strips of glass instead of slot rows
+	tint: { number }?, -- the company's colour, for the line under an overhang
 	sides: { number }?, -- sides that show their own face: slots go there too
 	under: number?, -- how far out the mass below comes: the overhang gets a dark underside and a light line
 	underOut: number?,
@@ -115,7 +120,7 @@ export type Mass = {
 function Skin.rows(m: Mass): { number }
 	local list = {}
 	local s = m.slots
-	if s then
+	if s and not m.bays then
 		local y = m.y0 + 3
 		while y + s.high <= m.y1 - 2 do
 			table.insert(list, y)
@@ -237,6 +242,17 @@ function Skin.mass(k: any, lot: any, count: { n: number }, m: Mass)
 				end
 			end
 		end
+		if m.bays then
+			local n = math.floor((x1 - x0 - 4) / 9)
+			local wide = (x1 - x0) / math.max(n, 1)
+			for i = 1, n do
+				local u = x0 + (i - 0.5) * wide
+				local a, b = face - s * 0.15, face + s * 0.3
+				put("bay", u - 1.6, m.y0 + 4, math.min(a, b), u + 1.6, m.y1 - 4, math.max(a, b), "glass", {
+					shadow = false,
+				})
+			end
+		end
 		local d = if side == "in" then m.din else m.dout
 		local below = if side == "in" then m.under else m.underOut
 		if below and d > below then
@@ -246,6 +262,7 @@ function Skin.mass(k: any, lot: any, count: { n: number }, m: Mass)
 			end
 			plate("underside", m.y0 - 0.5, m.y0, face, back, 0, "deep", { shadow = false })
 			plate("under line", m.y0 - 0.95, m.y0 - 0.5, face + s * 2, face + s * 2.45, 1, "line", {
+				rgb = m.tint,
 				solid = false,
 				shadow = false,
 			})
