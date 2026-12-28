@@ -1,4 +1,5 @@
 --!strict
+local Traversal = require(script.Parent.Parent.Traversal)
 local config = require(game:GetService("ReplicatedStorage").Shared.Config.MovementConfig)
 local up = Vector3.yAxis
 local flat = Vector3.new(1, 0, 1)
@@ -40,6 +41,30 @@ local function blocked(pos: Vector3, delta: Vector3, walls: RaycastParams)
 	return delta.Magnitude > 0.001 and workspace:Blockcast(CFrame.new(pos), hull, delta, walls) ~= nil
 end
 
+local function tangentTo(normal: Vector3, previous: Vector3): Vector3
+	local tangent = up:Cross(normal)
+	return if tangent:Dot(previous) < 0 then -tangent else tangent
+end
+
+-- Check the same ten studs of runway in short sweeps along the surface.
+local function runway(pos: Vector3, n: Vector3, along: Vector3, walls: RaycastParams): boolean
+	for _ = 1, 4 do
+		local ahead = pos + along * 2.5
+		local face, distance = Traversal.Track(ahead, n, clearance + 0.8, walls)
+		if not face or not distance or math.abs(distance - clearance) > 0.75 then
+			return false
+		end
+		local nextPos = ahead + face * (clearance - distance)
+		if blocked(pos, nextPos - pos, walls) then
+			return false
+		end
+		pos = nextPos
+		n = face
+		along = tangentTo(n, along)
+	end
+	return true
+end
+
 -- Seek an unobstructed stretch with room to launch and travel along the face.
 local function seek(s: State, forward: Vector3, walls: RaycastParams)
 	local best = -math.huge
@@ -63,15 +88,10 @@ local function seek(s: State, forward: Vector3, walls: RaycastParams)
 			continue
 		end
 		local launch = s.pos + n * (clearance - dist)
-		local ahead = launch + up * 2.8 + tangent * 10
-		local face = workspace:Raycast(ahead, -n * (clearance + 0.6), walls)
-		if not face or face.Normal:Dot(n) < 0.96 or math.abs(face.Distance - clearance) > 0.55 then
-			continue
-		end
 		if
 			blocked(s.pos, launch - s.pos, walls)
 			or blocked(launch, up * 4, walls)
-			or blocked(launch + up * 3, tangent * 10, walls)
+			or not runway(launch + up * 3, n, tangent, walls)
 		then
 			continue
 		end
@@ -106,11 +126,11 @@ function Motion.step(
 		local n = s.normal
 		local speed = math.min(config.WallRunSpeed, 23 + age * 28)
 		local step = s.along * speed * dt
-		local contact = workspace:Raycast(s.pos + step, -n * (clearance + 0.6), walls)
+		local face, gap = Traversal.Track(s.pos + step, n, clearance + 0.7, walls)
 		if
-			not contact
-			or contact.Normal:Dot(n) < 0.93
-			or math.abs(contact.Distance - clearance) > 0.65
+			not face
+			or not gap
+			or math.abs(gap - clearance) > 0.65
 			or age > 1.05
 			or forward:Dot(s.along) < -0.32
 			or blocked(s.pos, step + s.along * 1.4, walls)
@@ -118,7 +138,9 @@ function Motion.step(
 			release(s, now, true)
 			return
 		end
-		step += n * (clearance - contact.Distance) * math.min(dt * 12, 1) + up * (if age < 0.23
+		s.along = tangentTo(face, s.along)
+		s.normal = face
+		step += face * (clearance - gap) * math.min(dt * 18, 1) + up * (if age < 0.23
 			then 15 - age * 40
 			else 3 - age * 6) * dt
 		if blocked(s.pos, step, walls) then
