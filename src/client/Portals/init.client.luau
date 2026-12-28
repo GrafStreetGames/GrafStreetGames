@@ -150,10 +150,6 @@ local function updateLooks(portals: { PortalRegistry.PlacedPortal }, deltaTime: 
 	end
 end
 
-local function isFlat(cframe: CFrame): boolean
-	return math.abs(cframe.LookVector.Y) > 0.9
-end
-
 -- Whether a corner or the centre of the visible part of the opening is in plain sight.
 local function inSight(eye: Vector3, entry: CFrame, sight: Projection.Sight): boolean
 	for _, corner in SIGHT_POINTS do
@@ -183,9 +179,7 @@ local function findCandidates(portals: { PortalRegistry.PlacedPortal }, camera: 
 	for _, portal in portals do
 		local exit = portal.exit
 		local visual = shown[portal.part]
-		-- No live view into a portal under a shuttle: it shows the disc. Looking into its partner does show
-		-- where it leads, which is where walking in puts you.
-		if not exit or not visual or isFlat(portal.cframe) then
+		if not exit or not visual then
 			continue
 		end
 		local size = portal.size * visual.scale
@@ -274,7 +268,8 @@ local function updateWindows(portals: { PortalRegistry.PlacedPortal }, deltaTime
 				candidate.exit.cframe,
 				candidate.portal.cframe.Position,
 				if exitLook then exitLook.look.model else nil,
-				candidate.exit.host ~= nil
+				candidate.exit.host ~= nil,
+				candidate.portal.host ~= nil
 			)
 			scene:setSeen(index, candidate.sight ~= nil, candidate.distance)
 			local isReady = scene:isReady(index)

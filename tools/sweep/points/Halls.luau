@@ -302,31 +302,14 @@ local function straight(k: any, lot: any, name: string, seed: number)
 		)
 	end
 
-	-- The lift in the back aisle: its doors on both floors, the car comes later.
-	local shaft = mid * CF.new(0, 0, gz)
-	Lift.stub(k, shaft, { 42 })
-	Facade.put(k, shaft, group)(
-		"lift door_greybox",
-		-4,
-		28,
-		-0.2,
-		-0.05,
-		37,
-		0.6,
-		METAL,
-		{ material = "Metal" }
-	)
-	Facade.put(k, shaft, group)(
-		"lift door_greybox",
-		0.05,
-		28,
-		-0.2,
-		4,
-		37,
-		0.6,
-		METAL,
-		{ material = "Metal" }
-	)
+	-- The lift in the back aisle, from the hall to the gallery.
+	Lift.put(k, mid * CF.new(0, 0, gz), {
+		name = `{lot.id}{if lot.half == 2 then " south" else ""}`,
+		stops = {
+			{ y = 28, name = "Hall", doors = { "front" } },
+			{ y = 42, name = "Gallery", doors = { "front" } },
+		},
+	})
 	for _, side in { -1, 1 } do
 		put("shaft wall", side * 5.5 - 0.5, 28, gz, side * 5.5 + 0.5, 54, hl - 2, STONE, SMOOTH, "reinforced")
 	end
