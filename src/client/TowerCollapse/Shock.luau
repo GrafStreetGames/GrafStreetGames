@@ -35,17 +35,20 @@ function Shock.new(bands: { TowerModel.Band }, strikes: { [string]: number })
 		end
 	end
 
-	local listener = Instance.new("AudioListener")
 	local folder = Instance.new("Folder")
 	folder.Name = "TowerSound"
 	folder.Parent = workspace
+	-- the place may already hear for itself; a second listener would double every sound
 	local camera = workspace.CurrentCamera :: Camera
-	listener.Parent = camera
-	local output = Instance.new("AudioDeviceOutput")
-	output.Parent = listener
-	local wire = Instance.new("Wire")
-	wire.SourceInstance, wire.TargetInstance = listener, output
-	wire.Parent = output
+	if not camera:FindFirstChildOfClass("AudioListener") then
+		local listener = Instance.new("AudioListener")
+		listener.Parent = camera
+		local output = Instance.new("AudioDeviceOutput")
+		output.Parent = listener
+		local wire = Instance.new("Wire")
+		wire.SourceInstance, wire.TargetInstance = listener, output
+		wire.Parent = output
+	end
 
 	task.spawn(function()
 		local ids = {}

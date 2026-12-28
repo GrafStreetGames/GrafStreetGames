@@ -168,7 +168,7 @@ local function hollow(parts: { any }): { any }
 			box("broken slab", plate, Vector3.new(at.X, foot + 0.8, at.Z), SLAB, material.Concrete, parent)
 		)
 		if n % 2 == 0 then
-			local tall = 7 + (n * 5) % 11
+			local tall = 4 + (n * 3) % 5
 			local where = Vector3.new(at.X + 3, foot + 1.6 + tall / 2, at.Z - 3)
 			table.insert(
 				out,
@@ -176,13 +176,13 @@ local function hollow(parts: { any }): { any }
 			)
 		end
 		if n % 3 == 0 then
-			local where = Vector3.new(at.X - 2, foot + 6.6, at.Z)
+			local where = Vector3.new(at.X - 2, foot + 4.6, at.Z)
 			local color = ROOMS[n % #ROOMS + 1]
 			table.insert(
 				out,
 				box(
 					"room wall",
-					Vector3.new(0.8, 10, size.Z - 4),
+					Vector3.new(0.8, 6, size.Z - 6),
 					where,
 					color,
 					material.SmoothPlastic,
@@ -373,10 +373,33 @@ function Tower.build(city: any): (any, { [string]: number })
 				}
 				local axes = { "Y", if face <= 2 or face == 5 then "Z" else "X" }
 				local planes: { { number } } = { {}, {} }
+				local counted = { cells[1], cells[2] }
 				for a, span in spans do
 					for i = 1, cells[a] - 1 do
-						local at = span[1] + (span[2] - span[1]) * i / cells[a] + jitter()
-						table.insert(planes[a], at)
+						table.insert(planes[a], span[1] + (span[2] - span[1]) * i / cells[a] + jitter())
+					end
+				end
+				if face == 5 then
+					-- floors part storey by storey, so each shard is a thin slab and not a crate
+					local levels = {}
+					for _, part in list do
+						if part.Name == "broken slab" then
+							table.insert(levels, part.CFrame.Position.Y)
+						end
+					end
+					table.sort(levels)
+					planes[1] = {}
+					local last: number? = nil
+					for _, y in levels do
+						if last and y - last > 8 then
+							table.insert(planes[1], y - 3)
+						end
+						last = y
+					end
+					counted[1] = #planes[1] + 1
+				end
+				for a = 1, 2 do
+					for _, at in planes[a] do
 						list = cut(list, axes[a], at, 2)
 					end
 				end
@@ -392,12 +415,12 @@ function Tower.build(city: any): (any, { [string]: number })
 							end
 						end
 						key += n * step
-						step *= cells[a]
+						step *= counted[a]
 					end
 					grouped[key] = grouped[key] or {}
 					table.insert(grouped[key], part)
 				end
-				for key = 0, cells[1] * cells[2] - 1 do
+				for key = 0, counted[1] * counted[2] - 1 do
 					local mine = grouped[key]
 					if not mine then
 						continue
@@ -421,7 +444,12 @@ function Tower.build(city: any): (any, { [string]: number })
 						end
 						solidParts += 1
 						-- a sign or a thin proud piece must not make the solid box thick
-						if part.Name == "fin" or part.Material == roblox.Enum.Material.Neon then
+						if
+							part.Name == "fin"
+							or part.Name == "column"
+							or part.Name == "room wall"
+							or part.Material == roblox.Enum.Material.Neon
+						then
 							continue
 						end
 						for a, axis in AXES do

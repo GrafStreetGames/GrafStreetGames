@@ -21,10 +21,10 @@ local west: { West } = {
 }
 -- `drop` is how far the blade has sunk when this band is crushed.
 local east: { East } = {
-	{ low = 86, high = 141, drop = 20 },
-	{ low = 141, high = 196, drop = 75 },
-	{ low = 196, high = 251, drop = 130 },
-	{ low = 251, high = 400, drop = 185 },
+	{ low = 86, high = 141, drop = 30 },
+	{ low = 141, high = 196, drop = 85 },
+	{ low = 196, high = 251, drop = 140 },
+	{ low = 251, high = 400, drop = 195 },
 }
 
 return {
@@ -67,7 +67,7 @@ return {
 	rubbleGravity = 90,
 
 	recordStep = 0.15,
-	recordEnd = 15,
+	recordEnd = 17,
 
 	-- Test supports: points of bullet damage each upright takes, and how many of a blade's four must go
 	uprightHealth = 1200,
@@ -79,10 +79,10 @@ return {
 
 	-- Sounds (placeholders from Roblox's licensed library, not final) and camera shake
 	sounds = {
-		creak = "",
-		tear = "",
-		boom = "",
-		rumble = "",
+		creak = "rbxassetid://9113969177",
+		tear = "rbxassetid://9116893799",
+		boom = "rbxassetid://9113169432",
+		rumble = "rbxassetid://9119388384",
 	},
 	soundSpeed = 700, -- studs per second: a far boom comes late
 	shakeStuds = 0.35,
