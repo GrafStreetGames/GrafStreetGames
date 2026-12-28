@@ -98,7 +98,7 @@ local function cut(part: any, f: any): number
 	return area
 end
 
--- A shop's sign hung just under a field goes whole, with its letters: a sign there makes the pad read as an advert.
+-- A shop's sign hung just under a field goes whole, with its letters, and so does a canopy in front of or beside it.
 local function unhang(model: any, f: any)
 	local parts, signs = {}, {}
 	for _, part in model:GetDescendants() do
@@ -110,6 +110,24 @@ local function unhang(model: any, f: any)
 		if part.Name == "sign box" and m.X > f.x0 and m.X < f.x1 and m.Y < f.y0 and m.Y > f.y0 - 12 then
 			if m.Z > -DEEP and m.Z < PROUD then
 				table.insert(signs, { box = part.CFrame, reach = part.Size / 2 + V.new(0.5, 0.5, 2) })
+			end
+		end
+	end
+	-- A canopy beside a pad still hangs in front of it from along the street, so it goes too.
+	for i = #parts, 1, -1 do
+		local part = parts[i]
+		if part.Name:sub(1, 6) == "canopy" then
+			local m, half = f.frame:PointToObjectSpace(part.CFrame.Position), part.Size.X / 2
+			if
+				m.X + half > f.x0 - 10
+				and m.X - half < f.x1 + 10
+				and m.Y > f.y0
+				and m.Y < f.y1 + 8
+				and m.Z > -DEEP
+				and m.Z < 14
+			then
+				part:Destroy()
+				table.remove(parts, i)
 			end
 		end
 	end
