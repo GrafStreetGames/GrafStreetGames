@@ -106,6 +106,8 @@ return table.freeze({
 	WallRunBank = 7,
 	WallBankEase = 14,
 	WallMaxUpDot = 0.2,
+	-- Running past an open portal, a wish this far into the wall goes in instead.
+	PortalSteerIn = 0.7,
 	SameWallDot = 0.95,
 	WallJumpImpulse = 26,
 	WallJumpUp = 44,
