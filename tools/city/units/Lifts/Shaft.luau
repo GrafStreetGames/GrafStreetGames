@@ -7,7 +7,8 @@ local Layout = require("../../layout")
 
 local DARK, EDGE, PALE, FLOOR = { 42, 44, 50 }, { 68, 70, 76 }, { 150, 150, 154 }, { 164, 162, 156 }
 local GLASS = { 120, 150, 170 }
-local FRAME, WARM, WARMWALL = { 190, 192, 196 }, { 255, 206, 150 }, { 172, 128, 92 }
+local ROOF, BLOCK = { 118, 114, 112 }, { 150, 142, 132 } -- light enough that a body stands out on the roof
+local FRAME, WARM, WARMWALL = { 118, 122, 130 }, { 255, 206, 150 }, { 172, 128, 92 }
 -- The letters of the sign, as straight strokes in a box 0.6 wide and 1 high: from x, y to x, y.
 local LETTERS = {
 	L = { { 0, 0, 0, 1 }, { 0, 0, 0.6, 0 } },
@@ -191,7 +192,9 @@ return function(k: Kit.Kit)
 			return made
 		end
 		local function lamp(x, y, z, rgb, range: number)
-			k.light(glow("lift lamp", x - 1.5, y, z - 1.5, x + 1.5, y + 0.3, z + 1.5, rgb), rgb, range, 1)
+			-- A small lens in a dark housing: the light does the work, not a glowing plate.
+			box("lift lamp case", x - 0.8, y + 0.1, z - 0.8, x + 0.8, y + 0.32, z + 0.8, DARK, "Metal", false)
+			k.light(glow("lift lamp", x - 0.35, y, z - 0.35, x + 0.35, y + 0.1, z + 0.35, rgb), rgb, range, 1)
 		end
 
 		local function tube(name, x0, y0, z0, x1, y1, z1, rgb)
@@ -396,31 +399,16 @@ return function(k: Kit.Kit)
 					accent
 				):SetAttribute("LiftFrame", stop.index)
 				local facing = if into < 0 then "Right" else "Left"
-				local show = box(
-					"lift display",
-					out,
-					y + H9 + 0.25,
-					cz - 2.4,
-					out - into * 0.08,
-					y + H9 + 1.3,
-					cz + 2.4,
-					DARK,
-					"SmoothPlastic",
-					false
-				)
-				show:SetAttribute("LiftDisplay", stop.index)
-				show:SetAttribute("Face", facing)
-				show.Parent = model
-				-- The under hall and the gallery have no room over the door.
-				if stop.index ~= 1 and stop.index ~= #stops - 1 then
-					sign(V.new(out - into * 0.1, y + H9 + 2.5, cz), V.new(-into, 0, 0), 1.4)
-				end
 				-- The call panel beside the door, off the way in: a large square button and what the car is doing.
 				-- On the side towards the mouth of the hall below: the other side of the door is solid there.
-				local z0 = if way > 0 then cz + D + 1 else cz - D - 2.8
-				local z1 = z0 + 1.8
+				-- Narrow on the roof, between the door and the wing wall, where no sign is needed.
+				local roofed = stop.index == #stops
+				local broad = if roofed then 1.8 else 3.4
+				local z0 = if way > 0 then cz + D + 1 else cz - D - 1 - broad
+				local z1 = z0 + broad
+				local bz = (z0 + z1) / 2 -- the button sits in the middle
 				-- Where a core wall stands right behind a door, it is opened for the door and the panel.
-				if face == "i" and stop.index ~= #stops then
+				if face == "i" and not roofed then
 					carve(
 						V.new(math.min(innerX, innerX - side * 4), y + 0.02, math.min(cz - D - 0.9, z0 - 0.3)),
 						V.new(math.max(innerX, innerX - side * 4), y + 12, math.max(cz + D + 0.9, z1 + 0.3)),
@@ -428,8 +416,19 @@ return function(k: Kit.Kit)
 						{ skirting = 0.06, ["floor zone"] = 0.12 }
 					)
 				end
-				box("lift call post", x, y, z0 + 0.6, x - into * 0.3, y + 2, z1 - 0.6, DARK, "Metal", false)
-				local post = box("lift call", x, y + 2, z0, x - into * 0.4, y + 5.6, z1, DARK, "Metal", false)
+				box("lift call post", x, y, bz - 0.3, x - into * 0.3, y + 2, bz + 0.3, DARK, "Metal", false)
+				local post = box(
+					"lift call",
+					x,
+					y + 2,
+					bz - 0.9,
+					x - into * 0.4,
+					y + 5.6,
+					bz + 0.9,
+					DARK,
+					"Metal",
+					false
+				)
 				post:SetAttribute("LiftCall", stop.index)
 				post.Parent = model
 				local face = x - into * 0.4
@@ -438,14 +437,14 @@ return function(k: Kit.Kit)
 						"lift call light",
 						face,
 						y + v,
-						z0 + 0.27,
+						bz - 0.63,
 						face - into * 0.12,
 						y + v + 0.14,
-						z1 - 0.33,
+						bz + 0.57,
 						accent
 					):SetAttribute("LiftFrame", stop.index)
 				end
-				for _, z in { z0 + 0.27, z1 - 0.47 } do
+				for _, z in { bz - 0.63, bz + 0.43 } do
 					tube("lift call light", face, y + 2.54, z, face - into * 0.12, y + 3.8, z + 0.14, accent):SetAttribute(
 						"LiftFrame",
 						stop.index
@@ -455,10 +454,10 @@ return function(k: Kit.Kit)
 					"lift display",
 					face,
 					y + 4.3,
-					z0 + 0.1,
+					bz - 0.8,
 					face - into * 0.08,
 					y + 5.3,
-					z1 - 0.1,
+					bz + 0.8,
 					DARK,
 					"SmoothPlastic",
 					false
@@ -466,9 +465,53 @@ return function(k: Kit.Kit)
 				small:SetAttribute("LiftPanel", stop.index)
 				small:SetAttribute("Face", facing)
 				small.Parent = model
+				-- Where the car is, and the sign, above the button at the height of the eyes.
+				if not roofed then
+					box("lift board", x, y + 5.6, z0, x - into * 0.4, y + 8.3, z1, DARK, "Metal", false)
+					local show = box(
+						"lift display",
+						face,
+						y + 5.75,
+						z0 + 0.2,
+						face - into * 0.08,
+						y + 6.75,
+						z1 - 0.2,
+						DARK,
+						"SmoothPlastic",
+						false
+					)
+					show:SetAttribute("LiftDisplay", stop.index)
+					show:SetAttribute("Face", facing)
+					show.Parent = model
+					sign(V.new(face - into * 0.45, y + 7.55, bz), V.new(-into, 0, 0), 0.9)
+				end
 			end
 			wall(x, cz - D, x + into * 0.3, cz + D, low, top)
 		end
+
+		-- On the tower's own face towards the middle, above the wall-run height and beside the company's mark:
+		-- "LIFT" and where the car is, to be read from the street.
+		local fx = if side > 0 then t.box[3] else t.box[1]
+		local fz = cz + (if cz < 0 then 15 else -15)
+		local base = stops[Config.street]
+		sign(V.new(fx + side * 0.6, base + 23.2, fz), V.new(side, 0, 0), 2.8)
+		local board = box("lift board", fx, base + 19.3, fz - 4, fx + side * 0.5, base + 21.4, fz + 4, DARK)
+		board.CanCollide = false
+		local where = box(
+			"lift display",
+			fx + side * 0.5,
+			base + 19.5,
+			fz - 3.6,
+			fx + side * 0.58,
+			base + 21.2,
+			fz + 3.6,
+			DARK,
+			"SmoothPlastic",
+			false
+		)
+		where:SetAttribute("LiftDisplay", 0)
+		where:SetAttribute("Face", if side > 0 then "Right" else "Left")
+		where.Parent = model
 
 		-- The car, parked at the street. Open towards the doors, glazed on the other two sides.
 		local y = stops[Config.street]
@@ -498,15 +541,27 @@ return function(k: Kit.Kit)
 				)
 			end
 		end
-		-- One warm lamp in the ceiling, so that the cabin reads from outside.
+		-- One warm lamp in the ceiling, small and in a dark case, so that the cabin reads from outside.
+		car(
+			"lift lamp case",
+			mx - 1.1,
+			y + Config.height - 0.12,
+			cz - 1.1,
+			mx + 1.1,
+			y + Config.height,
+			cz + 1.1,
+			DARK,
+			nil,
+			false
+		)
 		local ceiling = car(
 			"lift lamp",
-			mx - 2,
-			y + Config.height - 0.15,
-			cz - 2,
-			mx + 2,
-			y + Config.height,
-			cz + 2,
+			mx - 0.6,
+			y + Config.height - 0.2,
+			cz - 0.6,
+			mx + 0.6,
+			y + Config.height - 0.12,
+			cz + 0.6,
 			{ 235, 190, 135 },
 			"Neon",
 			false
@@ -529,11 +584,11 @@ return function(k: Kit.Kit)
 			pane.Transparency, pane.CastShadow, pane.CollisionGroup = 0.75, false, Config.group
 			local show = car(
 				"lift display",
-				mx - 2.4,
-				y + 7.2,
+				mx - 2,
+				y + 5.4,
 				cz + e * (h - 0.45),
-				mx + 2.4,
-				y + 8.4,
+				mx + 2,
+				y + 6.4,
 				cz + e * (h - 0.3),
 				DARK,
 				"SmoothPlastic",
@@ -606,7 +661,7 @@ return function(k: Kit.Kit)
 			end
 		end
 		slab("gallery floor", gallery - 2, gallery, { { mx - H, cz - H, mx + H, cz + H } }, FLOOR)
-		slab("roof deck", roof - 2.4, roof, holes, DARK)
+		slab("roof deck", roof - 2.4, roof, holes, ROOF)
 		for _, sx in { rx0 + 1.53, rx1 - 1.53 } do
 			for _, sz in { rz0 + 1.5, rz1 - 1.5, rcz } do
 				-- None where the shaft stands.
@@ -647,6 +702,21 @@ return function(k: Kit.Kit)
 			box("lift wing", innerX, roof, cz + e * 7.2, innerX - side * 5, roof + 6, cz + e * 8.2, DARK)
 		end
 		lamp(rcx, roof - 2.7, cz, { 255, 222, 182 }, 40)
+		-- One warm light over the way out of the lift.
+		local over = box(
+			"lift lamp",
+			innerX - side * 0.3,
+			top - 0.5,
+			cz - 0.4,
+			innerX - side * 0.6,
+			top - 0.2,
+			cz + 0.4,
+			WARM,
+			"Neon",
+			false
+		)
+		over.CastShadow = false
+		k.light(over, WARM, 30, 1.2)
 		-- The way out of the lift onto the roof is kept clear of the crown.
 		carve(
 			V.new(math.min(innerX, innerX - side * 11), roof, cz - D),
@@ -656,7 +726,7 @@ return function(k: Kit.Kit)
 		-- Two big blocks to fight from, one by each lookout.
 		for _, e in { -1, 1 } do
 			local z = if e < 0 then rz0 + 9 else rz1 - 9
-			box("roof cover", rcx - 3.5, roof, z - 1.2, rcx + 3.5, roof + 4.2, z + 1.2, EDGE, "Concrete")
+			box("roof cover", rcx - 3.5, roof, z - 1.2, rcx + 3.5, roof + 4.2, z + 1.2, BLOCK, "Concrete")
 		end
 	end
 	-- A moving group that was cut away whole leaves nothing to move.

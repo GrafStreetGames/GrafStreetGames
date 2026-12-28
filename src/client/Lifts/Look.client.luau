@@ -20,6 +20,7 @@ type Lift = {
 	displays: { [BasePart]: TextLabel },
 	stood: number?,
 	flashed: number,
+	items: { Instance }, -- its prompts, screens and frames, gathered as they arrive
 }
 
 local lifts: { [Instance]: Lift } = {}
@@ -130,7 +131,7 @@ local function update(model: Instance, lift: Lift, root: BasePart?, sole: number
 		riding = LiftMotion.aboard(over, root.Position.Y - sole - pose.y, Config.half, Config.height)
 	end
 
-	for _, item in model:GetDescendants() do
+	for _, item in lift.items do
 		if item:IsA("ProximityPrompt") then
 			local host = item.Parent
 			if not host then
@@ -164,7 +165,7 @@ local function update(model: Instance, lift: Lift, root: BasePart?, sole: number
 				local words = where
 				if panel then
 					words = if pose.arrived and pose.stop == panel
-						then "HERE"
+						then "OPEN"
 						elseif to == panel and not pose.arrived then "COMING"
 						else "CALL"
 				end
@@ -199,8 +200,32 @@ local function add(model: Instance)
 		displays = {},
 		stood = Config.street :: number?,
 		flashed = -10,
+		items = {},
 	}
 	lifts[model] = made
+	local function take(item: Instance)
+		if item:IsA("BasePart") and item:GetAttribute("LiftState") then
+			made.floor = item
+		end
+		if
+			item:IsA("ProximityPrompt")
+			or item:GetAttribute("LiftDisplay")
+			or item:GetAttribute("LiftPanel")
+			or item:GetAttribute("LiftFrame")
+		then
+			table.insert(made.items, item)
+		end
+	end
+	model.DescendantAdded:Connect(take)
+	model.DescendantRemoving:Connect(function(item)
+		local at = table.find(made.items, item)
+		if at then
+			table.remove(made.items, at)
+		end
+	end)
+	for _, item in model:GetDescendants() do
+		take(item)
+	end
 end
 
 for _, model in CollectionService:GetTagged(Config.tag) do
@@ -224,13 +249,6 @@ RunService.PreRender:Connect(function()
 	local root = if found and found:IsA("BasePart") and humanoid and humanoid.Health > 0 then found else nil
 	local sole = if root and humanoid then humanoid.HipHeight + root.Size.Y / 2 else 0
 	for model, lift in lifts do
-		if not lift.floor then
-			for _, item in model:GetDescendants() do
-				if item:IsA("BasePart") and item:GetAttribute("LiftState") then
-					lift.floor = item
-				end
-			end
-		end
 		update(model, lift, root, sole)
 	end
 end)

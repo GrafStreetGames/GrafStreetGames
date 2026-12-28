@@ -92,7 +92,7 @@ local shared = object({
 		Combat = "Combat",
 		Loadout = "Loadout",
 		Match = "Match",
-		Maps = { CityMatch = "CityMatch" },
+		Maps = { Current = "Current" },
 	},
 	LoadoutInfo = "Info",
 	PortalState = "Portal",
@@ -118,7 +118,7 @@ modules.Combat = { Weapons = weapons }
 modules.Loadout = load("src/shared/Config/Loadout.luau")
 modules.Info = load("src/shared/LoadoutInfo.luau")
 modules.Match = load("src/shared/Config/Match.luau")
-modules.CityMatch = load("src/shared/Config/Maps/CityMatch.luau")
+modules.Current = { Match = load("src/shared/Config/Maps/CityMatch.luau") }
 modules.TeamRules = load("src/shared/TeamRules.luau")
 modules.Portal = function(root)
 	return root

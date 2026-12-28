@@ -1,6 +1,6 @@
 return function(LiftMotion)
-	local rule = { speed = 40, accel = 20, doorTime = 0.6, patience = 20 }
-	local stops = { 1, 28, 56, 86, 342, 356.4 }
+	local rule = { speed = 60, accel = 30, doorTime = 0.6, patience = 20 }
+	local stops = { 1, 28, 342, 356.4 }
 
 	-- Rides one trip in steps of `dt` and returns the sum of the steps, the fastest one and the last pose.
 	local function ride(from, to, dt)
@@ -55,12 +55,21 @@ return function(LiftMotion)
 			end
 		end,
 		["the roof is within 14 seconds of the street"] = function()
-			assert(LiftMotion.travelTime(stops[6] - stops[2], rule) + 1.5 + 1.4 < 14)
+			assert(LiftMotion.travelTime(stops[4] - stops[2], rule) + 1.5 + 1.4 < 11)
 		end,
 		["a call that has waited too long goes first"] = function()
 			assert(LiftMotion.choose(3, 1, { [4] = 30, [1] = 0 }, 31, rule) == 1)
 			assert(LiftMotion.choose(3, 1, { [4] = 30, [1] = 29 }, 31, rule) == 4)
 			assert(LiftMotion.choose(3, 1, {}, 31, rule) == nil)
+		end,
+		["a street caller who just missed a car to the roof has it back within 20 seconds"] = function()
+			-- The worst of it: the car was already bound for the gallery, stands the short times, then goes to the roof
+			-- and comes back. Each leg is announced 0.7 s ahead.
+			local function leg(a, b)
+				return 0.7 + LiftMotion.travelTime(stops[b] - stops[a], rule)
+			end
+			local wait = leg(2, 3) + 0.6 + leg(3, 4) + 1 + leg(4, 2)
+			assert(wait <= 20, `waited {wait}`)
 		end,
 		["no caller waits longer than 75 seconds, even with every button pressed"] = function()
 			local random = 1
@@ -74,7 +83,7 @@ return function(LiftMotion)
 				while now < 200 do
 					now += 0.5
 					if roll(5) == 0 then
-						local stop = 1 + roll(6)
+						local stop = 1 + roll(4)
 						if stop ~= at then
 							calls[stop] = calls[stop] or now
 						end

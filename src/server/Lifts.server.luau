@@ -11,12 +11,16 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"):WaitForChild("Lifts"))
 local LiftMotion = require(Shared:WaitForChild("LiftMotion"))
 
-for _, group in { Config.group, Config.shots } do
+-- The rubble guard may or may not be there yet (src/server/DestructionGuards); shots and lift glass both pass it.
+local GUARD = "RubbleGuard"
+for _, group in { Config.group, Config.shots, GUARD } do
 	if not PhysicsService:IsCollisionGroupRegistered(group) then
 		PhysicsService:RegisterCollisionGroup(group)
 	end
 end
 PhysicsService:CollisionGroupSetCollidable(Config.group, Config.shots, false)
+PhysicsService:CollisionGroupSetCollidable(GUARD, Config.shots, false)
+PhysicsService:CollisionGroupSetCollidable(GUARD, Config.group, false)
 
 type Lift = {
 	stops: { number },
@@ -167,7 +171,13 @@ local function add(model: Instance)
 				local at: number = state(lift).to
 				if up then
 					local gallery, roof = #lift.stops - 1, #lift.stops
-					if at < gallery then
+					local others = false
+					for stop in lift.calls do
+						if stop ~= gallery and stop ~= roof then
+							others = true
+						end
+					end
+					if at < gallery and not others then
 						call(lift, gallery)
 						lift.pass[gallery] = true
 					end
@@ -232,7 +242,16 @@ RunService.PostSimulation:Connect(function()
 		end
 		local at = current.to
 		lift.calls[at] = nil
-		local dwell = if lift.pass[at] then Config.passDwell else Config.dwell
+		-- Someone waiting elsewhere shortens the stand. Where the trip only passes, its own end is not waiting.
+		local waiting = false
+		for stop in lift.calls do
+			if not (lift.pass[at] and stop == #lift.stops) then
+				waiting = true
+			end
+		end
+		local dwell = if lift.pass[at]
+			then if waiting then Config.passHurry else Config.passDwell
+			else if waiting then Config.hurry else Config.dwell
 		if current.from ~= current.to and now < arrive + dwell then
 			continue
 		end

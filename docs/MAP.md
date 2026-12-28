@@ -27,7 +27,7 @@ The rifts have a parapet 3 studs high, lit on top, on every edge of the under la
 
 ## Tower lifts
 
-One lift in each tower, on the face towards the middle of the map. Stops: a hall under the tower (a mouth in its foot, next to the shaft), street, hall (third floor), terrace, an open gallery 14 under the roof, and the roof (ORVANE 356, TESSUM 340, KALLUM 334, BRISK 300). Call it at a door (T, D-pad right, or tap); in the car, T (D-pad right) goes up to the roof and Y (right stick press) down, to the street or, from there, to the hall under the tower. A car never leaves empty-handed: it stays while someone stands in it, and a body in the doorway holds it for up to 4 s. A body found in the shaft outside the car is put on its floor. Two stairs also join gallery and roof, and a roof parapet gives cover with two open lookouts on two sides. The car is glazed on two sides: shots pass the glass both ways, bodies do not (collision group `LiftGlass`; shot rays use `Shots`). Built by `tools/city/units/Lifts`, which cuts the shafts out of what the other pieces built; numbers in `src/shared/Config/Lifts.luau`, motion in `src/shared/LiftMotion.luau` and `src/simulation/Lifts.luau`.
+One lift in each tower, on the face towards the middle of the map. Stops: a hall under the tower (a mouth in its foot, next to the shaft), street, an open gallery 14 under the roof, and the roof (ORVANE 356, TESSUM 340, KALLUM 334, BRISK 300). Call it at a door (T, D-pad right, or tap); in the car, T (D-pad right) goes up to the roof and Y (right stick press) down, to the street or, from there, to the hall under the tower. The car runs at 60 studs/s and stands shorter while someone waits elsewhere, so a caller waits under 20 s unless bodies hold the doors. Each tower shows a LIFT sign and where its car is on its face towards the middle. A car never leaves empty-handed: it stays while someone stands in it, and a body in the doorway holds it for up to 4 s. A body found in the shaft outside the car is put on its floor. Two stairs also join gallery and roof, and a roof parapet gives cover with two open lookouts on two sides. The car is glazed on two sides: shots pass the glass both ways, bodies do not (collision group `LiftGlass`; shot rays use `Shots`). Built by `tools/city/units/Lifts`, which cuts the shafts out of what the other pieces built; numbers in `src/shared/Config/Lifts.luau`, motion in `src/shared/LiftMotion.luau` and `src/simulation/Lifts.luau`.
 
 Riders: whoever shares a car is predicted with it; for everyone else a moving car is left unpredicted, so that it should be drawn as late as the players in it, and a rewound shot meets the car where it was then. Built, not tested with two clients; seen from outside a moving car steps at about 30 Hz. Not done yet: grenades and deployables treat the car as ordinary floor, a round reset does not send the cars back, and under heavy use a caller can wait about 70 s.
 
@@ -71,7 +71,7 @@ A see-through voxel fish, 84 studs long, swims round the plaza on an 80 s lap: h
 
 | Part of the map | Stops players | Stops shots |
 |---|---|---|
-| Walls, floors, parapets, stair flanks, gate frames, planters, columns | yes | yes |
+| Walls, floors, parapets, stair flanks, planters, columns | yes | yes |
 | Glass roof panes and floor grates (`Breakable` marks the panes for later) | yes | yes |
 | Visible stair steps (players and shots meet the smooth slope just above) | the slope | the slope |
 | Lamps, neon, signs, shop glass, trees, the holographic fish, markers (wall-run markers too) | no | no |
@@ -152,7 +152,9 @@ Portals under the shuttles ride along with them. **Off** (`UndersidePortals` in 
 - You face out of the exit: level at a gate, along the nose and 60 degrees down under a shuttle. Upright pairs behave as before.
 - The portal part gets `Rides` (the panel's name) and `RideOffset`; `PortalRegistry` puts it where the panel is now.
 
-Not built: the live view through a pair with an end facing down (both show the disc), the 0.15 s camera ease (the look changes at once), and upright side panels.
+Looking into the upright end of a pair shows the live view from under the shuttle (straight down when you look level). A portal under a shuttle shows only its disc. At most one view from a flying exit is live at a time.
+
+Not built: the live view into a portal under a shuttle, the 0.15 s camera ease (the look changes at once), and upright side panels.
 
 ## Still unfinished
 

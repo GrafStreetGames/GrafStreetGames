@@ -2,6 +2,7 @@
 -- a test sign on it, and the glass roof's panes breakable. The committed map is not changed.
 -- Usage: lune run destruction-place
 local Shell = require("../tools/destruction/shell")
+local Strongblock = require("../tools/destruction/strongblock")
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local roblox = require("@lune/roblox") :: any
@@ -65,6 +66,31 @@ for i = 0, 2 do
 	part.Parent = sign
 end
 sign.Parent = shell
+
+-- Strength classes: the reinforced block and, behind it, one target of each class per gun, on a deck of their
+-- own above and east of the city.
+local Workspace = game:GetService("Workspace")
+local yard = roblox.Instance.new("Part")
+yard.Name = "strength_yard"
+yard.Anchored = true
+yard.Size = roblox.Vector3.new(420, 2, 200)
+yard.CFrame = roblox.CFrame.new(810, 199, 60)
+yard.Color = roblox.Color3.fromRGB(90, 92, 98)
+yard.Parent = Workspace
+local block, room = Strongblock.build({ id = "strong_greybox", origin = roblox.CFrame.new(620, 200, 0) })
+block.Parent = Workspace
+room.Parent = Workspace
+for i, gun in { "Relay", "Zip", "Breaker", "Vesper", "Cadence", "Beacon", "Burst" } do
+	local row = roblox.CFrame.new(700 + (i - 1) * 50, 200, 60)
+	for _, target in Strongblock.range(`range{gun}`, row, gun == "Relay" or gun == "Burst") do
+		target.Parent = Workspace
+	end
+end
+local measure = roblox.Instance.new("Script")
+measure.Name = "StrengthMeasure"
+measure.RunContext = roblox.Enum.RunContext.Server
+measure.Source = fs.readFile("tests/strength/Measure.server.luau")
+measure.Parent = game:GetService("ServerScriptService")
 
 fs.writeFile(OUTPUT, roblox.serializePlace(game))
 print(`wrote {OUTPUT}`)
