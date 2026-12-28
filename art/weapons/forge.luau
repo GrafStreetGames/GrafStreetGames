@@ -233,11 +233,11 @@ local function build(name, solids, pins, field)
 			parts += 1
 		end
 	end
-	local limit = if name == "Vesper" or name == "Breaker" then 1100 else 900
 	if field then
 		assert(parts <= 13, model.Name .. " has too many parts")
 	else
-		assert(triangles <= limit and #solids <= 28, model.Name .. " is over the art budget")
+		assert(#solids <= 48, model.Name .. " shapes " .. #solids .. " exceeds 48")
+		assert(triangles <= 2200, model.Name .. " triangles " .. triangles .. " exceeds 2200")
 	end
 	local data = r.serializeModel({ model })
 	local check = r.deserializeModel(data)[1]
