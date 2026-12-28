@@ -222,7 +222,14 @@ local function stroke(
 	if slant then
 		cf = cf * k.CF.Angles(0, 0, math.atan2(dv, du))
 	end
-	local p = k.part("Marks", "tube", size, cf, rgb, { material = "Neon", solid = false, shadow = false, far = true })
+	local p = k.part(
+		"Marks",
+		"tube",
+		size,
+		cf,
+		rgb,
+		{ material = "Neon", solid = false, shadow = false, far = true }
+	)
 	p:SetAttribute("GlowClass", "tube")
 end
 
@@ -331,8 +338,28 @@ function Signs.lounge(k: Kit.Kit, frame: any, u: number, y: number, wide: number
 	local u0, u1 = u - wide / 2, u + wide / 2
 	local metal: Kit.Options = { material = "Metal", solid = false, far = true }
 	local dark: Kit.Options = { material = "SmoothPlastic", solid = false, shadow = false, far = true }
-	local function lit(name: string, a: number, b: number, v0: number, v1: number, d0: number, d1: number, rgb: Rgb)
-		local p = put("Lounge", name, a, b, v0, v1, d0, d1, rgb, { material = "Neon", solid = false, shadow = false, far = true })
+	local function lit(
+		name: string,
+		a: number,
+		b: number,
+		v0: number,
+		v1: number,
+		d0: number,
+		d1: number,
+		rgb: Rgb
+	)
+		local p = put(
+			"Lounge",
+			name,
+			a,
+			b,
+			v0,
+			v1,
+			d0,
+			d1,
+			rgb,
+			{ material = "Neon", solid = false, shadow = false, far = true }
+		)
 		p:SetAttribute("GlowClass", "window")
 	end
 	put("Lounge", "slab", u0, u1, y - 0.8, y, -0.3, 4.4, FRAME, metal)
@@ -371,10 +398,38 @@ end
 -- What one tower shows towards the plaza: its name, a blade and lit floors, on one face.
 local FRONTS: { [string]: { side: string, name: number, blade: number, rooms: { number }, wide: number, colour: string } } =
 	{
-		ORVANE = { side = "+z", name = -20, blade = 28, rooms = { 8, 97, 8, 133, 8, 169 }, wide = 22, colour = "cyan" },
-		KALLUM = { side = "-z", name = -20, blade = 28, rooms = { 8, 97, 8, 133, 8, 169 }, wide = 22, colour = "orange" },
-		TESSUM = { side = "+z", name = -30, blade = -16, rooms = { 30, 97, 30, 133, 30, 169 }, wide = 24, colour = "amber" },
-		BRISK = { side = "-z", name = -30, blade = 32, rooms = { 8, 97, 8, 119, 8, 212 }, wide = 22, colour = "red" },
+		ORVANE = {
+			side = "+z",
+			name = -20,
+			blade = 28,
+			rooms = { 8, 97, 8, 133, 8, 169 },
+			wide = 22,
+			colour = "cyan",
+		},
+		KALLUM = {
+			side = "-z",
+			name = -20,
+			blade = 28,
+			rooms = { 8, 97, 8, 133, 8, 169 },
+			wide = 22,
+			colour = "orange",
+		},
+		TESSUM = {
+			side = "+z",
+			name = -30,
+			blade = -16,
+			rooms = { 30, 97, 30, 133, 30, 169 },
+			wide = 24,
+			colour = "amber",
+		},
+		BRISK = {
+			side = "-z",
+			name = -30,
+			blade = 32,
+			rooms = { 8, 97, 8, 119, 8, 212 },
+			wide = 22,
+			colour = "red",
+		},
 	}
 
 function Signs.front(k: Kit.Kit, rect: { number }, tower: string)
@@ -444,7 +499,10 @@ function Signs.build(k: Kit.Kit, frame: any, name: string, at: number, y0: numbe
 					-- A hair longer than the upright tubes are wide, so that no sides share a plane at the corners.
 					local u0, u1 =
 						left + (c - 1) * cell - THICK / 2 - 0.03, left + (e - 1) * cell + THICK / 2 + 0.03
-					put("Marks", "tube", u0, u1, v - THICK / 2, v + THICK / 2, 1, 1.45 + deep, rgb, line):SetAttribute("Front", true)
+					put("Marks", "tube", u0, u1, v - THICK / 2, v + THICK / 2, 1, 1.45 + deep, rgb, line):SetAttribute(
+						"Front",
+						true
+					)
 				end
 				c = math.max(e, c + 1)
 			end
@@ -461,7 +519,10 @@ function Signs.build(k: Kit.Kit, frame: any, name: string, at: number, y0: numbe
 					local u = left + edge * cell
 					local v0, v1 =
 						up - (e - 1) * cell - THICK / 2 - 0.03, up - (r - 1) * cell + THICK / 2 + 0.03
-					put("Marks", "tube", u - THICK / 2, u + THICK / 2, v0, v1, 1, 1.5 + deep, rgb, line):SetAttribute("Front", true)
+					put("Marks", "tube", u - THICK / 2, u + THICK / 2, v0, v1, 1, 1.5 + deep, rgb, line):SetAttribute(
+						"Front",
+						true
+					)
 				end
 				r = math.max(e, r + 1)
 			end
