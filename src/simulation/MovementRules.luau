@@ -58,6 +58,8 @@ export type Frame = {
 	floorVelocity: Vector3?,
 	position: Vector3?,
 	wallNormal: Vector3?,
+	wallGap: number?,
+	barrier: Vector3?,
 	mantleTarget: Vector3?,
 	-- Where the player looks, for aiming a wall kick.
 	look: Vector3?,
@@ -96,6 +98,7 @@ type Config = {
 	read SlideMaxSpeed: number,
 	read SlideDuration: number,
 	read SlideCooldown: number,
+	read SlideExitEase: number,
 	read SlideBuffer: number,
 	read SlideTapTime: number,
 	read FuelCapacity: number,
@@ -150,6 +153,8 @@ type Config = {
 	read WallHoverLead: number,
 	read WallHoverEase: number,
 	read WallHoverBrake: number,
+	read WallRunResponse: number,
+	read WallRunPush: number,
 	read WallRunIntent: number,
 	read WallRunLookAway: number,
 	read WallMaxUpDot: number,
@@ -428,7 +433,7 @@ local function wallDrive(s: Snapshot, n: Snapshot, f: Frame, wish: Vector3, c: C
 	then
 		return nil, nil
 	end
-	if fresh and not corner and ((f.height and f.height < c.WallRunMinHeight) or f.brush) then
+	if fresh and (f.brush or (not corner and f.height and f.height < c.WallRunMinHeight)) then
 		return nil, nil
 	end
 	-- The direction comes from the keys, never from a velocity that a collision may have reversed.
@@ -519,10 +524,14 @@ local function wallDrive(s: Snapshot, n: Snapshot, f: Frame, wish: Vector3, c: C
 	local age = f.now - (n.RunUntil - c.WallRunDuration)
 	-- Spread what is left to gain over what is left of the ramp, so the speed is felt building.
 	local forward = math.clamp((goal - speed) / math.max(c.WallRunRampTime - age, f.dt), 0, c.WallRunAccel)
-	-- Sideways it eases in and out, unless something is about to be hit. Without the relief layer it is
-	-- the plain pull onto the wall.
+	-- Sideways it eases in and out, unless something is about to be hit. With no relief read, the gap
+	-- to the solid face is matched without teleporting or cancelling the solver's forward contacts.
+	local read = f.gaps ~= nil and #f.gaps > 0
 	local out, urgent = side(speed)
-	local most = if urgent or not f.gaps then c.WallRunAccel else c.WallHoverEase
+	if not read and f.wallGap then
+		out = math.clamp(-f.wallGap * c.WallRunResponse, -c.WallRunPull, c.WallRunPush)
+	end
+	local most = if urgent or not read then c.WallRunAccel else c.WallHoverEase
 	-- A quick dodge holds its speed until it is nearly there and then stops at once: easing off early
 	-- would leave the body short, and late would throw the run off the wall.
 	local drift = velocity:Dot(h)
@@ -708,6 +717,13 @@ function Rules.Step(s: Snapshot, f: Frame, c: Config): Result
 			n.CoyoteUntil, n.BufferUntil = -1, -1
 			return { next = n, drive = drive, kick = kick, accel = accel }
 		end
+		-- Kill the incoming component just before a blocking post, keeping
+		-- any glancing motion. A deliberate jump above still takes priority.
+		if f.barrier and s.State == "WallRun" then
+			kick = f.barrier * math.max(0, -f.velocity:Dot(f.barrier))
+			n.StateAt = f.now
+			return { next = n, drive = drive, kick = kick, accel = accel }
+		end
 		local running, turn = wallDrive(s, n, f, wish, c)
 		if running then
 			if s.State ~= "WallRun" then
@@ -814,8 +830,16 @@ function Rules.Step(s: Snapshot, f: Frame, c: Config): Result
 		local staySlide = false
 		local fast = horiz.Magnitude >= c.SlideMinSpeed and pSpeed > c.SlideExitSpeed
 		local landed = not s.WasGrounded and (slideHeld or buffered) and fast and f.now >= s.SlideReadyAt
-		-- Held, or tapped just before this touchdown.
-		local asked = slidePressed or (s.SlideQueued == true and (slideHeld or buffered))
+		-- Ctrl slightly before reaching speed still counts while held. A
+		-- released tap is reserved for the existing landing queue.
+		if slidePressed and f.sprint and not fast and f.now >= s.SlideReadyAt then
+			n.SlideBufferUntil = f.now + c.SlideBuffer
+		elseif not slideHeld and not s.SlideQueued then
+			n.SlideBufferUntil = -1
+		end
+		local asked = slidePressed
+			or (slideHeld and buffered)
+			or (s.SlideQueued == true and (slideHeld or buffered))
 		if wasSlide then
 			if
 				(slideHeld or f.now < (s.SlideTapUntil or -1))
@@ -847,6 +871,12 @@ function Rules.Step(s: Snapshot, f: Frame, c: Config): Result
 		elseif staySlide then
 			n.State = "Slide"
 			accel = Rules.SlideAcceleration(f.velocity, normal, f.gravity, f.passiveTangentAccel, f.dt, c)
+			-- A small lip can launch the ground controller upward. Only
+			-- damp separation while there is still walkable support below.
+			local separation = (f.velocity - (f.floorVelocity or zero)):Dot(normal)
+			if separation > 0 then
+				accel -= normal * (separation / f.dt)
+			end
 		else
 			n.State = if wish.Magnitude == 0 then "Idle" elseif f.sprint then "Sprint" else "Walk"
 			drive = wish * (if f.sprint then c.SprintSpeed else c.WalkSpeed)
@@ -863,6 +893,15 @@ function Rules.Step(s: Snapshot, f: Frame, c: Config): Result
 			end
 			local turning = f.now < (n.GroundTurnUntil or -1)
 			local relative = f.velocity - (f.floorVelocity or zero)
+			-- Ease back to running speed only while continuing in the slide direction.
+			-- Braking, reversals and genuine impacts retain normal ground control.
+			local easeLeft = n.SlideReadyAt - c.SlideCooldown + c.SlideExitEase - f.now
+			if easeLeft > f.dt and drive.Magnitude > 0 then
+				local extra = relative:Dot(drive.Unit) - drive.Magnitude
+				if relative:Dot(drive.Unit) > c.SlideExitSpeed and relative.Unit:Dot(drive.Unit) > 0.97 then
+					drive += drive.Unit * extra * (1 - f.dt / easeLeft)
+				end
+			end
 			accel = Rules.GroundDrive(relative, drive, up, turning, f.dt, c) - f.passiveTangentAccel
 		end
 	end

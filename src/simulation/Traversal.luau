@@ -210,25 +210,58 @@ local function ledge(
 	return top.Position + up * sole
 end
 
+-- True when what stands in the way is no deeper than relief: the run wall is beside the body (or
+-- just behind it, over an opening) and the way is clear further out than any relief reaches.
+local function shallow(position: Vector3, normal: Vector3, path: Vector3, params: RaycastParams): boolean
+	local along = path.Unit
+	for _, back in { 0, config.WallGapBridge / 2 } do
+		local from = position - along * back
+		local beside = workspace:Raycast(from, -normal * config.WallHoldDistance, params)
+		if beside and beside.Normal:Dot(normal) >= config.SameWallDot then
+			local out = position + normal * (config.WallReliefMax + THIN - beside.Distance)
+			return not workspace:Raycast(out, along * (path.Magnitude + THIN), params)
+		end
+	end
+	return false
+end
+
 -- True when the face ends within a few studs ahead: a post or the last bit of a wall.
 function Traversal.Brush(
 	root: BasePart,
 	wish: Vector3,
 	normal: Vector3,
 	params: RaycastParams,
-	extra: number?
+	extra: number?,
+	relieved: boolean?
 ): boolean
 	local along = wish - normal * wish:Dot(normal)
 	if along.Magnitude < 0.1 then
 		return false
 	end
-	local reach = math.max(root.Size.X, root.Size.Z) * 0.5 + config.WallReach + 0.5 + (extra or 0)
-	local from = root.Position + along.Unit * config.WallRunMinLength
+	local width = math.max(root.Size.X, root.Size.Z) * 0.5
+	local reach = width + config.WallReach + 0.5 + (extra or 0)
+	-- The wall may continue behind a post. Do not immediately grab it
+	-- again while the player is still pushing into that obstruction.
+	local path = along.Unit * config.WallRunMinLength
+	local post = workspace:Raycast(root.Position, path, params)
+	if post and not (relieved and shallow(root.Position, normal, path, params)) then
+		return true
+	end
+	local from = root.Position + path
 	local hit = workspace:Raycast(from, -normal * reach, params)
 	return not hit or hit.Normal:Dot(normal) < config.SameWallDot
 end
 
--- Returns the wall's normal, the mantle target and the root centre's distance to the solid face.
+export type Found = {
+	normal: Vector3?,
+	mantle: Vector3?,
+	-- Root centre to the solid face.
+	distance: number?,
+	gap: number?,
+	barrier: Vector3?,
+}
+
+-- The wall beside the body, the ledge to mantle, and a post that blocks the run.
 -- With `relief` (the probe-group params) the wall is measured from what sticks out of it.
 function Traversal.Probe(
 	root: BasePart,
@@ -240,7 +273,7 @@ function Traversal.Probe(
 	jumpPressed: boolean,
 	travel: Vector3?,
 	relief: RaycastParams?
-): (Vector3?, Vector3?, number?)
+): Found
 	local best: Vector3? = nil
 	local bestAlignment = math.huge
 	local nearest = math.huge
@@ -268,16 +301,23 @@ function Traversal.Probe(
 	local function upright(hit: RaycastResult?): boolean
 		return hit ~= nil and math.abs(hit.Normal.Y) <= config.WallMaxUpDot
 	end
-	local function result(normal: Vector3?, distance: number?): (Vector3?, Vector3?, number?)
+	local function result(normal: Vector3?, distance: number?, barrier: Vector3?): Found
 		local target: Vector3? = nil
 		if jumpPressed then
 			-- A run hovers off the wall, so its ledge is further away.
 			local extra = if relief and running and distance then math.max(0, distance - 1) else 0
 			target = ledge(root, sole, wish, params, extra)
 		end
-		return normal, target, distance
+		-- How far the run face is from where the run wants it, for a wall with no relief reading.
+		local gap: number? = nil
+		if running and travel and normal and distance and normal:Dot(runNormal) >= config.SameWallDot then
+			gap = distance - math.max(root.Size.X, root.Size.Z) * 0.5 - config.WallRunClearance
+		end
+		return { normal = normal, mantle = target, distance = distance, gap = gap, barrier = barrier }
 	end
 	-- A face straight ahead of a run is an inner corner: it wins before the runner reaches it.
+	-- Only turn onto a face that continues away from the old wall. A post deeper than relief
+	-- in the runner's path ends the drive and stays solid.
 	if travel and travel.Magnitude > 0.5 and wish:Dot(travel) > -0.5 then
 		local dir = travel.Unit
 		local reach = halfWidth(dir) + config.WallReach
@@ -298,21 +338,20 @@ function Traversal.Probe(
 				end
 			end
 		end
-		-- A face that sticks out of the run wall no further than relief does is the side of a frame:
-		-- the run steps round it. A real corner is still there further out.
-		if hit and upright(hit) and running and relief then
-			local beside = workspace:Raycast(root.Position, -runNormal * config.WallHoldDistance, params)
-			if beside and beside.Normal:Dot(runNormal) >= config.SameWallDot then
-				local from = root.Position + runNormal * (config.WallReliefMax + THIN - beside.Distance)
-				if not workspace:Raycast(from, dir * (reach + THIN), params) then
-					hit = nil
-				end
-			end
+		-- A face that sticks out of the run wall no further than relief does is the side of a frame
+		-- or a rib: the run steps round it and never stops at it.
+		if hit and running and relief and shallow(root.Position, runNormal, dir * reach, params) then
+			hit = nil
 		end
 		if hit and upright(hit) then
 			local h = flat(hit.Normal)
 			if h:Dot(last) < config.SameWallDot and h:Dot(dir) < -0.5 then
-				return result(h, hit.Distance * math.abs(dir:Dot(h)))
+				local outside = root.Position + runNormal * (halfWidth(runNormal) + config.WallRunSample)
+				local nextFace = workspace:Raycast(outside, dir * (hit.Distance + config.WallReach), params)
+				if nextFace and nextFace.Normal:Dot(h) >= config.SameWallDot then
+					return result(h, hit.Distance * math.abs(dir:Dot(h)))
+				end
+				return result(nil, nil, h)
 			end
 		end
 	end
@@ -352,11 +391,14 @@ function Traversal.Probe(
 		end
 	end
 	-- A short opening in the run wall: the same face a little further on still holds the run.
-	if relief and running and travel and travel.Magnitude > 0.5 and bestAlignment >= 0 then
+	if running and travel and travel.Magnitude > 0.5 and bestAlignment >= 0 then
 		local dir = travel.Unit
 		if not best or best:Dot(runNormal) < config.SameWallDot then
 			for _, ahead in { config.WallGapBridge / 2, config.WallGapBridge } do
-				local hit = workspace:Raycast(root.Position + dir * ahead, -runNormal * heldDistance, params)
+				local reach = if relief
+					then heldDistance
+					else halfWidth(runNormal) + config.WallReach + config.WallHoldReach
+				local hit = workspace:Raycast(root.Position + dir * ahead, -runNormal * reach, params)
 				if
 					hit
 					and upright(hit)

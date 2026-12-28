@@ -46,6 +46,8 @@ for _, hz in { 30, 60, 120 } do
 			gravity = o.gravity or gravity,
 			passiveTangentAccel = o.passiveTangentAccel or zero,
 			wallNormal = o.wallNormal,
+			wallGap = o.wallGap,
+			barrier = o.barrier,
 			mantleTarget = o.mantleTarget,
 			position = o.position or zero,
 			look = o.look,
@@ -523,6 +525,31 @@ for _, hz in { 30, 60, 120 } do
 		"slide entry adds 12 studs/s tangent kick with zero continuous drive"
 	)
 	assert(run({ velocity = V(27, 0, 0), buttons = 2 }).next.State ~= "Slide", "below SlideMinSpeed rejected")
+	local earlyCtrl = run({ velocity = V(26, 0, 0), buttons = 2, sprint = true, wish = V(1, 0, 0) }).next
+	local function accelerate(now, buttons)
+		return run({ now = now, velocity = V(34, 0, 0), buttons = buttons }, earlyCtrl).next.State
+	end
+	assert(accelerate(10.06, 2) == "Slide", "a held early press catches sprint speed")
+	assert(accelerate(10.06, 0) ~= "Slide" and accelerate(10.2, 2) ~= "Slide", "release or timeout cancels")
+	local function exitSpeed(wish)
+		local v = V(50, 0, 0)
+		local result = run({ slideAge = 0.2, velocity = v, PrevButtons = 2, wish = wish, sprint = true })
+		return (v + result.accel / hz).X
+	end
+	assert(exitSpeed(V(1, 0, 0)) > 46, "exiting with forward held sheds excess speed gradually")
+	local expiredSlide = run({
+		slideAge = 1.06,
+		velocity = V(32, 0, 0),
+		wish = V(1, 0, 0),
+		buttons = 2,
+		PrevButtons = 2,
+		sprint = true,
+	})
+	assert(
+		expiredSlide.next.State == "Sprint" and expiredSlide.accel.X > 0 and expiredSlide.accel.X / hz < 2,
+		"a full slide eases back to sprint speed"
+	)
+	assert(near(exitSpeed(zero), 50 - config.GroundDecel / hz), "releasing movement still brakes")
 	assert(run({ velocity = V(70, 0, 0), buttons = 2 }).kick.X == 0, "overspeed slide adds no kick")
 	assert(
 		run({ velocity = V(70, 0, 0), buttons = 2 }).next.State == "Slide",
@@ -541,6 +568,11 @@ for _, hz in { 30, 60, 120 } do
 	)
 	local seam = run({ slideAge = 0.2, velocity = V(21, 0, 0), buttons = 2, PrevButtons = 2 })
 	assert(seam.kick.Magnitude == 0 and seam.accel.X <= 0, "seam impact never restores slide speed")
+	local lip = run({ slideAge = 0.2, velocity = V(42, 12, 0), buttons = 2, PrevButtons = 2 })
+	assert(
+		lip.next.State == "Slide" and near(lip.accel.Y / hz, -12) and lip.accel.X < 0,
+		"damp a supported bump without adding speed"
+	)
 	assert(
 		run({ slideAge = 0.2, velocity = V(4, 0, 0), buttons = 2 }).next.State ~= "Slide",
 		"low speed exits"
@@ -1183,6 +1215,21 @@ for _, hz in { 30, 60, 120 } do
 
 	-- Grace after the wall ends.
 	local ran = run({ air = true, wallNormal = out, wish = forth, velocity = forth * 44 }).next
+	local function follow(gap)
+		return run(
+			{ air = true, now = 10.1, wallNormal = out, wallGap = gap, wish = forth, velocity = forth * 44 },
+			ran
+		)
+	end
+	assert(follow(-0.3).accel:Dot(out) > 0 and follow(0.3).accel:Dot(out) < 0, "restore clearance")
+	assert(near(follow(0).accel:Dot(out), 0), "no pressure against a flat wall")
+	assert(follow(-0.3).next.RunUntil == ran.RunUntil, "trim buys no extra time")
+	local approach = forth * 48 + out * 3
+	local blocked = run({ air = true, now = 10.1, barrier = -forth, wish = forth, velocity = approach }, ran)
+	assert(
+		blocked.next.State == "Airborne" and (approach + blocked.kick - out * 3).Magnitude < 0.001,
+		"barrier absorbs forward impact, preserves sideways travel"
+	)
 	assert(run({ air = true, now = 10.21, buttons = 1, velocity = forth * 44 }, ran).next.State == "WallJump")
 	assert(run({ air = true, now = 10.23, buttons = 1, velocity = forth * 44 }, ran).next.State ~= "WallJump")
 
@@ -1666,7 +1713,7 @@ do
 			Size = V(2, 2, 1),
 			CFrame = roblox.CFrame.Angles(0, math.rad(degrees), 0),
 		}
-		return (Traversal.Probe(root, 3, V(0, 0, -1), nil, zero, runNormal, false, nil))
+		return Traversal.Probe(root, 3, V(0, 0, -1), nil, zero, runNormal, false, nil).normal
 	end
 	for caught = 0, 90, 5 do
 		-- The furthest a first catch reaches with the body at this angle.
@@ -1687,6 +1734,40 @@ do
 	end
 	distance = 1.12 + config.WallReach + 0.05
 	assert(not probe(0, zero) and not probe(0, V(1, 0, 0)), "extra reach caught a new wall")
+	local normal, forward = V(-1, 0, 0), V(0, 0, -1)
+	local root = { Position = zero, Size = V(2, 2, 1), CFrame = roblox.CFrame.identity }
+	local function surface(mode)
+		world.Raycast = function(_, from, ray)
+			if ray.Z < -1 and (mode == "corner" or mode == "barrier" and from.X > -0.5) then
+				return { Distance = 1, Normal = -forward }
+			end
+			if ray.X > 1 then
+				if mode == "end" and from.Z <= 0 then
+					return nil
+				end
+				if mode == "seam" and math.abs(from.Z) < 0.18 then
+					return nil
+				end
+				if mode == "chip" and math.abs(from.Z) < 0.18 then
+					return { Distance = 1.1, Normal = V(-0.6, 0.8, 0) }
+				end
+				return { Distance = 1.4, Normal = normal }
+			end
+			return nil
+		end
+		return Traversal.Probe(root, 3, forward, nil, zero, normal, false, forward)
+	end
+	assert(
+		surface("seam").normal == normal and surface("chip").normal == normal,
+		"short seam and bevel retain wall"
+	)
+	assert(surface("end").normal == nil, "a real end drops the run")
+	assert(surface("corner").normal == -forward, "a full corner turns")
+	local found = surface("barrier")
+	assert(found.normal == nil and found.barrier == -forward, "a blocking post is not a turn")
+	assert(Traversal.Brush(root, forward, normal, nil), "cannot re-grab through a post")
+	surface("seam")
+	assert(not Traversal.Brush(root, forward, normal, nil), "an unobstructed lane remains usable")
 end
 -- The relief helpers of the real probe: a short opening in the run wall is bridged, a long one is not.
 do
@@ -1728,7 +1809,8 @@ do
 	local runNormal = V(-1, 0, 0)
 	local function held(z: number): boolean
 		local root = { Position = V(0, 0, z), Size = V(2, 2, 1), CFrame = roblox.CFrame.identity }
-		local normal = Traversal.Probe(root, 3, V(0, 0, -1), nil, zero, runNormal, false, V(0, 0, -1), {})
+		local normal =
+			Traversal.Probe(root, 3, V(0, 0, -1), nil, zero, runNormal, false, V(0, 0, -1), {}).normal
 		return normal ~= nil
 	end
 	local function crosses(long: number): boolean
@@ -1763,10 +1845,47 @@ do
 	local function faces(deep: number): Vector3?
 		ahead = deep
 		local root = { Position = zero, Size = V(2, 2, 1), CFrame = roblox.CFrame.identity }
-		return (Traversal.Probe(root, 3, V(0, 0, -1), nil, zero, runNormal, false, V(0, 0, -1), {}))
+		return Traversal.Probe(root, 3, V(0, 0, -1), nil, zero, runNormal, false, V(0, 0, -1), {}).normal
 	end
 	assert(faces(3) == runNormal, "the side of a 3 deep frame took the run")
 	assert(faces(20) == V(0, 0, 1), "a real inner corner must still turn the run")
+	-- A narrow solid rib on the run wall, at z = -1.5: never a barrier, mid-run or on entry.
+	local deep = 0
+	function world.Raycast(_, from, ray)
+		local best: any = nil
+		if ray.X > 1e-6 then
+			local t = (1.4 - from.X) / ray.Unit.X
+			best = if t <= ray.Magnitude then { Distance = t, Normal = V(-1, 0, 0) } else nil
+		end
+		if ray.Z < -1e-6 and from.Z > -1.5 then
+			local t = (-1.5 - from.Z) / ray.Unit.Z
+			local x = from.X + ray.Unit.X * t
+			if t <= ray.Magnitude and x > 1.4 - deep and x < 1.4 and (not best or t < best.Distance) then
+				best = { Distance = t, Normal = V(0, 0, 1) }
+			end
+		end
+		return best
+	end
+	local function meets(depth: number, running: boolean)
+		deep = depth
+		local root = { Position = zero, Size = V(2, 2, 1), CFrame = roblox.CFrame.identity }
+		local travel = if running then V(0, 0, -1) else nil
+		local run = if running then runNormal else zero
+		return Traversal.Probe(root, 3, V(0, 0, -1), nil, zero, run, false, travel, {})
+	end
+	local function brushes(depth: number): boolean
+		deep = depth
+		local root = { Position = zero, Size = V(2, 2, 1), CFrame = roblox.CFrame.identity }
+		return Traversal.Brush(root, V(0, 0, -1), runNormal, nil, 0, true)
+	end
+	for _, depth in { 0.6, 1.5, 3 } do
+		local found = meets(depth, true)
+		assert(found.normal == runNormal and found.barrier == nil, `a {depth} deep rib stopped the run`)
+		assert(meets(depth, false).normal == runNormal, `a {depth} deep rib refused the catch`)
+		assert(not brushes(depth), `a {depth} deep rib read as a post`)
+	end
+	assert(meets(4, true).normal == V(0, 0, 1), "what sticks out further than relief is a face of its own")
+	assert(brushes(4), "and is not caught just before")
 end
 -- The relief reading: how far the first solid or tagged surface sticks out of the run wall.
 do
@@ -1811,6 +1930,8 @@ do
 		return {
 			out = out,
 			CanCollide = solid,
+			CFrame = roblox.CFrame.identity,
+			Size = V(1, 1, 1),
 			HasTag = function()
 				return tagged
 			end,
@@ -1844,5 +1965,17 @@ do
 	end
 	table.insert(passed, surface(1, false, true))
 	assert(is(near(passed), 0.4), "ten parts that do not count in front of a tagged board")
+	-- A ledge 3 studs over the head is stepped round over the climb, not the moment it is seen.
+	local ledge = surface(1, true, false)
+	ledge.CFrame = roblox.CFrame.new(0, 5.3, 0)
+	surfaces = { ledge }
+	local root = { Position = zero }
+	local first = Traversal.Gaps(root, 3, V(-1, 0, 0), V(0, 0, -1), 1.4, 0, {
+		AddToFilter = function() end,
+	})[1]
+	assert(
+		first and is(first.at, 3 / config.WallRunLift * config.WallRunSpeed),
+		"an overhead ledge is met later"
+	)
 end
 print("Movement rules passed at 30/60/120 Hz")
