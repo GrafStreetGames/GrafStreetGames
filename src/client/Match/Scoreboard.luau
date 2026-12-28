@@ -7,6 +7,7 @@ local Workspace = game:GetService("Workspace")
 local Config = require(ReplicatedStorage.Shared.Config.Match)
 local MatchRules = require(ReplicatedStorage.Shared.MatchRules)
 local Style = require(script.Parent.Style)
+local UiTheme = require(script.Parent.Parent.UiTheme)
 
 local player = Players.LocalPlayer
 
@@ -23,12 +24,13 @@ function Scoreboard.new(state: Folder)
 	board.AnchorPoint = Vector2.new(0.5, 1)
 	board.Position = UDim2.new(0.5, 0, 1, -8)
 	board.Visible = false
-	Style.edge(board)
+	Style.edge(board, Style.cyan, 2)
+	UiTheme.topBar(board, Style.cyan, 2)
 	local scale = Style.scaled(board)
-	local title = Style.text(board, "Title", 24)
+	local title = Style.text(board, "Title", 25, true)
 	Style.at(title, 0, 8)
-	local under = Style.text(board, "Under", 13)
-	under.TextColor3 = Style.muted
+	local under = Style.text(board, "Under", 12, true)
+	under.TextColor3 = Style.cyan
 	Style.at(under, 0, 38)
 
 	local function row(x: number, y: number): Row
@@ -93,8 +95,11 @@ function Scoreboard.new(state: Folder)
 					entry.cells[2].Text = tostring(number(member, "MatchKills"))
 					entry.cells[3].Text = tostring(number(member, "MatchDeaths"))
 					entry.cells[4].Text = tostring(number(member, "MatchCaptures"))
-					entry.frame.BackgroundColor3 = if member == player then Style.muted else Style.ink
-					entry.frame.BackgroundTransparency = if member == player then 0.55 else 0.4
+					entry.frame.BackgroundColor3 = if member == player
+						then UiTheme.Colors.NavyPanel
+						else Style.ink
+					entry.frame.BackgroundTransparency = if member == player then 0.08 else 0.42
+					entry.cells[1].TextColor3 = if member == player then Style.cyan else Style.white
 				end
 			end
 		end

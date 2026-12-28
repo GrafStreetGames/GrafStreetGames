@@ -9,6 +9,13 @@ local Ballistics = require(ReplicatedStorage.Simulation.Combat.Ballistics)
 local Combat = require(ReplicatedStorage.Shared.Config.Combat)
 local PortalRegistry = require(ReplicatedStorage.Shared.PortalRegistry)
 local PortalShots = require(ReplicatedStorage.Shared.PortalShots)
+local Pose = require(ReplicatedStorage.Shared.AvatarPose)
+local RemoteBody = require(script.Parent.Parent.RemoteBody)
+local SoloView = require(script.Parent.Parent.SoloView)
+local WeaponMotion = require(script.Parent.WeaponMotion)
+local avatar = require(ReplicatedStorage.Shared.Config.Avatar)
+local motionConfig = require(ReplicatedStorage.Shared.Config.WeaponMotion)
+local movement = require(ReplicatedStorage.Shared.Config.MovementConfig)
 type Weapon = Combat.Weapon
 type Projectile = Ballistics.Projectile
 local Sculta = require(script.Parent.Sculta)
@@ -19,6 +26,7 @@ local Effects = {}
 
 local MAX_DT = 0.25
 type Shooter = {
+	gait: typeof(WeaponMotion.new()),
 	root: BasePart,
 	weapon: Weapon,
 	container: Folder,
@@ -190,11 +198,12 @@ local function equip(root: BasePart, weapon: Weapon, device: AudioDeviceOutput, 
 	if model then
 		local character = root.Parent :: Instance
 		model.Name = "HeldWeapon"
-		model.Parent = character
+		local preview = character == Players.LocalPlayer.Character
+		model.Parent = if preview then workspace.CurrentCamera else character
 		local humanoid = character:FindFirstChildOfClass("Humanoid")
 		local grip = model.PrimaryPart
 		local torso = character:FindFirstChild("UpperTorso")
-		if humanoid and grip and torso and torso:IsA("BasePart") then
+		if not preview and humanoid and grip and torso and torso:IsA("BasePart") then
 			local right, rightHold = reachFor(humanoid, "Right", torso, grip, tuning.hold.rightElbow)
 			if right then
 				table.insert(arms, right)
@@ -230,6 +239,7 @@ local function equip(root: BasePart, weapon: Weapon, device: AudioDeviceOutput, 
 		model = model,
 		muzzle = muzzle,
 		arms = arms,
+		gait = WeaponMotion.new(),
 		rightTarget = rightTarget,
 		leftTarget = leftTarget,
 		voice = voice,
@@ -636,11 +646,13 @@ local function observe(
 	dt: number
 )
 	local state = shooters[player]
+	local parent = if player == Players.LocalPlayer and torso then camera else root.Parent
 	if
 		not state
 		or state.root ~= root
 		or state.weapon ~= weapon
-		or (state.model ~= nil and state.model.Parent ~= root.Parent)
+		or (state.model ~= nil) ~= (torso ~= nil)
+		or (state.model ~= nil and state.model.Parent ~= parent)
 		or (state.rightTarget ~= nil and state.rightTarget.Parent ~= torso)
 	then
 		if state then
@@ -662,14 +674,61 @@ local function observe(
 		local facing = if typeof(aim) == "Vector3" and aim.Magnitude > 0.5
 			then aim
 			else root.CFrame.LookVector
-		state.model:PivotTo(lookAlong(torso.Position, facing) * CFrame.new(tuning.hold.grip))
+		local clock = ReplicatedStorage:FindFirstChild("CombatClock")
+		local now: number = if clock then (clock:GetAttribute("Time") :: number?) or time() else time()
+		local reload = ((weaponAttribute(root, "CombatReloadUntil") or 0) - now) / weapon.reloadTime
+		local drawing = ((weaponAttribute(root, "CombatEquipUntil") or 0) - now) / weapon.equipTime
+		local firedAt = (weaponAttribute(root, "CombatNextFire") or 0) - 60 / weapon.rpm
+		local kick = if shot > 0 then 1 - (now - firedAt) / avatar.kickDuration else 0
+		local hold = Pose.hold(reload, drawing, kick, weaponAttribute(root, "CombatADS") == true)
+		local visible = torso.Parent and torso.Parent:FindFirstChild("VisibleAvatar")
+		local chest = visible and visible:FindFirstChild("UpperTorso")
+		local origin = if chest and chest:IsA("BasePart") then chest.Position else torso.Position
+		local frame = lookAlong(origin, facing)
+		local mode = (root:GetAttribute("MoveState") :: string?) or "Idle"
+		local normal = (root:GetAttribute("MoveRunNormal") :: Vector3?) or Vector3.zero
+		local speed = if mode == "Sprint"
+			then movement.SprintSpeed
+			elseif mode == "WallRun" then movement.WallRunSpeed
+			elseif mode == "Walk" then movement.WalkSpeed
+			else 0
+		local gait = WeaponMotion.step(
+			state.gait,
+			motionConfig,
+			dt,
+			mode,
+			speed,
+			root.AssemblyLinearVelocity.Y,
+			normal:Dot(frame.RightVector),
+			if weaponAttribute(root, "CombatADS") then 1 else 0,
+			math.clamp(math.max(drawing, reload, kick), 0, 1),
+			1
+		)
+		local sway = CFrame.new(gait.x, gait.y, gait.z)
+			* CFrame.Angles(math.rad(gait.pitch), math.rad(gait.yaw), math.rad(gait.roll))
+		state.model:PivotTo(frame * CFrame.new(tuning.hold.grip) * sway * hold)
 		muzzle = state.muzzle.WorldPosition
 		local grip = state.model.PrimaryPart
 		if grip then
+			RemoteBody.reach(player, "Right", grip.Position, frame)
 			if state.rightTarget then
 				state.rightTarget.WorldPosition = grip.Position
 			end
 			local support = grip:FindFirstChild("Support") :: Attachment?
+			local free = not weaponAttribute(root, "CombatADS") and reload <= 0 and drawing <= 0 and kick <= 0
+			if free and mode == "Slide" then
+				-- Brace the free arm behind the sliding hip until the weapon is needed.
+				RemoteBody.reach(
+					player,
+					"Left",
+					frame:PointToWorldSpace(Vector3.new(-1.25, -1.68, 0.52)),
+					frame
+				)
+			elseif free and mode == "WallRun" and normal:Dot(frame.RightVector) > 0.5 then
+				RemoteBody.reach(player, "Left", origin - normal * 2.2 + frame.LookVector * 0.85, frame)
+			elseif support then
+				RemoteBody.reach(player, "Left", support.WorldPosition, frame)
+			end
 			if state.leftTarget and support then
 				state.leftTarget.WorldPosition = support.WorldPosition
 			end
@@ -736,13 +795,17 @@ end
 
 -- `root` and `weapon` are this player's own, and nil while dead: the others are still drawn then.
 function Effects.update(root: BasePart?, weapon: Weapon?, muzzle: Vector3?, dt: number)
+	RemoteBody.update(dt)
 	local camera = workspace.CurrentCamera
 	if not camera then
 		return
 	end
 	local device = audioOutput(camera)
 	if root and weapon then
-		observe(Players.LocalPlayer, root, weapon, nil, camera, device, muzzle, dt)
+		local display = SoloView.active() and camera:FindFirstChild("VisibleAvatar")
+		local chest = display and display:FindFirstChild("UpperTorso")
+		local preview = if chest and chest:IsA("BasePart") then chest else nil
+		observe(Players.LocalPlayer, root, weapon, preview, camera, device, muzzle, dt)
 	end
 	for _, player in Players:GetPlayers() do
 		local character = player.Character
