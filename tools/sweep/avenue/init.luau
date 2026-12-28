@@ -1,35 +1,63 @@
 --!strict
--- Team b: all ground from 264 to the edge, the avenue and streets, and its lots. GREYBOX until team b replaces it.
+-- Team b: all ground from 264 to the edge, the avenue and streets, and its lots. The fronts along the avenue from the
+-- plaza to the bend (N4, V1, V2) are first art; everything in a group ending in `_greybox` is not finished.
+local Draw = require("./parts/SketchDraw")
 local Frame = require("./frame")
-local Greybox = require("./parts/Greybox")
+local Lots = require("./avenue/lots")
 local Pad = require("./parts/Pad")
 local RunWall = require("./parts/RunWall")
+local Shape = require("./avenue/shape")
+local Signs = require("./avenue/signs")
+local Streets = require("./avenue/streets")
+local Tower = require("./avenue/tower")
+
+-- Signs over the closed lots: side of the lot, piece, name, colour.
+local SIGNS: { [string]: { any } } = {
+	N4 = { "in", 2, "HALDEN", "cyan" },
+	N2 = { "out", 2, "SOLACE", "amber" },
+	N1 = { "out", 3, "NOCTA", "mint" },
+	N4t = { "in", 2, "ESTUA", "amber" },
+	N2t = { "out", 2, "LUCET", "cyan" },
+	N1t = { "out", 3, "CALDUS", "red" },
+	M2 = { "in", 2, "HELIODE", "red" },
+	S1 = { "in", 2, "PALUDE", "mint" },
+}
 
 return function(k: any, lots: { any }, layout: any)
-	Greybox.avenue(k)
-	Greybox.lots(k, lots)
+	Streets(k)
+	for seed, lot in lots do
+		if lot.kind == "round" then
+			Tower(k, lot, Draw.TONES[lot.tone])
+		elseif lot.floors then
+			Lots.crossing(k, lot, seed)
+		else
+			Lots.closed(k, lot, seed)
+		end
+	end
 	for _, pad in layout.pads("b") do
 		Pad.build(k, pad)
 	end
-	-- Run walls along curved fronts: N4's and V1's on the avenue, V2's back.
-	local walls = { N4 = { "in", 1, 3 }, V1 = { "in", 1, 4 }, V2 = { "out", 1, 3 } }
 	for _, lot in lots do
-		local wall = walls[lot.id:sub(1, 2)]
-		if not wall then
-			continue
-		end
-		local side = wall[1]
-		local r = if side == "in" then lot.r0 else lot.r1
-		for i = wall[2], wall[3] do
-			-- Not where a pad is.
-			local taken = (lot.id:sub(1, 2) == "V1" and (i == 2 or i == 3))
-				or (lot.id:sub(1, 2) == "N4" and i == 4)
-			if not taken then
-				local frame = Frame.piece(lot, i, side, 0)
-				if lot.floors then
-					Greybox.solid(k, frame, Frame.chord(r, lot.step))
+		local base = lot.id:gsub("t$", "")
+		local wall = Lots.run[base]
+		if wall then
+			local side = wall[1]
+			local radius = if side == "in" then lot.r0 else lot.r1
+			for i = wall[2], wall[3] do
+				-- Not where a pad is.
+				local taken = (base == "V1" and side == "out" and (i == 2 or i == 3))
+					or (base == "N4" and side == "out" and i == 4)
+				if not taken then
+					RunWall.mark(k, Frame.piece(lot, i, side, 0), Frame.chord(radius, lot.step) - 0.4, 28)
 				end
-				RunWall.mark(k, frame, Frame.chord(r, lot.step) - 0.4, 28)
+			end
+		end
+		local sign = SIGNS[lot.id]
+		if sign and lot.up then
+			for _, face in Shape.faces(lot) do
+				if face.side == sign[1] and face.i == sign[2] then
+					Signs.name(k, face.f, `{lot.id}/sign`, sign[3], 0, 47, 1, Signs.colours[sign[4]])
+				end
 			end
 		end
 	end
