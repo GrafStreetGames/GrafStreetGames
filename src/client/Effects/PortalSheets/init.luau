@@ -573,6 +573,11 @@ local function follow()
 		if panel.slot then
 			place(panel.slot, panel)
 		end
+		for _, spill in spills do
+			if spill.panel == panel then
+				spill.home.CFrame = panel.frame * CFrame.new(Config.SPILL_OFFSET)
+			end
+		end
 	end
 end
 
@@ -898,6 +903,7 @@ local function placeSpills()
 			spill.home.CFrame = panel.focus * CFrame.new(Config.SPILL_OFFSET)
 		end
 		spill.light.Enabled = panel ~= nil
+		spill.panel = panel
 		local broad = panel ~= nil and Grid.scale(panel.height) > 1
 		spill.light.Brightness = Config.SPILL_BRIGHTNESS * (if broad then Config.BROAD_SPILL else 1)
 	end
