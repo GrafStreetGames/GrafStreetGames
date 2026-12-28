@@ -446,6 +446,22 @@ do
 	check(area(Remnants.find(tooth, over, region, least)) == 4, "a tooth goes")
 end
 
+-- A rocket doorway is never undercut: what stands beside it stands on the floor.
+do
+	for _, high in { 1, 5 } do
+		local classify, bounds = Hole.make(0, high, 0, 3, 7, 0.22, 0, 0)
+		local uneven = 0
+		for x = -5, 5 do
+			for y = 0, 3 do
+				-- The jitter goes by 2-stud cell, so compare within one.
+				local low = y - y % 2
+				uneven += if classify(x + 0.5, y + 0.5, 0) ~= classify(x + 0.5, low + 0.5, 0) then 1 else 0
+			end
+		end
+		check(uneven == 0 and bounds.y0 <= 0, `a doorway hit {high} up is as wide at the floor as above it`)
+	end
+end
+
 check(Config.cityStage == 1, "the city's breakable walls are switched on")
 
 print(`{checks - failures}/{checks} checks passed`)

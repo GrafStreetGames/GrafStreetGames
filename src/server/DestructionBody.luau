@@ -263,7 +263,8 @@ local function cutItem(
 		return true
 	end
 	local rimWidth = if info.inner then Config.rimWidth else 0
-	local classify, bounds = Hole.make(c.X, c.Y, c.Z, radius, cut.seed, Config.roughness, rimWidth)
+	local foot = if cut.clear then cut.clear.y else nil
+	local classify, bounds = Hole.make(c.X, c.Y, c.Z, radius, cut.seed, Config.roughness, rimWidth, foot)
 	local unit = budget.cutUnit or Config.cutUnit
 	local kept, rim, removed = VoxelCut.cut(item, bounds, classify, unit)
 	if removed == 0 then
@@ -271,7 +272,7 @@ local function cutItem(
 	end
 	if not DestructionBody.affordable(budget, #kept + #rim - 1) then
 		-- Fall back: coarser cells and no painted rim.
-		local coarse, plain = Hole.make(c.X, c.Y, c.Z, radius, cut.seed, Config.roughness, 0)
+		local coarse, plain = Hole.make(c.X, c.Y, c.Z, radius, cut.seed, Config.roughness, 0, foot)
 		kept, rim, removed = VoxelCut.cut(item, plain, coarse, math.max(Config.fallbackUnit, unit))
 		if removed == 0 then
 			return false
