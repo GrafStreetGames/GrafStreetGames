@@ -146,11 +146,7 @@ local function protrusion(at, box: Box): (number?, boolean)
 	local least: number? = nil
 	local hung = false -- it starts on the face, and is not a thing standing further out
 	local near = around(at, box)
-	local flat = laid(box, near)
 	for _, axis in { 1, 3 } do
-		if flat and axis ~= flat then
-			continue
-		end
 		local across = 4 - axis
 		for _, way in { 1, -1 } do
 			local tip = if way > 0 then box.max[axis] else -box.min[axis]
@@ -346,7 +342,11 @@ function Relief.scan(model: any): Scan
 	local function sort(list: { Found }, part: any, box: Box)
 		local out, hung = protrusion(at, box)
 		if out then
-			local open = hung and out > Relief.max + 1e-3 and out <= HANGS_MOST and not level(at, box)
+			local open = hung
+				and out > Relief.max + 1e-3
+				and out <= HANGS_MOST
+				and not level(at, box)
+				and not laid(box, around(at, box))
 			local found = { part = part, box = box, out = out, open = open }
 			table.insert(if out > Relief.max + 1e-3 then scan.deep else list, found)
 		end

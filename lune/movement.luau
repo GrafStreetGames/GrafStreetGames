@@ -1901,6 +1901,34 @@ do
 		assert(not brushes(depth), `a {depth} deep rib read as a post`)
 	end
 	assert(meets(4, true).normal == V(0, 0, 1), "what sticks out further than relief is a face of its own")
+	-- A wall bent 10 degrees a joint (a curved pad) is followed round, with and without a relief
+	-- reading, and a portal in it is passed unless the runner steers in.
+	local bent = V(-1, 0, 0)
+	function world.Raycast(_, from, ray)
+		local t = (1.4 - from.X) / ray.Unit.X
+		return if ray.X > 0.5 and t <= ray.Magnitude then { Distance = t, Normal = bent } else nil
+	end
+	for _, relief in { false, {} } do
+		local run = runNormal
+		for degrees = 10, 60, 10 do
+			bent = V(-math.cos(math.rad(degrees)), 0, math.sin(math.rad(degrees)))
+			local travel = bent:Cross(V(0, 1, 0))
+			travel = if travel.Z > 0 then -travel else travel
+			local root = { Position = zero, Size = V(2, 2, 1), CFrame = roblox.CFrame.identity }
+			local found = Traversal.Probe(root, 3, travel, nil, zero, run, false, travel, relief or nil, nil)
+			assert(found.normal == bent, `the bend at {degrees} degrees dropped the run`)
+			run = found.normal
+		end
+	end
+	bent = V(-1, 0, 0)
+	local function open(wish): Vector3?
+		local root = { Position = zero, Size = V(2, 2, 1), CFrame = roblox.CFrame.identity }
+		return Traversal.Probe(root, 3, wish, nil, zero, runNormal, false, V(0, 0, -1), {}, function()
+			return true
+		end).normal
+	end
+	assert(open(V(0, 0, -1)) == runNormal, "a portal in the run wall ended a passing run")
+	assert(open((V(1, 0, -0.5)).Unit) == nil, "steering into the portal holds on to the wall")
 	assert(brushes(4), "and is not caught just before")
 end
 -- The relief reading: how far the first solid or tagged surface sticks out of the run wall.
