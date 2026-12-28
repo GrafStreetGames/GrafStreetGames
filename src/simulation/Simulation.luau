@@ -1,5 +1,6 @@
 --!strict
 
+local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
 type Group = {
@@ -11,6 +12,18 @@ local Simulation = {}
 local started = false
 -- Optional lane modules have no static path until their own PRs land.
 local loadGroup: (ModuleScript) -> Group = require
+
+-- When the position this step leads to is true, in server time. It reaches other clients together with that
+-- position, which lets them draw the body between positions (src/client/RemoteBody). Nothing here reads it.
+local function stamp(at: number)
+	for _, player in Players:GetPlayers() do
+		local character = player.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		if root and RunService:GetPredictionStatus(root) ~= Enum.PredictionStatus.None then
+			root:SetAttribute("StateTime", at)
+		end
+	end
+end
 
 function Simulation.Start()
 	if started then
@@ -43,6 +56,7 @@ function Simulation.Start()
 		for _, group in groups do
 			group.Step(dt)
 		end
+		stamp(time() + dt)
 	end, Enum.StepFrequency.Hz60)
 end
 

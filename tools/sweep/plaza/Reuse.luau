@@ -50,19 +50,26 @@ local function trim(part: any): boolean
 	return false
 end
 
-local function strip(folder: any, keep: (part: any) -> boolean)
+-- Returns whether anything of the folder was taken away. A neon sign that the edge reaches goes whole: one with
+-- parts missing would be a fragment on screen, and would stay dark for good after a round.
+local function strip(folder: any, keep: (part: any) -> boolean): boolean
+	local lost = false
 	for _, item in folder:GetChildren() do
 		if item:IsA("BasePart") then
 			if not keep(item) then
 				item:Destroy()
+				lost = true
 			end
 		else
-			strip(item, keep)
-			if #item:GetChildren() == 0 and item.Name ~= "Drones" then
+			local cut = strip(item, keep)
+			if cut and item:HasTag("SignCircuit") or #item:GetChildren() == 0 and item.Name ~= "Drones" then
 				item:Destroy()
+				cut = true
 			end
+			lost = lost or cut
 		end
 	end
+	return lost
 end
 
 -- The old rail round the inner ring runs across the mouths of the four new bridges (45, 135, 225 and 315 degrees),

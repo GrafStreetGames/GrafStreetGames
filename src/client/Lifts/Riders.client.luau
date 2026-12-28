@@ -98,7 +98,9 @@ RunService.PreSimulation:Connect(function(dt)
 		if player == me or not character then
 			continue
 		end
-		local together = mine ~= nil and floorOf(character) == mine
+		local floor = floorOf(character)
+		character:SetAttribute("InLiftCar", floor ~= nil) -- src/client/RemoteBody
+		local together = mine ~= nil and floor == mine
 		if together ~= (forced[character] == true) then
 			forced[character] = if together then true else nil
 			predict(character, together)

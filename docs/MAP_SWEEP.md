@@ -128,7 +128,8 @@ the plan's openings are stand-ins there). When joining: give `keep` every door, 
 
 Every sign of the kits is one electrical unit (`src/shared/Signs/Names.luau`): break any part and it goes dark, light
 included. Draw a new sign inside `SignUnit.draw(k, kind, function() ... end)` (`tools/city/parts/SignUnit.luau`);
-`lune run sweep` turns the marked parts into circuits after all cutting, and `lune run sweep-check` checks them. Edge
+`lune run sweep` turns the marked parts into circuits after all cutting, and `lune run sweep-check` checks them (`lune run
+sign-check`: every sign of every map has all its parts, so none stays dark after a round). Edge
 tubes on buildings are not signs. A bullet or a rocket that
 hits a sign darkens it; the splash of a grenade or a near rocket only reaches structures, so it should not.
 
