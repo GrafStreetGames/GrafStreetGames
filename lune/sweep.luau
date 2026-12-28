@@ -6,6 +6,7 @@ local process = require("@lune/process")
 local roblox = require("@lune/roblox")
 
 local Budget = require("../tools/sweep/budget")
+local Cyber = require("../tools/sweep/cyber")
 local Geometry = require("../tools/city/geometry")
 local Kit = require("../tools/city/kit")
 local Layout = require("../tools/sweep/layout")
@@ -31,6 +32,7 @@ for _, team in TEAMS do
 		model.Name = team.name
 		local kit = Kit.new(`{team.name}_greybox`, model)
 		team.build(kit, Layout.lots(team.own), Layout)
+		Cyber.join(Kit.new(`{team.name}_cyber`, model), model, Layout, team.own)
 		table.insert(built, { name = team.name, model = model, path = path })
 	end
 	if model then
@@ -38,6 +40,19 @@ for _, team in TEAMS do
 	end
 end
 assert(#built > 0, `unknown team {wanted}`)
+
+-- What the front kits put before a pad goes again.
+local joined = {}
+for _, model in models do
+	local kit: any = nil
+	for _, team in built do
+		if team.model == model then
+			kit = Kit.new(`{team.name}_cyber`, model)
+		end
+	end
+	table.insert(joined, { model = model, k = kit })
+end
+Cyber.clearPads(joined)
 
 -- Free space in front of every portal pad, measured on the whole map.
 local solids = {}

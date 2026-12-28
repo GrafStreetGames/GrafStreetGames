@@ -1,19 +1,22 @@
 # The curved city (map "sweep")
 
-A second map beside the live one. It is **not** what `default.project.json` builds; the owner plays it and says yes
-first. Today it is a **greybox**: nothing in it is finished art.
+**The default map** (owner's decision): `default.project.json` builds it, and `sweep.project.json` is the same place
+under its earlier name. The old city is [`old-city.project.json`](MAP.md). Today it is a **greybox**: nothing in it is
+finished art.
 
 | Command | Does |
 |---|---|
 | `lune run sweep [plaza\|avenue\|points]` | Bakes `assets/maps/sweep/*.rbxm`, one file per team |
 | `lune run sweep-check` | Pads, run walls, spawns, falls, part budgets, zones. Part of `lune run check` |
-| `lune run place sweep.project.json` | Builds the place to play it |
+| `lune run place` | Builds the place to play it |
 
 - **Data:** `tools/sweep/layout.luau`, the north half; the south is the same turned by 180 degrees.
 - **One frame:** origin = middle of a front at its foot, z into the building, +x to the left of someone facing it.
   Build turned things with `tools/sweep/frame.luau` only, never `kit.box`, `kit.stair`, `kit.cells` or `kit.look`.
-- **Which map runs:** the `Map` attribute on Workspace, read by `src/shared/Config/Maps/Current.luau`.
-- **Off on this map:** holographic fish, sky craft, drones, crossing shuttles. Destruction: glass only.
+- **Which map runs:** the `Map` attribute on Workspace, set in the project file and read by
+  `src/shared/Config/Maps/Current.luau`. Without it, the old city.
+- **Off on this map:** sky craft, drones, crossing shuttles, and the blue fish's dive under the plaza (the walkway is
+  in its way; `lune run sweep-fish` checks both fish against the bake). Destruction: glass only.
 - **Pads** come from `tools/sweep/parts/Pad.luau`: the pad format of `docs/MAP.md`, so portals take on them and the
   liquid sheet lies over them.
 
@@ -51,7 +54,7 @@ into nothing.
 - **Long views.** Nothing on the promenade sees over 360, and at most a quarter of its spots see over 300 (`sweep-check`,
   exact, `tools/sweep/views.luau`). `lune run tools/sweep/measure/long` lists them; `measure/plan` and `plan.py` draw them.
   A head with `gap` in `layout.luau` carries the stepped block that closes a line through its gap.
-- **Light.** This map has its own cool fill (`Config/CityLight`, the same values in `sweep.project.json`). Warm light is for
+- **Light.** This map has its own cool fill (`Config/CityLight`, the same values in the project files). Warm light is for
   shops and doors; `avenue/lamps.luau` puts slim cool lamps and company tubes just above run height.
 - **Heights of the ground:** the avenue team's square grid lies at 27.95, side streets at 27.98, the ring street at 28, so
   that each round edge is drawn by the part on top.
@@ -106,3 +109,17 @@ Lift.put(k, frame, {
 - `lune run tests/LiftTurned.luau` rides a lift at 0, 30, 47, 90 and 180 degrees.
 
 `Lift.stub` (closed doors and a floor) stays for buildings that have no lift.
+## Street kit (fronts from y 28 to 70)
+
+`tools/sweep/street/`: `Street.front(k, frame, spec)` for one flat face, `Street.head(k, lot, which)` for a slanted
+end. It works from a frame or a lot alone. **Not joined into the map yet.** Try both kits with `lune run sweep-trial`
+(its own place: the six ring buildings, sample closed fronts, all towers, bridges and dark figures; the rooms behind
+the plan's openings are stand-ins there). When joining: give `keep` every door, window, bridge and pad of the plan (see
+`lune/sweep-trial.luau`), and leave `mark` out of `Headquarters.lobby`, whose word sign sits where the canopy goes.
+
+## Cyberpunk fronts
+
+`tools/sweep/cyber.luau` runs in the bake after each team's builder: it takes off their plain masses above y 70, stands
+`parts/towers` there, replaces the ring buildings' street walls with the kit in `street/`, adds three bridges, lightens
+the road and removes the plaza's two old name boards. Not touched: the point halls with floors above y 70, the round
+tower, and the street fronts of the avenue and points lots. `lune run sweep-trial` still bakes the trial scene.
