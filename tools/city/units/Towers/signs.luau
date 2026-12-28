@@ -362,13 +362,13 @@ function Signs.lounge(k: Kit.Kit, frame: any, u: number, y: number, wide: number
 		)
 		p:SetAttribute("GlowClass", "window")
 	end
-	put("Lounge", "slab", u0, u1, y - 0.8, y, -0.3, 4.4, FRAME, metal)
-	put("Lounge", "slab", u0, u1, y + 9, y + 10, -0.3, 4.4, FRAME, metal)
+	put("Lounge", "slab", u0, u1, y - 0.8, y, -0.3, 2.4, FRAME, metal)
+	put("Lounge", "slab", u0, u1, y + 9, y + 10, -0.3, 2.4, FRAME, metal)
 	for _, a in { u0, u1 - 0.8 } do
-		put("Lounge", "cheek", a, a + 0.8, y, y + 9, -0.25, 4.3, FRAME, metal)
+		put("Lounge", "cheek", a, a + 0.8, y, y + 9, -0.25, 2.35, FRAME, metal)
 	end
 	lit("room wall", u0 + 0.8, u1 - 0.8, y, y + 9, -0.2, 0.2, { 116, 88, 58 })
-	lit("room lamp", u0 + 1.6, u1 - 1.6, y + 8.7, y + 9, 1.2, 2.8, { 128, 104, 76 })
+	lit("room lamp", u0 + 1.6, u1 - 1.6, y + 8.7, y + 9, 0.6, 1.6, { 128, 104, 76 })
 	-- Dark against the warm wall: desks with screens, a shelf, a plant.
 	local n = 0
 	for a = u0 + 2.5, u1 - 6, 7 do
@@ -377,16 +377,16 @@ function Signs.lounge(k: Kit.Kit, frame: any, u: number, y: number, wide: number
 			put("Lounge", "shelf", a, a + 3, y, y + 6.5, 0.2, 1.2, BOARD, dark)
 			put("Lounge", "plant", a + 0.6, a + 2.4, y + 6.5, y + 8, 0.3, 1.1, { 44, 74, 52 }, dark)
 		else
-			put("Lounge", "desk", a, a + 4.2, y + 2.2, y + 2.7, 1, 2.8, BOARD, dark)
-			put("Lounge", "leg", a + 0.3, a + 0.7, y, y + 2.2, 1.2, 2.6, BOARD, dark)
-			put("Lounge", "screen", a + 1.2, a + 2.9, y + 2.7, y + 4.4, 1.4, 1.7, BOARD, dark)
-			put("Lounge", "chair", a + 1.3, a + 2.7, y, y + 3.6, 3, 3.4, BOARD, dark)
+			put("Lounge", "desk", a, a + 4.2, y + 2.2, y + 2.7, 0.4, 1.5, BOARD, dark)
+			put("Lounge", "leg", a + 0.3, a + 0.7, y, y + 2.2, 0.6, 1.3, BOARD, dark)
+			put("Lounge", "screen", a + 1.2, a + 2.9, y + 2.7, y + 4.4, 0.6, 0.85, BOARD, dark)
+			put("Lounge", "chair", a + 1.3, a + 2.7, y, y + 3.6, 1.55, 1.8, BOARD, dark)
 		end
 	end
 	for a = u0 + 0.8, u1 - 0.8, (wide - 1.6) / math.ceil((wide - 1.6) / 6) do
-		put("Lounge", "mullion", a - 0.15, a + 0.15, y, y + 9, 3.9, 4.3, FRAME, metal)
+		put("Lounge", "mullion", a - 0.15, a + 0.15, y, y + 9, 1.95, 2.3, FRAME, metal)
 	end
-	put("Lounge", "pane", u0 + 0.8, u1 - 0.8, y, y + 9, 4, 4.15, { 150, 190, 200 }, {
+	put("Lounge", "pane", u0 + 0.8, u1 - 0.8, y, y + 9, 2.05, 2.2, { 150, 190, 200 }, {
 		material = "Glass",
 		solid = false,
 		shadow = false,

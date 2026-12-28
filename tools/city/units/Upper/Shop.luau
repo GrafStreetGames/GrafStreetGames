@@ -66,7 +66,7 @@ function Shop.front(
 			tradeOf(turn).colour,
 			{ material = "Neon", solid = false }
 		)
-	end, a0 - 0.37, a1 + 0.37, UP, UP + 8.07)
+	end, a0 - 0.37, a1 + 0.37, UP, UP + 8.04)
 
 	-- An awning, lifting a little in the wind where one walks close by.
 	if seed % 3 ~= 2 then

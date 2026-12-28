@@ -161,7 +161,7 @@ return function(k: Kit.Kit)
 			if w < 2.6 then
 				continue
 			end
-			local high = if upright then 6.5 else 4.5 + math.floor(hash(i, seed) * 3) * 0.5
+			local high = if upright then 5 else 4 + math.floor(hash(i, seed) * 3) * 0.5
 			local x = x0 + 1 + (i - 0.5) * slot + (hash(seed, i) - 0.5) * (slot - w - 0.6)
 			LiveSigns.place(k, "panel", {
 				face = if (seed + i) % 2 == 0 then "+z" else "-z",
