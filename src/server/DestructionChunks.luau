@@ -62,6 +62,17 @@ export type Chunk = {
 	fall: RubbleDamage.Fall,
 	debris: boolean?, -- thrown out of a wall by a blast (DestructionRubble): never cut into more
 	litter: boolean?, -- ... and too small to block anybody: no collision, no queries
+	sign: Laying?, -- a fallen sign (DestructionTidy): it has no collision, no queries and no physics
+}
+-- A sign's way down: anchored parts moved by the server, so that every client has exactly the server's pose.
+type Laying = {
+	parts: { { part: BasePart, at: CFrame } }, -- relative to `from`
+	from: CFrame, -- its middle on the wall
+	goal: CFrame, -- and on the ground
+	began: number,
+	seconds: number,
+	check: number, -- when to look again whether the floor under it is still there
+	down: boolean,
 }
 type Work = { structure: string, thread: thread }
 type LateHit = {
@@ -465,22 +476,8 @@ end
 DestructionChunks.onLitterWoken = nil :: ((chunk: Chunk) -> ())?
 
 -- Lets a chunk go soon: `Step` frees it within the moving cap and the time budget. Until then it stays solid.
--- A fallen sign (DestructionTidy.drop marks its parts). Lying, it is for looking at only.
-local function passable(chunk: Chunk): boolean
-	return chunk.root:GetAttribute("Passable") == true
-end
-
--- A sign comes down across the doorway it hung over: it must not shut it. Shots still hit it.
-local function letPass(chunk: Chunk)
-	if passable(chunk) then
-		for _, item in chunk.items do
-			item.part.CanCollide = false
-		end
-	end
-end
-
 local function wake(chunk: Chunk)
-	if passable(chunk) and chunk.phase == "resting" then
+	if chunk.sign then
 		return
 	end
 	if chunk.litter then
@@ -734,6 +731,113 @@ function DestructionChunks.FromItems(
 	return chunk
 end
 
+-- A sign that lost its wall: one piece that goes from `from` (its middle on the wall) to `goal` (lying on the
+-- ground). Nothing can stand behind it or be stopped by it: neither shots nor players meet it.
+function DestructionChunks.DropSign(
+	structure: string,
+	budget: DestructionBody.Budget,
+	items: { Item },
+	origin: CFrame,
+	storey: number,
+	from: CFrame,
+	goal: CFrame,
+	seconds: number,
+	cause: Cause?
+)
+	for _, item in items do
+		item.part.Anchored = true
+		item.part.CanCollide, item.part.CanQuery, item.part.CanTouch = false, false, false
+	end
+	local chunk = create(structure, budget, items, origin, storey, RubbleDamage.newFall(cause))
+	if not chunk then
+		return
+	end
+	chunk.phase = "resting"
+	chunk.firmAt = math.huge
+	local parts = {}
+	for _, item in items do
+		table.insert(parts, { part = item.part, at = from:ToObjectSpace(item.part.CFrame) })
+	end
+	chunk.sign = {
+		parts = parts,
+		from = from,
+		goal = goal,
+		began = time(),
+		seconds = seconds,
+		check = 0,
+		down = false,
+	}
+end
+
+-- The boxes of the signs that are down or on their way, for the next one to keep clear of.
+function DestructionChunks.SignGoals(): { CFrame }
+	local goals = {}
+	for _, chunk in chunks do
+		if chunk.sign then
+			table.insert(goals, chunk.sign.goal)
+		end
+	end
+	return goals
+end
+
+local function pose(laying: Laying, frameNow: CFrame)
+	for _, one in laying.parts do
+		if one.part.Parent then
+			one.part.CFrame = frameNow * one.at
+		end
+	end
+end
+
+local function signStep(chunk: Chunk, laying: Laying)
+	local now = time()
+	if not laying.down then
+		local a = math.clamp((now - laying.began) / laying.seconds, 0, 1)
+		-- Away from the wall early, down and over like something falling.
+		local out, down = a * (2 - a), a * a
+		local from, goal = laying.from.Position, laying.goal.Position
+		local at = Vector3.new(
+			from.X + (goal.X - from.X) * out,
+			from.Y + (goal.Y - from.Y) * down,
+			from.Z + (goal.Z - from.Z) * out
+		)
+		pose(laying, laying.from:Lerp(laying.goal, down).Rotation + at)
+		if a >= 1 then
+			laying.down = true
+			laying.check = now + 1
+			send("impact", { position = goal, size = 4, mat = DestructionBody.matOf(chunk.root), speed = 30 })
+		end
+		return
+	end
+	if now < laying.check then
+		return
+	end
+	laying.check = now + 1
+	-- The floor under it may have gone since.
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { rubbleFolder() }
+	params.CollisionGroup = DestructionGuards.rubble
+	params.RespectCanCollide = true
+	local at = laying.goal.Position
+	if workspace:Raycast(at, -Vector3.yAxis * 2, params) then
+		return
+	end
+	local below = workspace:Raycast(at, -Vector3.yAxis * 500, params)
+	if not below then
+		lost += 1
+		DestructionBody.adjust(chunk.budget, -#chunk.items)
+		destroy(chunk)
+		return
+	end
+	local drop = at.Y - below.Position.Y - 0.5
+	laying.from, laying.goal = laying.goal, laying.goal - Vector3.yAxis * drop
+	for _, one in laying.parts do
+		one.at = laying.from:ToObjectSpace(one.part.CFrame)
+	end
+	laying.began, laying.down = now, false
+	laying.seconds = math.clamp(math.sqrt(2 * math.max(drop, 0) / Config.sign.fallGravity), 0.1, 1.5)
+end
+
 -- After a cut: separate what is no longer connected.
 local function regroup(chunk: Chunk)
 	if #chunk.items == 0 then
@@ -827,8 +931,7 @@ function DestructionChunks.Cut(
 	seed: number,
 	cause: Cause?
 )
-	-- A lying sign is not cut up: the pieces would block again.
-	if chunk.gone or chunk.debris or (passable(chunk) and chunk.phase == "resting") then
+	if chunk.gone or chunk.debris or chunk.sign then
 		return
 	end
 	local origin = frame(chunk)
@@ -1331,7 +1434,6 @@ local function rest(chunk: Chunk)
 			part.CanCollide, part.CanQuery = true, true
 		end
 	end
-	letPass(chunk)
 	if clearGuards(chunk) then
 		send(
 			"impact",
@@ -1834,7 +1936,6 @@ function DestructionChunks.Step(delta: number, deadline: number)
 		end
 		if chunk.times > 0 and chunk.welded and embedded(chunk) then
 			chunk.phase = "resting"
-			letPass(chunk)
 		else
 			release(chunk, chunk.breakUp)
 		end
@@ -1848,7 +1949,9 @@ function DestructionChunks.Step(delta: number, deadline: number)
 		end
 	end
 	for _, chunk in table.clone(chunks) do
-		if chunk.phase == "moving" and not chunk.gone then
+		if chunk.sign then
+			signStep(chunk, chunk.sign)
+		elseif chunk.phase == "moving" and not chunk.gone then
 			watch(chunk, delta, still, deadline)
 		end
 	end

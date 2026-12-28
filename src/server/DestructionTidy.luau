@@ -2,15 +2,17 @@
 -- What a structure needs after it has been cut: slivers beside and under a blast go with it, and a sign that has
 -- lost its wall falls as a whole. The rules are in Destruction/Remnants and Config/Destruction.
 local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local ChunkPlan = require(ReplicatedStorage.Shared.Destruction.ChunkPlan)
 local Config = require(ReplicatedStorage.Shared.Config.Destruction)
 local DestructionBody = require(script.Parent.DestructionBody)
 local DestructionChunks = require(script.Parent.DestructionChunks)
+local DestructionGuards = require(script.Parent.DestructionGuards)
 local Names = require(ReplicatedStorage.Shared.Signs.Names)
 local Remnants = require(ReplicatedStorage.Shared.Destruction.Remnants)
-local RubbleDamage = require(ReplicatedStorage.Shared.Destruction.RubbleDamage)
+local SignFall = require(ReplicatedStorage.Shared.Destruction.SignFall)
 local VoxelCut = require(ReplicatedStorage.Shared.Destruction.VoxelCut)
 
 type Item = DestructionBody.Item
@@ -216,6 +218,116 @@ function DestructionTidy.signs(structure: Structure): { Sign }
 	return out
 end
 
+-- Sends one sign to the ground (Destruction/SignFall says where).
+local function lay(structure: Structure, sign: Sign, items: { Item }, cause: any)
+	local x = alongX(sign.piece.bounds)
+	local box = ChunkPlan.bounds(items :: any)
+	local outline = face(box, x)
+	local u0, u1, y0, y1 = outline.u0, outline.u1, outline.y0, outline.y1
+	local d0 = if x then box.z else box.x
+	local d1 = d0 + (if x then box.sz else box.sx)
+
+	-- The wall behind it.
+	local walls: { SignFall.Behind }, base = {}, math.huge
+	for _, piece in structure.order do
+		if piece.data.role ~= "wall" or piece.data.dead then
+			continue
+		end
+		for _, item in piece.solids do
+			base = math.min(base, item.y)
+			local at = depth(item, x)
+			if math.abs(at - (d0 + d1) / 2) < 3 then
+				local r = face(item, x)
+				table.insert(walls, { u0 = r.u0, u1 = r.u1, y0 = r.y0, y1 = r.y1, at = at })
+			end
+		end
+	end
+	local out, plane = SignFall.back(d0, d1, u0, u1, walls, depth(sign.piece.bounds, x))
+	if base == math.huge then
+		base = 0
+	end
+
+	local origin = structure.origin
+	local function point(u: number, d: number, y: number): Vector3
+		local at = plane + out * d
+		local world: Vector3 =
+			origin:PointToWorldSpace(if x then Vector3.new(u, y, at) else Vector3.new(at, y, u))
+		return world
+	end
+	local ignore: { Instance } = {}
+	for _, player in Players:GetPlayers() do
+		if player.Character then
+			table.insert(ignore, player.Character)
+		end
+	end
+	for _, name in { "DestructionRubble" } do
+		local folder = workspace:FindFirstChild(name)
+		if folder then
+			table.insert(ignore, folder)
+		end
+	end
+	local guards = DestructionGuards.folder()
+	if guards then
+		table.insert(ignore, guards)
+	end
+	local rays = RaycastParams.new()
+	rays.FilterType = Enum.RaycastFilterType.Exclude
+	rays.FilterDescendantsInstances = ignore
+	rays.CollisionGroup = DestructionGuards.rubble
+	rays.RespectCanCollide = true
+	local boxes = OverlapParams.new()
+	boxes.FilterType = Enum.RaycastFilterType.Exclude
+	boxes.FilterDescendantsInstances = ignore
+	boxes.CollisionGroup = DestructionGuards.rubble
+	boxes.RespectCanCollide = true
+
+	local shape = { u = (u0 + u1) / 2, y = (y0 + y1) / 2, wide = u1 - u0, high = y1 - y0, thick = d1 - d0 }
+	local others = DestructionChunks.SignGoals()
+	local spot = SignFall.spot(shape, base, {
+		ground = function(u, d, from)
+			local hit = workspace:Raycast(point(u, d, from), -Vector3.yAxis * 300, rays)
+			return if hit then origin:PointToObjectSpace(hit.Position).Y else nil
+		end,
+		clear = function(a, b, low, high, near, far)
+			local centre = point((a + b) / 2, (near + far) / 2, (low + high) / 2)
+			local wide, deep = b - a - 0.2, far - near - 0.2
+			local size = if x
+				then Vector3.new(wide, high - low, deep)
+				else Vector3.new(deep, high - low, wide)
+			local reach = math.max(wide, deep)
+			for _, other in others do
+				local apart = other.Position - centre
+				if math.abs(apart.Y) < 1 and Vector3.new(apart.X, 0, apart.Z).Magnitude < reach then
+					return false
+				end
+			end
+			return #workspace:GetPartBoundsInBox(origin.Rotation + centre, size, boxes) == 0
+		end,
+		wall = function(a, b, low, high)
+			return Remnants.share({ u0 = a, u1 = b, y0 = low, y1 = high }, walls :: any)
+		end,
+	})
+
+	local from = origin.Rotation + point(shape.u, shape.thick / 2, shape.y)
+	local normal = origin:VectorToWorldSpace(if x then Vector3.zAxis * out else Vector3.xAxis * out)
+	-- On its back: what faced out of the wall faces up, and its top points at the wall.
+	local turn = CFrame.fromAxisAngle(normal:Cross(Vector3.yAxis), math.pi / 2)
+	local goal = turn * origin.Rotation + point(spot.u, spot.d, spot.y)
+	local fell = math.max(from.Position.Y - goal.Position.Y, 0)
+	local seconds = Config.sign.fallSeconds
+	DestructionChunks.DropSign(
+		structure.id,
+		structure,
+		items,
+		origin,
+		sign.piece.data.storey,
+		from,
+		goal,
+		math.clamp(math.sqrt(2 * fell / Config.sign.fallGravity), seconds[1], seconds[2]),
+		cause
+	)
+end
+
 -- Drops every sign that has been broken into or has lost its wall. Leaving its building puts it out.
 function DestructionTidy.drop(structure: Structure, signs: { Sign }, cause: any)
 	for index = #signs, 1, -1 do
@@ -229,31 +341,10 @@ function DestructionTidy.drop(structure: Structure, signs: { Sign }, cause: any)
 		if #items == 0 then
 			continue
 		end
-		-- A chunk is carried by solid blocks: the sign's biggest ones.
-		local biggest: Item? = nil
-		local most = 0
 		for _, item in items do
 			table.remove(sign.piece.loose, table.find(sign.piece.loose, item) :: number)
-			table.insert(sign.piece.solids, item)
-			item.part:SetAttribute("Passable", true)
-			if item.part:IsA("Part") and item.sx * item.sy * item.sz > most then
-				biggest, most = item, item.sx * item.sy * item.sz
-			end
 		end
-		if biggest then
-			biggest.solid = true
-			biggest.part.CanCollide, biggest.part.CanQuery = true, true
-		end
-		DestructionChunks.FromItems(
-			structure.id,
-			structure,
-			sign.piece.solids,
-			items,
-			structure.origin,
-			sign.piece.data.storey,
-			Vector3.zero,
-			RubbleDamage.newFall(cause)
-		)
+		lay(structure, sign, items, cause)
 	end
 end
 

@@ -268,6 +268,17 @@ local Destruction = {
 	leastBlock = 3.5, -- a doorway leaves jambs no narrower than this
 	-- ... and a sign falls once less than this share of the wall behind it is left.
 	signHold = 0.8,
+	-- Where it then lies (Destruction/SignFall). Studs.
+	sign = {
+		gaps = { 0.5, 3.5, 7 }, -- tried distances out from the wall
+		shifts = { 0, 3, 7, 12 }, -- and to either side, before half the sign's width is added
+		doorHeight = 5, -- wall behind it up to this height counts as beside the opening
+		walled = 0.84, -- share of that wall which is good enough (an undamaged one has slits)
+		upStep = 2, -- ground this far above the building's foot still counts as the ground
+		uneven = 0.4, -- ground under it may differ by this much
+		fallGravity = 100,
+		fallSeconds = { 0.35, 0.9 }, -- shortest and longest fall
+	},
 
 	-- Client effects
 	maxDebris = 250, -- parts in the pool; the oldest are used again
