@@ -9,8 +9,8 @@ local RunService = game:GetService("RunService")
 local CameraTurn = require(script.CameraTurn)
 local PortalEnergy = require(script.PortalEnergy)
 local PortalLook = require(script.PortalLook)
-local PortalMath = require(ReplicatedStorage.Shared.PortalMath)
 local PortalRegistry = require(ReplicatedStorage.Shared.PortalRegistry)
+local PortalSurface = require(ReplicatedStorage.Shared.Config.PortalSurface)
 local PortalView = require(ReplicatedStorage.Shared.Config.PortalView)
 local PortalWindow = require(script.PortalWindow)
 local Projection = require(script.Projection)
@@ -26,10 +26,12 @@ type Shown = {
 	openness: number, -- 0 closed, 1 open
 	scale: number, -- how wide it is now, as a part of its full width
 	cover: number, -- how solid the disc is, which hides that there is no view yet
+	host: BasePart?, -- the shuttle panel it rides, and where on it
+	ride: CFrame,
 }
 type Candidate = {
 	portal: PortalRegistry.PlacedPortal,
-	exit: PortalMath.Portal,
+	exit: PortalRegistry.PlacedPortal,
 	exitPart: BasePart,
 	sight: Projection.Sight?, -- nil while out of sight
 	distance: number,
@@ -49,6 +51,7 @@ end
 local scene = if #windows > 0 then SceneCopy.new(viewports) else nil -- none are copied when views are off
 
 local shown: { [BasePart]: Shown } = {}
+local frame = 0
 local closing: { Shown } = {}
 local assigned: { BasePart | false } = table.create(#windows, false) -- which portal each window is showing
 
@@ -73,10 +76,11 @@ end
 
 -- Bursts out from the centre, springs a little past full size and settles, with a flash that fades behind it.
 local function open(visual: Shown)
-	local burst = smooth(math.min(visual.openness * 1.7, 1))
+	local burst = smooth(math.clamp(visual.openness * 1.7, 0, 1))
 	local spring = math.sin(math.clamp(visual.openness * 1.7 - 0.7, 0, 1) * math.pi) * PortalView.Overshoot
 	visual.scale = burst + spring
-	visual.look.place(visual.cframe, visual.size, visual.scale, 1 - visual.openness)
+	local flare = if visual.openness < 0 then 0 else 1 - visual.openness
+	visual.look.place(visual.cframe, visual.size, visual.scale, flare)
 end
 
 -- Keeps one look per placed portal. A portal that moved closes where it was and opens again at the new place.
@@ -109,14 +113,18 @@ local function updateLooks(portals: { PortalRegistry.PlacedPortal }, deltaTime: 
 				count = part:GetAttribute("PlacedCount"),
 				cframe = portal.cframe,
 				size = portal.size,
-				openness = 0,
+				-- Below 0 while the shot is still on its way.
+				openness = -PortalView.ShotTime / PortalView.OpenTime,
 				scale = 0,
 				cover = 1,
+				host = portal.host,
+				ride = CFrame.identity,
 			}
 			shown[part] = visual
 		end
 		if portal.host then
 			visual.cframe = portal.cframe
+			visual.host, visual.ride = portal.host, portal.host.CFrame:ToObjectSpace(portal.cframe)
 			visual.look.place(portal.cframe, portal.size, visual.scale, 0)
 		end
 		if visual.openness < 1 then
@@ -127,8 +135,12 @@ local function updateLooks(portals: { PortalRegistry.PlacedPortal }, deltaTime: 
 	for index = #closing, 1, -1 do
 		local visual = closing[index]
 		visual.openness -= deltaTime / PortalView.CloseTime
+		-- A shuttle flies on while its old disc closes.
+		if visual.host then
+			visual.cframe = visual.host.CFrame * visual.ride
+		end
 		if visual.openness > 0 then
-			visual.look.place(visual.cframe, visual.size, smooth(visual.openness), 0)
+			visual.look.place(visual.cframe, visual.size, smooth(math.max(visual.openness, 0)), 0)
 		else
 			visual.look.model:Destroy()
 			table.remove(closing, index)
@@ -169,8 +181,9 @@ local function findCandidates(portals: { PortalRegistry.PlacedPortal }, camera: 
 	for _, portal in portals do
 		local exit = portal.exit
 		local visual = shown[portal.part]
-		-- No live view yet for a pair with an end facing down: both show the disc.
-		if not exit or not visual or isFlat(portal.cframe) or isFlat(exit.cframe) then
+		-- No live view into a portal under a shuttle: it shows the disc. Looking into its partner does show
+		-- where it leads, which is where walking in puts you.
+		if not exit or not visual or isFlat(portal.cframe) then
 			continue
 		end
 		local size = portal.size * visual.scale
@@ -189,7 +202,7 @@ local function findCandidates(portals: { PortalRegistry.PlacedPortal }, camera: 
 		end
 		table.insert(candidates, {
 			portal = portal,
-			exit = exit,
+			exit = exit :: PortalRegistry.PlacedPortal,
 			exitPart = (exit :: PortalRegistry.PlacedPortal).part,
 			sight = sight,
 			distance = distance,
@@ -213,10 +226,19 @@ local function updateWindows(portals: { PortalRegistry.PlacedPortal }, deltaTime
 		return
 	end
 	local chosen: { [BasePart]: Candidate } = {}
-	for index, candidate in findCandidates(portals, workspace.CurrentCamera) do
-		if index > #windows then
+	local count, riding = 0, 0
+	for _, candidate in findCandidates(portals, workspace.CurrentCamera) do
+		if count >= #windows then
 			break
 		end
+		-- A view from a flying exit costs more, so only so many are live.
+		if candidate.exit.host then
+			if riding >= PortalView.MaxRidingViews then
+				continue
+			end
+			riding += 1
+		end
+		count += 1
 		chosen[candidate.portal.part] = candidate
 	end
 
@@ -242,7 +264,12 @@ local function updateWindows(portals: { PortalRegistry.PlacedPortal }, deltaTime
 		local candidate = if part then chosen[part] else nil
 		if part and candidate then
 			local exitLook = shown[candidate.exitPart]
-			scene:look(index, candidate.exit.cframe, if exitLook then exitLook.look.model else nil)
+			scene:look(
+				index,
+				candidate.exit.cframe,
+				if exitLook then exitLook.look.model else nil,
+				candidate.exit.host ~= nil
+			)
 			local isReady = scene:isReady(index)
 			clear[part] = isReady and candidate.distance < PortalView.MaxLiveDistance
 			if isReady and candidate.sight then
@@ -277,7 +304,19 @@ RunService:BindToRenderStep("PortalView", Enum.RenderPriority.Last.Value, functi
 	local portals = PortalRegistry.getPlaced()
 	updateLooks(portals, deltaTime)
 	updateWindows(portals, deltaTime)
-	if #portals > 0 or #closing > 0 then
+	-- The outlines move only while a portal is on screen, and half as often when all of them are far.
+	local camera = workspace.CurrentCamera
+	local nearest = if #closing > 0 then 0 else math.huge
+	for _, visual in shown do
+		local point, onScreen = camera:WorldToViewportPoint(visual.cframe.Position)
+		-- Close up, the middle can be off screen while the rim is on it.
+		local away = (visual.cframe.Position - camera.CFrame.Position).Magnitude
+		if away < visual.size.Y or (onScreen and point.Z > 0) then
+			nearest = math.min(nearest, away)
+		end
+	end
+	frame += 1
+	if nearest < PortalSurface.FULL_RATE_DISTANCE or (nearest < math.huge and frame % 2 == 0) then
 		local hasDiscs = #closing > 0
 		for _, visual in shown do
 			hasDiscs = hasDiscs or visual.cover > 0
