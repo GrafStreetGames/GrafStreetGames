@@ -20,6 +20,7 @@ local KatanaPose = require(script.Parent.KatanaPose)
 local Lean = require(ReplicatedStorage.Simulation.Combat.Lean)
 local Motion = require(script.Parent.Motion)
 local RPGPose = require(script.Parent.RPGPose)
+local SpecialEffects = require(script.Parent.SpecialEffects)
 local Traversal = require(ReplicatedStorage.Simulation.Traversal)
 local tracks = script.Parent.Flair
 local sample = require(tracks.Sample)
@@ -63,6 +64,7 @@ type Rig = {
 	yawLag: number,
 	yawRate: number,
 	ready: number,
+	guard: number,
 	swingInterval: number,
 	swingStart: CFrame?,
 	lastPose: CFrame?,
@@ -281,6 +283,7 @@ local function equip(camera: Camera, root: BasePart, weapon: Weapon): Rig?
 		yawLag = 0,
 		yawRate = 0,
 		ready = 0,
+		guard = 0,
 		swingInterval = math.huge,
 		swingStart = nil,
 		lastPose = nil,
@@ -555,6 +558,26 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 	end
 	local climb, stock, travelBack = Recoil.step(rig.recoil, rig.profile, shot, weapon.kick, ads, now, dt)
 	local age = now - rig.recoil.firedAt
+	local blade = weapon.name == "Katana"
+	local guarding = blade and weaponAttribute(root, "CombatGuard") == true
+	local combo = if blade then (weaponAttribute(root, "CombatCombo") :: number?) or 1 else 1
+	rig.guard += math.clamp((if guarding then 1 else 0) - rig.guard, -dt / 0.14, dt / 0.085)
+	local guard = ease(0, 1, rig.guard)
+	local reaction, elapsed, strike = SpecialEffects.reaction(root.Parent)
+	-- An impact briefly rolls the view about the sight line. Pitch and yaw
+	-- stay under player control, even on the receiving end of a cut.
+	local roll = 0
+	if elapsed >= 0 and elapsed < 0.23 then
+		local weight = if reaction == "Slash"
+			then 1.8
+			elseif reaction == "Parry" then 1.05
+			elseif reaction == "Landed" then 0.58
+			else 0
+		roll = math.rad(weight)
+			* (if strike == 2 then -1 else 1)
+			* (1 - math.exp(-95 * elapsed))
+			* (1 - ease(0.02, 0.23, elapsed))
+	end
 	-- Apply before CombatLook samples the camera. Subsequent rounds follow
 	-- the sight and the player can pull down against sustained fire.
 	local base = camera.CFrame
@@ -563,7 +586,7 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 	local amount = (weaponAttribute(root, "CombatLean") :: number?) or 0
 	local aimedView = base * CFrame.Angles(math.min(math.rad(climb.X), limit), math.rad(climb.Y), 0)
 	camera.CFrame = (aimedView + Lean.offset(aimedView.LookVector, amount))
-		* CFrame.Angles(0, 0, -math.rad(leanConfig.roll) * amount)
+		* CFrame.Angles(0, 0, roll - math.rad(leanConfig.roll) * amount)
 	rig.applied = camera.CFrame
 	local reloadEnd: number = (weaponAttribute(root, "CombatReloadUntil") :: number?) or 0
 	local equipEnd: number = (weaponAttribute(root, "CombatEquipUntil") :: number?) or 0
@@ -590,7 +613,7 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 		weapon.equipTime,
 		tuning.readyPhase,
 		tuning.spawnDrawTime,
-		age < 0.12 or reloadEnd > now or aiming
+		age < 0.12 or reloadEnd > now or aiming or guarding
 	)
 	local draw = if rig.drawPhase < 1
 		then sample(keys.draw, rig.drawPhase):Lerp(CFrame.identity, rig.aim)
@@ -620,6 +643,7 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 	local restPose = tuning.carry[weapon.name]
 	-- Bring the left side up for inspection while held. Combat inputs always win.
 	local inspect = not aiming
+		and not guarding
 		and swap == 1
 		and rig.drawPhase == 1
 		and reloadEnd <= now
@@ -639,7 +663,15 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 	local showcase = CFrame.new(if weapon.name == "Beacon" then 0.29 else 0.64, -0.76, -1.85)
 		* CFrame.Angles(0.16, 1.04, -0.18)
 	restPose = if weapon.name == "Katana"
-		then KatanaPose.pose(age, shot, rig.inspection, rig.swingInterval)
+		then KatanaPose.pose(
+			age,
+			combo,
+			rig.inspection,
+			rig.swingInterval,
+			guard,
+			if reaction == "Parry" then elapsed else math.huge,
+			if reaction == "Landed" and strike == combo then elapsed else math.huge
+		)
 		else restPose:Lerp(showcase, rig.inspection)
 	local normal = root:GetAttribute("MoveRunNormal")
 	local side = if typeof(normal) == "Vector3" then normal:Dot(view.RightVector) else 0
@@ -647,6 +679,7 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 	local mode = root:GetAttribute("MoveState")
 	-- Ease back into the ready pose for hip fire, and leave the reload path unobstructed.
 	rig.ready = Motion.firePriority(rig.ready, age, tuning.sprintReturn, dt)
+	local priority = math.max(rig.ready, guard, if blade then 1 - ease(0.24, 0.58, age) else 0)
 	local gait = WeaponMotion.step(
 		rig.gait,
 		motionConfig,
@@ -656,7 +689,7 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 		velocity.Y,
 		side,
 		rig.aim,
-		math.clamp(math.max(reach, 1 - ease(0.65, 1, rig.drawPhase), rig.inspection, rig.ready), 0, 1),
+		math.clamp(math.max(reach, 1 - ease(0.65, 1, rig.drawPhase), rig.inspection, priority), 0, 1),
 		rig.profile.weight
 	)
 	-- The weapon side knocks the wall as a run starts on the right. Viewmodel only.
@@ -667,7 +700,7 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 	-- Clear the chest, lift the sight and pull the stock into the shoulder.
 	-- The arc and its slope vanish at both endpoints, even on a reversed aim.
 	local arc = (4 * rig.aim * (1 - rig.aim)) ^ 2
-	local carry = WeaponMotion.carry(rig.gait, reach, rig.ready, rig.aim, rig.profile.weight)
+	local carry = WeaponMotion.carry(rig.gait, reach, priority, rig.aim, rig.profile.weight)
 	local pose = CFrame.new(-feel.BrushIn * knock, 0, feel.BrushBack * knock)
 		* CFrame.new(gait.x + carry.x, gait.y + carry.y, gait.z + carry.z)
 		* CFrame.Angles(math.rad(carry.pitch), math.rad(carry.yaw), math.rad(carry.roll))
@@ -799,6 +832,7 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 	end
 	-- The hand leaves the gun only when nothing else needs it.
 	local free = not aiming
+		and not guarding
 		and reloadEnd <= now
 		and equipEnd <= now
 		and rig.drawPhase >= tuning.readyPhase

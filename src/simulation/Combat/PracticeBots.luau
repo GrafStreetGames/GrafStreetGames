@@ -7,6 +7,7 @@ local Storage = game:GetService("ReplicatedStorage")
 local Combat = require(Storage.Shared.Config.Combat)
 local Health = require(script.Parent.Health)
 local Rig = require(script.Parent.PracticeRig)
+local SpecialHits = require(script.Parent.SpecialHits)
 
 local Motion = require(script.Parent.PracticeMotion)
 local Pose = require(script.Parent.PracticePose)
@@ -127,8 +128,15 @@ local function fire(bot: Bot, player: Player, aim: Vector3, sight: RaycastParams
 	Debris:AddItem(beam, 0.09)
 	local character = player.Character
 	if hit and character and hit.Instance:IsDescendantOf(character) then
-		Health.harm(player, DAMAGE, nil, -dir)
 		local root = character:FindFirstChild("HumanoidRootPart")
+		if
+			root
+			and root:IsA("BasePart")
+			and SpecialHits.parry(nil, root, -dir, hit.Position, time(), false)
+		then
+			return
+		end
+		Health.harm(player, DAMAGE, nil, -dir)
 		local humanoid = character:FindFirstChildOfClass("Humanoid")
 		if root and humanoid and root:GetAttribute("CombatHealth") == 0 then
 			humanoid:SetAttribute("PracticeDefeat", bot.model.Name)

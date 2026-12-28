@@ -6,6 +6,7 @@ local UserInputService = game:GetService("UserInputService")
 local Accuracy = require(ReplicatedStorage.Shared.Config.Accuracy)
 local Combat = require(ReplicatedStorage.Shared.Config.Combat)
 local Loadout = require(ReplicatedStorage.Shared.Config.Loadout)
+local katana = require(ReplicatedStorage.Shared.Config.Specials).Katana
 local SoloView = require(script.Parent.Parent.SoloView)
 local UiTheme = require(script.Parent.Parent.UiTheme)
 local Viewmodel = require(script.Parent.Viewmodel)
@@ -178,6 +179,10 @@ local function build(playerGui: PlayerGui, root: BasePart)
 	local dot = mark(pivot, "Dot", 3, 3, 0)
 	round(dot)
 	local arcs = hologram(pivot)
+	local guardTrack = mark(pivot, "ParryTrack", 24, 2, 0)
+	guardTrack.BackgroundColor3 = ink
+	guardTrack.Position = UDim2.fromOffset(0, 17)
+	local guardFill = box(guardTrack, "ParryFill", 24, 2, amber)
 	-- Slim blade cuts or an open launcher chevron. Leave the center clear for hit feedback.
 	local specials: { { side: number, cut: Frame, rail: Frame, tip: Frame } } = {}
 	for _, side in { -1, 1 } do
@@ -256,6 +261,11 @@ local function build(playerGui: PlayerGui, root: BasePart)
 		reserve = reserve,
 		bladeState = bladeState,
 		recovery = 0,
+		guardTrack = guardTrack,
+		guardFill = guardFill,
+		guard = false,
+		parry = 0,
+		cooldown = 0,
 		specials = specials,
 		ammoBar = ammoBar,
 		status = status,
@@ -380,12 +390,23 @@ local function updateStatus(ui: View, weapon: Weapon, now: number)
 	if blade then
 		local draw = ((weaponAttribute(root, "CombatEquipUntil") :: number?) or 0) - now
 		local swing = ((weaponAttribute(root, "CombatNextFire") :: number?) or 0) - now
-		ui.recovery = math.clamp(math.max(draw / weapon.equipTime, swing * weapon.rpm / 60), 0, 1)
-		ui.bladeState.Text = if draw > 0 then "DRAWING" elseif swing > 0 then "RECOVERING" else "READY"
-		ui.bladeState.TextColor3 = if ui.recovery > 0 then muted else mint
+		local window = ((weaponAttribute(root, "CombatParryUntil") :: number?) or 0) - now
+		local cooldown = ((weaponAttribute(root, "CombatParryReady") :: number?) or 0) - now
+		ui.guard = weaponAttribute(root, "CombatGuard") == true
+		ui.parry = if ui.guard then math.clamp(window / katana.parryWindow, 0, 1) else 0
+		ui.cooldown = math.clamp(cooldown / katana.parryCooldown, 0, 1)
+		ui.recovery = math.clamp(math.max(draw / weapon.equipTime, swing / katana.interval), 0, 1)
+		ui.bladeState.Text = if draw > 0
+			then "DRAWING"
+			elseif ui.parry > 0 then "PARRY"
+			elseif ui.guard then "GUARD"
+			elseif swing > 0 then "RECOVERING"
+			else "READY"
+		ui.bladeState.TextColor3 = if ui.parry > 0 then amber elseif ui.recovery > 0 then muted else mint
 		ui.ammoBar.Size = UDim2.fromScale(1 - ui.recovery, 1)
 		ui.ammoBar.BackgroundColor3 = mint
-		ui.status.Text = ""
+		ui.status.Text = if keyboard then "[RMB]  PARRY" elseif gamepad then "[LT]  PARRY" else ""
+		ui.status.TextColor3 = if ui.cooldown > 0 then muted else mint
 		return
 	end
 	local infinite = Loadout.InfiniteReserve and weapon.name ~= "RPG"
@@ -487,13 +508,22 @@ local function updateAim(ui: View, camera: Camera, weapon: Weapon, dt: number)
 	local target = if busy then 1 else 0.32 + 0.68 * aim
 	ui.reticleFade += (target - ui.reticleFade) * (1 - math.exp(-Combat.Viewmodel.aimSpeed * dt))
 	local visible = not preview and not busy
+	-- Gold drains during the window. Cyan refills until the next parry.
+	ui.guardTrack.Visible = blade and visible and (ui.parry > 0 or ui.cooldown > 0)
+	if ui.guardTrack.Visible then
+		ui.guardFill.BackgroundColor3 = if ui.parry > 0 then amber else mint
+		ui.guardFill.Size = UDim2.fromScale(if ui.parry > 0 then ui.parry else 1 - ui.cooldown, 1)
+	end
 	for _, arm in ui.specials do
 		arm.cut.Visible = blade and visible
 		arm.rail.Visible = launcher and visible
 		arm.tip.Visible = launcher and visible
 		if arm.cut.Visible then
-			arm.cut.Position = UDim2.fromOffset(arm.side * math.round(11 + 7 * ui.recovery), 0)
-			fadeMark(arm.cut, 0.12 + 0.55 * ui.recovery)
+			local gap = if ui.guard then 8 else math.round(11 + 7 * ui.recovery)
+			arm.cut.Position = UDim2.fromOffset(arm.side * gap, 0)
+			arm.cut.Rotation = if ui.guard then -arm.side * 72 else -52
+			arm.cut.BackgroundColor3 = if ui.parry > 0 then amber else mint
+			fadeMark(arm.cut, if ui.guard then 0 else 0.12 + 0.55 * ui.recovery)
 		elseif arm.rail.Visible then
 			arm.rail.Position = UDim2.fromOffset(arm.side * math.round(19 - 6 * aim + pulse), 0)
 		end

@@ -97,6 +97,7 @@ modules.Portal = function(root)
 	return root
 end
 modules.WeaponState = load("src/simulation/Combat/WeaponState.luau")
+local katana = load("src/shared/Config/Specials.luau").Katana
 
 -- The remote: every bad request leaves the player unchanged.
 load("src/server/Loadout.server.luau")
@@ -181,7 +182,7 @@ end
 local function simulate(now, slot, fire, reload)
 	local input =
 		{ fire = fire == true, reload = reload == true, ads = false, slot = slot or 0, nextWeapon = false }
-	return modules.WeaponState.step(humanoid, weapons, input, now, character, step(now))
+	return modules.WeaponState.step(humanoid, weapons, input, now, character, step(now), katana)
 end
 player:SetAttribute("LoadoutNextPrimary", nil)
 player:SetAttribute("LoadoutNextSpecial", nil)
