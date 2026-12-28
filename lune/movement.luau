@@ -1969,8 +1969,11 @@ do
 	local ledge = surface(1, true, false)
 	ledge.CFrame = roblox.CFrame.new(0, 5.3, 0)
 	surfaces = { ledge }
+	loadedNow()
+	assert(Traversal.ProbeParams({}), "the probe params, inside a step")
 	local root = { Position = zero }
 	local first = Traversal.Gaps(root, 3, V(-1, 0, 0), V(0, 0, -1), 1.4, 0, {
+		excluded = {},
 		AddToFilter = function() end,
 	})[1]
 	assert(
