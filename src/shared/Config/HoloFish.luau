@@ -51,9 +51,9 @@ for _, p in
 	{
 		inner[1],
 		inner[2],
-		{ -86, 106, -30, 8, 0.1 },
-		{ -94, 104, 2, 9, 0.45 }, -- over the west rim, the dive begins
-		{ -52, 92, -1, 10, 0.6 },
+		{ -86, 106, -30, 8, 0.35 },
+		{ -94, 104, 2, 9, 0.8 }, -- over the west rim, the dive begins
+		{ -52, 92, -1, 10, 0.95 },
 		{ 3.7, 82, 0.7, 10, 0.9 }, -- through the projector light
 		{ 33.8, 51, 2.3, 11, 1 }, -- under the loop shuttles
 		{ 59.5, 47.4, 20, 11.27, 1 },

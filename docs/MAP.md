@@ -35,8 +35,9 @@ It raised the Under part limit from 12,300 to 21,000 (about 8,000 more parts, 16
 
 Two voxel fish with long soft fins swim over the plaza, at the height of the tower fronts. They replace the twin-city hologram; the column's projector stays.
 
-- **Warm, almost solid** (`cinder` in the code, names are never shown): about 42 studs of body, 88 with the tail, on the outer ring (inside x and z of 112 studs), 64 s a lap, y 88 before the north and south fronts and 104 at east and west.
-- **Ice blue, see-through** (`rime`): about 37 studs, 81 with the tail, on the inner ring the other way round, y 105 to 109. They pass head to head every 32 s, in the north and then the south. About every 8.5 minutes it dives through the projector light and round the central column below, for about a minute; the iris flares as it passes.
+- **Warm** (`cinder` in the code, names are never shown): about 42 studs of body, 88 with the tail, on the outer ring (inside x and z of 112 studs), 64 s a lap, y 88 before the north and south fronts and 104 at east and west. A rounded head with a set-back lower jaw, a tall sail, a narrow tail root and a split tail fin.
+- **Ice blue** (`rime`): the same size (about 45 studs of body), a flatter, wider head and a tail splayed as an X, on the inner ring the same way round, y 103 to 109. The warm one is 12 s ahead, so that the two are usually in one view. About every 8.5 minutes the blue one dives through the projector light and round the central column below, for about a minute; the emitter flares as it passes.
+- Both are see-through, with a deep back, a pale belly and thin bright lines along their edges.
 - The client makes them (`src/client/HoloFish`, numbers in `src/shared/Config/HoloFish.luau`), so nothing of them is in the bake: Neon slabs for the bodies, one `Beam` per fin strand. No collision, touch, query or shadow: players and shots pass through.
 - `Workspace:GetServerTimeNow()` places them, the same for everyone, except that reduced motion shows no dive.
 - Below y 60, or within 45 studs of the camera, a fish turns into a faint outline, so that it hides nobody.
