@@ -82,7 +82,7 @@ block.Parent = Workspace
 room.Parent = Workspace
 for i, gun in { "Relay", "Zip", "Breaker", "Vesper", "Cadence", "Beacon", "Burst" } do
 	local row = roblox.CFrame.new(700 + (i - 1) * 50, 200, 60)
-	for _, target in Strongblock.range(`range{gun}`, row, gun == "Relay" or gun == "Burst") do
+	for _, target in Strongblock.range(`range{gun}`, row, true) do
 		target.Parent = Workspace
 	end
 end

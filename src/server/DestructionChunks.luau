@@ -31,6 +31,9 @@ export type Chunk = {
 	offset: CFrame, -- root to the structure space its item boxes are in
 	phase: "waiting" | "moving" | "resting",
 	storey: number,
+	-- A whole storey came down: its sections do not stay whole, and the crushed storey's break at once
+	collapse: boolean?,
+	crush: boolean?,
 	releaseAt: number,
 	breakUp: boolean, -- slippery and pushed apart when let go
 	centre: Vector3?, -- middle of the section it broke off with: it is pushed away from there
@@ -369,6 +372,9 @@ local function release(chunk: Chunk, breakUp: boolean)
 	weld(chunk)
 	lift(chunk)
 	chunk.start = chunk.root.CFrame
+	if chunk.crush and chunk.times == 0 and chunk.volume >= breaking.smallest then
+		chunk.impact, chunk.falling = breaking.speed, Vector3.zero
+	end
 	if breakUp then
 		chunk.slippery = true
 		physical(chunk, settings.breakupFriction, 100)
@@ -815,7 +821,8 @@ local function prepareStorey(
 	limit: number, -- chunks this storey may make
 	centre: Vector3,
 	radius: number, -- of the section
-	fallAt: (storey: number) -> number
+	fallAt: (storey: number) -> number,
+	down: number? -- the lowest storey that fell as a whole
 )
 	local list = table.clone(items)
 	solidify(budget, list, list)
@@ -897,6 +904,8 @@ local function prepareStorey(
 		local chunk = create(structure, budget, group, origin, storey, RubbleDamage.newFall(cause))
 		if chunk then
 			chunk.breakUp = true
+			chunk.collapse = down ~= nil
+			chunk.crush = storey == down
 			chunk.centre = centre
 			local out = (chunk.root.Position - centre) * Vector3.new(1, 0, 1)
 			chunk.outside = out.Magnitude > radius * breaking.outside
@@ -913,7 +922,8 @@ local function prepare(
 	storeys: { [Item]: number },
 	standing: { Item },
 	seed: number,
-	cause: Cause?
+	cause: Cause?,
+	down: number?
 )
 	local levels: { number }, carries: { boolean } = {}, {}
 	local total = 0
@@ -957,7 +967,8 @@ local function prepare(
 			share,
 			centre,
 			math.max(box.sx, box.sz) / 2,
-			fallAt
+			fallAt,
+			down
 		)
 	end
 end
@@ -972,10 +983,11 @@ function DestructionChunks.Prepare(
 	storeys: { [Item]: number },
 	standing: { Item },
 	seed: number,
-	cause: Cause?
+	cause: Cause?,
+	down: number?
 )
 	local thread = coroutine.create(function()
-		prepare(structure, budget, origin, items, storeys, standing, seed, cause)
+		prepare(structure, budget, origin, items, storeys, standing, seed, cause, down)
 	end)
 	table.insert(work, { structure = structure, thread = thread })
 end
@@ -1568,7 +1580,7 @@ local function watch(chunk: Chunk, delta: number, moving: { Instance }, deadline
 	if
 		verdict == "rest"
 		and chunk.times == 0
-		and fallen >= breaking.sunk
+		and (fallen >= breaking.sunk or chunk.collapse)
 		and chunk.volume >= breaking.smallest
 	then
 		-- Came down between others without one hard blow: it does not stay whole either.

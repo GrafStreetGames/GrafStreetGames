@@ -12,6 +12,7 @@ local cycles: { [string]: number } = tuning.cycles
 
 type Rig = {
 	root: BasePart,
+	rotation: CFrame,
 	joints: { [string]: AnimationConstraint },
 	previous: { [string]: CFrame },
 	trips: number,
@@ -46,6 +47,7 @@ local function bind(character: Model, root: BasePart, trips: number): Rig
 	end
 	return {
 		root = root,
+		rotation = root.CFrame.Rotation,
 		joints = joints,
 		previous = {},
 		trips = trips,
@@ -118,11 +120,15 @@ local function update(player: Player, dt: number, now: number)
 	})
 	-- Absolute poses avoid compounding offsets when the default animator is idle.
 	local alpha = if trips ~= rig.trips then 1 else 1 - math.exp(-tuning.response * dt)
+	local rotation = root.CFrame.Rotation
 	rig.trips = trips
 	for name, goal in target do
 		local joint = rig.joints[name]
 		if remote or (joint and joint.Parent and joint.IsKinematic) then
 			local previous = rig.previous[name]
+			if name == "Root" and previous then
+				previous = Pose.rebaseRoot(previous, rig.rotation, rotation)
+			end
 			local pose = if previous then previous:Lerp(goal, alpha) else goal
 			rig.previous[name] = pose
 			if not remote then
@@ -130,18 +136,22 @@ local function update(player: Player, dt: number, now: number)
 			end
 		end
 	end
+	rig.rotation = rotation
 end
 
 local Avatars = {}
 
-function Avatars.current(player: Player, root: BasePart, dt: number): { [string]: CFrame }?
+function Avatars.current(player: Player, root: BasePart, dt: number): ({ [string]: CFrame }?, CFrame?)
 	if player ~= Players.LocalPlayer then
 		local clock = Storage:FindFirstChild("CombatClock")
 		local stamp = clock and clock:GetAttribute("Time")
 		update(player, dt, if type(stamp) == "number" then stamp else time())
 	end
 	local rig = rigs[player]
-	return if rig and rig.root == root and rig.previous.Root then rig.previous else nil
+	if rig and rig.root == root and rig.previous.Root then
+		return rig.previous, rig.rotation
+	end
+	return nil, nil
 end
 
 function Avatars.start()
