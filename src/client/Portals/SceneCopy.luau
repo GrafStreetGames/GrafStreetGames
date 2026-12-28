@@ -4,13 +4,16 @@
 -- Every view needs its own copies: an instance has one parent.
 --
 -- A map can hold tens of thousands of parts, so a view only gets what can be made out from its exit: everything close,
--- and further away only what is large enough. The most noticeable parts come first, a few milliseconds' worth per frame.
+-- and further away what is large enough to see. The most noticeable parts come first, a few milliseconds' worth per frame.
 -- What walls hide from the exit is left out: that is most of a city, and drawing it would take the room and the time.
 -- Characters are always copied, whole, into every view.
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local PracticeView = require(script.Parent.Parent.PracticeView)
+local RemoteBody = require(script.Parent.Parent.RemoteBody)
 
+local PaintedFace = require(script.Parent.PaintedFace)
 local PortalLook = require(script.Parent.PortalLook)
 local PortalView = require(game:GetService("ReplicatedStorage").Shared.Config.PortalView)
 local Projection = require(script.Parent.Projection)
@@ -25,21 +28,25 @@ type Scenery = {
 	place: number, -- where it is in `scenery`
 	center: Vector3,
 	width: number, -- lit things count as wider, because they stand out at night
+	radius: number, -- of a ball around it
 	copies: { [number]: BasePart }, -- by view
 	moves: boolean, -- was seen in another place, so what hides it now says nothing
 	changed: RBXScriptConnection?, -- while there are copies
 }
+-- What can show through the opening from one place: anything between these planes, if it is large enough.
+type Cone = { eye: Vector3, normals: { Vector3 }, finest: number }
 type View = {
 	target: ViewportFrame,
 	exit: CFrame?,
 	entry: Vector3, -- where the view is looked at, for its light
 	isSeen: boolean, -- is on the screen now, so it goes first
-	distance: number, -- from the player to the opening
+	eye: Vector3, -- where the player looks from, carried over to the exit's side
+	finest: number, -- things further from the eye than this many of their widths are too small for the screen
+	size: Vector2, -- of the opening
 	copied: { Scenery }, -- everything with a copy in this view, and some that had one
-	fit: { distance: number, count: number, rounds: number }, -- what the last rounds over them were for
-	fitted: number, -- how far the round over them has come
-	sizes: { [number]: number }, -- in this round, how many there are of each smallness
-	smallest: number, -- things smaller than this stay out of the picture
+	cone: Cone?, -- which copies are in the picture
+	fitting: number, -- how many copies this has still to be done for
+	isFitted: boolean, -- all copies were done for a cone from near enough
 	hidden: Instance?, -- the exit portal itself: the eye looks out of it, so it is not in the picture
 	lamps: { ViewLighting.Lamp },
 	pool: { BasePart }, -- the light on the ground in front of the exit
@@ -68,12 +75,19 @@ type Data = {
 	find: { [BasePart]: Scenery },
 	lights: { [Light]: true },
 	checked: number, -- how far the round that catches slow changes has come
-	actors: { [Model]: { models: { Model }, pairs: { Pair }, connections: { RBXScriptConnection } } },
+	actors: {
+		[Model]: {
+			models: { Model },
+			pairs: { Pair },
+			connections: { RBXScriptConnection },
+			sample: ((Model) -> { [BasePart]: BasePart }?)?,
+			dispose: (() -> ())?,
+		},
+	},
 	staleActors: { [Model]: true },
 }
 export type SceneCopy = typeof(setmetatable({} :: Data, SceneCopy))
 
-local SIZE_STEPS = 8 -- how finely smallness is told apart
 local ACTOR_RADIUS = 8 -- reaches every part of a character from any other
 
 local MIRRORED: { [string]: true } = {
@@ -98,6 +112,9 @@ local KEPT_IN_ACTOR = {
 	"CharacterAppearance",
 	"Attachment",
 	"BaseWrap",
+	"SurfaceGui",
+	"GuiObject",
+	"UICorner",
 }
 
 -- A change to any of these on a character means copying it again.
@@ -155,12 +172,50 @@ end
 -- Keeps the copies looking like their source.
 local function mirror(pair: Pair): RBXScriptConnection
 	return pair.source.Changed:Connect(function(property)
-		if MIRRORED[property] then
+		if property ~= "CFrame" and MIRRORED[property] then
 			for _, copy in pair.copies do
 				(copy :: any)[property] = (pair.source :: any)[property]
 			end
 		end
 	end)
+end
+
+-- Layered garments retain their bind pose in a ViewportFrame. Use the
+-- animated body mesh as a fitted silhouette for those garments.
+local function fitClothes(model: Model)
+	local top, bottom, shoes = false, false, false
+	for _, item in model:GetChildren() do
+		if not item:IsA("Accessory") then
+			continue
+		end
+		local handle = item:FindFirstChild("Handle")
+		if not handle or not handle:IsA("BasePart") or not handle:FindFirstChildOfClass("WrapLayer") then
+			continue
+		end
+		local kind = item.AccessoryType.Name
+		if kind == "Jacket" or kind == "Sweater" or kind == "Shirt" or kind == "TShirt" then
+			top = true
+		elseif kind == "Pants" or kind == "Shorts" or kind == "DressSkirt" then
+			bottom = true
+		elseif kind == "LeftShoe" or kind == "RightShoe" then
+			shoes = true
+		else
+			continue
+		end
+		handle.LocalTransparencyModifier = 1
+	end
+	for _, part in model:GetChildren() do
+		if not part:IsA("BasePart") then
+			continue
+		end
+		if top and (part.Name:match("Torso$") or part.Name:match("Arm$")) then
+			part.Color = Color3.fromRGB(40, 48, 55)
+		elseif bottom and part.Name:match("Leg$") then
+			part.Color = Color3.fromRGB(30, 33, 39)
+		elseif shoes and part.Name:match("Foot$") then
+			part.Color = Color3.fromRGB(108, 115, 120)
+		end
+	end
 end
 
 local function cloneActor(actor: Model): Model?
@@ -185,8 +240,41 @@ local function remoteness(item: Scenery, exit: CFrame): number?
 	return if value < PortalView.Detail then value else nil
 end
 
+local function coneOf(view: View): Cone
+	local exit = view.exit :: CFrame
+	local eye = exit:PointToObjectSpace(view.eye)
+	-- Moving the eye moves what it sees through the opening by no more than that, so the margin covers it.
+	local x, y = view.size.X / 2 + PortalView.EyeMargin, view.size.Y / 2 + PortalView.EyeMargin
+	local depth = math.max(eye.Z, 0.1)
+	return {
+		eye = view.eye,
+		normals = {
+			exit:VectorToWorldSpace(Vector3.new(depth, 0, -x - eye.X).Unit),
+			exit:VectorToWorldSpace(Vector3.new(-depth, 0, eye.X - x).Unit),
+			exit:VectorToWorldSpace(Vector3.new(0, depth, -y - eye.Y).Unit),
+			exit:VectorToWorldSpace(Vector3.new(0, -depth, eye.Y - y).Unit),
+		},
+		finest = view.finest,
+	}
+end
+
+-- Whether an item belongs in the picture. Things that move always do.
+local function shows(item: Scenery, cone: Cone?): boolean
+	if not cone or item.moves or not item.source.Anchored then
+		return true
+	end
+	local offset = item.center - cone.eye
+	for _, normal in cone.normals do
+		if offset:Dot(normal) < -item.radius then
+			return false
+		end
+	end
+	return offset.Magnitude - item.radius < item.width * cone.finest
+end
+
 -- Whether any of an item is in sight from the opening: rays from its middle and corners to the item's. Glass hides
--- nothing. A miss now and then is caught by the slow round, from other points.
+-- nothing. Then from anywhere to anywhere, more often the larger it looks. A miss now and then is caught by the slow
+-- round.
 local eyes = {
 	Vector3.new(0, 0.5, -0.5),
 	Vector3.new(-2, 2.5, -0.5),
@@ -203,6 +291,8 @@ local SPOTS = {
 	{ eyes[1], Vector3.new(-0.45, -0.45, -0.45) },
 }
 local NEARLY = 0.6 -- things set into a wall count as in front of it
+local HALF = Vector3.one / 2
+local random = Random.new()
 local sightParams = RaycastParams.new()
 sightParams.FilterType = Enum.RaycastFilterType.Exclude
 local function isInSight(item: Scenery, exit: CFrame): boolean
@@ -211,16 +301,23 @@ local function isInSight(item: Scenery, exit: CFrame): boolean
 		return true
 	end
 	local at, size = source.CFrame, source.Size
-	for _, spot in SPOTS do
-		local eye = exit * spot[1]
-		local offset = at * (spot[2] * size) - eye
+	local function reaches(eye: Vector3, target: Vector3): boolean
+		local offset = target - eye
 		local hit = workspace:Raycast(eye, offset, sightParams)
-		if
-			not hit
+		return not hit
 			or hit.Instance == source
 			or hit.Distance > offset.Magnitude - NEARLY
 			or hit.Instance.Transparency > 0
-		then
+	end
+	for _, spot in SPOTS do
+		if reaches(exit * spot[1], at * (spot[2] * size)) then
+			return true
+		end
+	end
+	for _ = 1, PortalView.LargeLooks // (1 + (remoteness(item, exit) or 0)) do
+		local eye = Vector3.new(random:NextNumber(-2.5, 2.5), random:NextNumber(-3.5, 3.5), -0.5)
+		local spot = Vector3.new(random:NextNumber(), random:NextNumber(), random:NextNumber()) - HALF
+		if reaches(exit * eye, at * (spot * size * 0.96)) then
 			return true
 		end
 	end
@@ -254,12 +351,13 @@ function SceneCopy.new(targets: { ViewportFrame }): SceneCopy
 			exit = nil,
 			entry = Vector3.zero,
 			isSeen = false,
-			distance = 0,
+			eye = Vector3.zero,
+			finest = math.huge,
+			size = Vector2.zero,
 			copied = {},
-			fit = { distance = 0, count = 0, rounds = 0 },
-			fitted = 0,
-			sizes = {},
-			smallest = math.huge,
+			cone = nil,
+			fitting = 0,
+			isFitted = false,
 			hidden = nil,
 			lamps = {},
 			pool = {},
@@ -345,6 +443,9 @@ end
 function SceneCopy._forgetActor(self: SceneCopy, actor: Model)
 	local entry = self.actors[actor]
 	if entry then
+		if entry.dispose then
+			entry.dispose()
+		end
 		for _, model in entry.models do
 			model:Destroy()
 		end
@@ -359,6 +460,7 @@ end
 function SceneCopy._drop(self: SceneCopy, item: Scenery, index: number)
 	local copy = item.copies[index]
 	if copy then
+		PaintedFace.destroy(copy)
 		copy:Destroy()
 		item.copies[index] = nil
 		self.views[index].count -= 1
@@ -374,68 +476,45 @@ end
 function SceneCopy._belongs(_self: SceneCopy, item: Scenery, view: View): boolean
 	local source = item.source
 	return view.exit ~= nil
-		and source.Transparency < 1
+		-- An invisible part can carry a sign.
+		and (source.Transparency < 1 or source:FindFirstChildOfClass("SurfaceGui") ~= nil)
 		and source.Archivable
 		and not (view.hidden and source:IsDescendantOf(view.hidden))
 		and remoteness(item, view.exit) ~= nil
 end
 
-function SceneCopy._bake(_self: SceneCopy, source: BasePart, view: View): Color3
+function SceneCopy._bake(_self: SceneCopy, source: BasePart, view: View): (Color3, PaintedFace.Shade)
 	return ViewLighting.bake(source, view.lamps, (view.exit :: CFrame).Position, view.entry)
 end
 
--- How far away an item looks from where the player is, in its own widths.
-local function smallness(item: Scenery, view: View): number
-	local distance = (item.center - (view.exit :: CFrame).Position).Magnitude - item.width / 2
-	return (math.max(0, distance) + view.distance) / item.width
-end
-
--- Puts copies into the picture and takes them out, some of them each frame. Every copy in a picture costs time to draw,
--- so the smaller the opening is on the screen, the fewer it holds, the most noticeable ones.
+-- Puts copies into the picture and takes them out as the player moves. Every copy in a picture costs time to draw, on the
+-- screen or not, and from a few steps back an opening shows only a small part of what its exit looks out on.
 function SceneCopy._fit(self: SceneCopy, index: number)
 	local view = self.views[index]
 	local copied = view.copied
-	local fit = view.fit
-	if view.count ~= fit.count or math.abs(view.distance - fit.distance) > fit.distance * 0.05 then
-		fit.distance, fit.count, fit.rounds = view.distance, view.count, 0
-	elseif fit.rounds > 2 then
-		return -- one round finds the size, the next goes by it
+	local cone = view.cone
+	local moved = if cone then (view.eye - cone.eye).Magnitude / PortalView.EyeMargin else math.huge
+	local mustFinish = moved > 0.8 or not view.isFitted
+	if mustFinish or (view.fitting == 0 and (moved > 0.3 or view.finest ~= (cone :: Cone).finest)) then
+		cone = coneOf(view)
+		view.cone, view.fitting = cone, #copied
 	end
-	for _ = 1, math.min(#copied, PortalView.FittedPerFrame) do
-		view.fitted += 1
-		if view.fitted > #copied then
-			-- A round is over: see how small things can be for as many as the picture may hold.
-			local room = view.limit * math.min(1, PortalView.FullDistance / view.distance) ^ 2
-			view.smallest = math.huge
-			for step = 0, table.maxn(view.sizes) do
-				room -= view.sizes[step] or 0
-				if room < 0 then
-					view.smallest = step / SIZE_STEPS
-					break
-				end
-			end
-			view.sizes, view.fitted = {}, 1
-			fit.rounds += 1
-		end
-		local item = copied[view.fitted]
+	for _ = 1, if mustFinish then view.fitting else math.min(view.fitting, PortalView.FittedPerFrame) do
+		local at = view.fitting
+		local item = copied[at]
 		local copy = item.copies[index]
 		if copy then
-			local value = smallness(item, view)
-			local step = math.floor(value * SIZE_STEPS)
-			view.sizes[step] = (view.sizes[step] or 0) + 1
-			local parent = if value < view.smallest then view.target else nil
+			local parent = if shows(item, cone) then view.target else nil
 			if copy.Parent ~= parent then
 				copy.Parent = parent
 			end
 		else
-			copied[view.fitted] = copied[#copied]
+			copied[at] = copied[#copied]
 			copied[#copied] = nil
-			view.fitted -= 1
-			if #copied == 0 then
-				break
-			end
 		end
+		view.fitting -= 1
 	end
+	view.isFitted = true
 end
 
 function SceneCopy._put(self: SceneCopy, item: Scenery, index: number)
@@ -452,8 +531,19 @@ function SceneCopy._put(self: SceneCopy, item: Scenery, index: number)
 	strip(copy, KEPT_IN_PART)
 	copy.Anchored = true
 	copy.Reflectance = 0 -- a view has no scene to reflect, only a grey sky
-	copy.Color = self:_bake(source, view)
-	copy.Parent = if smallness(item, view) < view.smallest then view.target else nil
+	local color, shade = self:_bake(source, view)
+	copy.Color = color
+	for _, gui in source:GetChildren() do
+		if gui:IsA("SurfaceGui") and gui.Enabled then
+			local distance =
+				math.max(1, (item.center - (view.exit :: CFrame).Position).Magnitude - item.radius)
+			local painted = PaintedFace.new(source, gui, PortalView.PaintPixels / distance, shade)
+			if painted then
+				painted.Parent = copy
+			end
+		end
+	end
+	copy.Parent = if shows(item, view.cone) then view.target else nil
 	item.copies[index] = copy
 	table.insert(view.copied, item)
 	view.count += 1
@@ -472,7 +562,7 @@ function SceneCopy._put(self: SceneCopy, item: Scenery, index: number)
 					local at = self.views[other]
 					if property == "Color" or property == "Material" then
 						each.Material = source.Material
-						each.Color = self:_bake(source, at)
+						each.Color = (self:_bake(source, at))
 					else
 						(each :: any)[property] = (source :: any)[property]
 					end
@@ -550,16 +640,19 @@ function SceneCopy._choose(self: SceneCopy, index: number)
 		end
 	end
 	local queue: { Scenery } = {}
+	local first: { Scenery } = {} -- what shows through the opening now
+	local cone = coneOf(view)
 	local chosen: { [Scenery]: true } = {}
 	view.chosen = chosen
 	for bucket = PortalView.Detail, 0, -1 do
 		for _, item in buckets[bucket] or {} do
 			chosen[item] = true
 			if not item.copies[index] then
-				table.insert(queue, item)
+				table.insert(if shows(item, cone) then first else queue, item)
 			end
 		end
 	end
+	table.move(first, 1, #first, #queue + 1, queue)
 	view.enough = math.max(0, #queue - PortalView.ReadyChecks)
 	-- What is there already comes first: it gets the new light, or goes and makes room.
 	view.copied = {}
@@ -569,7 +662,7 @@ function SceneCopy._choose(self: SceneCopy, index: number)
 			table.insert(view.copied, item)
 		end
 	end
-	view.queue, view.added = queue, 0
+	view.queue, view.added, view.isFitted = queue, 0, false
 end
 
 -- Whether a view has enough to be shown: what is close and what is large. Small things keep arriving for a moment.
@@ -577,9 +670,19 @@ function SceneCopy.isReady(self: SceneCopy, index: number): boolean
 	return self.views[index].ready
 end
 
-function SceneCopy.setSeen(self: SceneCopy, index: number, isSeen: boolean, distance: number)
+-- Where a view is looked at from, every frame: `eye` is on the exit's side, `size` the opening's, and `pixels` how many
+-- a thing as wide as it is far away covers on the screen.
+function SceneCopy.setSeen(
+	self: SceneCopy,
+	index: number,
+	isSeen: boolean,
+	eye: Vector3,
+	size: Vector2,
+	pixels: number
+)
 	local view = self.views[index]
-	view.isSeen, view.distance = isSeen, distance
+	view.isSeen, view.eye, view.size = isSeen, eye, size
+	view.finest = pixels / PortalView.SmallestPixels
 end
 
 -- Does a few milliseconds of work per frame, so neither a new portal nor a loading map stalls the game.
@@ -618,6 +721,7 @@ function SceneCopy._build(self: SceneCopy, deltaTime: number)
 					place = #self.scenery + 1,
 					center = part.Position,
 					width = widthOf(part),
+					radius = part.Size.Magnitude / 2,
 					copies = {},
 					moves = false,
 					changed = nil,
@@ -654,10 +758,16 @@ function SceneCopy._build(self: SceneCopy, deltaTime: number)
 			local item = table.remove(view.queue) :: Scenery
 			if self.find[item.source] == item then
 				local copy = item.copies[index]
+				if not copy and view.count >= view.limit - PortalView.SpareCopies then
+					continue -- no room, so what hides it doesn't matter
+				end
 				if view.chosen[item] and view.exit and isInSight(item, view.exit) then
-					if copy then
-						copy.Color = self:_bake(item.source, view)
-					elseif view.count < view.limit - PortalView.SpareCopies then
+					if copy and copy:FindFirstChild("PaintedFace") then
+						self:_drop(item, index) -- its picture has the old light in it
+						self:_put(item, index)
+					elseif copy then
+						copy.Color = (self:_bake(item.source, view))
+					else
 						self:_put(item, index)
 					end
 				else
@@ -685,7 +795,7 @@ function SceneCopy._build(self: SceneCopy, deltaTime: number)
 	end
 	for _, index in order do
 		work(index, 0)
-		if self.views[index].isSeen then
+		if self.views[index].exit then
 			self:_fit(index)
 		end
 	end
@@ -702,6 +812,7 @@ function SceneCopy._build(self: SceneCopy, deltaTime: number)
 		local position = item.source.Position
 		item.moves = item.moves or not position:FuzzyEq(item.center, 0.1)
 		item.center, item.width = position, widthOf(item.source)
+		item.radius = item.source.Size.Magnitude / 2
 		for index, view in self.views do
 			if not self:_belongs(item, view) then
 				self:_drop(item, index)
@@ -734,6 +845,7 @@ function SceneCopy._copyActor(self: SceneCopy, actor: Model)
 		end
 		for partIndex, copy in archivableParts(model) do
 			copy.Anchored = true
+			copy.LocalTransparencyModifier = 0
 			pairs[partIndex].copies[index] = copy
 		end
 		strip(model, KEPT_IN_ACTOR)
@@ -742,6 +854,7 @@ function SceneCopy._copyActor(self: SceneCopy, actor: Model)
 			humanoid.EvaluateStateMachine = false
 			humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 		end
+		fitClothes(model)
 		model.Parent = target
 		models[index] = model
 	end
@@ -764,7 +877,22 @@ function SceneCopy._copyActor(self: SceneCopy, actor: Model)
 	for _, pair in pairs do
 		table.insert(connections, mirror(pair))
 	end
-	self.actors[actor] = { models = models, pairs = pairs, connections = connections }
+	local player = Players:GetPlayerFromCharacter(actor)
+	local entry = {
+		models = models,
+		pairs = pairs,
+		connections = connections,
+		sample = nil :: ((Model) -> { [BasePart]: BasePart }?)?,
+		dispose = nil :: (() -> ())?,
+	}
+	if player then
+		entry.sample, entry.dispose = RemoteBody.portalSource(player, actor)
+	elseif actor:GetAttribute("PracticeIndex") then
+		entry.sample = function()
+			return PracticeView.parts(actor)
+		end
+	end
+	self.actors[actor] = entry
 end
 
 -- Moves the copies of everything that moves, in one view. Call it for views that are showing, after placing the camera.
@@ -788,10 +916,12 @@ function SceneCopy.follow(self: SceneCopy, index: number)
 				or Projection.canSee(camera, copy.Position, ACTOR_RADIUS)
 			)
 		then
+			local animated = if actor.sample then actor.sample(actor.models[index]) else nil
 			for _, pair in actor.pairs do
 				local part = pair.copies[index]
-				if part and part.CFrame ~= pair.source.CFrame then
-					part.CFrame = pair.source.CFrame
+				local source = (animated and animated[pair.source]) or pair.source
+				if part and part.CFrame ~= source.CFrame then
+					part.CFrame = source.CFrame
 				end
 			end
 		end

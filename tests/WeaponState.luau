@@ -1,6 +1,7 @@
 --!strict
 -- Run from the worktree with luau tests/WeaponState.luau
 local WeaponState = require("../src/simulation/Combat/WeaponState")
+local blade = require("../src/shared/Config/Specials").Katana
 
 local function weapon(automatic: boolean, burst: number)
 	return {
@@ -37,10 +38,17 @@ local function fixture(loadout: { typeof(weapons[1]) }?, carry: WeaponState.Carr
 	function inventory:SetAttribute(key: string, value: any)
 		saved[key] = value
 	end
-	local input =
-		{ fire = false, reload = false, ads = false, slot = 0, slotMask = nil :: number?, nextWeapon = false }
+	local input = {
+		fire = false,
+		reload = false,
+		ads = false,
+		sprinting = false,
+		slot = 0,
+		slotMask = nil :: number?,
+		nextWeapon = false,
+	}
 	local function step(now: number)
-		return WeaponState.step(root, loadout or weapons, input, now, inventory, carry)
+		return WeaponState.step(root, loadout or weapons, input, now, inventory, carry, blade)
 	end
 	return attrs, input, step, saved
 end
@@ -264,7 +272,7 @@ do
 	local now = 0
 	local function step()
 		now += 1
-		return WeaponState.step(root, weapons, input, now, inventory, carry)
+		return WeaponState.step(root, weapons, input, now, inventory, carry, blade)
 	end
 	local function press(mask: number)
 		input.slotMask = mask
@@ -349,7 +357,7 @@ for special = 7, 8 do
 	step(4.1)
 	assert(a.CombatWeapon == special, "unselected special is not directly accessible")
 	input.slotMask = 0
-	input.ads = true
+	input.ads = special == 8
 	step(5)
 	assert(a.CombatADS == (special == 8), "only the launcher has sights")
 	input.fire = true
@@ -460,4 +468,123 @@ for special = 7, 8 do
 	end
 end
 
+-- One input edge accepts at most one buffered strike. Protect the .14s contact
+-- with a recovery, even after button mashing or a frame stall.
+local function draw()
+	local a, input, step, saved =
+		fixture(catalog, { slots = { 1, 6, 7 }, infiniteReserve = true, replacement = nil })
+	input.slot = 3
+	step(0)
+	input.slot = 0
+	return a, input, step, saved
+end
+assert(math.abs(blade.interval - 60 / catalog[7].rpm) < 1e-6, "animation and cadence must agree")
+do
+	local a, input, step = draw()
+	input.fire = true
+	assert(not step(0.20), "cannot strike during equip")
+	input.fire = false
+	assert(step(0.30) and a.CombatCombo == 1, "buffer near end of equip")
+	input.fire = true
+	assert(not step(0.31))
+	input.fire = false
+	assert(not step(0.40))
+	input.fire = true
+	assert(not step(0.61) and a.CombatShot == 1)
+	input.fire = false
+	assert(not step(0.62))
+	assert(step(0.74) and a.CombatCombo == 2)
+	input.fire = true
+	assert(step(1.19) and a.CombatCombo == 3)
+	assert(not step(1.7), "held attack cannot auto-chain")
+	input.fire = false
+	step(1.71)
+	input.fire = true
+	assert(step(1.72) and a.CombatCombo == 1, "fourth strike starts a new combo")
+	input.fire = false
+	step(1.73)
+	input.fire = true
+	assert(step(2.61) and a.CombatCombo == 1, "timeout resets chain")
+end
+do
+	local a, input, step = draw()
+	input.ads, input.fire = true, true
+	local fired, ads = step(1)
+	assert(not fired and not ads and not a.CombatADS and a.CombatGuard, "guard wins simultaneous press")
+	assert(a.CombatParryUntil == 1 + blade.parryWindow and a.CombatParryReady == 1 + blade.parryCooldown)
+	input.ads, input.fire = false, false
+	step(1.03)
+	assert(a.CombatGuard, "a short tap still parries for the full window")
+	input.fire = true
+	assert(not step(1.1))
+	input.fire = false
+	step(1.21)
+	assert(not a.CombatGuard and a.CombatShot == 0)
+	input.ads = true
+	assert(
+		not step(1.25) and a.CombatGuard and (a.CombatParryUntil or 0) <= 1.25,
+		"early re-press is cosmetic"
+	)
+	assert(not step(1.7) and (a.CombatParryUntil or 0) <= 1.7, "holding does not refresh")
+	input.ads = false
+	step(1.71)
+	input.ads = true
+	step(1.72)
+	assert(a.CombatParryUntil == 1.72 + blade.parryWindow, "a new press grants the next timed window")
+	input.slot = 1
+	step(1.74)
+	assert(not a.CombatGuard and (a.CombatParryUntil or 0) <= 1.74, "stowing cancels guard")
+	input.slot = 3
+	step(1.8)
+	input.ads = false
+	step(2.09)
+	input.ads = true
+	step(2.15)
+	assert(a.CombatGuard and (a.CombatParryUntil or 0) <= 2.15, "swapping cannot reset the parry lock")
+end
+do
+	local a, input, step = draw()
+	input.fire = true
+	assert(step(0.5) == true)
+	input.fire = false
+	input.ads = true
+	step(0.54)
+	assert(not a.CombatGuard and (a.CombatParryUntil or 0) <= 0.54, "cannot parry a committed cut")
+	input.ads = false
+	step(0.62)
+	input.fire = true
+	step(0.85)
+	input.fire = false
+	input.ads = true
+	step(0.9)
+	assert(not step(0.95) and a.CombatShot == 1, "guard cancels queued cut")
+	input.ads = false
+	assert(not step(1) and a.CombatShot == 1)
+end
+do
+	local a, input, step = fixture()
+	input.ads = true
+	step(0)
+	assert(a.CombatADS, "scope before entering sprint")
+	input.sprinting, input.fire = true, true
+	local fired, zoom = step(0.1)
+	assert(
+		fired and not zoom and not a.CombatADS,
+		"sprinting breaks aim and uses hip spread on the first shot"
+	)
+	input.fire, input.ads = false, false
+	step(0.2)
+	input.ads = true
+	step(0.3)
+	assert(not a.CombatADS, "cannot scope during a sprint")
+	input.sprinting = false
+	step(0.4)
+	assert(a.CombatADS, "held aim resumes when sprint ends")
+end
+do
+	local a, input, step = draw()
+	input.sprinting, input.ads = true, true
+	step(0.6)
+	assert(a.CombatGuard and not a.CombatADS and a.CombatParryUntil > 0.6, "sprint does not suppress parry")
+end
 print("WeaponState regression tests passed")

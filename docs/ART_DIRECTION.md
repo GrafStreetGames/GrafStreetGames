@@ -12,7 +12,7 @@ The one style guide for everything you can see: maps, models, props, weapons, ch
 
 ## Upper level: late afternoon
 
-One fixed sun for both levels, due west and 21 degrees high (`ClockTime` 16.6, `GeographicLatitude` 23.5), so it is side-on for both teams. It never moves. The numbers of both looks are in `src/shared/Config/CityLight.luau`; `default.project.json` holds the day one.
+One fixed sun for both levels, due west and 21 degrees high (`ClockTime` 16.6, `GeographicLatitude` 23.5), so it is side-on for both teams. It never moves. The numbers of both looks are in `src/shared/Config/CityLight.luau`; `old-city.project.json` holds the day one, and the project files of the curved city the same with a brighter fill.
 
 - Streets and near roofs mostly in cool dark shade, warm sun on edges and top faces, long shadows.
 - A pale gold sky near the sun, teal away from it; teal-blue haze that lifts the blacks far away and separates the towers in layers. It is an `Atmosphere`: `Decay` stays bluer than `Color`, and too much `Haze` with `Glare` burns out the view into the sun.

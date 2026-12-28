@@ -18,7 +18,7 @@ local Ripple = require("./Ripple")
 
 -- Only where the city is: other places built from this project have no plaza to swim over.
 local Current = require(ReplicatedStorage.Shared.Config.Maps.Current)
-if Current.Off.HoloFish or not Workspace:WaitForChild("City", 10) then
+if not Workspace:WaitForChild("City", 10) then
 	return
 end
 
@@ -364,7 +364,9 @@ local function pose(ahead: number)
 	local noses = {}
 	table.clear(spines)
 	for i, fish in fishes do
-		fish.path = if calm and fish.name == "rime" then calmPath else paths[fish.name]
+		fish.path = if (calm or not Current.FishDive) and fish.name == "rime"
+			then calmPath
+			else paths[fish.name]
 		local period = if fish.path == calmPath then Config.calmPath.period else fish.def.path.period
 		noses[i] = Path.distance(fish.path, (now + fish.def.lead) % period)
 		Body.spine(Config, fish.def, fish.path, noses[i], now, wave, fish.frames)

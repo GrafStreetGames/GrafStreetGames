@@ -33,7 +33,8 @@ local function load(name: string, required: { [string]: any }): any
 	return luau.load(fs.readFile(path), { debugName = path, environment = environment, injectGlobals = true })()
 end
 
-return function(parts: { Space.Part }): { Result }
+-- `calm`: Rime keeps to its ring and never dives (Current.FishDive is off), so one lap holds every pose.
+return function(parts: { Space.Part }, calm: boolean?): { Result }
 	local Path = load("Path", {})
 	local Body = load("Body", { ["./Path"] = Path })
 	local Fins = load("Fins", { ["./Path"] = Path, ["./Body"] = Body })
@@ -51,6 +52,10 @@ return function(parts: { Space.Part }): { Result }
 		rime = Config.fish.rime.path.period,
 		calm = Config.calmPath.period,
 	}
+	local cycle = CYCLE
+	if calm then
+		paths.rime, periods.rime, cycle = paths.calm, periods.calm, periods.calm
+	end
 
 	-- The ways: closed, and no jumps in place or direction.
 	local DT = 1 / 30
@@ -238,7 +243,7 @@ return function(parts: { Space.Part }): { Result }
 			end
 		end
 	end
-	for tick = 0, CYCLE / STEP - 1 do
+	for tick = 0, cycle / STEP - 1 do
 		t = tick * STEP
 		local sides = {}
 		for _, name in Config.order do
@@ -271,7 +276,7 @@ return function(parts: { Space.Part }): { Result }
 	table.insert(results, {
 		name = "fish clear of the map",
 		ok = nearest >= CLEAR,
-		detail = `{slabs.cinder} and {slabs.rime} slabs, {strands // (CYCLE / STEP)} strands, lowest high up at y {math.floor(
+		detail = `{slabs.cinder} and {slabs.rime} slabs, {strands // (cycle / STEP)} strands, lowest high up at y {math.floor(
 			lowTips
 		)}, nearest {if nearest == math.huge
 			then "nothing"
