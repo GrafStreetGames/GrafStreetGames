@@ -7,7 +7,9 @@ export type Profile = {
 	gravity: number,
 }
 
+local rocket = require(game:GetService("ReplicatedStorage").Shared.Config.Specials).RPG
 local profiles: { [string]: Profile } = {
+	RPG = { speed = rocket.speed, gravity = rocket.gravity },
 	Relay = { speed = 850, gravity = 54 },
 	Zip = { speed = 660, gravity = 58 },
 	Breaker = { speed = 550, gravity = 72 },

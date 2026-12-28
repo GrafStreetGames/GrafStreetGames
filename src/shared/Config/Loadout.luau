@@ -2,7 +2,7 @@
 
 -- What a player carries into a fight. Every choice here is a working assumption
 -- until the team confirms it: see docs/GAME_DESIGN.md.
-export type Slot = "Primary" | "Sidearm" | "Gadget"
+export type Slot = "Primary" | "Sidearm" | "Special" | "Gadget"
 export type Text = { tags: { string }, line: string }
 
 return {
@@ -10,19 +10,18 @@ return {
 	Slots = {
 		Primary = { "Relay", "Zip", "Breaker", "Vesper", "Cadence" },
 		Sidearm = { "Beacon" },
+		Special = { "Katana", "RPG" },
 		Gadget = { "Burst", "Barrier" },
 	} :: { [string]: { string } },
 	-- The beginner kit: a new player spawns with it at once, with no forced menu.
-	Default = { Primary = "Relay", Sidearm = "Beacon", Gadget = "Burst" } :: { [string]: string },
+	Default = { Primary = "Relay", Sidearm = "Beacon", Special = "Katana", Gadget = "Burst" } :: { [string]: string },
 
-	-- True carries all six guns and ignores the two weapon slots. For testing.
+	-- True carries every weapon and ignores the three weapon slots. For testing.
 	AllWeapons = false,
-	-- Two guns and no pickups would run dry, so reserve ammo never runs out.
+	-- Standard guns have unlimited reserve ammo.
 	InfiniteReserve = true,
-	-- A new kit applies at the next spawn. It also applies at once this close to
-	-- the spawn until the player shoots, uses a gadget or is hurt. The clock only
-	-- starts once they have moved `still` studs.
-	FreeSwap = { seconds = 15, distance = 40, still = 6 },
+	-- A living player may change the whole kit at most once per interval.
+	SwapCooldown = 5,
 	Requests = { perSecond = 4 },
 
 	Gadgets = {
@@ -68,6 +67,14 @@ return {
 		Cadence = {
 			tags = { "MID RANGE", "BURST" },
 			line = "Three rounds per trigger pull, accurate when aimed.",
+		},
+		Katana = {
+			tags = { "MELEE", "CLOSE" },
+			line = "Time each swing as you close the gap. Walls block the blade.",
+		},
+		RPG = {
+			tags = { "ROCKET", "BLAST" },
+			line = "Lead moving targets. Rockets drop in flight and break cover on impact.",
 		},
 		Beacon = {
 			tags = { "SIDEARM", "QUICK DRAW" },

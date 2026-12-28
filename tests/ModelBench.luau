@@ -27,7 +27,8 @@ local function loadModel(name)
 	return r.deserializeModel(fs.readFile("assets/weapons/" .. name .. ".rbxm"))[1]
 end
 
-for _, name in { "Relay", "Zip", "Breaker", "Vesper", "Cadence", "Beacon" } do
+-- The Katana has no optic. Its static geometry and pins are covered in WeaponArt.
+for _, name in { "Relay", "Zip", "Breaker", "Vesper", "Cadence", "Beacon", "RPG" } do
 	local model = loadModel(name)
 	local sight = model.Grip.Sight.CFrame.Position
 	local chunks = { model.Surface.Value }

@@ -19,6 +19,23 @@ local poses: { [string]: Arm } = {
 		inspectWrist = 0,
 		behind = 0.4,
 	},
+	-- Leave room for the second wrist on the same hilt. The front elbow
+	-- stays wide instead of folding the right sleeve across the pommel.
+	Katana = {
+		elbow = Vector3.new(1.4, -1.54, -0.24),
+		inspectElbow = Vector3.new(1.52, -1.65, -0.52),
+		wrist = 0.1,
+		inspectWrist = 0.12,
+		behind = 0.26,
+	},
+	-- Keep the firing elbow clear of the launcher tube, including on roll.
+	RPG = {
+		elbow = Vector3.new(1.48, -1.56, -0.23),
+		inspectElbow = Vector3.new(1.26, -1.85, -0.62),
+		wrist = 0.06,
+		inspectWrist = 0.1,
+		behind = 0.36,
+	},
 	-- Its magazine stands behind the hand. The sleeve leaves sideways in the
 	-- carry and straight down in front of the magazine while inspecting.
 	Cadence = {

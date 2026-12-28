@@ -16,8 +16,10 @@ for _, weapon in Combat.Weapons do
 end
 local Arms = require(script.Parent.Arms)
 local GadgetGesture = require(script.Parent.GadgetGesture)
+local KatanaPose = require(script.Parent.KatanaPose)
 local Lean = require(ReplicatedStorage.Simulation.Combat.Lean)
 local Motion = require(script.Parent.Motion)
+local RPGPose = require(script.Parent.RPGPose)
 local tracks = script.Parent.Flair
 local sample = require(tracks.Sample)
 type Track = { { number } }
@@ -28,6 +30,8 @@ local profiles: { [string]: { draw: Track, reload: Track, magazine: Track } } = 
 	Vesper = require(tracks.Vesper),
 	Cadence = require(tracks.Cadence),
 	Beacon = require(tracks.Beacon),
+	Katana = require(tracks.Katana),
+	RPG = require(tracks.RPG),
 }
 local Recoil = require(script.Parent.Recoil)
 local WeaponFocus = require(script.Parent.WeaponFocus)
@@ -58,6 +62,9 @@ type Rig = {
 	yawLag: number,
 	yawRate: number,
 	ready: number,
+	swingInterval: number,
+	swingStart: CFrame?,
+	lastPose: CFrame?,
 	inspection: number,
 	inspectRate: number,
 	muzzle: Attachment,
@@ -191,7 +198,7 @@ local function equip(camera: Camera, root: BasePart, weapon: Weapon): Rig?
 		then OpticalDisplay.mount(model, sight, camera.FieldOfView, weapon.zoom)
 		else nil
 	-- A faint pane fills each open sight. Vesper has its own glass.
-	if weapon.name ~= "Vesper" then
+	if weapon.name ~= "Vesper" and weapon.name ~= "Katana" then
 		local pane = Instance.new("Part")
 		pane.Name = "SightPane"
 		pane.Size = if weapon.name == "Beacon"
@@ -267,6 +274,9 @@ local function equip(camera: Camera, root: BasePart, weapon: Weapon): Rig?
 		yawLag = 0,
 		yawRate = 0,
 		ready = 0,
+		swingInterval = math.huge,
+		swingStart = nil,
+		lastPose = nil,
 		inspection = 0,
 		inspectRate = 0,
 		camera = camera,
@@ -278,7 +288,7 @@ local function equip(camera: Camera, root: BasePart, weapon: Weapon): Rig?
 		action = action,
 		cells = cells,
 		charge = -1,
-		lamp = cells[1].Color,
+		lamp = if cells[1] then cells[1].Color else Color3.new(),
 		pump = pump,
 		baseFov = camera.FieldOfView,
 		lastFov = camera.FieldOfView,
@@ -465,6 +475,12 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 		end
 	end
 	local ads = weaponAttribute(root, "CombatShotADS") == true
+	if weapon.name == "Katana" and shot > rig.recoil.shot then
+		rig.swingInterval = now - rig.recoil.firedAt
+		-- When cancelling inspection or a sprint, start at the visible pose.
+		-- Buffered chains instead inherit their predecessor's angular velocity.
+		rig.swingStart = if rig.swingInterval >= KatanaPose.duration then rig.lastPose else nil
+	end
 	local climb, stock, travelBack = Recoil.step(rig.recoil, rig.profile, shot, weapon.kick, ads, now, dt)
 	local age = now - rig.recoil.firedAt
 	-- Apply before CombatLook samples the camera. Subsequent rounds follow
@@ -485,8 +501,13 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 
 	-- Pose directly from replicated deadlines so cancellation and rollback undo the animation.
 	local reload = 1 - math.clamp((reloadEnd - now) / weapon.reloadTime, 0, 1)
-	local present, magOffset, reach, rack =
-		Motion.reload(reload, weapon.name == "Beacon", weapon.name == "Cadence", ammo == 0)
+	local present, magOffset, reach, rack, hideRocket = CFrame.identity, CFrame.identity, 0, 0, false
+	if weapon.name == "RPG" then
+		present, magOffset, reach, rack, hideRocket = RPGPose.reload(reload, ammo > 0, rig.arms.mag)
+	elseif weapon.name ~= "Katana" then
+		present, magOffset, reach, rack =
+			Motion.reload(reload, weapon.name == "Beacon", weapon.name == "Cadence", ammo == 0)
+	end
 	-- The recovery beat can outlast the server equip lock. Let input blend
 	-- it away, and use the true firing pose immediately on a confirmed shot.
 	local keys = profiles[weapon.name]
@@ -502,7 +523,7 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 	local draw = if rig.drawPhase < 1
 		then sample(keys.draw, rig.drawPhase):Lerp(CFrame.identity, rig.aim)
 		else CFrame.identity
-	if reload > 0 and reload < 1 then
+	if weapon.name ~= "RPG" and reload > 0 and reload < 1 then
 		present *= sample(keys.reload, reload)
 		if reload > 0.333 and reload < 0.635 then
 			-- Rotate the freed magazine around the glove instead of the weapon origin.
@@ -530,7 +551,7 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 		and swap == 1
 		and rig.drawPhase == 1
 		and reloadEnd <= now
-		and age > 0.25
+		and age > (if weapon.name == "Katana" then KatanaPose.duration else 0.25)
 		and not UserInputService:GetFocusedTextBox()
 		and UserInputService:IsKeyDown(Enum.KeyCode.Y)
 	rig.inspection, rig.inspectRate = Motion.follow(
@@ -545,7 +566,9 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 	end
 	local showcase = CFrame.new(if weapon.name == "Beacon" then 0.29 else 0.64, -0.76, -1.85)
 		* CFrame.Angles(0.16, 1.04, -0.18)
-	restPose = restPose:Lerp(showcase, rig.inspection)
+	restPose = if weapon.name == "Katana"
+		then KatanaPose.pose(age, shot, rig.inspection, rig.swingInterval)
+		else restPose:Lerp(showcase, rig.inspection)
 	local normal = root:GetAttribute("MoveRunNormal")
 	local side = if typeof(normal) == "Vector3" then normal:Dot(view.RightVector) else 0
 	local velocity = root.AssemblyLinearVelocity
@@ -602,6 +625,12 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 		local correction = rotation:VectorToObjectSpace(sight) - sight
 		pivot *= CFrame.new(correction * rig.aim ^ 2)
 	end
+	if weapon.name == "Katana" then
+		if rig.swingStart and age < 0.085 then
+			pivot = (view * rig.swingStart):Lerp(pivot, ease(0, 0.085, age))
+		end
+		rig.lastPose = view:ToObjectSpace(pivot)
+	end
 	rig.model:PivotTo(pivot)
 	-- From the hip the scope is a dark lens; it clears as the eye comes up to it.
 	local glass = rig.model:FindFirstChild("ProjectionGlass")
@@ -621,6 +650,9 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 	local mag = pivot * magOffset
 	for part, rest in rig.magazine do
 		part.CFrame = mag * rest
+		if weapon.name == "RPG" then
+			part.LocalTransparencyModifier = if hideRocket then 1 else 0
+		end
 	end
 	local latch = ease(0.31, 0.49, rig.drawPhase) - ease(0.52, 0.66, rig.drawPhase)
 	local cycleTime = math.min(0.11, 60 / weapon.rpm)
@@ -653,7 +685,7 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 		and reloadEnd <= now
 		and equipEnd <= now
 		and rig.drawPhase >= tuning.readyPhase
-		and age > feel.HandShotHold
+		and age > (if weapon.name == "Katana" then KatanaPose.duration else feel.HandShotHold)
 		and reach <= 0
 	local wants = false
 	if free and mode == "WallRun" and side > 0.5 and typeof(normal) == "Vector3" then

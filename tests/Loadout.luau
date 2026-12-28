@@ -26,6 +26,12 @@ function remote:Connect(callback)
 end
 local removing: any = { Connect = function() end }
 local clock = 0
+local serverNow = 200
+local added = {}
+function added:Connect(callback)
+	self.fire = callback
+end
+local server = true
 
 local modules: { [string]: any } = {}
 local function load(path: string): any
@@ -35,10 +41,21 @@ local function load(path: string): any
 		ReplicatedStorage = { Shared = shared },
 		RunService = {
 			IsServer = function()
-				return true
+				return server
 			end,
 		},
-		Players = { PlayerRemoving = removing },
+		Players = {
+			PlayerAdded = added,
+			PlayerRemoving = removing,
+			GetPlayers = function()
+				return {}
+			end,
+		},
+		Workspace = {
+			GetServerTimeNow = function()
+				return serverNow
+			end,
+		},
 	}
 	local environment = {
 		Vector2 = roblox.Vector2,
@@ -70,7 +87,7 @@ local function load(path: string): any
 end
 
 local weapons = {}
-for index, name in { "Relay", "Zip", "Breaker", "Vesper", "Cadence", "Beacon" } do
+for index, name in { "Relay", "Zip", "Breaker", "Vesper", "Cadence", "Beacon", "Katana", "RPG" } do
 	weapons[index] = load(`src/shared/Config/Weapons/{name}.luau`)
 end
 modules.Combat = { Weapons = weapons }
@@ -83,123 +100,229 @@ modules.WeaponState = load("src/simulation/Combat/WeaponState.luau")
 
 -- The remote: every bad request leaves the player unchanged.
 load("src/server/Loadout.server.luau")
-local player = instance()
+local respawn = {}
+function respawn:Connect(callback)
+	self.fire = callback
+end
+local player = instance({ CharacterAdded = respawn })
+added.fire(player)
 local function send(...)
 	clock += 2
 	remote.send(player, ...)
 end
-send("Zip", "Beacon", "Burst")
-assert(player.values.LoadoutNextPrimary == "Zip", "a good request is taken")
+send("Zip", "Beacon", "RPG", "Barrier")
+local function validChoice()
+	return player.values.LoadoutNextPrimary == "Zip"
+		and player.values.LoadoutNextSidearm == "Beacon"
+		and player.values.LoadoutNextSpecial == "RPG"
+		and player.values.LoadoutNextGadget == "Barrier"
+end
+assert(validChoice(), "a good request is taken")
 local bad: { { any } } = {
 	{},
 	{ "Relay" },
 	{ "Relay", "Beacon" },
-	{ "Relay", "Beacon", "Burst", "" },
-	{ 1, "Beacon", "Burst" },
-	{ "Relay", true, "" },
-	{ { "Relay" }, "Beacon", "Burst" },
-	{ "Beacon", "Beacon", "Burst" },
-	{ "Relay", "Zip", "" },
-	{ "Rocket", "Beacon", "Burst" },
-	{ "relay", "Beacon", "Burst" },
-	{ string.rep("R", 100000), "Beacon", "Burst" },
-	{ "Relay", "Beacon", "Rocket" },
-	{ "Relay", "Beacon", "" },
+	{ "Relay", "Beacon", "Burst" },
+	{ "Relay", "Beacon", "Katana", "Burst", "" },
+	{ 1, "Beacon", "Katana", "Burst" },
+	{ "Relay", true, "Katana", "Burst" },
+	{ { "Relay" }, "Beacon", "Katana", "Burst" },
+	{ "Beacon", "Beacon", "Katana", "Burst" },
+	{ "Relay", "Zip", "Katana", "Burst" },
+	{ "Rocket", "Beacon", "Katana", "Burst" },
+	{ "relay", "Beacon", "Katana", "Burst" },
+	{ string.rep("R", 100000), "Beacon", "Katana", "Burst" },
+	{ "Relay", "Beacon", "Katana", "Rocket" },
+	{ "Relay", "Beacon", "Katana", "" },
+	{ "Relay", "Beacon", "Burst", "RPG" },
+	{ "RPG", "Beacon", "Katana", "Burst" },
+	{ "Relay", "Katana", "RPG", "Burst" },
+	{ "Relay", "Beacon", "Relay", "Burst" },
+	{ "Relay", "Beacon", "rpg", "Burst" },
+	{ "Relay", "Beacon", { "RPG" }, "Burst" },
+	{ "Relay", "Beacon", 8, "Burst" },
+	{ "Relay", "Beacon", "", "Burst" },
 }
 for index, request in bad do
 	send(table.unpack(request))
-	assert(player.values.LoadoutNextPrimary == "Zip", `bad request {index} changed something`)
+	assert(validChoice(), `bad request {index} changed something`)
 end
 clock += 2
 for call = 1, 100 do
-	remote.send(player, if call <= 4 then "Vesper" else "Cadence", "Beacon", "Burst")
+	remote.send(player, if call <= 4 then "Vesper" else "Cadence", "Beacon", "Katana", "Burst")
 end
 assert(player.values.LoadoutNextPrimary == "Vesper", "only four calls a second count")
 clock += 2
 for _ = 1, 4 do
 	remote.send(player, 1)
 end
-remote.send(player, "Relay", "Beacon", "Burst")
+remote.send(player, "Relay", "Beacon", "RPG", "Burst")
 assert(player.values.LoadoutNextPrimary == "Vesper", "malformed calls count toward the rate")
 
--- The simulation side: spawn, free swap, latch, next life.
+-- Exercise the real request, three-slot inventory and weapon state in sequence.
 local Loadout = load("src/simulation/Combat/Loadout.luau")
 local function spawn()
 	local character, humanoid = instance(), instance()
 	local root = instance()
 	root.Position = roblox.Vector3.new(0, 5, 0)
+	humanoid.Health = 100
+	character.HumanoidRootPart = root
+	function character:FindFirstChildOfClass(class)
+		return if class == "Humanoid" then humanoid else nil
+	end
+	player.Character = character
+	respawn.fire()
 	return character, humanoid, root
 end
 local character, humanoid, root = spawn()
 local function step(now: number)
 	return Loadout.step(player, character, humanoid, root, now)
 end
-player:SetAttribute("LoadoutNextPrimary", nil)
-local carry = step(0)
-assert(carry.slots[1] == 1 and carry.slots[2] == 6 and carry.infiniteReserve, "beginner kit")
-assert(humanoid.values.CombatWeapon == 1 and humanoid.values.CombatEquipUntil == 0)
-
-player:SetAttribute("LoadoutNextPrimary", "Zip")
-character:SetAttribute("CombatAmmo6", 3)
-carry = step(5)
-assert(carry.slots[1] == 2 and humanoid.values.CombatWeapon == 2, "swap at 5 s applies")
-assert(character.values.CombatAmmo6 == nil and humanoid.values.CombatEquipUntil > 5, "fresh, with a draw")
-
-humanoid:SetAttribute("CombatAmmo", 7)
-step(6)
-assert(humanoid.values.CombatAmmo == 7, "the same choice again never refills")
-
-humanoid:SetAttribute("CombatShot", 1)
-player:SetAttribute("LoadoutNextPrimary", "Vesper")
-carry = step(7)
-assert(carry.slots[1] == 2 and humanoid.values.CombatAmmo == 7, "after a shot it waits")
-
-for label, spoil in
-	{
-		distance = function()
-			root.Position = roblox.Vector3.new(41, 5, 0)
-		end,
-		time = function()
-			root.Position = roblox.Vector3.new(8, 5, 0)
-			step(101)
-		end,
-		gadget = function()
-			character:SetAttribute("GadgetUses", 1)
-		end,
-		damage = function()
-			humanoid:SetAttribute("CombatHurtCount", 1)
-		end,
-		portal = function()
-			root:SetAttribute("PortalTrips", 1)
-		end,
-	}
-do
-	character, humanoid, root = spawn()
-	player:SetAttribute("LoadoutNextPrimary", "Relay")
-	step(100)
-	spoil()
-	player:SetAttribute("LoadoutNextPrimary", "Zip")
-	carry = step(if label == "time" then 120 else 101)
-	assert(carry.slots[1] == 1 and character.values.LoadoutLocked == true, label)
-	root.Position = roblox.Vector3.new(0, 5, 0)
-	assert(step(102).slots[1] == 1, `{label}: the latch stays shut`)
+local function simulate(now, slot, fire, reload)
+	local input =
+		{ fire = fire == true, reload = reload == true, ads = false, slot = slot or 0, nextWeapon = false }
+	return modules.WeaponState.step(humanoid, weapons, input, now, character, step(now))
 end
+player:SetAttribute("LoadoutNextPrimary", nil)
+player:SetAttribute("LoadoutNextSpecial", nil)
+local carry = step(0)
+assert(
+	carry.slots[1] == 1 and carry.slots[2] == 6 and carry.slots[3] == 7 and carry.infiniteReserve,
+	"beginner kit"
+)
+assert(humanoid.values.CombatWeapon == 1)
+server = false
+character:SetAttribute("LoadoutSpecial", nil)
+assert(step(1) == nil, "client waits for the whole inventory")
+character:SetAttribute("LoadoutSpecial", 7)
+assert(step(1).slots[3] == 7, "client accepts the replicated special")
+server = true
 
+send("Relay", "Beacon", "Katana", "Burst")
+send("Relay", "Beacon", "fake", "Burst")
+assert(player.values.LoadoutReadyAt == nil, "no-ops and invalid kits cannot consume the first swap")
+assert(simulate(1, 0, true), "can fire primary")
+simulate(1.1, 0, false, true)
+local reloadEnd = humanoid.values.CombatReloadUntil
+assert(reloadEnd > 1.1)
+root.Position = roblox.Vector3.new(150, 5, 0)
+root:SetAttribute("PortalTrips", 1)
+humanoid:SetAttribute("CombatHurtCount", 1)
+character:SetAttribute("GadgetUses", 1)
+character:SetAttribute("GadgetReadyAt", 19)
+send("Relay", "Beacon", "RPG", "Barrier")
+simulate(1.2)
+assert(
+	character.values.LoadoutSpecial == 8 and character.values.LoadoutGadget == "Barrier",
+	"mid-life kit applies immediately"
+)
+assert(character.values.GadgetUses == 1 and character.values.GadgetReadyAt == 19, "gadget cooldown survives")
+assert(
+	humanoid.values.CombatReloadUntil == reloadEnd and humanoid.values.CombatAmmo == weapons[1].magazine - 1,
+	"unaffected primary keeps its reload"
+)
+assert(player.values.LoadoutReadyAt == 205, "five second server deadline")
+serverNow = 204.99
+send("Zip", "Beacon", "Katana", "Burst")
+assert(
+	step(2).slots[1] == 1
+		and player.values.LoadoutNextSpecial == "RPG"
+		and player.values.LoadoutNextGadget == "Barrier",
+	"reject the entire kit during cooldown"
+)
+serverNow = 205
+assert(step(3).slots[3] == 8, "rejected selection does not queue")
+send("Relay", "Beacon", "RPG", "Barrier")
+assert(player.values.LoadoutReadyAt == 205, "a duplicate never extends cooldown")
+simulate(3, 3)
+assert(humanoid.values.CombatWeapon == 8, "draw rocket")
+assert(simulate(4, 0, true), "fire rocket")
+local shot = humanoid.values.CombatShot
+local nextFire = humanoid.values.CombatNextFire
+send("Zip", "Beacon", "Katana", "Burst")
+simulate(4.1)
+assert(
+	humanoid.values.CombatWeapon == 7 and humanoid.values.CombatEquipUntil > 4.1,
+	"selects replacement in held slot"
+)
+assert(
+	character.values.CombatAmmo8 == 0
+		and character.values.CombatReserve8 == 3
+		and character.values.CombatReady8 == nextFire,
+	"rocket state preserved in inventory"
+)
+assert(
+	humanoid.values.CombatShot == shot and humanoid.values.CombatReloadUntil == 0,
+	"switch cancels unfinished reload but preserves shot ID"
+)
+assert(simulate(5, 0, true), "can attack with replacement Katana")
+serverNow = 210
+send("Zip", "Beacon", "RPG", "Barrier")
+simulate(9.1)
+assert(
+	humanoid.values.CombatWeapon == 8
+		and humanoid.values.CombatAmmo == 0
+		and humanoid.values.CombatReserve == 3,
+	"swapping back cannot refill rockets"
+)
+simulate(10)
+simulate(13)
+assert(
+	humanoid.values.CombatAmmo == 1 and humanoid.values.CombatReserve == 2,
+	"normal reload consumes one reserve"
+)
+simulate(13.1, 1)
+assert(simulate(14, 0, true), "fire Zip")
+local zipAmmo = humanoid.values.CombatAmmo
+serverNow = 215
+send("Vesper", "Beacon", "RPG", "Barrier")
+simulate(14.1)
+assert(
+	humanoid.values.CombatWeapon == 4 and character.values.CombatAmmo2 == zipAmmo,
+	"active primary replaced and ammo saved"
+)
+serverNow = 220
+send("Zip", "Beacon", "RPG", "Barrier")
+simulate(19.1)
+assert(humanoid.values.CombatAmmo == zipAmmo, "no primary ammo reset")
+assert(
+	character.values.CombatReserve8 == 3 and character.values.CombatRocketAt == nil,
+	"one rocket regenerated after 15 seconds while unequipped"
+)
+send("Cadence", "Beacon", "Katana", "Burst")
 character, humanoid, root = spawn()
-player:SetAttribute("LoadoutNextPrimary", "Relay")
-step(300)
-player:SetAttribute("LoadoutNextPrimary", "Zip")
-player:SetAttribute("LoadoutNextGadget", "Barrier")
-assert(step(400).slots[1] == 2, "a late starter still gets the free swap")
-assert(character.values.LoadoutGadget == "Barrier", "the gadget swaps too")
-
+assert(
+	step(20).slots[1] == 2 and character.values.LoadoutSpecial == 8,
+	"rejected request cannot carry to respawn"
+)
+assert(player.values.LoadoutReadyAt == nil, "a new life starts ready")
+send("Vesper", "Beacon", "Katana", "Burst")
+assert(step(20).slots[1] == 4 and player.values.LoadoutReadyAt == 225, "first swap available on respawn")
+humanoid.Health = 0
+send("Breaker", "Beacon", "RPG", "Barrier")
+assert(
+	player.values.LoadoutNextPrimary == "Breaker" and player.values.LoadoutReadyAt == 225,
+	"dead player can choose a kit during cooldown"
+)
 character, humanoid, root = spawn()
-assert(step(200).slots[1] == 2, "the next life takes the choice")
+assert(
+	step(21).slots[1] == 3 and character.values.LoadoutSpecial == 8 and player.values.LoadoutReadyAt == nil,
+	"death selection reaches next life"
+)
+player:SetAttribute("LoadoutNextSpecial", "invalid")
+character, humanoid, root = spawn()
+assert(step(22).slots[3] == 7, "invalid saved special falls back to Katana")
 
 -- The menu's bars have to agree with the tags on the cards.
 local bars = {}
+local guns = {}
 for _, weapon in weapons do
-	bars[weapon.name] = modules.Info.bars(weapon, weapons, 100)
+	if not modules.Info.isChoice(modules.Loadout.Slots.Special, weapon.name) then
+		table.insert(guns, weapon)
+	end
+end
+for _, weapon in guns do
+	bars[weapon.name] = modules.Info.bars(weapon, guns, 100)
 end
 for name, value in bars do
 	if name ~= "Vesper" then
@@ -337,6 +460,7 @@ local parts: { [string]: any } = {
 			return nil
 		end,
 	},
+	StructureHits = { blast = function() end },
 	Health = {
 		resolve = function(_, _, hits: any, _, weaponName: any)
 			resolved, blamed = hits, weaponName
@@ -384,7 +508,9 @@ local environment: any = {
 			return services[name]
 		end,
 	},
-	script = { Parent = { Health = "Health", GadgetModels_greybox = "Models" } },
+	script = {
+		Parent = { Health = "Health", GadgetModels_greybox = "Models", StructureHits = "StructureHits" },
+	},
 	require = function(key: string)
 		return assert(parts[key], key)
 	end,
