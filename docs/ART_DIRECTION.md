@@ -134,7 +134,7 @@ The shared list is `tools/look/palette.luau`. Add a colour there instead of typi
 - **Do** give a building one wall hue plus trim, and its neighbour another.
 - **Do** let two light colours lead a district, about 70 to 30, with a third in a few spots.
 - **Don't** use pure black or mid grey for walls.
-- ***Rule:* glowing violet is for portals only.** No other light, sign, cloud or glow has a hue from 245 to 310 degrees. Watch for pink light mixing with blue haze.
+- ***Rule:* pink belongs to portal pads, and the flowing azure and amber outlines to portals.** No other light, sign, cloud or glow has a hue from 245 to 330 degrees. Watch for pink light mixing with blue haze.
 
 ## Voxel or smooth?
 
@@ -276,14 +276,14 @@ Our own hover vehicles, in 0.5 blocks: a dark body with a broken outline, a colo
 
 ## Portal spots
 
-A portal spot is a **place on a wall where a player may put a portal**. Every spot shows a living violet sheet, used or not, so it can be found at a glance and from 150 studs.
+A portal spot is a **place on a wall where a player may put a portal**. Every spot shows a living pink pad (hue 310 to 325), used or not, so it can be found at a glance and from 150 studs.
 
 - Leave a clear flat wall, about 14 wide and 12 high, and 12 studs of free ground in front. No pipes, ledges, signs or cables.
 - **Flat on the wall**, like a large panel mounted flush: a few tenths of a stud proud at most, one thin pale line round it, small corner marks, its number on the wall above. No recess, no stepped frame, no pillars or lintel, no white tubes. A wall run carries straight over its edge.
-- **In the city's voxel language:** square cells of light in a few flat violet tones, stepped bands, a neon edge along the front of every wave. No soft smoke, veins or smooth swirls.
-- **It moves as a liquid wave** rolling across the whole sheet, with relief from the waves, never from depth of a frame. Calm when unused, faster and brighter when aimed at with a portal ready, dim where no portal fits.
-- **A placed portal** is clearly different: an oval with a ring of voxels round a thin neon line, which opens a view or, without a partner, shows a wave of cells rolling across. The sheet lies flat and dark round it.
-- **Don't** centre anything: no swirl, vortex, radial pulse or centre glow.
+- **Liquid:** round, flowing bands of light rolling across the whole pad, with relief from the waves, never from depth of a frame. No square cells that can be seen, no swirl to a middle. Calm when unused, faster and brighter when aimed at with a portal ready, dim where no portal fits.
+- **A portal opens in the pad**, never on it. A wave runs from the hit to the pad's edges (half a second), the liquid parts to the oval, and while it stands the pad's waves bend round the rim and take on the portal's colour within 2 to 3 studs. Two portals on one pad blend between them. On closing the liquid runs back.
+- **The outline** is a smooth band of liquid light, 0.2 to 0.7 studs thick, with a pale thin core, two layers at different speeds and a few licks that die in the pad. Slot A is azure blue (hue about 200), slot B amber orange (hue about 33), both more saturated than the team colours. A portal is never tinted by team; shot and light follow the slot.
+- **Inside:** without a partner, the same rolling liquid in the slot's colour; linked, the view through, with a slight shimmer at the rim.
 
 ## Interiors
 
@@ -353,12 +353,12 @@ Ask for screenshots from fixed cameras, without UI. The reviewer isn't the perso
 - [ ] **Players:** passes the test above. This one is never waived.
 - [ ] **Original:** nothing copied from Cloudpunk or any other game, layouts included. No real words or brands.
 - [ ] **Light:** `measure.py` output is in the PR, with a reason for anything outside the range.
-- [ ] **Colour:** warm lights, cold air, quiet walls. No violet except for portals.
+- [ ] **Colour:** warm lights, cold air, quiet walls. No violet; pink only on portal pads.
 - [ ] **Depth:** four depths per facade, broken outlines, three rows in the distance.
 - [ ] **Windows and signs:** crisp, in runs, no two neighbours alike. Nothing strobes.
 - [ ] **Smooth things are smooth:** haze, rain, clouds, trails, glow.
 - [ ] **Ground:** no mirrored copies below it.
-- [ ] **Portal spots:** flush on a clear wall, the voxel sheet, one pale line. The only violet in the city.
+- [ ] **Portal spots:** flush on a clear wall, the pink liquid pad, one pale line. The only pink in the city.
 - [ ] **Build:** no flickering faces, parts locked, decoration without collision, within budget.
 - [ ] **Honest:** seen in game, not only in the tool. The PR says what wasn't tested, and placeholders are labelled.
 

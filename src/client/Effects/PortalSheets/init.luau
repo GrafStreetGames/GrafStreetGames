@@ -750,7 +750,7 @@ local function pickSlots(eye: Vector3)
 	end
 end
 
--- Puts the few violet lights by the nearest sheets.
+-- Puts the few pink lights by the nearest sheets.
 local function placeSpills()
 	local near: { Panel } = {}
 	for _, panel in panels do

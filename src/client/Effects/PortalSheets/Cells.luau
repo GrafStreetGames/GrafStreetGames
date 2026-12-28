@@ -1,7 +1,7 @@
 --!strict
 --!native
 --!optimize 2
--- The portal sheet's texture, redrawn a few times a second: square cells in a few flat violet tones, stepped by a wave
+-- The portal sheet's texture, redrawn a few times a second: small cells in a few flat pink tones, stepped by a wave
 -- that rolls across, with a neon line along the front of every band. It repeats without a seam, so one image serves
 -- every sheet. Its sines match the mesh waves in the config, so bright bands sit on the crests.
 
