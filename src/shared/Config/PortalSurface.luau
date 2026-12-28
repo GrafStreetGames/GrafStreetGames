@@ -97,7 +97,9 @@ return table.freeze({
 		Color3.fromRGB(186, 42, 145),
 		Color3.fromRGB(204, 56, 160),
 	},
-	BROAD_LINE = Color3.fromRGB(226, 92, 182),
+	BROAD_LINE = Color3.fromRGB(214, 74, 170),
+	-- Wider than on a normal pad: a thin line drawn large shows the texture's steps.
+	BROAD_LINE_WIDTH = 0.36,
 	BROAD_TONE_SOFTNESS = 0.6,
 	BROAD_GLOW = 0.45,
 	-- Its spill light, as a share of a normal pad's: stronger, it lights a hot spot in the middle of the sheet.

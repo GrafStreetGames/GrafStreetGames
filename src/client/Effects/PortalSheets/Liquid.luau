@@ -38,7 +38,7 @@ local function makeRamp(broad: boolean): { number }
 	local pale = if broad then Config.BROAD_LINE else Config.LINE
 	local levels = #tones
 	local soft = if broad then Config.BROAD_TONE_SOFTNESS else Config.TONE_SOFTNESS
-	local line = Config.LINE_WIDTH
+	local line = if broad then Config.BROAD_LINE_WIDTH else Config.LINE_WIDTH
 	local ramp = table.create(STEPS, 0)
 	for index = 1, STEPS do
 		local at = (index - 1) / (STEPS - 1) * levels
