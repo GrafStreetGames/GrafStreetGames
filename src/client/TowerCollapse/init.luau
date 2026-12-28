@@ -79,6 +79,8 @@ function TowerCollapse.start(tower: Model)
 				copy.CanTouch = false
 				copy.Anchored = false
 				copy.Massless = true
+				-- studs would snap copies of different shards together and hold them in the air
+				copy.TopSurface, copy.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
 				-- unseen until the fall, so nothing has to be parented at the drop
 				copy.LocalTransparencyModifier = 1
 				-- a Weld with its own offset: a WeldConstraint stayed inactive on some of the copies
