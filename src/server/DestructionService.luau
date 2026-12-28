@@ -841,8 +841,8 @@ function DestructionService.Scar(part: BasePart, at: Vector3, from: Vector3)
 	local random = Random.new(nextSeed + math.floor(u * 7))
 	local cy = y + look.up
 	local turn = random:NextNumber(0, math.pi * 2)
-	local function step(length: number, part: number): number
-		return math.round(length * part * 2) / 2
+	local function along(length: number, share: number): number
+		return math.round(length * share * 2) / 2
 	end
 	for ray = 1, look.rays do
 		local angle = turn + ray * math.pi * 2 / look.rays + random:NextNumber(-0.3, 0.3)
@@ -850,7 +850,7 @@ function DestructionService.Scar(part: BasePart, at: Vector3, from: Vector3)
 		local u0, y0 = u, cy
 		for _ = 1, 2 do
 			local long = random:NextNumber(0.8, 1.7)
-			local u1, y1 = u0 + step(long, du), y0 + step(long, dy)
+			local u1, y1 = u0 + along(long, du), y0 + along(long, dy)
 			-- Along the longer way first, then the shorter: a step.
 			if math.abs(du) > math.abs(dy) then
 				strip(u0, y0, u1, y0)

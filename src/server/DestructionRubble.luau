@@ -253,7 +253,7 @@ function DestructionRubble.Burst(burst: Burst)
 	if volume <= 0 then
 		return
 	end
-	table.sort(taken, function(a, b)
+	table.sort(taken, function(a: DestructionBody.Taken, b: DestructionBody.Taken)
 		return a.volume > b.volume
 	end)
 	local centre = burst.origin:PointToWorldSpace(weighed / volume)
@@ -285,7 +285,7 @@ function DestructionRubble.Burst(burst: Burst)
 		end
 		local height = math.max(centre.Y, burst.position.Y + 1)
 		local dims, big = piece.size, piece.big
-		local size, start, to
+		local size, start, to = Vector3.zero, Vector3.zero, nil :: Vector3?
 		-- A solid one looks for a place with wall behind it, so that it does not lie before a door. Where
 		-- there is none, it comes down smaller.
 		while true do
