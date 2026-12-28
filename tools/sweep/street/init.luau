@@ -58,40 +58,76 @@ local function panels(c: Wall.Ctx): { Wall.Paint }
 	return list
 end
 
--- Something large and flat on a free field of wall below run height: the company's mark printed, or a shutter.
-local function graphic(c: Wall.Ctx, company: any)
-	local x = Wall.room(c, 13, 30, 44, 2)
-	if not x then
-		return
-	end
-	local colours = Wall.colours
-	if company and c.seed % 2 == 0 then
-		Wall.print(c, x - 6.5, x + 6.5, 30.5, 43.5, colours.field)
-		local rgb = {}
-		for i, v in company.tube do
-			rgb[i] = math.floor(v * 0.75)
+type Bay = { x: number, kind: number }
+
+-- Up to three large bays on the free wall below run height: a shutter, the company's mark printed, or a small tube
+-- sign in a case behind glass. Everything stays in the wall's plane; the case is a hole with its glass flush.
+local function planBays(c: Wall.Ctx, holes: { Wall.Rect }, company: any): { Bay }
+	local list: { Bay } = {}
+	for n = 1, 3 do
+		local x = Wall.room(c, 12, 30, 43, 1)
+		if not x then
+			break
 		end
-		for row, line in company.mark do
-			local from: number? = nil
-			for i = 1, 6 do
-				if line:sub(i, i) == "#" then
-					from = from or i
-				elseif from then
-					-- The viewer's right is -x.
-					local x1, x0 = x + (3.5 - from) * 2.2, x + (3.5 - i) * 2.2
-					local top = 42.5 - (row - 1) * 2.2
-					Wall.print(c, x0, x1, top - 2.2, top, colours.field, rgb, 0.1)
-					from = nil
+		local kind = (c.seed + n) % 3
+		if kind == 1 and not company then
+			kind = 0
+		end
+		table.insert(list, { x = x, kind = kind })
+		if kind == 2 then
+			table.insert(holes, { x0 = x - 3.5, x1 = x + 3.5, y0 = 32, y1 = 40 })
+		end
+		Wall.take(c, x - 6, x + 6, Wall.LOW, 44)
+	end
+	return list
+end
+
+local function drawBays(c: Wall.Ctx, bays: { Bay }, company: any, accent: { number })
+	local colours = Wall.colours
+	for _, bay in bays do
+		local x = bay.x
+		-- The dark surround that makes it read as a bay.
+		Wall.print(c, x - 6, x - 5.4, Wall.FOOT, 44, colours.deep, nil, 0.08)
+		Wall.print(c, x + 5.4, x + 6, Wall.FOOT, 44, colours.deep, nil, 0.08)
+		Wall.print(c, x - 6, x + 6, 43.4, 44, colours.deep, nil, 0.08)
+		if bay.kind == 0 then
+			Wall.print(c, x - 5.4, x + 5.4, Wall.FOOT, 41, colours.shutter)
+			for y = Wall.FOOT + 1.6, 40, 2 do
+				Wall.print(c, x - 5.4, x + 5.4, y, y + 0.35, colours.deep, nil, 0.1)
+			end
+		elseif bay.kind == 1 then
+			Wall.print(c, x - 5.4, x + 5.4, 31, 42.8, colours.board)
+			local rgb = {}
+			for i, v in company.tube do
+				rgb[i] = math.floor(v * 0.8)
+			end
+			for row, line in company.mark do
+				for i = 1, 5 do
+					if line:sub(i, i) == "#" then
+						-- The viewer's right is -x.
+						local x1 = x + (3.5 - i) * 1.9
+						local top = 41.7 - (row - 1) * 1.9
+						Wall.print(c, x1 - 1.9, x1, top - 1.9, top, colours.board, rgb, 0.1)
+					end
 				end
 			end
-		end
-	else
-		Wall.print(c, x - 6.5, x + 6.5, Wall.LOW, 43, colours.shutter)
-		for y = Wall.LOW + 2, 42, 2 do
-			Wall.print(c, x - 6.5, x + 6.5, y, y + 0.35, colours.coal, nil, 0.1)
+		else
+			local h = { x0 = x - 3.5, x1 = x + 3.5, y0 = 32, y1 = 40 }
+			Wall.reveal(c, h, 2)
+			Wall.box(c, "case back", h.x0, h.x1, h.y0, h.y1, -2.4, -2, colours.board)
+			Wall.box(c, "case sill", h.x0, h.x1, h.y0 - 0.4, h.y0, -2.4, -0.1, colours.deep)
+			Picture.mark(
+				c,
+				if company then company.mark else Look.companies.PALUDE.mark,
+				accent,
+				x,
+				33,
+				6,
+				-1.1
+			)
+			Wall.glass(c, h)
 		end
 	end
-	Wall.take(c, x - 6.5, x + 6.5, Wall.LOW, 44)
 end
 
 -- The shops of a closed lot: a door 10 x 10 and one or two wide windows.
@@ -179,12 +215,16 @@ function Street.front(k: any, frame: any, spec: Spec): number
 				table.insert(holes, niche :: Wall.Rect)
 			end
 		end
+		local bays = if spec.run or spec.floors == nil and #planned > 0
+			then {}
+			else planBays(c, holes, company)
 		local paints = panels(c)
 		-- Last, so that the frame round a pad stays calm.
 		for _, paint in frames do
 			table.insert(paints, paint)
 		end
 		Wall.shell(c, holes, paints)
+		drawBays(c, bays, company, accent)
 		for _, keep in planned do
 			if keep.kind == "window" then
 				Wall.glass(c, keep)
@@ -196,7 +236,7 @@ function Street.front(k: any, frame: any, spec: Spec): number
 		end
 		for i, h in own do
 			Wall.glass(c, h)
-			Wall.interior(c, h, c.seed + i)
+			Wall.interior(c, h, c.seed + i, true, accent)
 			-- A thin tube in the head of the window, inside the glass line.
 			Wall.box(
 				c,
@@ -286,9 +326,6 @@ function Street.front(k: any, frame: any, spec: Spec): number
 				end
 			end
 		end
-	end
-	if shell and not spec.run then
-		graphic(c, company)
 	end
 	return c.parts
 end

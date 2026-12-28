@@ -16,11 +16,11 @@ end
 -- teal: a blue grey turns mauve in the low sun and its haze, and pink is for portals.
 Look.colours = {
 	run = c(112, 114, 118, "SmoothPlastic", 0.03), -- walls from the street to run height, pad frames
-	coal = c(50, 70, 76, "SmoothPlastic", 0.05),
-	slate = c(62, 84, 88, "SmoothPlastic", 0.05),
-	steel = c(74, 100, 104, "Metal", 0.08),
+	coal = c(40, 60, 70, "Fabric", 0),
+	slate = c(52, 74, 82, "Fabric", 0),
+	steel = c(56, 80, 90, "Fabric", 0),
 	deep = c(40, 44, 54, "SmoothPlastic", 0), -- waists, grooves, undersides, courses
-	stone = c(168, 150, 124, "SmoothPlastic", 0), -- warm blocks
+	stone = c(124, 108, 88, "Fabric", 0), -- warm blocks
 	ochre = c(156, 122, 80, "SmoothPlastic", 0),
 	copper = c(150, 104, 78, "Metal", 0.08),
 	rust = c(118, 80, 64, "SmoothPlastic", 0), -- low buildings only

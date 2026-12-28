@@ -7,7 +7,7 @@ local Look = require("../../look")
 local Name = {}
 
 local TUBE = 0.45
-local HALF = 0.7 -- half the distance between the two tubes of a stroke
+local HALF = 0.9 -- half the distance between the two tubes of a stroke
 
 type Rect = { number } -- x0, y0, x1, y1, x to the reader's right
 
@@ -129,7 +129,7 @@ end
 
 -- A letter `wide` by `high`.
 local function letter(ch: string, wide: number, high: number): { Rect }
-	local h = math.min(HALF, wide * 0.09)
+	local h = math.min(HALF, wide * 0.115)
 	local rects = {}
 	for _, s in FONT[ch] do
 		local x0, x1 = h + s[1] / 2 * (wide - 2 * h), h + s[3] / 2 * (wide - 2 * h)
@@ -165,6 +165,21 @@ local function tubes(
 			rgb,
 			{ material = "Neon", solid = false, shadow = false }
 		)
+	end
+end
+
+-- A dim plate in the company's colour between a letter's two tubes: the letter reads as one heavy shape from far
+-- off, and only its thin edges glow.
+local function fill(k: any, face: any, group: string, rects: { Rect }, left: number, foot: number, rgb, count)
+	local put = Frame.put(k, face, group)
+	local dim = { math.floor(rgb[1] * 0.75), math.floor(rgb[2] * 0.75), math.floor(rgb[3] * 0.75) }
+	for _, q in rects do
+		count.n += 1
+		put("letter fill", left - q[3], foot + q[2], -1.56, left - q[1], foot + q[4], -1.5, dim, {
+			material = "SmoothPlastic",
+			solid = false,
+			shadow = false,
+		})
 	end
 end
 
@@ -214,6 +229,7 @@ function Name.upright(
 	board(k, face, group, x, y - 3 * scale, wide + 6 * scale, all + 6 * scale, rgb, count, deep)
 	for i = 1, #word do
 		local foot = y + (#word - i) * pitch
+		fill(k, face, group, letter(word:sub(i, i), wide, high), x + wide / 2, foot, rgb, count)
 		tubes(
 			k,
 			face,
@@ -248,6 +264,9 @@ function Name.level(
 	end
 	for i = 1, #word do
 		local left = x + all / 2 - (i - 1) * pitch
+		if boxed then
+			fill(k, face, group, letter(word:sub(i, i), wide, high), left, y, rgb, count)
+		end
 		tubes(
 			k,
 			face,

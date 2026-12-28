@@ -261,7 +261,7 @@ function Skin.mass(k: any, lot: any, count: { n: number }, m: Mass)
 				put(name, x0 + inset, y0, math.min(za, zb), x1 - inset, y1, math.max(za, zb), colour, more)
 			end
 			plate("underside", m.y0 - 0.5, m.y0, face, back, 0, "deep", { shadow = false })
-			plate("under line", m.y0 - 0.95, m.y0 - 0.5, face + s * 2, face + s * 2.45, 1, "line", {
+			plate("under line", m.y0 - 0.95, m.y0 - 0.5, face + s * 2, face + s * 2.45, 0, "line", {
 				rgb = m.tint,
 				solid = false,
 				shadow = false,

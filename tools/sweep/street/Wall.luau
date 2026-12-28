@@ -13,7 +13,7 @@ local Wall = {}
 -- y 28 to 70 is the street zone. Below run height the wall is one plane; it meets the towers at TOP.
 Wall.LOW, Wall.FOOT, Wall.RUN_TOP, Wall.COURSE_TOP, Wall.TOP = 28, 29.2, 46, 48, 70
 Wall.THICK = 2
-Wall.BAND = 37.6
+Wall.BAND = 35.6
 Wall.ROOM = 6
 
 export type Colour = { rgb: { number }, material: string, shine: number, clear: number? }
@@ -24,16 +24,16 @@ end
 
 local SMOOTH = "SmoothPlastic"
 Wall.colours = {
-	-- Darker and cooler than the design's run and coal, on the review of the first pictures: those washed out to pale
-	-- plaster in the sun. Blue stays readable in the shade, where a figure in dark clothes has to be seen.
-	run = colour({ 44, 68, 80 }, SMOOTH, 0.02),
-	-- The same walls on a face the sun never reaches: much lighter, or a figure in dark clothes is lost there.
-	runShade = colour({ 186, 212, 220 }, SMOOTH, 0.02),
-	-- Above the seam at BAND the shade needs no light backdrop, and a whole pale wall reads as plaster.
+	-- The band behind a figure, up to BAND: a matte mid grey-blue, so that dark clothes stand out in sun, in cast
+	-- shadow and in shade. Fabric, because anything smoother washes out in the low sun.
+	run = colour({ 100, 130, 146 }, "Fabric", 0),
+	-- The same band on a face the sun never reaches.
+	runShade = colour({ 132, 164, 178 }, "Fabric", 0),
+	-- Above the seam at BAND the wall is dark: a whole pale wall reads as plaster.
 	runHigh = colour({ 44, 68, 80 }, SMOOTH, 0.02),
-	runHighShade = colour({ 62, 92, 104 }, SMOOTH, 0.02),
-	shutterShade = colour({ 112, 142, 156 }, "Metal", 0.03),
-	fieldShade = colour({ 120, 150, 162 }, SMOOTH, 0),
+	runHighShade = colour({ 66, 96, 110 }, SMOOTH, 0.02),
+	shutterShade = colour({ 88, 118, 132 }, "Metal", 0.02),
+	fieldShade = colour({ 96, 128, 142 }, "Fabric", 0),
 	coal = colour({ 46, 68, 76 }, "Metal", 0.04),
 	shutter = colour({ 54, 80, 90 }, "Metal", 0.03),
 	field = colour({ 64, 90, 100 }, SMOOTH, 0),
@@ -281,7 +281,7 @@ function Wall.glass(c: Ctx, h: Rect)
 end
 
 -- A real room behind an opening: floor, ceiling, sides, back, a lamp and two big things.
-function Wall.interior(c: Ctx, h: Rect, turn: number)
+function Wall.interior(c: Ctx, h: Rect, turn: number, shop: boolean?, accent: { number }?)
 	local colours = Wall.colours
 	local tone = if turn % 3 == 0 then colours.cool else colours.warm
 	local back, front = -Wall.THICK - Wall.ROOM, -Wall.THICK
@@ -305,6 +305,56 @@ function Wall.interior(c: Ctx, h: Rect, turn: number)
 		colours.lamp
 	)
 	c.k.light(lamp, colours.lamp.rgb, 18, 1.7)
+	if shop then
+		-- A counter and two shelves of goods: few, big blocks.
+		Wall.box(
+			c,
+			"counter",
+			x0 + wide * 0.08,
+			x0 + wide * 0.62,
+			y0,
+			y0 + 2.8,
+			back + 2.6,
+			back + 4,
+			colours.steel,
+			quiet
+		)
+		for row, y in { y0 + 4.2, y0 + 7 } do
+			Wall.box(c, "shelf", x0 + 0.4, x1 - 0.4, y, y + 0.35, back, back + 1.4, colours.deep, quiet)
+			for i = 1, 3 do
+				local u = x0 + wide * (0.08 + (i - 1) * 0.3 + row * 0.04)
+				local goods = if (i + row + turn) % 3 == 0
+					then colours.bone
+					elseif (i + row) % 2 == 0 then colours.ochre
+					else colours.copper
+				Wall.box(
+					c,
+					"goods",
+					u,
+					u + wide * 0.16,
+					y + 0.35,
+					y + 1.2 + (i + turn) % 3 * 0.45,
+					back + 0.2,
+					back + 1.2,
+					goods,
+					quiet
+				)
+			end
+		end
+		local glow = Wall.box(
+			c,
+			"shop glow",
+			x0 + wide * 0.4,
+			x0 + wide * 0.6,
+			y1 - 0.3,
+			y1 - 0.1,
+			front - 0.7,
+			front - 0.5,
+			colours.lamp
+		)
+		c.k.light(glow, accent or colours.lamp.rgb, 20, 1.4)
+		return
+	end
 	local a = x0 + wide * (0.12 + (turn % 3) * 0.08)
 	Wall.box(
 		c,

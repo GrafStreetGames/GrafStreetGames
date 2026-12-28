@@ -7,6 +7,7 @@ local fs = require("@lune/fs")
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
 
+local Cyber = require("../tools/sweep/cyber")
 local Frame = require("../tools/sweep/frame")
 local Ground = require("../tools/sweep/plaza/Ground")
 local Headquarters = require("../tools/city/parts/Headquarters")
@@ -21,6 +22,7 @@ local Towers = require("../tools/sweep/parts/towers")
 local Wall = require("../tools/sweep/street/Wall")
 
 local V, CF = roblox.Vector3, roblox.CFrame
+local face = Cyber.face
 
 local LOW, MID, HIGH, ROOF = 28, 42, 56, 70
 local RING = { "R1", "R2", "R3", "R1t", "R2t", "R3t" }
@@ -40,89 +42,6 @@ Ground.build(k)
 local lots: { [string]: any } = {}
 for _, lot in Layout.lots() do
 	lots[lot.id] = lot
-end
-
-local function half(lot: any, side: string): number
-	return Frame.chord(if side == "in" then lot.r0 else lot.r1, lot.step) / 2
-end
-
--- The front of piece i: the middle of its face and the face's width. End pieces reach to the end of the arc.
-local function face(lot: any, i: number, side: string): (any, number)
-	local w = half(lot, side)
-	local w1 = Frame.chord(lot.r1, lot.step) / 2
-	local x0, x1 = -w, w
-	local e = (if i == 1 then 1 elseif i == lot.n then -1 else 0) * (if side == "in" then 1 else -1)
-	if e == 1 then
-		x1 = math.max(w, w1)
-	elseif e == -1 then
-		x0 = -math.max(w, w1)
-	end
-	return Frame.piece(lot, i, side, 0) * CF.new((x0 + x1) / 2, 0, 0), x1 - x0
-end
-
--- The pad of a lot's side on this piece, in the face's frame.
-local function padKeep(lot: any, i: number, side: string, frame: any): any
-	for _, pad in Layout.pads("a") do
-		if pad.on ~= lot.id then
-			continue
-		end
-		local a, b = pad.points[1], pad.points[#pad.points]
-		local outer = math.sqrt(a[1] * a[1] + a[2] * a[2]) > 200
-		if outer ~= (side == "out") or (#pad.points == 2 and i ~= 3) or i == 1 or i == lot.n then
-			continue
-		end
-		local p = frame:PointToObjectSpace(V.new(a[1], pad.y, a[2]))
-		local q = frame:PointToObjectSpace(V.new(b[1], pad.y, b[2]))
-		return {
-			x0 = math.min(p.X, q.X),
-			x1 = math.max(p.X, q.X),
-			y0 = pad.y,
-			y1 = pad.y + pad.high,
-			kind = "pad",
-		}
-	end
-	return nil
-end
-
--- The openings of the plan on one face, as tools/sweep/plaza/Ring.luau has them.
-local function keeps(lot: any, i: number, side: string, frame: any, width: number): { any }
-	local list: { any } = {}
-	local function keep(kind: string, x: number, wide: number, y0: number, y1: number)
-		table.insert(list, { kind = kind, x0 = x - wide / 2, x1 = x + wide / 2, y0 = y0, y1 = y1 })
-	end
-	local ending = i == 1 or i == lot.n
-	local pad = padKeep(lot, i, side, frame)
-	local function window(y: number)
-		keep("window", 0, math.min(14, width - 8), y, y + 8)
-	end
-	if ending then
-		local s = if i == 1 then 1 else -1
-		-- Positions are from the piece's middle; the face's middle is off it by the slant of the end.
-		local middle = Frame.piece(lot, i, side, 0)
-		local at = if side == "in" then -3 * s else s
-		keep("door", frame:PointToObjectSpace(middle * V.new(at, 0, 0)).X, 10, LOW, LOW + 10)
-		window(MID + 3)
-		window(HIGH + 3)
-	elseif side == lot.lobby then
-		keep("lobby", 0, width, LOW, HIGH)
-	else
-		if pad then
-			table.insert(list, pad)
-		elseif i == 4 then
-			keep("door", 0, 10, LOW, LOW + 10)
-		end
-		if not pad then
-			if lot.id == "R2" and i == 2 then
-				keep("bridge", 0, 10, MID, MID + 10)
-			else
-				window(MID + 3)
-			end
-		end
-		if not pad or pad.y1 <= HIGH then
-			window(HIGH + 3)
-		end
-	end
-	return list
 end
 
 local function style(name: string): any
@@ -169,7 +88,7 @@ for n, id in RING do
 			local frame, width = face(lot, i, side)
 			local group = `{id}/{i}`
 			local seed = n * 10 + i
-			local list = keeps(lot, i, side, frame, width)
+			local list = Cyber.keeps(Layout, lot, i, side, frame, width)
 			local lobbySide = side == lot.lobby
 			local parts = Street.front(k, frame, {
 				group = group,
@@ -264,6 +183,10 @@ do
 	})
 end
 Towers.far(kit)
+for _, id in { "R1", "R2" } do
+	Cyber.hung(k, Layout, lots[id], Look.lots[id].company :: string)
+end
+Cyber.road(model)
 
 -- Figures in dark clothes, 1.5 out from a wall.
 local function figure(frame: any, x: number)

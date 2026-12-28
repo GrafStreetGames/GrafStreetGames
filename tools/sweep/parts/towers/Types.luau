@@ -103,7 +103,9 @@ function Types.HANGER(p: Plan)
 	for _, i in middle do
 		-- The column behind the mark stays blank.
 		add(p, i, { y0 = 84, y1 = jaw, d = 10, colour = "stone", slots = if i ~= centre then SLOTS else nil })
-		local trunk = add(p, i, { y0 = jaw, y1 = neck, d = -4, colour = "coal", slots = SLOTS })
+		-- Tall dark bays, not rows of slots: the trunk is the tallest face over the plaza.
+		local trunk = add(p, i, { y0 = jaw, y1 = neck, d = -4, colour = "coal" })
+		trunk.bays = true
 		if i == middle[1] and i ~= centre then
 			groove(trunk, 1, jaw + 2, neck - 2)
 		elseif i == middle[#middle] and i ~= centre then
