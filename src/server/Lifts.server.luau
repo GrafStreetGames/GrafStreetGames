@@ -213,7 +213,7 @@ RunService.PostSimulation:Connect(function()
 					local at = door.at:PointToObjectSpace(root.Position)
 					if
 						door.stop == current.from
-						and math.abs(at.X) < 2
+						and math.abs(at.X) < 1.4
 						and math.abs(at.Z) < Config.doorHalf
 						and math.abs(at.Y) < Config.height / 2
 					then
