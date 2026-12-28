@@ -25,10 +25,14 @@ local SMOOTH = "SmoothPlastic"
 Wall.colours = {
 	-- Darker and cooler than the design's run and coal, on the review of the first pictures: those washed out to pale
 	-- plaster in the sun. Blue stays readable in the shade, where a figure in dark clothes has to be seen.
-	run = colour({ 62, 102, 114 }, SMOOTH, 0.02),
+	run = colour({ 44, 68, 80 }, SMOOTH, 0.02),
+	-- The same walls on a face the sun never reaches: much lighter, or a figure in dark clothes is lost there.
+	runShade = colour({ 186, 212, 220 }, SMOOTH, 0.02),
+	shutterShade = colour({ 112, 142, 156 }, "Metal", 0.03),
+	fieldShade = colour({ 120, 150, 162 }, SMOOTH, 0),
 	coal = colour({ 46, 68, 76 }, "Metal", 0.04),
-	shutter = colour({ 74, 108, 118 }, "Metal", 0.03),
-	field = colour({ 88, 118, 128 }, SMOOTH, 0),
+	shutter = colour({ 54, 80, 90 }, "Metal", 0.03),
+	field = colour({ 64, 90, 100 }, SMOOTH, 0),
 	slate = colour({ 98, 106, 118 }, SMOOTH, 0.05),
 	steel = colour({ 120, 126, 136 }, "Metal", 0.08),
 	deep = colour({ 40, 44, 54 }, SMOOTH, 0),
@@ -56,14 +60,45 @@ export type Ctx = {
 	width: number,
 	parts: number,
 	taken: { Rect }, -- what a sign, box or blade may not cover
+	lit: boolean, -- the face looks west, into the sun
 }
 
+-- The sun is due west (-x), low: a face that looks that way is washed pale, any other one stands in shade.
+function Wall.lit(frame: any): boolean
+	return frame.LookVector.X < -0.3
+end
+
+-- The tone as it is used on a face in the sun or in the shade.
+function Wall.sided(lit: boolean, tone: Colour): Colour
+	local colours = Wall.colours
+	if lit then
+		return tone
+	elseif tone == colours.run then
+		return colours.runShade
+	elseif tone == colours.shutter then
+		return colours.shutterShade
+	elseif tone == colours.field then
+		return colours.fieldShade
+	end
+	return tone
+end
+
 function Wall.context(k: any, frame: any, group: string, width: number, seed: number): Ctx
-	return { k = k, frame = frame, group = group, seed = seed, width = width, parts = 0, taken = {} }
+	return {
+		k = k,
+		frame = frame,
+		group = group,
+		seed = seed,
+		width = width,
+		parts = 0,
+		taken = {},
+		lit = Wall.lit(frame),
+	}
 end
 
 -- A part at a CFrame given in the face's frame.
 function Wall.part(c: Ctx, name: string, size: any, at: any, tone: Colour, extra: any?, rgb: { number }?): any
+	tone = Wall.sided(c.lit, tone)
 	local options: any = {
 		material = tone.material,
 		shine = tone.shine,
