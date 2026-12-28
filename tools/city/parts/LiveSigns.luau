@@ -30,7 +30,8 @@ export type Options = {
 
 local BOARD = { 16, 15, 22 }
 local STEEL = { 46, 42, 46 }
-local OUT = 2.6 -- the back of a board stands this far from the wall, so that ledges fit behind it
+local OUT = 2.33 -- the back of a board stands this far from the wall, so that ledges fit behind it
+-- Nothing of a sign stands out further than a wall run steps round (Relief.max in tools/city/relief.luau).
 local DEEP = 0.5
 local TUBE = 0.3 -- how far strokes stand before the board
 local SPILL = 4 -- how far the glow on the wall runs past the sign
@@ -514,7 +515,7 @@ function LiveSigns.place(k: any, kind: Kind, at: Mount, options: Options?): any
 		local word = o.name or "KETTA"
 		local size = 0.6
 		local h = #word * 6 * size + 0.8
-		local d0, d1 = 1, 4.4
+		local d0, d1 = 0.4, 2.77
 		wide, high = 1.4, h
 		source(box("board", -0.3, -h / 2, d0, 0.3, h / 2, d1, BOARD, "SmoothPlastic"))
 		for _, v in { -h / 2, h / 2 } do

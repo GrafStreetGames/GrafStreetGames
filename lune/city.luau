@@ -10,6 +10,7 @@ local Geometry = require("../tools/city/geometry")
 local Glow = require("../tools/city/glow")
 local Kit = require("../tools/city/kit")
 local Layout = require("../tools/city/layout")
+local Relief = require("../tools/city/relief")
 local Units = require("../tools/city/units")
 
 local FOLDER = "tools/city/units/"
@@ -82,6 +83,10 @@ for _, item in root:GetDescendants() do
 	end
 end
 Glow.finish(root)
+local relief = Relief.apply(root)
+print(
+	`wall relief: {#relief.static} parts tagged, {#relief.movers} swept boxes, {#relief.deep} deeper than {Relief.max}`
+)
 fs.writeFile(output, roblox.serializeModel({ root }))
 print(
 	`{output}: {total.parts} parts, {total.lights} lights, {total.shadows} with shadows, {total.moving} moving parts`

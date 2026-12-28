@@ -1,6 +1,7 @@
 -- Checks the contracts of a baked city map: portal surfaces, wall runs, spawns and falls.
 -- Usage: lune run map-check [model file]. Run it on every new bake. See docs/MAP.md.
 local Geometry = require("../tools/city/geometry")
+local Relief = require("../tools/city/relief")
 local checkPads = require("../tools/city/check/Pads")
 local fs = require("@lune/fs")
 local process = require("@lune/process")
@@ -180,6 +181,42 @@ for _, p in model:GetDescendants() do
 		fail(p, "a portal wall inside a base")
 	end
 end
+
+-- Wall runs ride clear of relief they can read: every bit of it on a runnable wall has to be tagged.
+local relief = Relief.scan(model)
+for _, found in relief.static do
+	if not found.part:HasTag(Relief.tag) then
+		fail(found.part, `wall relief {math.round(found.out * 100) / 100} deep without the {Relief.tag} tag`)
+	end
+end
+for _, part in Relief.unmarked(relief) do
+	fail(part, `deeper than relief without the {Relief.deepTag} tag`)
+end
+for _, found in Relief.uncovered(model, relief) do
+	local at = found.box.min
+	table.insert(failures, `{found.part.Name} near {at[1]}, {at[2]}, {at[3]}: moving relief without its box`)
+end
+for _, found in relief.open do
+	local at = found.box.min
+	table.insert(
+		failures,
+		`{found.part.Name} near {math.round(at[1])}, {math.round(at[2])}, {math.round(at[3])}: {math.round(
+			found.out * 10
+		) / 10} deep and not solid where a run passes (most {Relief.max}: pull it in or make it solid)`
+	)
+end
+for _, found in relief.marked do
+	local at = found.box.min
+	table.insert(
+		failures,
+		`{found.part.Name} near {math.round(at[1])}, {math.round(at[2])}, {math.round(at[3])}: {math.round(
+			found.out * 10
+		) / 10} deep on a marked wall run (most {Relief.marked})`
+	)
+end
+print(
+	`wall relief: {#relief.static} parts, {#relief.movers} moving; {#relief.deep} non-solid parts deeper than {Relief.max} (hidden at the camera)`
+)
 
 local found = { ["gate panels"] = 0, ["shuttle panels"] = 0, ["wall runs"] = #runs, ["enabled spawns"] = 0 }
 for _, p in portals do
