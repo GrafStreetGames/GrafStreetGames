@@ -21,7 +21,7 @@ function Simulation.Start()
 
 	-- Order is part of the contract. A portal transforms the result of movement.
 	local groups: { Group } = {}
-	for _, name in { "Shuttles", "Movement", "Portals", "Combat" } do
+	for _, name in { "Shuttles", "Lifts", "Movement", "Portals", "Combat" } do
 		local child = script.Parent:FindFirstChild(name)
 		if child then
 			assert(child:IsA("ModuleScript"), name .. " must be a ModuleScript")

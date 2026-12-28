@@ -13,7 +13,8 @@ local TowerModel = require(ReplicatedStorage.Shared.Destruction.TowerModel)
 local TowerPlayback = require(ReplicatedStorage.Shared.Destruction.TowerPlayback)
 
 -- what a falling wall turns to as it is caked in its own dust, so the slabs stay readable in the heap
-local CAKED = Color3.fromRGB(148, 138, 126)
+local CAKED = Color3.fromRGB(172, 166, 160)
+local DEAD_GLASS = Color3.fromRGB(150, 164, 188)
 
 type Piece = {
 	original: BasePart,
@@ -22,9 +23,16 @@ type Piece = {
 	dark: number?,
 	flicker: number?,
 	caked: number?, -- when it takes the dust colour
+	light: PointLight?,
 	bit: boolean,
 }
-type Shard = { pieces: { Piece }, offset: CFrame, track: TowerPlayback.Track?, settled: boolean }
+type Shard = {
+	pieces: { Piece },
+	offset: CFrame,
+	root: Part, -- the copies are welded to it, so one move carries the whole shard
+	track: TowerPlayback.Track?,
+	settled: boolean,
+}
 type Band = { data: TowerModel.Band, strike: number, shards: { Shard }, struck: boolean }
 
 local TowerCollapse = {}
@@ -39,7 +47,8 @@ function TowerCollapse.start(tower: Model)
 	copies.Name = "TowerCopies"
 
 	local bands: { Band } = {}
-	local made, lamps = 0, 0
+	local made, lamps, lights = 0, 0, 0
+	local strikeOfLights = Config.west[#Config.west].strike + 5
 	for _, data in TowerModel.read(tower) do
 		local strike = TowerFall.strikeTime(Config, data.fall)
 		local base = CFrame.new(data.fall.x, data.fall.y, data.z)
@@ -47,7 +56,14 @@ function TowerCollapse.start(tower: Model)
 		local band: Band = { data = data, strike = strike, shards = {}, struck = false }
 		for _, shard in data.shards do
 			local text = recording.shards[shard.name]
+			local root = Instance.new("Part")
+			root.Anchored, root.CanCollide, root.CanQuery, root.CanTouch = true, false, false, false
+			root.Transparency = 1
+			root.Size = Vector3.one
+			root.CFrame = base * shard.offset
+			root.Parent = copies
 			local entry: Shard = {
+				root = root,
 				pieces = {},
 				offset = shard.offset,
 				track = if text then TowerPlayback.decode(text, strike) else nil,
@@ -61,6 +77,21 @@ function TowerCollapse.start(tower: Model)
 				copy.CanCollide = false
 				copy.CanQuery = false
 				copy.CanTouch = false
+				copy.Anchored = false
+				copy.Massless = true
+				-- studs would snap copies of different shards together and hold them in the air
+				copy.TopSurface, copy.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
+				-- unseen until the fall, so nothing has to be parented at the drop
+				copy.LocalTransparencyModifier = 1
+				-- a Weld with its own offset: a WeldConstraint stayed inactive on some of the copies
+				local weld = Instance.new("Weld")
+				weld.C0 = root.CFrame:ToObjectSpace(copy.CFrame)
+				weld.Part0, weld.Part1 = root, copy
+				weld.Parent = copy
+				-- only the big pieces cast: the heap stays light underneath and costs less
+				if part.Size.X * part.Size.Y * part.Size.Z < 120 then
+					copy.CastShadow = false
+				end
 				copy.Parent = copies
 				local dark: number? = nil
 				if SIGN[part.Name] then
@@ -85,7 +116,19 @@ function TowerCollapse.start(tower: Model)
 				if not dark and not SIGN[part.Name] then
 					caked = tear
 				end
+				local light: PointLight? = nil
+				if flicker and lights < Config.lampLights then
+					lights += 1
+					local lamp = Instance.new("PointLight")
+					lamp.Color = part.Color
+					lamp.Range = 26
+					lamp.Brightness = 2.5
+					lamp.Enabled = false
+					lamp.Parent = copy
+					light = lamp
+				end
 				table.insert(entry.pieces, {
+					light = light,
 					caked = caked,
 					flicker = flicker,
 					original = part,
@@ -102,6 +145,17 @@ function TowerCollapse.start(tower: Model)
 			table.insert(band.shards, entry)
 		end
 		table.insert(bands, band)
+	end
+
+	copies.Parent = workspace
+	local function show(shown: boolean)
+		for _, band in bands do
+			for _, shard in band.shards do
+				for _, piece in shard.pieces do
+					piece.copy.LocalTransparencyModifier = if shown then 0 else 1
+				end
+			end
+		end
 	end
 
 	-- What this client changed, to put back on a rebuild.
@@ -140,7 +194,8 @@ function TowerCollapse.start(tower: Model)
 		end
 		return out
 	end
-	local crush, stump = copyFamily("Crush"), copyFamily("Stump")
+	local crush, stump, ramp = copyFamily("Crush"), copyFamily("Stump"), copyFamily("Ramp")
+	local ramped = false
 
 	local dust = Dust.new(bands)
 	local datas, strikes: { [string]: number } = {}, {}
@@ -172,6 +227,9 @@ function TowerCollapse.start(tower: Model)
 			end
 		end
 	end
+	for _, part in ramp do
+		table.insert(lying, { cframe = part.CFrame, size = part.Size })
+	end
 	local ignore: { Instance } = { tower, copies }
 	local serverHeap = workspace:FindFirstChild("TowerHeap")
 	if serverHeap then
@@ -184,7 +242,7 @@ function TowerCollapse.start(tower: Model)
 	local clock, crushed = 0, false
 
 	local function rebuild()
-		copies.Parent = nil
+		show(false)
 		for i = #undo, 1, -1 do
 			undo[i]()
 		end
@@ -194,8 +252,10 @@ function TowerCollapse.start(tower: Model)
 		shock.clear()
 		for _, band in bands do
 			band.struck = false
+			local base = CFrame.new(band.data.fall.x, band.data.fall.y, band.data.z)
 			for _, shard in band.shards do
 				shard.settled = false
+				shard.root.CFrame = base * shard.offset
 				for _, piece in shard.pieces do
 					if piece.dark == nil and not SIGN[piece.original.Name] then
 						piece.caked = if band.data.fall.side == "W"
@@ -205,10 +265,13 @@ function TowerCollapse.start(tower: Model)
 					piece.copy.Transparency = piece.original.Transparency
 					piece.copy.Material = piece.original.Material
 					piece.copy.Color = piece.original.Color
+					if piece.light then
+						piece.light.Enabled = false
+					end
 				end
 			end
 		end
-		crushed = false
+		crushed, ramped = false, false
 	end
 
 	local parts: { BasePart } = {}
@@ -234,18 +297,18 @@ function TowerCollapse.start(tower: Model)
 					continue
 				end
 				local track = shard.track
-				local from: CFrame? = nil
+				table.insert(parts, shard.root)
 				if struck and track then
-					from = TowerPlayback.at(track, recording.step, clock) * shard.offset:Inverse()
+					table.insert(poses, TowerPlayback.at(track, recording.step, clock))
 					shard.settled = clock > track.start + recording.step * #track.poses
+				else
+					table.insert(poses, bandCFrame * shard.offset)
 				end
 				for _, piece in shard.pieces do
-					table.insert(parts, piece.copy)
-					table.insert(poses, (from or bandCFrame) * piece.offset)
 					local caked = piece.caked
 					if caked and clock >= caked then
 						piece.caked = nil
-						piece.copy.Color = piece.original.Color:Lerp(CAKED, 0.3)
+						piece.copy.Color = piece.original.Color:Lerp(CAKED, 0.45)
 					end
 					local dark = piece.dark
 					if dark and clock >= dark then
@@ -255,9 +318,17 @@ function TowerCollapse.start(tower: Model)
 						local material = if lit then Enum.Material.Neon else Enum.Material.SmoothPlastic
 						if piece.copy.Material ~= material then
 							piece.copy.Material = material
-							piece.copy.Color = if lit
+							-- the company colour stays on its bands, unlit
+							piece.copy.Color = if lit or piece.original.Name == "amber band"
 								then piece.original.Color
-								else piece.original.Color:Lerp(Color3.fromRGB(118, 128, 146), 0.75)
+								else piece.original.Color:Lerp(DEAD_GLASS, 0.75)
+							local light = piece.light
+							if light then
+								light.Enabled = lit
+							end
+						end
+						if piece.light and clock > strikeOfLights then
+							piece.light.Enabled = false
 						end
 					end
 				end
@@ -285,7 +356,7 @@ function TowerCollapse.start(tower: Model)
 					end
 				end
 			end
-			copies.Parent = workspace
+			show(true)
 		end
 		if not fallAt then
 			return
@@ -302,6 +373,12 @@ function TowerCollapse.start(tower: Model)
 				hide(part)
 			end
 			for _, part in stump do
+				set(part, "Transparency", 0)
+			end
+		end
+		if clock >= Config.west[1].strike and not ramped then
+			ramped = true
+			for _, part in ramp do
 				set(part, "Transparency", 0)
 			end
 		end
