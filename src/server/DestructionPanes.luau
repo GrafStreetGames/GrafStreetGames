@@ -2,8 +2,10 @@
 -- Server only. Glass: single parts tagged `BreakablePane`, outside any structure. A broken one is hidden and
 -- stops colliding instead of being destroyed, so putting it back is trivial.
 local CollectionService = game:GetService("CollectionService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local DestructionBody = require(script.Parent.DestructionBody)
+local PaneBox = require(ReplicatedStorage.Shared.PaneBox)
 
 type Saved = { transparency: number, collide: boolean, query: boolean }
 
@@ -44,16 +46,8 @@ end
 local function each(low: Vector3, high: Vector3, fn: (BasePart) -> ())
 	for _, pane in CollectionService:GetTagged("BreakablePane") do
 		if pane:IsA("BasePart") and not broken[pane] and pane:IsDescendantOf(workspace) then
-			local half = extent(pane)
-			local a, b = pane.Position - half, pane.Position + half
-			if
-				low.X < b.X
-				and high.X > a.X
-				and low.Y < b.Y
-				and high.Y > a.Y
-				and low.Z < b.Z
-				and high.Z > a.Z
-			then
+			-- In the pane's own space, so that the box round a turned pane does not count as the pane.
+			if PaneBox.touches(pane.CFrame, pane.Size, low, high) then
 				fn(pane)
 			end
 		end

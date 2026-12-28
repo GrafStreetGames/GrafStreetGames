@@ -29,6 +29,18 @@ return function(seed: number): (string, { [string]: any })
 		end
 	end
 	set(workspace, "Gravity", GRAVITY)
+	-- rails, posts and cables would hold slabs up in mid-air: the heap crushes them, so they do not collide here
+	for _, part in workspace.City:GetDescendants() do
+		if part:IsA("BasePart") and part.CanCollide and not part:IsDescendantOf(tower) then
+			local s = part.Size
+			local thin = (if s.X < 2.5 then 1 else 0)
+				+ (if s.Y < 2.5 then 1 else 0)
+				+ (if s.Z < 2.5 then 1 else 0)
+			if thin >= 2 then
+				set(part, "CanCollide", false)
+			end
+		end
+	end
 
 	local folder = Instance.new("Folder")
 	folder.Name = "TowerRecording_boxes"
@@ -64,8 +76,12 @@ return function(seed: number): (string, { [string]: any })
 				part.CustomPhysicalProperties = physical
 				part.Parent = folder
 				local out = part.Position - bandCFrame.Position
+				-- the sinking blade bursts outwards, so its storeys do not stack up where they stood
+				local burst = if w.band.fall.side == "E"
+					then (if random:NextNumber() < 0.6 then -1 else 1) * random:NextNumber(6, 26)
+					else 0
 				part.AssemblyLinearVelocity = Vector3.new(
-					vx * 0.3 + random:NextNumber(-9, 9) + out.X * 0.25,
+					vx * 0.3 + random:NextNumber(-9, 9) + out.X * 0.25 + burst,
 					math.max(vy * 0.1, -8) + random:NextNumber(0, 7),
 					out.Z * 0.4 + random:NextNumber(-8, 8)
 				)
@@ -87,7 +103,7 @@ return function(seed: number): (string, { [string]: any })
 				local slow = part.AssemblyLinearVelocity.Magnitude < 1.2
 					and part.AssemblyAngularVelocity.Magnitude < 0.5
 				m.still = if slow then m.still + 1 else 0
-				if m.still >= 6 or part.Position.Y < -20 or time > m.start + 7.5 then
+				if m.still >= 6 or part.Position.Y < -20 or time > m.start + 9.5 then
 					m.done = true
 					part.Anchored = true
 					table.remove(parts, table.find(parts, part) :: number)

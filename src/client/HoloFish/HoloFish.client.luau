@@ -17,7 +17,8 @@ local Path = require("./Path")
 local Ripple = require("./Ripple")
 
 -- Only where the city is: other places built from this project have no plaza to swim over.
-if not Workspace:WaitForChild("City", 10) then
+local Current = require(ReplicatedStorage.Shared.Config.Maps.Current)
+if Current.Off.HoloFish or not Workspace:WaitForChild("City", 10) then
 	return
 end
 

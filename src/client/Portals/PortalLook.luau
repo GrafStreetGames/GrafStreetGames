@@ -1,5 +1,5 @@
 --!strict
--- What one portal is made of: its ring, the disc that fills it, sparks and light.
+-- What one portal is made of: its flowing outline, the disc that fills it, sparks and light.
 -- They sit in Workspace, so SceneCopy also shows them inside other portals' views.
 
 local AssetService = game:GetService("AssetService")
@@ -145,14 +145,6 @@ function PortalLook.new(slot: PortalEnergy.Slot, parent: Instance): PortalLook
 	ring.Parent = model
 	disc.Parent = model
 	local discGui = disc:FindFirstChildOfClass("SurfaceGui") -- only the plain look has one
-	local echo: BasePart? = nil -- a second ring that bursts outwards on opening
-	if not discGui then
-		local burst = ring:Clone()
-		burst.Name = "echo"
-		burst.Archivable = false -- keeps it out of views
-		burst.Parent = model
-		echo = burst
-	end
 
 	local rim = Instance.new("Part") -- where the sparks and light come from
 	rim.Name = "rim"
@@ -195,15 +187,6 @@ function PortalLook.new(slot: PortalEnergy.Slot, parent: Instance): PortalLook
 		for _, part in { ring, disc } do
 			part.Size = PortalEnergy.Extent * Vector3.new(stretch.X, stretch.Y, 1)
 			part:PivotTo(cframe)
-		end
-		if echo and flare > 0 then
-			local growth = 1 + 0.35 * (1 - flare)
-			echo.Size = ring.Size * Vector3.new(growth, growth, 1)
-			echo:PivotTo(cframe)
-			echo.Transparency = 1 - flare * 0.7
-		elseif echo then
-			echo:Destroy()
-			echo = nil
 		end
 		rim.Size = Vector3.new(size.X * scale, 0.1, size.Y * scale)
 		rim.CFrame = cframe * CFrame.new(0, 0, -0.6) * CFrame.Angles(math.pi / 2, 0, 0)
