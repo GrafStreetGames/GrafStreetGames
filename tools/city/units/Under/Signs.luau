@@ -182,10 +182,10 @@ return function(k: Kit.Kit)
 				if i == 0 then
 					local lamp = k.I.new("SpotLight")
 					lamp.Face = k.r.Enum.NormalId.Bottom
-					lamp.Angle, lamp.Range, lamp.Brightness, lamp.Shadows = 130, 30, 5, false
+					lamp.Angle, lamp.Range, lamp.Brightness, lamp.Shadows = 130, 30, 9, false
 					lamp.Color = k.C.fromRGB(WARM[1], WARM[2], WARM[3])
 					lamp.Parent = lens
-					k.light(lens, WARM, 14, 1.4)
+					k.light(lens, WARM, 14, 2.4)
 				end
 			end
 		end

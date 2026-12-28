@@ -657,18 +657,18 @@ function LiveSigns.place(k: any, kind: Kind, at: Mount, options: Options?): any
 			math.min(255, colour[2] * 1.5),
 			math.min(255, colour[3] * 1.5)
 		)
-		-- Pieces between tile joints: brightest under the sign, fading both ways, never two alike.
-		local places = { -0.43, -0.32, -0.22, -0.11, -0.02, 0.08, 0.17, 0.27, 0.38 }
-		for i, place in places do
-			local jitter = (seed + i * 5) % 7
+		-- A soft column of three widths, broken by short ripples where the tile joints catch it. The canvas runs
+		-- along the street in x and across it in y.
+		local function pane(x: number, y: number, long: number, across: number, faint: number, turn: number)
 			local piece = k.I.new("Frame")
 			piece.AnchorPoint = k.r.Vector2.new(0.5, 0.5)
-			piece.Position = k.r.UDim2.fromScale(0.5 + (jitter - 3) * 0.04, 0.5 + place)
-			piece.Size = k.r.UDim2.fromScale(0.35 + jitter * 0.07, 0.05 + (jitter % 3) * 0.012)
+			piece.Position = k.r.UDim2.fromScale(x, y)
+			piece.Size = k.r.UDim2.fromScale(long, across)
 			piece.BorderSizePixel = 0
 			piece.BackgroundColor3 = shade
-			piece.BackgroundTransparency = math.min(0.92, 0.45 + math.abs(place) * 1.1)
+			piece.BackgroundTransparency = faint
 			local soft = k.I.new("UIGradient")
+			soft.Rotation = turn
 			soft.Transparency = k.r.NumberSequence.new({
 				k.r.NumberSequenceKeypoint.new(0, 1),
 				k.r.NumberSequenceKeypoint.new(0.5, 0),
@@ -676,6 +676,21 @@ function LiveSigns.place(k: any, kind: Kind, at: Mount, options: Options?): any
 			})
 			soft.Parent = piece
 			piece.Parent = gui
+		end
+		for _, across in { 0.75, 0.45, 0.18 } do
+			pane(0.5, 0.5, 0.95, across, 0.85, 0)
+		end
+		for i = 4, 16 do
+			local jitter = (seed + i * 5) % 7
+			local place = (i - 10) * 0.058 + (jitter - 3) * 0.008
+			pane(
+				0.5 + place,
+				0.5 + (jitter - 3) * 0.05,
+				0.012 + (jitter % 3) * 0.007,
+				0.25 + jitter * 0.09,
+				math.min(0.94, 0.62 + math.abs(place) * 0.8),
+				90
+			)
 		end
 		gui.Parent = sheet
 		glow(gui, 0)

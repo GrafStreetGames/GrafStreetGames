@@ -28,6 +28,21 @@ return function(k: Kit.Kit)
 				k.light(ring, Palette.WARM, 24, 1.6)
 			end
 		end
+		-- Four warm lamps flush in the floor inside the ring of B: pools of light on the floor and the column.
+		if name == "B" then
+			for _, turn in { 40, 140, 220, 320 } do
+				local a = rad(turn)
+				local lens = part(
+					"Objectives",
+					"lamp head",
+					{ 1.6, 0.12, 1.6 },
+					CF.new(o[3] * 0.62 * cos(a), o[2] + 0.11, o[3] * 0.62 * sin(a)) * CF.Angles(0, -a, 0),
+					{ 170, 130, 84 },
+					GLOW
+				)
+				k.light(lens, { 255, 172, 96 }, 22, 3)
+			end
+		end
 		label(name, o[1], if name == "B" then 84 else UP + 40, 0, 18, { 255, 206, 70 }, 1400)
 	end
 	for _, s in { -1, 1 } do

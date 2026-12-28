@@ -36,6 +36,8 @@ local GONE: { [string]: boolean } = {
 	["tunnel stripe"] = true,
 	["thrust haze"] = true,
 	meter = true,
+	-- Parallel floor lines that lead nowhere; the way lines and the ring mark the point.
+	["channel light"] = true,
 	arrow = true,
 }
 -- Kept, but plain unlit material: a blind, a painted hazard and a crate's tag are not light.
@@ -180,7 +182,7 @@ function Glow.apply(p: any, unit: string, piece: string)
 		unit == "Under"
 		and piece ~= "Inside"
 		and piece ~= "Rooms"
-		and name == "window"
+		and (name == "window" or name == "room")
 		and s[2] > 3.5
 		and y < 12
 	then
@@ -211,7 +213,7 @@ function Glow.apply(p: any, unit: string, piece: string)
 		end
 	elseif piece == "WallRuns" then
 		class = "wallrun"
-	elseif piece == "Objectives" then
+	elseif piece == "Objectives" and not LENS[name] then
 		class = "objective"
 	elseif name == "exit strip" then
 		class = "exit"
