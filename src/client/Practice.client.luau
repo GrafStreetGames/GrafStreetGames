@@ -1,4 +1,6 @@
 --!strict
+require(script.Parent.PracticeView).start()
+
 if game:GetService("RunService"):IsStudio() then
 	local input = game:GetService("UserInputService")
 	input.InputBegan:Connect(function(key, handled)

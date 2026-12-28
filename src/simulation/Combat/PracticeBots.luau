@@ -21,7 +21,8 @@ type Bot = {
 	model: Model,
 	root: BasePart,
 	muzzle: Attachment,
-	animate: (CFrame, Vector3, Vector3, number, number, string, number, Vector3, boolean) -> (),
+	animate: (CFrame, Vector3, Vector3, number, number, string, number, Vector3, boolean, number?) -> number,
+	lastSent: number,
 	lastFire: number,
 	fill: Frame,
 	nextShot: number,
@@ -65,6 +66,8 @@ local function spawnBot(index: number, target: BasePart, now: number, params: Ra
 		return nil
 	end
 	local model = Rig.create(index)
+	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
+	model:SetAttribute("PracticeIndex", index)
 	local root = model.PrimaryPart :: BasePart
 	local animate, muzzle = Pose(model)
 	root:SetAttribute("CombatHealth", Combat.MaxHealth)
@@ -84,6 +87,7 @@ local function spawnBot(index: number, target: BasePart, now: number, params: Ra
 		model = model,
 		root = root,
 		animate = animate,
+		lastSent = -1,
 		muzzle = muzzle,
 		facing = (target.Position - point).Unit,
 		lastFire = 0,
@@ -139,7 +143,8 @@ local function update(
 	now: number,
 	dt: number,
 	walls: RaycastParams,
-	sight: RaycastParams
+	sight: RaycastParams,
+	stream: UnreliableRemoteEvent
 ): boolean
 	local hp = bot.root:GetAttribute("CombatHealth") :: number
 	if hp <= 0 then
@@ -171,7 +176,7 @@ local function update(
 		bot.facing = CFrame.fromOrientation(pitch, yaw, 0).LookVector
 	end
 	local heading = (bot.facing * Vector3.new(1, 0, 1)).Unit
-	bot.animate(
+	local phase = bot.animate(
 		CFrame.lookAlong(motion.pos, heading),
 		motion.vel,
 		bot.facing,
@@ -182,6 +187,24 @@ local function update(
 		motion.normal,
 		locking
 	)
+	-- Disposable pose samples only. Server collision and shooting stay at simulation rate.
+	if now - bot.lastSent >= 1 / 30 - 0.0001 then
+		bot.lastSent = now
+		stream:FireClient(
+			player,
+			bot.model,
+			now,
+			motion.pos,
+			motion.vel,
+			bot.facing,
+			motion.mode,
+			motion.since,
+			motion.normal,
+			locking,
+			bot.lastFire,
+			phase
+		)
+	end
 	if bot.root:GetAttribute("MoveState") ~= motion.mode then
 		bot.root:SetAttribute("MoveState", motion.mode)
 	end
@@ -209,6 +232,9 @@ local function update(
 end
 
 function Bots.start()
+	local stream = Instance.new("UnreliableRemoteEvent")
+	stream.Name = "PracticeMotion"
+	stream.Parent = Storage
 	if RunService:IsStudio() then
 		local toggle = Instance.new("RemoteEvent")
 		toggle.Name = "TogglePracticeBots"
@@ -268,7 +294,7 @@ function Bots.start()
 		for i = 1, COUNT do
 			local bot = active[i]
 			if bot then
-				if not update(bot, player, target, now, math.min(dt, 0.08), walls, sight) then
+				if not update(bot, player, target, now, math.min(dt, 0.08), walls, sight, stream) then
 					bot.model:Destroy()
 					active[i] = nil
 					ready[i] = now + Combat.RespawnTime

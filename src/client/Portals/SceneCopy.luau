@@ -10,6 +10,7 @@
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local PracticeView = require(script.Parent.Parent.PracticeView)
 local RemoteBody = require(script.Parent.Parent.RemoteBody)
 
 local PortalLook = require(script.Parent.PortalLook)
@@ -826,6 +827,10 @@ function SceneCopy._copyActor(self: SceneCopy, actor: Model)
 	}
 	if player then
 		entry.sample, entry.dispose = RemoteBody.portalSource(player, actor)
+	elseif actor:GetAttribute("PracticeIndex") then
+		entry.sample = function()
+			return PracticeView.parts(actor)
+		end
 	end
 	self.actors[actor] = entry
 end

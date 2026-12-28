@@ -72,7 +72,8 @@ return function(model: Model)
 		mode: string,
 		age: number,
 		normal: Vector3,
-		aiming: boolean
+		aiming: boolean,
+		renderPhase: number?
 	)
 		local horizontal = velocity * Vector3.new(1, 0, 1)
 		local speed = horizontal.Magnitude
@@ -82,7 +83,7 @@ return function(model: Model)
 		local grounded = mode == "Idle" or mode == "Walk" or mode == "Sprint"
 		local alpha = if dt == 0 then 1 else 1 - math.exp(-dt * 21)
 		ads += ((if aiming then 1 else 0) - ads) * alpha
-		phase = Pose.advance(phase, 0, rate, dt)
+		phase = renderPhase or Pose.advance(phase, 0, rate, dt)
 		local pose = Pose.body({
 			root = frame,
 			velocity = velocity,
@@ -198,6 +199,7 @@ return function(model: Model)
 		for _, item in trim do
 			item.part.CFrame = item.parent.CFrame * item.offset
 		end
+		return phase
 	end
 	return update, muzzle
 end
