@@ -13,7 +13,7 @@ local DestructionPanes = {}
 
 local broken: { [BasePart]: Saved } = {}
 local send: (string, { [string]: any }) -> () = function(_kind: string, _payload: { [string]: any }) end
-local wake: (Vector3, Vector3) -> () = function(_low: Vector3, _high: Vector3) end
+local wake: (Vector3, Vector3, Player?) -> () = function(_low: Vector3, _high: Vector3, _by: Player?) end
 local count = 0
 
 local function extent(part: BasePart): Vector3
@@ -40,7 +40,7 @@ function DestructionPanes.shatter(pane: BasePart, player: Player?)
 	send("crumbs", { position = pane.Position, size = pane.Size, mat = "glass", seed = count })
 	-- Rubble that lay on it falls.
 	local half = extent(pane)
-	wake(pane.Position - half, pane.Position + half + Vector3.yAxis * 2)
+	wake(pane.Position - half, pane.Position + half + Vector3.yAxis * 2, player)
 end
 
 local function each(low: Vector3, high: Vector3, fn: (BasePart) -> ())

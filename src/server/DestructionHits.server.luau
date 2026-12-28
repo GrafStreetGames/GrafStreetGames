@@ -15,7 +15,14 @@ local StructureHits = require(ReplicatedStorage.Simulation.Combat.StructureHits)
 local TowerCollapse = require(script.Parent.TowerCollapse)
 local Wear = require(ReplicatedStorage.Shared.Destruction.Wear)
 
-type Bite = { position: Vector3, radius: number, strength: number, attacker: Player, class: string }
+type Bite = {
+	position: Vector3,
+	radius: number,
+	strength: number,
+	attacker: Player,
+	class: string,
+	door: DestructionService.Door?,
+}
 
 -- Wear is kept per class, so that shooting a wall never fills the glass next to it.
 local wear: { [string]: Wear.Wear } = { weak = Wear.new(), normal = Wear.new() }
@@ -52,7 +59,8 @@ local function wearAt(
 	needed: number,
 	radius: number,
 	attacker: Player,
-	mat: string
+	mat: string,
+	door: DestructionService.Door?
 )
 	local forget = Rules.bites[class].forget
 	if Wear.add(wear[class], at.X, at.Y, at.Z, points, needed, time(), Config.spot, forget) then
@@ -63,6 +71,7 @@ local function wearAt(
 			strength = DestructionBody.material(mat).strength,
 			attacker = attacker,
 			class = class,
+			door = door,
 		})
 	end
 end
@@ -97,6 +106,10 @@ local function take(hit: StructureHits.Hit)
 		DestructionService.HitSupport(part, points, hit.attacker, hit.position)
 		return
 	end
+	-- A rocket breaks a wall with its blast alone, or one rocket would make two holes.
+	if hit.weapon == "RPG" then
+		return
+	end
 	local bite = Rules.bites[class]
 	local needed = if mat == "glass" or mat == "sign" then Rules.glassPoints else bite.points
 	local at = hit.position + hit.direction * 0.5
@@ -116,12 +129,23 @@ local function nearest(part: BasePart, point: Vector3): Vector3
 	return world
 end
 
--- A grenade: a hole in weak parts, wear on normal ones, and points off one reinforced piece in sight.
-local function blast(attacker: Player, position: Vector3)
-	local burst = Rules.burst
-	local reach = { weak = burst.weakReach, normal = burst.normalReach, reinforced = burst.reinforcedReach }
-	local found: { [string]: { part: BasePart, at: Vector3, distance: number, piece: Instance } } = {}
-	local widest = math.max(burst.weakReach, burst.normalReach, burst.reinforcedReach)
+type Found = { part: BasePart, at: Vector3, distance: number, piece: Instance }
+
+-- Whether nothing but the piece itself lies between the blast and the point on it.
+local function seen(from: Vector3, at: Vector3, piece: Instance): boolean
+	local block = workspace:Raycast(from, at - from, sight)
+	return not block or pieceOf(block.Instance :: BasePart) == piece or (block.Position - at).Magnitude <= 0.1
+end
+
+-- The nearest part of each class within reach of a blast. Cover stops it: for the classes named in `covered`
+-- only what can be seen counts.
+local function inReach(
+	position: Vector3,
+	reach: { [string]: number },
+	covered: { [string]: boolean }
+): { [string]: Found }
+	local found: { [string]: Found } = {}
+	local widest = math.max(reach.weak, reach.normal, reach.reinforced)
 	-- Players are not cover.
 	local characters: { Instance } = {}
 	for _, player in Players:GetPlayers() do
@@ -149,29 +173,40 @@ local function blast(attacker: Player, position: Vector3)
 		if found[class] and found[class].distance <= distance then
 			continue
 		end
-		if class == "reinforced" then
-			-- Cover stops it: nothing but the piece itself may be in the way.
-			local block = workspace:Raycast(position, at - position, sight)
-			if
-				block
-				and pieceOf(block.Instance :: BasePart) ~= piece
-				and (block.Position - at).Magnitude > 0.1
-			then
-				continue
-			end
+		if covered[class] and not seen(position, at, piece) then
+			continue
 		end
 		found[class] = { part = part, at = at, distance = distance, piece = piece }
 	end
+	return found
+end
+
+local function hole(
+	attacker: Player,
+	target: Found,
+	radius: number,
+	class: string,
+	door: DestructionService.Door?
+)
+	local mat = DestructionBody.matOf(target.part)
+	DestructionService.Damage(
+		target.at,
+		radius,
+		DestructionBody.material(mat).strength,
+		attacker,
+		class,
+		door
+	)
+end
+
+-- A grenade: a hole in weak parts, wear on normal ones, and points off one reinforced piece in sight.
+local function blast(attacker: Player, position: Vector3)
+	local burst = Rules.burst
+	local reach = { weak = burst.weakReach, normal = burst.normalReach, reinforced = burst.reinforcedReach }
+	local found = inReach(position, reach, { reinforced = true })
 	local weak, normal, strong = found.weak, found.normal, found.reinforced
 	if weak then
-		local mat = DestructionBody.matOf(weak.part)
-		DestructionService.Damage(
-			weak.at,
-			burst.weakRadius,
-			DestructionBody.material(mat).strength,
-			attacker,
-			"weak"
-		)
+		hole(attacker, weak, burst.weakRadius, "weak")
 	end
 	if normal then
 		local mat = DestructionBody.matOf(normal.part)
@@ -187,6 +222,27 @@ local function blast(attacker: Player, position: Vector3)
 	end
 	if strong then
 		DestructionService.HitSupport(strong.part, burst.reinforcedPoints, attacker, strong.at)
+	end
+end
+
+-- An RPG: one breach, in a wall the blast can see, a normal one before a weak one. A normal breach also takes
+-- the weak parts inside it.
+local function rocket(attacker: Player, position: Vector3)
+	local rules = Rules.rocket
+	local reach = { weak = rules.weakReach, normal = rules.normalReach, reinforced = rules.reinforcedReach }
+	local found = inReach(position, reach, { weak = true, normal = true, reinforced = true })
+	local weak, normal, strong = found.weak, found.normal, found.reinforced
+	if normal then
+		local mat = DestructionBody.matOf(normal.part)
+		local needed = Rules.bites.normal.points
+		local door = DestructionService.DoorAt(normal.part, position)
+		-- A whole bite's worth at once: it opens the spot, worn or not.
+		wearAt("normal", normal.at, needed, needed, rules.normalRadius, attacker, mat, door)
+	elseif weak then
+		hole(attacker, weak, rules.weakRadius, "weak", DestructionService.DoorAt(weak.part, position))
+	end
+	if strong then
+		DestructionService.HitSupport(strong.part, rules.reinforcedPoints, attacker, strong.at)
 	end
 end
 
@@ -217,14 +273,24 @@ RunService.PostSimulation:Connect(function(delta: number)
 		-- City storefronts use individual panes outside MapStructure. Respect
 		-- the same match enable/reset rules as direct glass hits.
 		if one.glassRadius then
+			-- Only the RPG names a glass radius.
 			DestructionPanes.blast(one.position, one.glassRadius, one.attacker)
+			rocket(one.attacker, one.position)
+		else
+			blast(one.attacker, one.position)
 		end
-		blast(one.attacker, one.position)
 	end
 	budget = math.min(budget + delta * Config.bitesPerSecond, 1)
 	while budget >= 1 and #bites > 0 do
 		budget -= 1
 		local bite = table.remove(bites, 1) :: Bite
-		DestructionService.Damage(bite.position, bite.radius, bite.strength, bite.attacker, bite.class)
+		DestructionService.Damage(
+			bite.position,
+			bite.radius,
+			bite.strength,
+			bite.attacker,
+			bite.class,
+			bite.door
+		)
 	end
 end)

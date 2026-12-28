@@ -4,6 +4,7 @@
 -- way as a standing wall.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local ChunkPlan = require(ReplicatedStorage.Shared.Destruction.ChunkPlan)
 local Config = require(ReplicatedStorage.Shared.Config.Destruction)
 local Hole = require(ReplicatedStorage.Shared.Destruction.Hole)
 local VoxelCut = require(ReplicatedStorage.Shared.Destruction.VoxelCut)
@@ -18,18 +19,22 @@ export type Item = {
 	part: BasePart,
 	solid: boolean, -- an axis-aligned block that can be cut; other shapes are removed whole
 }
-export type Budget = { original: number, parts: number }
+export type Budget = { original: number, parts: number, cutUnit: number? }
 export type Cut = {
 	centre: Vector3,
 	radius: number,
 	power: number,
 	seed: number,
 	allow: ((part: BasePart) -> boolean)?, -- parts this cut may touch; nil: all of them
+	clear: VoxelCut.Box?, -- emptied exactly, on top of the hole: a doorway
 }
 
 local DestructionBody = {}
 
 local totalExtra = 0
+local refusals = 0
+-- A doorway may run this far over the part budget, so that it is never left half open.
+local DOOR_SLACK = 1.1
 
 export type Broken = (part: BasePart, position: Vector3, player: Player?) -> ()
 local listeners: { Broken } = {}
@@ -86,12 +91,30 @@ function DestructionBody.extraParts(): number
 	return totalExtra
 end
 
-function DestructionBody.affordable(budget: Budget, added: number): boolean
+local function within(budget: Budget, added: number, slack: number): boolean
 	if added <= 0 then
 		return true
 	end
 	local cap = math.max(budget.original * Config.maxExtraShare, Config.minExtraPerStructure)
-	return budget.parts + added - budget.original <= cap and totalExtra + added <= Config.maxExtraParts
+	return budget.parts + added - budget.original <= cap * slack
+		and totalExtra + added <= Config.maxExtraParts * slack
+end
+
+function DestructionBody.affordable(budget: Budget, added: number): boolean
+	return within(budget, added, 1)
+end
+
+-- Cuts and splits that the part budget turned down, since the last reset.
+function DestructionBody.refused(): number
+	return refusals
+end
+
+function DestructionBody.refuse()
+	refusals += 1
+end
+
+function DestructionBody.resetRefused()
+	refusals = 0
 end
 
 function DestructionBody.radiusFor(mat: string, radius: number, power: number): number
@@ -209,19 +232,21 @@ local function cutItem(
 	end
 	local rimWidth = if info.inner then Config.rimWidth else 0
 	local classify, bounds = Hole.make(c.X, c.Y, c.Z, radius, cut.seed, Config.roughness, rimWidth)
-	local kept, rim, removed = VoxelCut.cut(item, bounds, classify, Config.cutUnit)
+	local unit = budget.cutUnit or Config.cutUnit
+	local kept, rim, removed = VoxelCut.cut(item, bounds, classify, unit)
 	if removed == 0 then
 		return false
 	end
 	if not DestructionBody.affordable(budget, #kept + #rim - 1) then
 		-- Fall back: coarser cells and no painted rim.
 		local coarse, plain = Hole.make(c.X, c.Y, c.Z, radius, cut.seed, Config.roughness, 0)
-		kept, rim, removed = VoxelCut.cut(item, plain, coarse, Config.fallbackUnit)
+		kept, rim, removed = VoxelCut.cut(item, plain, coarse, math.max(Config.fallbackUnit, unit))
 		if removed == 0 then
 			return false
 		end
 		if not DestructionBody.affordable(budget, #kept - 1) then
 			if item.sx * item.sy * item.sz > Config.removeWholeVolume then
+				refusals += 1
 				return false
 			end
 			kept = {}
@@ -229,6 +254,40 @@ local function cutItem(
 	end
 	DestructionBody.replace(budget, list, item, origin, kept, rim, made)
 	return true
+end
+
+-- Empties `box` exactly: blocks are trimmed to it, everything else in it goes. All of it or nothing.
+local function clearBox(
+	budget: Budget,
+	list: { Item },
+	origin: CFrame,
+	cut: Cut,
+	box: VoxelCut.Box,
+	made: { [BasePart]: boolean }
+): boolean
+	local trims: { { item: Item, rest: { VoxelCut.Box } } } = {}
+	local added = 0
+	for _, item in list do
+		if not ChunkPlan.overlaps(item, box) or (cut.allow and not cut.allow(item.part)) then
+			continue
+		end
+		local whole = not item.solid or DestructionBody.material(DestructionBody.matOf(item.part)).pane
+		local rest = if whole then {} else ChunkPlan.subtract(item, box)
+		added += #rest - 1
+		table.insert(trims, { item = item, rest = rest })
+	end
+	if not within(budget, added, DOOR_SLACK) then
+		refusals += 1
+		return false
+	end
+	for _, trim in trims do
+		if #trim.rest == 0 then
+			DestructionBody.remove(budget, list, trim.item)
+		else
+			DestructionBody.replace(budget, list, trim.item, origin, trim.rest, {}, made)
+		end
+	end
+	return #trims > 0
 end
 
 -- Cuts a hole into a list of items. Returns true if anything changed; `made` collects the new parts.
@@ -242,6 +301,9 @@ function DestructionBody.cut(
 	local changed = false
 	for _, item in table.clone(list) do
 		changed = cutItem(budget, list, item, origin, cut, made) or changed
+	end
+	if cut.clear then
+		changed = clearBox(budget, list, origin, cut, cut.clear, made) or changed
 	end
 	return changed
 end

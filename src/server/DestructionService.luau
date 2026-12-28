@@ -8,6 +8,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
 
+local Attach = require(ReplicatedStorage.Shared.Destruction.Attach)
+local Breach = require(ReplicatedStorage.Shared.Destruction.Breach)
 local ChunkPlan = require(ReplicatedStorage.Shared.Destruction.ChunkPlan)
 local Config = require(ReplicatedStorage.Shared.Config.Destruction)
 local DestructionBody = require(script.Parent.DestructionBody)
@@ -31,6 +33,7 @@ type PieceState = {
 	solids: { Item }, -- axis-aligned blocks, cut by hits
 	loose: { Item }, -- details, wedges and odd shapes: removed whole
 	baseY: number,
+	bounds: VoxelCut.Box, -- of its blocks when whole
 }
 type State = {
 	id: string,
@@ -46,6 +49,9 @@ type State = {
 	queued: number,
 	dirty: boolean,
 	cause: Cause?, -- who changed it last: answers for what gives way next
+	contacts: boolean, -- `ContactSupport`: blocks hang only on what they touch and name (Destruction/Attach)
+	cutUnit: number?, -- `CutUnit`: the size of the steps a hole is cut in; chunks share this table
+	touched: boolean, -- changed since it was loaded: a reset replaces only these
 	gone: boolean, -- reset: ignore anything still waiting for it
 	bars: { [number]: { BasePart } }, -- what destroyed pillars left standing, by storey
 }
@@ -59,7 +65,11 @@ type Job = {
 	seed: number,
 	maxRank: number?, -- strongest class this cut may touch
 	cause: Cause?,
+	clear: VoxelCut.Box?, -- a doorway, in the structure's own space
 }
+
+-- A doorway to open with a bite: which structure, and the box in its space.
+export type Door = { model: Model, box: VoxelCut.Box }
 
 local DestructionService = {}
 
@@ -152,6 +162,7 @@ local function loadPiece(origin: CFrame, model: Instance): PieceState
 		solids = solids,
 		loose = loose,
 		baseY = baseY,
+		bounds = ChunkPlan.bounds(solids :: any),
 	}
 end
 
@@ -206,6 +217,9 @@ local function load(model: Model): State?
 		queued = 0,
 		dirty = false,
 		gone = false,
+		contacts = model:GetAttribute("ContactSupport") == true,
+		cutUnit = model:GetAttribute("CutUnit") :: number?,
+		touched = false,
 	}
 	-- Out of Workspace, so its tags do not count as a live structure.
 	local store = ServerStorage:FindFirstChild("DestructionBackups") :: Folder?
@@ -238,6 +252,8 @@ local function warmUp()
 	end)
 end
 
+local breakOff: (State, PieceState, { { Item } }, Cause?) -> ()
+
 -- Voxels this cut left hanging in the air: they break off as chunks.
 local function dropLoose(state: State, piece: PieceState, made: { [BasePart]: boolean }, cause: Cause?)
 	local candidates: { [number]: boolean } = {}
@@ -262,6 +278,11 @@ local function dropLoose(state: State, piece: PieceState, made: { [BasePart]: bo
 		end
 		table.insert(groups, items)
 	end
+	breakOff(state, piece, groups, cause)
+end
+
+-- Hands cut-off blocks of a piece over to chunks.
+function breakOff(state: State, piece: PieceState, groups: { { Item } }, cause: Cause?)
 	for _, group in groups do
 		-- Details fixed to the broken-off voxels go with them.
 		local box = ChunkPlan.bounds(group :: any)
@@ -299,6 +320,43 @@ local function dropLoose(state: State, piece: PieceState, made: { [BasePart]: bo
 	end
 end
 
+-- In a `ContactSupport` structure every piece is judged, not only the one that was cut: taking a block away can
+-- leave a neighbour with nothing to hang on. Returns true if anything broke off.
+local function dropUnheld(state: State, cause: Cause?): boolean
+	local standing: { PieceState }, list: { Attach.Piece } = {}, {}
+	for _, piece in state.order do
+		if not piece.data.dead then
+			table.insert(standing, piece)
+			table.insert(list, {
+				id = piece.data.id,
+				restsOn = piece.data.restsOn,
+				anchor = piece.data.unbreakable == true,
+				boxes = piece.solids :: any,
+				baseY = piece.baseY,
+			})
+		end
+	end
+	-- Read off every group before the first one is taken out of its list.
+	local order: { PieceState }, groups: { [PieceState]: { { Item } } } = {}, {}
+	for _, fragment in Attach.loose(list) do
+		local piece = standing[fragment.piece]
+		local items = {}
+		for _, index in fragment.boxes do
+			table.insert(items, piece.solids[index])
+		end
+		if not groups[piece] then
+			groups[piece] = {}
+			table.insert(order, piece)
+		end
+		table.insert(groups[piece], items)
+	end
+	for _, piece in order do
+		breakOff(state, piece, groups[piece], cause)
+		piece.data.remaining = volumeOf(piece.solids)
+	end
+	return #order > 0
+end
+
 local function extentIn(origin: CFrame, box: VoxelCut.Box): (Vector3, Vector3)
 	local low: Vector3 = Vector3.one * math.huge
 	local high: Vector3 = -Vector3.one * math.huge
@@ -323,6 +381,7 @@ local function run(job: Job)
 	if piece.data.dead then
 		return
 	end
+	state.touched = true
 	local made: { [BasePart]: boolean } = {}
 	local maxRank = job.maxRank or Strength.rank("normal")
 	local cut: DestructionBody.Cut = {
@@ -333,12 +392,18 @@ local function run(job: Job)
 		allow = function(part: BasePart): boolean
 			return Strength.rank(Strength.partClass(piece.class, matOf(part))) <= maxRank
 		end,
+		clear = job.clear,
 	}
 	local changed = DestructionBody.cut(state, piece.solids, state.origin, cut, made)
 	changed = DestructionBody.cut(state, piece.loose, state.origin, cut, made) or changed
 	if changed then
-		dropLoose(state, piece, made, job.cause)
 		piece.data.remaining = volumeOf(piece.solids)
+		if state.contacts then
+			dropUnheld(state, job.cause)
+		else
+			dropLoose(state, piece, made, job.cause)
+			piece.data.remaining = volumeOf(piece.solids)
+		end
 		state.dirty = true
 		state.cause = job.cause
 		-- Rubble leaning on what was just removed may move now.
@@ -352,6 +417,10 @@ local function run(job: Job)
 			sy = reach * 2,
 			sz = reach * 2,
 		})
+		if job.clear then
+			local from, to = extentIn(state.origin, job.clear)
+			low, high = low:Min(from) :: Vector3, high:Max(to) :: Vector3
+		end
 		DestructionChunks.WakeNear(low, high, job.cause)
 	end
 end
@@ -442,23 +511,37 @@ local function settle(state: State)
 	if not Config.collapseEnabled then
 		return
 	end
-	local pieces: { Support.Piece } = {}
-	for _, piece in state.order do
-		table.insert(pieces, piece.data)
-	end
-	local ids, down = Support.evaluate(pieces, Config)
-	if down then
-		for storey, bars in state.bars do
-			if storey >= down then
-				for _, bar in bars do
-					bar:Destroy()
+	local again = true
+	while again do
+		local pieces: { Support.Piece } = {}
+		for _, piece in state.order do
+			table.insert(pieces, piece.data)
+		end
+		local ids, down = Support.evaluate(pieces, Config)
+		if down then
+			for storey, bars in state.bars do
+				if storey >= down then
+					for _, bar in bars do
+						bar:Destroy()
+					end
+					state.bars[storey] = nil
 				end
-				state.bars[storey] = nil
 			end
 		end
+		again = false
+		if #ids > 0 then
+			collapse(state, ids, down)
+			-- What hung on the fallen pieces goes too, and that may bring down more.
+			again = state.contacts and dropUnheld(state, state.cause)
+		end
 	end
-	if #ids > 0 then
-		collapse(state, ids, down)
+end
+
+-- Call before a change by `cause`: what another player's change already brought down falls first, and stays
+-- theirs.
+local function answerFor(state: State, cause: Cause?)
+	if state.dirty and not RubbleDamage.sameCause(state.cause, cause) then
+		settle(state)
 	end
 end
 
@@ -471,6 +554,9 @@ local function step(delta: number)
 			state.queued -= 1
 		end
 		if not (state and state.gone) then
+			if state then
+				answerFor(state, job.cause)
+			end
 			run(job)
 		end
 	end
@@ -516,7 +602,8 @@ function DestructionService.Damage(
 	radius: number,
 	power: number,
 	attacker: Player?,
-	maxClass: string?
+	maxClass: string?,
+	door: Door?
 )
 	if not enabled or resetting then
 		return
@@ -538,6 +625,7 @@ function DestructionService.Damage(
 			continue
 		end
 		local centre = state.origin:PointToObjectSpace(position)
+		local clear = if door and door.model == model then door.box else nil
 		for _, piece in state.order do
 			if piece.data.unbreakable or piece.data.dead then
 				continue
@@ -548,9 +636,18 @@ function DestructionService.Damage(
 					local mat = matOf(item.part)
 					local reach = DestructionBody.radiusFor(mat, radius, power)
 					if
-						reach > 0
-						and Strength.rank(Strength.partClass(piece.class, mat)) <= maxRank
-						and DestructionBody.touchesSphere(item, centre, reach * (1 + Config.roughness))
+						Strength.rank(Strength.partClass(piece.class, mat)) <= maxRank
+						and (
+							(clear and ChunkPlan.overlaps(item, clear))
+							or (
+								reach > 0
+								and DestructionBody.touchesSphere(
+									item,
+									centre,
+									reach * (1 + Config.roughness)
+								)
+							)
+						)
 					then
 						hit = true
 						if #mats < 4 and not seenMats[mat] then
@@ -571,6 +668,7 @@ function DestructionService.Damage(
 					seed = seed,
 					maxRank = maxRank,
 					cause = cause,
+					clear = clear,
 				})
 			end
 		end
@@ -596,6 +694,27 @@ function DestructionService.Damage(
 
 	DestructionPanes.blast(position, radius, attacker)
 	send("hit", { position = position, radius = radius, mats = mats, seed = seed })
+end
+
+-- The doorway a rocket at `position` opens in the wall that `part` belongs to, if it is one and was hit low.
+function DestructionService.DoorAt(part: BasePart, position: Vector3): Door?
+	local at: Instance? = part.Parent
+	local below: Instance? = nil
+	while at and not at:HasTag("MapStructure") do
+		below, at = at, at.Parent
+	end
+	if not at or not at:IsA("Model") or not below then
+		return nil
+	end
+	local state = load(at :: Model)
+	local id = (below :: Instance):GetAttribute("PieceId")
+	local piece = if state and type(id) == "string" then state.pieces[id] else nil
+	if not state or not piece or piece.data.dead or piece.data.role ~= "wall" then
+		return nil
+	end
+	local hit = state.origin:PointToObjectSpace(position)
+	local box = Breach.door(piece.bounds, hit.X, hit.Y, hit.Z, Rules.rocket.door)
+	return if box then { model = at :: Model, box = box } else nil
 end
 
 export type SupportLost = {
@@ -768,6 +887,7 @@ function DestructionService.HitSupport(part: BasePart, points: number, attacker:
 	for _, other in state.order do
 		table.insert(all, other.data)
 	end
+	state.touched = true -- even a held support changes its looks
 	local outcome = DestructionStrength.hit(model, pieceModel, piece.data, all, points, attacker)
 	local held = pieceModel:GetAttribute("Held") == true
 	spark(pieceModel, part, position, held)
@@ -779,6 +899,7 @@ function DestructionService.HitSupport(part: BasePart, points: number, attacker:
 	end
 	local cause = if outcome.killer then DestructionPlayers.causeOf(outcome.killer) else nil
 	if outcome.stage == 3 then
+		answerFor(state, cause)
 		DestructionBody.causer = if cause then cause.who else nil
 		if piece.data.role == "pier" then
 			leaveCore(state, piece)
@@ -812,7 +933,6 @@ end
 
 local function restore(state: State)
 	state.gone = true
-	DestructionChunks.ResetStructure(state.id)
 	DestructionBody.forget(state)
 	state.model:Destroy()
 	state.backup.Parent = state.parent
@@ -842,23 +962,30 @@ end
 
 local function resetOnce()
 	round += 1
-	local all = {}
+	-- Before the first yield, everything that could still change or hurt stops: pending work, rubble, pools.
+	local touched = {}
 	for _, state in states do
-		table.insert(all, state)
-	end
-	for _, state in all do
-		restore(state)
-		send("reset", { id = state.id })
-		task.wait()
+		state.dirty = false
+		if state.touched then
+			state.gone = true
+			table.insert(touched, state)
+		end
 	end
 	DestructionChunks.ResetStructure(nil)
 	DestructionPanes.reset()
 	DestructionStrength.reset()
+	DestructionPlayers.Reset()
+	DestructionBody.resetRefused()
 	table.clear(sparkAt)
+	for _, state in touched do
+		restore(state)
+		send("reset", { id = state.id })
+		task.wait()
+	end
 	send("reset", {})
 end
 
--- Makes every building and pane whole. Yields: one building per frame, so that they do not all replicate at once.
+-- Makes every building and pane whole. Yields: one damaged building per frame, so that they do not all replicate at once.
 -- Asked again while it runs, it goes round once more.
 function DestructionService.ResetRound()
 	if resetting then
@@ -894,7 +1021,25 @@ function DestructionService.Stats(): { [string]: number }
 	local stats = DestructionChunks.Stats()
 	stats.extraParts = DestructionBody.extraParts()
 	stats.jobs = #jobs
+	stats.refused = DestructionBody.refused()
 	return stats
+end
+
+-- Structures of a later `Stage` than the game is at stay whole: they leave the tag, and their glass breaks as
+-- panes, as the window glass of a map without structures does.
+local function holdBackStages()
+	for _, model in CollectionService:GetTagged("MapStructure") do
+		local stage = model:GetAttribute("Stage")
+		if type(stage) ~= "number" or stage <= Config.cityStage then
+			continue
+		end
+		model:RemoveTag("MapStructure")
+		for _, part in model:GetDescendants() do
+			if part:IsA("BasePart") and matOf(part) == "glass" then
+				part:AddTag("BreakablePane")
+			end
+		end
+	end
 end
 
 -- Safe to call from several scripts.
@@ -915,8 +1060,9 @@ function DestructionService.Start()
 	end
 	folder.Parent = ReplicatedStorage
 	DestructionChunks.Start(send)
-	DestructionPanes.start(send, function(low: Vector3, high: Vector3)
-		DestructionChunks.WakeNear(low, high)
+	holdBackStages()
+	DestructionPanes.start(send, function(low: Vector3, high: Vector3, by: Player?)
+		DestructionChunks.WakeNear(low, high, if by then DestructionPlayers.causeOf(by) else nil)
 	end)
 	RunService.PostSimulation:Connect(step)
 	warmUp()
