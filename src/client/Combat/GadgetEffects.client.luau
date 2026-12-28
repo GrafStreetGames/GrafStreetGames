@@ -6,7 +6,10 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local SoundService = game:GetService("SoundService")
 
+local BlastEffects = require(script.Parent.BlastEffects)
+
 local RING_PIECES = 40
+local RING_SIZE = 0.35
 local SPREAD = 0.22
 local RISE = 0.15
 -- The camera jolts within this many blast radii.
@@ -17,9 +20,7 @@ local KICK_TIME = 0.35
 -- Deeper than it looks on screen: neon and bloom push orange towards yellow.
 local orange = Color3.fromRGB(255, 92, 14)
 local ember = Color3.fromRGB(214, 52, 8)
-local hot = Color3.fromRGB(255, 232, 190)
 local dim = Color3.fromRGB(90, 40, 16)
-local rubble = Color3.fromRGB(58, 52, 50)
 local dust = Color3.fromRGB(148, 138, 128)
 
 local BOOM = "rbxasset://sounds/impact_explosion_03.mp3"
@@ -118,13 +119,6 @@ local function chip(part: Part, velocity: Vector3, gravity: number, drag: number
 	})
 end
 
-local function upward(low: number): Vector3
-	local angle = random:NextNumber(0, math.pi * 2)
-	local rise = random:NextNumber(low, 1)
-	local flat = math.sqrt(1 - rise * rise)
-	return Vector3.new(math.cos(angle) * flat, rise, math.sin(angle) * flat)
-end
-
 -- A jolt of the view for anyone close. Undone before the camera next reads itself.
 local kickAt = -math.huge
 local kickStrength = 0
@@ -149,56 +143,20 @@ local function blast(marker: BasePart)
 	end
 	local center = marker.Position
 
-	-- The flash: two crossed cubes, gone almost at once.
-	for _, turn in { CFrame.identity, CFrame.Angles(math.pi / 4, math.pi / 4, 0) } do
-		local core = cube(1.5, center + Vector3.yAxis, hot, Enum.Material.Neon)
-		core.CFrame *= turn
-		chip(core, Vector3.zero, 0, 0, radius * 0.3, 0.14)
-	end
-	for _ = 1, 16 do
-		local fire = cube(
-			random:NextNumber(0.9, 1.7),
-			center,
-			if random:NextNumber() < 0.5 then orange else ember,
-			Enum.Material.Neon
-		)
-		chip(fire, upward(0.05) * random:NextNumber(18, 34), 0, 7, 0.4, random:NextNumber(0.2, 0.34))
-	end
-	for _ = 1, 22 do
-		local piece = cube(random:NextNumber(0.25, 0.6), center, rubble, Enum.Material.SmoothPlastic)
-		chip(piece, upward(0.25) * random:NextNumber(20, 42), 90, 1.5, 0.6, random:NextNumber(0.45, 0.8))
-	end
-	for _ = 1, 14 do
-		local puff =
-			cube(random:NextNumber(1, 1.8), center + Vector3.yAxis * 0.5, dust, Enum.Material.SmoothPlastic)
-		puff.Transparency = 0.45
-		chip(puff, upward(0.05) * random:NextNumber(12, 26), -4, 4, 2, random:NextNumber(0.6, 1))
-	end
+	BlastEffects.spawn("grenade", center, Vector3.yAxis, radius)
 	-- The ring runs out to the blast's real reach.
 	for index = 1, RING_PIECES do
 		local angle = index / RING_PIECES * math.pi * 2
 		local way = Vector3.new(math.cos(angle), 0, math.sin(angle))
-		local mark = cube(0.6, center + way, orange, Enum.Material.Neon)
+		local mark = cube(RING_SIZE, center + way, orange, Enum.Material.Neon)
 		-- With this drag a piece covers about `speed / drag` studs.
 		chip(mark, way * (radius - 1) / SPREAD, 0, 1 / SPREAD, 0.4, 0.45)
 	end
 
-	local anchor = cube(1, center, hot, Enum.Material.SmoothPlastic)
+	local anchor = cube(1, center, dust, Enum.Material.SmoothPlastic)
 	anchor.Transparency = 1
-	local light = Instance.new("PointLight")
-	light.Color = orange
-	light.Range = radius * 2
-	light.Brightness = 4
-	light.Parent = anchor
 	voiceOn(anchor, BOOM, 1.6, 0.55):Play()
 	task.delay(3, anchor.Destroy, anchor)
-	task.spawn(function()
-		for step = 1, 12 do
-			task.wait(0.03)
-			light.Brightness = 4 * (1 - step / 12)
-		end
-		light:Destroy()
-	end)
 	kick(center, radius)
 end
 

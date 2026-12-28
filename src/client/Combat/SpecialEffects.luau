@@ -3,11 +3,13 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Ballistics = require(ReplicatedStorage.Simulation.Combat.Ballistics)
+local BlastEffects = require(script.Parent.BlastEffects)
 local Combat = require(ReplicatedStorage.Shared.Config.Combat)
 local KatanaPose = require(script.Parent.KatanaPose)
 local PortalRegistry = require(ReplicatedStorage.Shared.PortalRegistry)
 local PortalShots = require(ReplicatedStorage.Shared.PortalShots)
 local RPGPose = require(script.Parent.RPGPose)
+local SpecialConfig = require(ReplicatedStorage.Shared.Config.Specials)
 
 local Special = {}
 local hot = Color3.fromRGB(255, 235, 170)
@@ -230,8 +232,6 @@ type Flare = {
 	age: number,
 	life: number,
 	size: Vector3,
-	smoke: boolean,
-	light: PointLight?,
 }
 local rockets: { Rocket } = {}
 local debris: { Flare } = {}
@@ -301,7 +301,6 @@ local function contact(kind: string, pos: Vector3, target: Model?, combo: number
 			age = 0,
 			life = random:NextNumber(0.11, if parry then 0.24 else 0.18),
 			size = size,
-			smoke = false,
 		})
 	end
 end
@@ -391,51 +390,7 @@ local function blast(pos: Vector3, normal: Vector3, player: Player, shot: number
 			table.remove(rockets, i)
 		end
 	end
-	local camera = workspace.CurrentCamera
-	if not camera then
-		return
-	end
-	local distance = (camera.CFrame.Position - pos).Magnitude
-	if distance > 600 then
-		return
-	end
-	local axis = if normal.Magnitude > 0.01 then normal.Unit else Vector3.yAxis
-	local center = pos + axis * 0.26
-	local frame = along(center, axis)
-	-- Spray mostly across the impacted surface, with a few rising ash blocks.
-	local count = if distance > 180 then 10 else 25
-	for i = 1, count do
-		if #debris >= MAX_DEBRIS then
-			local old = table.remove(debris, 1)
-			if old then
-				old.part:Destroy()
-			end
-		end
-		local core = i == 1
-		local ash = i % 4 == 0
-		local theta = i * 2.4
-		local side = frame.RightVector * math.cos(theta) + frame.UpVector * math.sin(theta)
-		local dir = (axis * random:NextNumber(0.18, 1.2) + side).Unit
-		local speed = if core then 0 elseif ash then 14 else random:NextNumber(28, 65)
-		local size = if core
-			then Vector3.one * 2.1
-			elseif ash then Vector3.one * 0.95
-			else Vector3.new(0.12, 0.12, random:NextNumber(0.5, 1.55))
-		local part =
-			block(camera, along(center, dir), size, if core then hot elseif ash then smoke else fire, not ash)
-		part.Name = "RocketBurst"
-		part.Transparency = if ash then 0.62 else 0.12
-		table.insert(debris, {
-			part = part,
-			start = center,
-			velocity = dir * speed,
-			age = 0,
-			life = if core then 0.135 elseif ash then 0.49 else random:NextNumber(0.18, 0.37),
-			size = size,
-			smoke = ash,
-			light = if core then lamp(part, 18, 4) else nil,
-		})
-	end
+	BlastEffects.spawn("rocket", pos, normal, SpecialConfig.RPG.radius)
 end
 
 function Special.update(dt: number)
@@ -478,20 +433,8 @@ function Special.update(dt: number)
 			continue
 		end
 		local fade = 1 - t
-		if f.light then
-			f.light.Brightness = 4 * fade ^ 2
-			f.part.Size = f.size * (1 + t)
-			f.part.Color = hot:Lerp(fire, t)
-		else
-			local drift = if f.smoke then 10 else -32
-			f.part.Position = f.start
-				+ f.velocity * f.age * (1 - 0.55 * t)
-				+ Vector3.yAxis * drift * f.age ^ 2
-			if f.smoke then
-				f.part.Size = f.size * (1 + t * 1.6)
-			end
-		end
-		f.part.Transparency = 1 - fade * (if f.smoke then 0.38 else 0.88)
+		f.part.Position = f.start + f.velocity * f.age * (1 - 0.55 * t) - Vector3.yAxis * 32 * f.age ^ 2
+		f.part.Transparency = 1 - fade * 0.88
 	end
 end
 
