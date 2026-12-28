@@ -152,6 +152,20 @@ function Street.front(k: any, frame: any, spec: Spec): number
 			end
 		end
 		local paints = panels(c)
+		-- A broad dark surround makes each entrance one big shape.
+		for _, list in { planned :: { any }, shut :: { any } } do
+			for _, h in list do
+				if h.kind == "door" or h.kind == nil then
+					table.insert(paints, {
+						x0 = math.max(-half, h.x0 - 3),
+						x1 = math.min(half, h.x1 + 3),
+						y0 = Wall.FOOT,
+						y1 = Wall.RUN_TOP,
+						tone = Wall.colours.coal,
+					})
+				end
+			end
+		end
 		-- Last, so that the frame round a pad stays calm.
 		for _, paint in frames do
 			table.insert(paints, paint)

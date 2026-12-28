@@ -24,7 +24,8 @@ end
 local SMOOTH = "SmoothPlastic"
 Wall.colours = {
 	run = colour({ 112, 114, 118 }, SMOOTH, 0.03),
-	coal = colour({ 84, 88, 100 }, SMOOTH, 0.05),
+	-- Darker than the design's coal (84, 88, 100 plastic): under this sun that read as the same pale plaster as `run`.
+	coal = colour({ 70, 78, 96 }, "Metal", 0.05),
 	slate = colour({ 98, 106, 118 }, SMOOTH, 0.05),
 	steel = colour({ 120, 126, 136 }, "Metal", 0.08),
 	deep = colour({ 40, 44, 54 }, SMOOTH, 0),
