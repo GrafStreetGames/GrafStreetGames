@@ -16,7 +16,9 @@ local Halls = {}
 
 type Rgb = { number }
 
-local METAL: Rgb, DECK: Rgb, RAIL: Rgb = { 152, 158, 168 }, { 104, 110, 120 }, { 84, 88, 100 }
+local METAL: Rgb = { 152, 158, 168 }
+-- The gallery floors, stairs and parapets of the hall now being built.
+local DECK: Rgb, RAIL: Rgb = { 104, 110, 120 }, { 84, 88, 100 }
 local SMOOTH = { material = "SmoothPlastic" }
 local NEON = { material = "Neon", solid = false, shadow = false }
 local DOOR_HIGH = 11
@@ -35,7 +37,8 @@ local function front(
 	doors: { number },
 	windows: { { number } },
 	accent: Rgb,
-	inside: Rgb
+	inside: Rgb,
+	material: string
 )
 	local put = Facade.put(k, face, group)
 	local holes: { { number } } = {}
@@ -52,7 +55,7 @@ local function front(
 	-- Outside the company's tone, inside the hall's pale stone.
 	local function skin(x0: number, y0: number, x1: number, y1: number)
 		put("wall", x0, y0, 0, x1, y1, 1.6, rgb)
-		put("lining", x0, y0, 1.6, x1, y1, 2, inside, SMOOTH)
+		put("lining", x0, y0, 1.6, x1, y1, 2, inside, { material = material })
 	end
 	for _, h in holes do
 		for _, x in { h[1], h[3] } do
@@ -144,7 +147,9 @@ end
 
 local function straight(k: any, lot: any, name: string, seed: number)
 	local group = `{lot.id}/1`
-	local style = Lobby.style(name)
+	local hall = Lobby.hall(name)
+	local style = hall.style
+	DECK, RAIL = hall.deck, hall.rail
 	local accent = style.accent
 	local tone = if lot.up then lot.up.tone else "slate"
 	local t = Facade.TONES[tone]
@@ -168,7 +173,8 @@ local function straight(k: any, lot: any, name: string, seed: number)
 		{ -30, 30 },
 		row({ -46, -14, 0, 14, 46 }, 45, 52, lobby),
 		accent,
-		style.wall
+		style.wall,
+		style.wallMaterial
 	)
 	front(
 		k,
@@ -182,7 +188,8 @@ local function straight(k: any, lot: any, name: string, seed: number)
 		{ -48 },
 		row({ -42, -14, 14, 42 }, 47, 52),
 		accent,
-		style.wall
+		style.wall,
+		style.wallMaterial
 	)
 	for i = 3, 4 do
 		local ground = row({ -20, 20 }, 29.5, 40)
@@ -198,17 +205,18 @@ local function straight(k: any, lot: any, name: string, seed: number)
 			{ 0 },
 			row({ -28, 0, 28 }, 45, 52, ground),
 			accent,
-			style.wall
+			style.wall,
+			style.wallMaterial
 		)
 	end
 	RunWall.mark(k, faces[2][1] * CF.new(11, 0, 0), 100, 28)
 	-- The point's letter over every door, outside.
 	for _, x in { -30, 30 } do
-		Facade.letter(k, faces[1][1], group, name, x, 43.5, 7, -0.55)
+		Facade.letter(k, faces[1][1], group, name, x, 43.5, 7, -0.55, accent)
 	end
-	Facade.letter(k, faces[2][1], group, name, -48, 42.2, 5, -0.55)
+	Facade.letter(k, faces[2][1], group, name, -48, 42.2, 5, -0.55, accent)
 	for i = 3, 4 do
-		Facade.letter(k, faces[i][1], group, name, 0, 42.2, 5, -0.55)
+		Facade.letter(k, faces[i][1], group, name, 0, 42.2, 5, -0.55, accent)
 	end
 
 	-- A polished floor, and a great square in the company's colour round the point.
@@ -303,6 +311,9 @@ local function straight(k: any, lot: any, name: string, seed: number)
 		Lobby.desk(put, side * 18, side * 7, 4, 14, style)
 	end
 
+	-- The company's sign, hung over the entrance side: it faces the whole hall.
+	Lobby.sign(k, mid * CF.new(0, 0, -gz) * CF.Angles(0, math.pi, 0), group, name, 49.8)
+
 	-- The lift in the back aisle, from the hall to the gallery.
 	Lift.put(k, mid * CF.new(0, 0, gz), {
 		name = lot.id,
@@ -333,33 +344,39 @@ local function straight(k: any, lot: any, name: string, seed: number)
 	put("roof", hx + 5, 54, -hl + 2, hw - 2, 57, hl - 2, style.ceiling, wood)
 	put("roof", hx - 5, 54, -hl + 2, hx + 5, 57, -hz - 5, style.ceiling, wood)
 	put("roof", hx - 5, 54, -hz + 5, hx + 5, 57, hl - 2, style.ceiling, wood)
-	-- Great lamps over the floor, small ones under the gallery and over it: an enemy is seen at 60 studs.
-	for _, x in { -30, 0, 30 } do
+	-- Pools of light on the point, weaker lamps round the edges.
+	for _, x in { -14, 14 } do
+		for _, z in { -14, 14 } do
+			Lobby.lamp(k, mid, name, x, 54, z, 3, 44, 1.2, 8)
+		end
+	end
+	for _, x in { -36, 36 } do
 		for _, z in { -18, 18 } do
-			Lobby.lamp(k, mid, name, x, 54, z, 6, 56, 1.3, 8)
+			Lobby.lamp(k, mid, name, x, 54, z, 2.4, 40, 0.7, 8)
 		end
 	end
 	for _, x in { -42, -14, 14, 42 } do
 		for _, z in { -gz - 6, gz + 6 } do
-			Lobby.lamp(k, mid, name, x, 40, z, 3, 28, 0.8, 1.2)
+			Lobby.lamp(k, mid, name, x, 40, z, 2, 24, 0.6, 1.2)
 		end
 	end
 	for _, x in { -gx - 6, gx + 6 } do
 		for _, z in { -17, 17 } do
-			Lobby.lamp(k, mid, name, x, 40, z, 3, 28, 0.8, 1.2)
-			Lobby.lamp(k, mid, name, x, 54, z, 3, 26, 0.6)
+			Lobby.lamp(k, mid, name, x, 40, z, 2, 24, 0.6, 1.2)
+			Lobby.lamp(k, mid, name, x, 54, z, 2, 24, 0.5)
 		end
 	end
+
 	-- The letter again inside, on the gallery's parapet on all four sides: whichever door one comes in by, one faces
 	-- it under no ceiling.
 	for _, side in { -1, 1 } do
 		local long = mid * CF.new(0, 0, side * gz) * CF.Angles(0, if side > 0 then 0 else math.pi, 0)
 		for _, x in { -20, 20 } do
-			Facade.letter(k, long, group, name, x, 42.6, 6, -0.65)
+			Facade.letter(k, long, group, name, x, 42.6, 10, -0.65, accent)
 		end
 		local short = mid * CF.new(side * gx, 0, 0) * CF.Angles(0, side * math.pi / 2, 0)
 		-- Clear of the stair's landing.
-		Facade.letter(k, short, group, name, side * 9, 42.6, 6, -0.65)
+		Facade.letter(k, short, group, name, side * 9, 42.6, 10, -0.65, accent)
 	end
 
 	-- The tower stands back from the roof's edge, so that the roof is a ledge to fight on.
@@ -369,7 +386,7 @@ local function straight(k: any, lot: any, name: string, seed: number)
 			local back = mid * CF.new(0, 0, 6)
 			Facade.tower(k, group, back, w - 36, l - 40, 57, up, seed)
 			local face = back * CF.new(0, 0, -(l - 40) / 2)
-			Facade.letter(k, face, group, name, 0, math.min(up.top, 120) - 18, 22, -0.8)
+			Facade.letter(k, face, group, name, 0, math.min(up.top, 120) - 18, 22, -0.8, accent)
 		end
 	end
 end
@@ -378,7 +395,9 @@ end
 -- D and E
 
 local function arc(k: any, lot: any, name: string, seed: number)
-	local style = Lobby.style(name)
+	local hall = Lobby.hall(name)
+	local style = hall.style
+	DECK, RAIL = hall.deck, hall.rail
 	local accent = style.accent
 	local tone = if lot.up then lot.up.tone else "slate"
 	local t = Facade.TONES[tone]
@@ -408,10 +427,11 @@ local function arc(k: any, lot: any, name: string, seed: number)
 				if door then { 0 } else {},
 				windows,
 				accent,
-				style.wall
+				style.wall,
+				style.wallMaterial
 			)
 			if door then
-				Facade.letter(k, face, group, name, 0, 42.5, 6, -0.55)
+				Facade.letter(k, face, group, name, 0, 42.5, 6, -0.55, accent)
 			end
 		end
 
@@ -505,25 +525,37 @@ local function arc(k: any, lot: any, name: string, seed: number)
 			end
 		end
 		for _, z in if i == 2 then { r0 + 9 } else { r0 + 9, r1 - 9 } do
-			Lobby.lamp(k, frame, name, 0, 40, z, 4, 30, 0.9)
-			Lobby.lamp(k, frame, name, 0, 54, z, 4, 28, 0.7)
+			Lobby.lamp(k, frame, name, 0, 40, z, 2.4, 24, 0.6)
+			Lobby.lamp(k, frame, name, 0, 54, z, 2.4, 24, 0.5)
 		end
 		-- Great lamps hung low into the open hall, and a few under the roof for the bridge and galleries.
 		for _, z in { h0 + 17, h1 - 17 } do
-			Lobby.lamp(k, frame, name, if i == 3 then 10 else 0, 84, z, 6, 60, 1.3, 37)
+			Lobby.lamp(
+				k,
+				frame,
+				name,
+				if i == 3 then 10 else 0,
+				84,
+				z,
+				3,
+				56,
+				if i == 1 or i == 5 then 0.6 else 1.2,
+				37
+			)
 		end
 		-- The letter on the upper gallery's edge, facing across the hall: every door looks at one.
 		if i == 2 or i == 4 then
-			Facade.letter(k, frame * CF.new(0, 0, h1), group, name, 0, 50.4, 7, -0.6)
+			Facade.letter(k, frame * CF.new(0, 0, h1), group, name, 0, 50, 10, -0.6, accent)
 			Facade.letter(
 				k,
 				frame * CF.new(0, 0, h0) * CF.Angles(0, math.pi, 0),
 				group,
 				name,
 				0,
-				50.4,
-				7,
-				-0.6
+				50,
+				10,
+				-0.6,
+				accent
 			)
 		end
 
@@ -544,6 +576,9 @@ local function arc(k: any, lot: any, name: string, seed: number)
 			end
 		end
 		if i == 3 then
+			-- The company's sign under each end of the bridge.
+			Lobby.sign(k, frame * CF.new(0, 0, h1 - 0.4), group, name, 49.8)
+			Lobby.sign(k, frame * CF.new(0, 0, h0 + 0.4) * CF.Angles(0, math.pi, 0), group, name, 49.8)
 			local half = 5
 			put("bridge", -half, 54, h0, half, 56, h1, style.stone, SMOOTH, "normal")
 			for _, x in { -half - 0.1, half } do
@@ -566,7 +601,21 @@ local function arc(k: any, lot: any, name: string, seed: number)
 		local face = Frame.at(lot.c, angle) * CF.new(0, 0, (r0 + r1) / 2) * CF.Angles(0, turn, 0)
 		local group = `{lot.id}/{if side == 1 then 1 else n}`
 		local windows = row({ -26, 0, 26 }, 61, 79)
-		front(k, face, group, r1 - r0 - 4, 28, 84, t.trim, t.wall, {}, windows, accent, style.wall)
+		front(
+			k,
+			face,
+			group,
+			r1 - r0 - 4,
+			28,
+			84,
+			t.trim,
+			t.wall,
+			{},
+			windows,
+			accent,
+			style.wall,
+			style.wallMaterial
+		)
 		RunWall.mark(k, face, r1 - r0 - 12, 28)
 	end
 
@@ -578,7 +627,7 @@ local function arc(k: any, lot: any, name: string, seed: number)
 		Facade.tower(k, `{lot.id}/{math.ceil(n / 2)}`, mid, w, l, 87, lot.up, seed)
 		-- Both street sides: the plaza lies on one of them for one twin and on the other for the other.
 		for _, face in { mid * CF.new(0, 0, -l / 2), mid * CF.new(0, 0, l / 2) * CF.Angles(0, math.pi, 0) } do
-			Facade.letter(k, face, `{lot.id}/{math.ceil(n / 2)}`, name, 0, 116, 20, -0.8)
+			Facade.letter(k, face, `{lot.id}/{math.ceil(n / 2)}`, name, 0, 116, 20, -0.8, accent)
 		end
 	end
 end

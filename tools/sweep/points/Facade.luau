@@ -77,12 +77,23 @@ local LETTERS: { [string]: { { number } } } = {
 }
 
 -- A letter on a dark board, `size` high, its middle at (x, y). The board's face stands at `z`.
-function Facade.letter(k: any, face: any, group: string, letter: string, x, y, size: number, z: number)
+function Facade.letter(
+	k: any,
+	face: any,
+	group: string,
+	letter: string,
+	x,
+	y,
+	size: number,
+	z: number,
+	rgb: Rgb?
+)
+	local lit = rgb or Facade.LETTER
 	local build = put(k, face, group)
 	local unit = size / 6
 	local half = size / 2
 	build("sign board", x - half * 0.8, y - half, z, x + half * 0.8, y + half, z + 0.6, DARK)
-	local thick = 0.22
+	local thick = math.max(0.22, size * 0.035)
 	for _, s in LETTERS[letter] do
 		-- +x of the frame is the reader's left.
 		local ax, ay = x - (s[1] - 1) * unit, y + (s[2] - 2) * unit
@@ -92,8 +103,7 @@ function Facade.letter(k: any, face: any, group: string, letter: string, x, y, s
 			local long = math.sqrt((bx - ax) ^ 2 + (by - ay) ^ 2)
 			local at = CF.new((ax + bx) / 2, (ay + by) / 2, z - 0.15)
 				* CF.Angles(0, 0, math.atan2(by - ay, bx - ax))
-			local part =
-				Frame.part(k, group, "light", V.new(long, thick, thick), face * at, Facade.LETTER, NEON, face)
+			local part = Frame.part(k, group, "light", V.new(long, thick, thick), face * at, lit, NEON, face)
 			part:SetAttribute("Strength", "unbreakable")
 		else
 			Facade.tube(
@@ -105,7 +115,7 @@ function Facade.letter(k: any, face: any, group: string, letter: string, x, y, s
 				math.max(ax, bx) + thick / 2,
 				math.max(ay, by) + thick / 2,
 				z - 0.15,
-				Facade.LETTER
+				lit
 			)
 		end
 	end

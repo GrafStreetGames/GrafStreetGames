@@ -4,6 +4,7 @@
 local r = require("@lune/roblox")
 
 local Headquarters = require("../../city/parts/Headquarters")
+local Look = require("../look")
 
 local CF = r.CFrame
 
@@ -11,36 +12,98 @@ type Rgb = { number }
 
 local Lobby = {}
 
--- The tower kit's cool greys (tools/sweep/look.luau). Only the company's thin tubes and the wood of the desks are
--- warm or coloured; the lamps are white and there are enough of them to see an enemy across the hall.
-local function style(accent: Rgb): Headquarters.Style
+-- Each point is its own company's house: its own dark wall and floor, its own tube colour, its own mark. The walls
+-- are dark enough for the pools of white light to matter and pale enough to see an enemy against.
+export type Hall = { style: Headquarters.Style, company: string, deck: Rgb, rail: Rgb }
+
+local function hall(
+	company: string,
+	wall: Rgb,
+	floor: Rgb,
+	inlay: Rgb,
+	stone: Rgb,
+	ceiling: Rgb,
+	deck: Rgb,
+	rail: Rgb,
+	material: string?
+): Hall
 	local s = table.clone(Headquarters.styles.ORVANE)
-	s.accent = accent
-	s.wall, s.upper, s.floor = { 98, 106, 118 }, { 98, 106, 118 }, { 108, 114, 124 }
-	s.inlay, s.stone, s.ceiling = { 60, 66, 78 }, { 120, 126, 136 }, { 84, 88, 100 }
-	s.metal = { 152, 160, 174 }
-	s.light = { 224, 234, 255 }
+	s.accent = Look.companies[company].tube
+	s.wall, s.upper, s.floor, s.inlay, s.stone, s.ceiling = wall, wall, floor, inlay, stone, ceiling
+	s.wallMaterial = material or "SmoothPlastic"
+	s.metal = { 150, 156, 168 }
+	s.light = { 228, 234, 246 }
 	s.bright = 1
-	return s
+	return { style = s, company = company, deck = deck, rail = rail }
 end
 
-local STYLES: { [string]: Headquarters.Style } = {
-	A = style({ 255, 150, 30 }),
-	C = style({ 40, 200, 240 }),
-	D = style({ 80, 232, 164 }),
-	E = style({ 255, 84, 62 }),
+local HALLS: { [string]: Hall } = {
+	-- A: warm wood. C: deep blue. D: dark green stone. E: dark red.
+	A = hall(
+		"TESSUM",
+		{ 112, 78, 54 },
+		{ 92, 76, 66 },
+		{ 160, 100, 40 },
+		{ 138, 110, 88 },
+		{ 58, 44, 36 },
+		{ 98, 70, 52 },
+		{ 78, 56, 42 },
+		"Wood"
+	),
+	C = hall(
+		"ORVANE",
+		{ 46, 68, 112 },
+		{ 66, 80, 108 },
+		{ 36, 112, 152 },
+		{ 90, 112, 154 },
+		{ 30, 40, 64 },
+		{ 64, 82, 118 },
+		{ 46, 60, 92 }
+	),
+	D = hall(
+		"ESTUA",
+		{ 46, 78, 62 },
+		{ 70, 86, 76 },
+		{ 126, 144, 46 },
+		{ 96, 124, 104 },
+		{ 32, 46, 40 },
+		{ 68, 92, 78 },
+		{ 48, 68, 58 }
+	),
+	E = hall(
+		"CALDUS",
+		{ 108, 46, 48 },
+		{ 88, 66, 68 },
+		{ 170, 56, 48 },
+		{ 138, 92, 90 },
+		{ 56, 30, 34 },
+		{ 100, 62, 62 },
+		{ 78, 46, 48 }
+	),
 }
 
 -- What stands in the middle, told apart from any door.
 local CENTRE: { [string]: string } = { A = "blade", C = "ring", D = "stack", E = "cube" }
 
-function Lobby.style(name: string): Headquarters.Style
-	return STYLES[name]
+function Lobby.hall(name: string): Hall
+	return HALLS[name]
+end
+
+-- The company's mark in tubes on a great dark board, its middle at (0, y) of `face`, the board's back at z = 0 and
+-- its front towards -z.
+function Lobby.sign(k: any, face: any, group: string, name: string, y: number)
+	local h = HALLS[name]
+	local t = Headquarters.tools(k, face, h.style)
+	t.box("Sign", "sign board", -11, 11, y - 4.2, y + 4.2, -0.6, 0.4, { 16, 18, 24 }, "weak", t.opt.stone)
+	Headquarters.tubes(t, Look.companies[h.company].mark, 0, y, -0.6, 1.3, h.style.accent, "Sign")
+	for _, x in { -8, 8 } do
+		t.box("Sign", "tube", x - 0.1, x + 0.1, y - 3, y + 3, -0.82, -0.6, h.style.accent, nil, t.opt.neon)
+	end
 end
 
 -- `frame`: on the floor, in the middle of the point, -z the side that faces the plaza.
 function Lobby.centre(k: any, frame: any, name: string)
-	local s = STYLES[name]
+	local s = HALLS[name].style
 	local t = Headquarters.tools(k, frame, s)
 	local kind = CENTRE[name]
 	if kind ~= "cube" then
@@ -77,7 +140,7 @@ function Lobby.lamp(
 	bright: number,
 	drop: number?
 )
-	local s = STYLES[name]
+	local s = HALLS[name].style
 	Headquarters.tools(k, frame, s).lamp(x, y, z, size, range, bright, false, drop)
 end
 
