@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Layout = require(ReplicatedStorage.Shared.Config.Maps.CityMatch)
 local MatchRules = require(ReplicatedStorage.Shared.MatchRules)
 local Style = require(script.Parent.Style)
+local Theme = require(script.Parent.Parent.UiTheme)
 
 local player = Players.LocalPlayer
 local EDGE = 34
@@ -18,15 +19,19 @@ function WorldMarkers.new(state: Folder)
 	gui.ScreenInsets = Enum.ScreenInsets.None -- positions match the camera's viewport
 	local markers = {}
 	for _, zone in Layout.Zones do
-		local box = Style.box(gui, zone.name, 26, 26)
+		local box = Style.box(gui, zone.name, 20, 20, Style.ink)
+		box.Rotation = 45
 		box.AnchorPoint = Vector2.new(0.5, 0.5)
-		local stroke = Style.edge(box, Style.white, 2)
-		local letter = Style.text(box, "Letter", 15)
+		local stroke = Style.edge(box, Style.white, 1)
+		local letter = Style.text(box, "Letter", 13, true)
+		letter.Rotation = -45
 		letter.Size = UDim2.fromScale(1, 1)
 		letter.Text = zone.name
 		local distance = Style.text(box, "Distance", 11)
 		distance.Size = UDim2.fromOffset(60, 14)
-		Style.at(distance, 13, 29, 0.5, 0)
+		distance.Rotation = -45
+		distance.TextColor3 = Style.white
+		Style.at(distance, 26, 26, 0.5, 0.5)
 		table.insert(
 			markers,
 			{ zone = zone, box = box, stroke = stroke, letter = letter, distance = distance }
@@ -36,6 +41,8 @@ function WorldMarkers.new(state: Folder)
 	local api = {}
 
 	function api.update(camera: Camera)
+		gui.Enabled = not Theme.inLoadout()
+		local placed: { Vector2 } = {}
 		local view = camera.ViewportSize
 		local centre = view / 2
 		local character = player.Character
@@ -64,8 +71,37 @@ function WorldMarkers.new(state: Folder)
 				)
 				at = centre + direction * reach
 			end
-			marker.box.Position = UDim2.fromOffset(at.X, at.Y)
 			marker.box.Visible = not MatchRules.inZone(from, zone)
+			if not marker.box.Visible then
+				continue
+			end
+			-- Spread coincident bearings along the screen edge.
+			local vertical = at.X <= EDGE + 1 or at.X >= view.X - EDGE - 1
+			local step = if vertical then Vector2.new(0, 56) else Vector2.new(48, 0)
+			for _, offset in { 0, 1, -1, 2, -2 } do
+				local candidate = at + step * offset
+				if
+					candidate.X < EDGE - 1
+					or candidate.X > view.X - EDGE + 1
+					or candidate.Y < EDGE
+					or candidate.Y > view.Y - EDGE - 60
+				then
+					continue
+				end
+				local clear = true
+				for _, other in placed do
+					if math.abs(candidate.X - other.X) < 44 and math.abs(candidate.Y - other.Y) < 54 then
+						clear = false
+						break
+					end
+				end
+				if clear then
+					at = candidate
+					break
+				end
+			end
+			table.insert(placed, at)
+			marker.box.Position = UDim2.fromOffset(at.X, at.Y)
 
 			local child = state:FindFirstChild(zone.name)
 			local owner = child and child:GetAttribute("Owner")
@@ -73,9 +109,10 @@ function WorldMarkers.new(state: Folder)
 			-- Fade out of the way of the crosshair.
 			local fade = if (at - centre).Magnitude < 70 then 0.7 else 0
 			marker.box.BackgroundColor3 = if held then Style.color(owner) else Style.ink
-			marker.box.BackgroundTransparency = math.max(fade, if held then 0.1 else Style.inkFade)
+			marker.box.BackgroundTransparency = math.max(fade, if held then 0.1 else 0.38)
 			marker.stroke.Color = if held then Style.color(owner) else Style.white
-			marker.stroke.Transparency = fade
+			marker.stroke.Transparency = math.max(0.4, fade)
+			marker.letter.TextStrokeTransparency = math.max(fade, 0.5)
 			marker.letter.TextTransparency = fade
 			marker.distance.TextTransparency = fade
 			marker.distance.TextStrokeTransparency = math.max(fade, 0.45)
