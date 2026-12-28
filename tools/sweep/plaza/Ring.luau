@@ -236,13 +236,13 @@ local function endRoom(k: any, b: any, lot: any, i: number)
 	local inside = 2
 	-- Ground: doors of 10 on both fronts, and a baffle so that no line runs from glass to glass.
 	for _, side in { "in", "out" } do
-		local at = if side == "in" then -3 * s else 3 * s
+		local at = if side == "in" then -3 * s else s
 		b.holed(i, side, LOW, MID, at, DOOR, 0, 10, tone.wall, 2)
 		b.bay(i, side, MID, HIGH, tone.wall, true, side == "in")
 		b.bay(i, side, HIGH, ROOF, tone.wall, b.next01() < 0.5, false)
 	end
 	local edge = b.w1
-	put("baffle", s * 7, LOW, 36, -s * (b.half("in", 36) - 0.5), MID - 1, 37.5, tone.trim)
+	put("baffle", s * 4, LOW, 36, -s * (b.half("in", 36) - 0.5), MID - 1, 37.5, tone.trim)
 	-- End wall inside the slanted head.
 	put("end wall", s * (edge - 1), LOW, inside, s * edge, ROOF, DEPTH - inside, tone.trim)
 	-- Stairs and the two upper floors with their wells.
