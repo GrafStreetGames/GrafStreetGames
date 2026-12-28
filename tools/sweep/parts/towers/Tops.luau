@@ -60,7 +60,8 @@ function Tops.deck(
 	local col = cols[math.ceil(#cols / 2)]
 	local put = Skin.put(k, lot, col, count)
 	local z = col.front - din + 5
-	for _, x in { -28, -10, 8, 26 } do
+	-- In pairs at the two ends, so that the middle of the roof looks out freely.
+	for _, x in { -28, -23, 21, 26 } do
 		put("leg", x, 73, z, x + 2, 101, z + 2, "steel")
 	end
 	for _, y in { 85, 99 } do

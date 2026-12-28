@@ -29,7 +29,7 @@ Look.colours = {
 	clear = c(170, 196, 210, "Glass", 0, 0.75), -- before every real room
 	room = c(146, 112, 78, "SmoothPlastic", 0),
 	roomCool = c(104, 110, 118, "SmoothPlastic", 0),
-	board = c(16, 18, 24, "SmoothPlastic", 0), -- sign boxes
+	board = c(16, 18, 24, "Fabric", 0), -- sign boxes: anything smoother washes out in the low sun
 	lamp = c(255, 214, 160, "Neon", 0),
 	line = c(255, 226, 178, "Neon", 0), -- the pale lines in grooves and under overhangs
 } :: { [string]: Colour }
