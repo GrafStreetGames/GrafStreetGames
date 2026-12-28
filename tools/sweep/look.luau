@@ -16,9 +16,9 @@ end
 -- teal: a blue grey turns mauve in the low sun and its haze, and pink is for portals.
 Look.colours = {
 	run = c(112, 114, 118, "SmoothPlastic", 0.03), -- walls from the street to run height, pad frames
-	coal = c(70, 88, 92, "SmoothPlastic", 0.05),
-	slate = c(82, 104, 106, "SmoothPlastic", 0.05),
-	steel = c(100, 126, 128, "Metal", 0.08),
+	coal = c(50, 70, 76, "SmoothPlastic", 0.05),
+	slate = c(62, 84, 88, "SmoothPlastic", 0.05),
+	steel = c(74, 100, 104, "Metal", 0.08),
 	deep = c(40, 44, 54, "SmoothPlastic", 0), -- waists, grooves, undersides, courses
 	stone = c(168, 150, 124, "SmoothPlastic", 0), -- warm blocks
 	ochre = c(156, 122, 80, "SmoothPlastic", 0),
@@ -39,7 +39,7 @@ Look.companies = {
 	TESSUM = { tube = { 255, 150, 30 }, mark = { "#####", "..#..", ".###.", "..#..", ".###." } },
 	CALDUS = { tube = { 255, 84, 62 }, mark = { "#...#", "##.##", "#####", ".###.", "..#.." } },
 	PALUDE = { tube = { 80, 232, 164 }, mark = { ".#.#.", "#.#.#", ".....", ".#.#.", "#.#.#" } },
-	VESKAR = { tube = { 226, 238, 244 }, mark = { "##.##", "#...#", ".....", "#...#", "##.##" } },
+	VESKAR = { tube = { 255, 224, 60 }, mark = { "##.##", "#...#", ".....", "#...#", "##.##" } },
 	ESTUA = { tube = { 206, 232, 70 }, mark = { "#####", "#....", "#.###", "#...#", "#####" } },
 } :: { [string]: Company }
 

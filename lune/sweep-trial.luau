@@ -221,7 +221,7 @@ for i = 1, 14 do
 			company = COMPANIES[(i - 1) // 2 % 4 + 1],
 		})
 	)
-	plain("sample body", frame, -wide / 2, wide / 2, LOW, ROOF, 9, 16, { 54, 64, 88 })
+	plain("sample body", frame, -wide / 2, wide / 2, LOW, ROOF, 9, 16, { 46, 68, 76 })
 	plain("sample body", frame, -wide / 2, wide / 2, ROOF, ROOF + 1, 0, 16, { 40, 44, 54 })
 end
 

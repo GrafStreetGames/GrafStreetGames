@@ -25,10 +25,10 @@ local SMOOTH = "SmoothPlastic"
 Wall.colours = {
 	-- Darker and cooler than the design's run and coal, on the review of the first pictures: those washed out to pale
 	-- plaster in the sun. Blue stays readable in the shade, where a figure in dark clothes has to be seen.
-	run = colour({ 60, 88, 124 }, SMOOTH, 0.02),
-	coal = colour({ 54, 64, 88 }, "Metal", 0.04),
-	shutter = colour({ 76, 100, 134 }, "Metal", 0.03),
-	field = colour({ 90, 112, 140 }, SMOOTH, 0),
+	run = colour({ 62, 102, 114 }, SMOOTH, 0.02),
+	coal = colour({ 46, 68, 76 }, "Metal", 0.04),
+	shutter = colour({ 74, 108, 118 }, "Metal", 0.03),
+	field = colour({ 88, 118, 128 }, SMOOTH, 0),
 	slate = colour({ 98, 106, 118 }, SMOOTH, 0.05),
 	steel = colour({ 120, 126, 136 }, "Metal", 0.08),
 	deep = colour({ 40, 44, 54 }, SMOOTH, 0),
