@@ -3,7 +3,8 @@
 local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
-local Combat = require(game:GetService("ReplicatedStorage").Shared.Config.Combat)
+local Storage = game:GetService("ReplicatedStorage")
+local Combat = require(Storage.Shared.Config.Combat)
 local Health = require(script.Parent.Health)
 local Rig = require(script.Parent.PracticeRig)
 
@@ -220,7 +221,7 @@ function Bots.start()
 				workspace:SetAttribute("PracticeBots", workspace:GetAttribute("PracticeBots") == false)
 			end
 		end)
-		toggle.Parent = game:GetService("ReplicatedStorage")
+		toggle.Parent = Storage
 	end
 	local active: { [number]: Bot } = {}
 	local ready: { [number]: number } = {}
