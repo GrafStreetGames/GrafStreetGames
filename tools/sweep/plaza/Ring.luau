@@ -324,19 +324,21 @@ local function partition(k: any, b: any, lot: any, i: number, hallFrame: any)
 	-- Landings from the hall's side walls to the joint.
 	local hall = Frame.put(k, hallFrame, `{lot.id}/{i}`)
 	local door = if hallSide < 0 then HALL_DEPTH / 2 - 5 else HALL_DEPTH / 2 - 13
+	-- A hall that faces out is narrower than its sector at the back: its landings reach further to the joint.
+	local reach = if out then 52 else 47
 	if gallery then
 		hall(
 			"landing",
 			hallSide * 37.5,
 			MID - 1,
 			HALL_DEPTH - 40,
-			hallSide * 47,
+			hallSide * reach,
 			MID + 0.02,
 			HALL_DEPTH - 24,
 			FLOOR
 		)
 	end
-	hall("landing", hallSide * 37.5, HIGH - 1.04, door - 3, hallSide * 47, HIGH + 0.02, door + 13, FLOOR)
+	hall("landing", hallSide * 37.5, HIGH - 1.04, door - 3, hallSide * reach, HIGH + 0.02, door + 13, FLOOR)
 end
 
 -- The back of a hall that looks at the plaza: a way behind it at two levels, to the ring street and the bridge.

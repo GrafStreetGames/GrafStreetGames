@@ -21,3 +21,15 @@ remote.OnServerEvent:Connect(function(_: Player, what: unknown)
 	end
 end)
 Players.RespawnTime = 3
+-- This place has no match, which owns death on the city map: bring the dead back here.
+local buried: { [Model]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+game:GetService("RunService").PostSimulation:Connect(function()
+	for _, player in Players:GetPlayers() do
+		local character = player.Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		if character and humanoid and humanoid.Health <= 0 and not buried[character] then
+			buried[character] = true
+			task.delay(Players.RespawnTime, player.LoadCharacterAsync, player)
+		end
+	end
+end)

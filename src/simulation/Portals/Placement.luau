@@ -11,6 +11,7 @@ local Config = require(ReplicatedStorage.Shared.Config.Portals)
 local Flat = require(script.Parent.Flat)
 local PortalHosts = require(ReplicatedStorage.Shared.PortalHosts)
 local PortalMath = require(ReplicatedStorage.Shared.PortalMath)
+local PortalPad = require(ReplicatedStorage.Shared.PortalPad)
 
 local MAX_LEAN = math.sin(math.rad(Config.MaxWallTilt))
 local HALF = Config.Size / 2
@@ -45,7 +46,9 @@ local function canHoldPortal(hit: RaycastResult, requireMarked: boolean): boolea
 	local part = hit.Instance :: BasePart
 	return part.Anchored
 		and not part:IsA("Terrain") -- never flat enough
-		and math.abs(hit.Normal.Y) <= MAX_LEAN
+		-- Floors take none. Ceilings and undersides only where a pad was built on them.
+		and hit.Normal.Y <= MAX_LEAN
+		and (hit.Normal.Y >= -MAX_LEAN or part:GetAttribute("Pad") ~= nil)
 		-- Breakable walls and glass take none: the portal would stay in the air after they are gone.
 		and part:GetAttribute("Mat") == nil
 		and not part:HasTag("BreakablePane")
@@ -177,7 +180,12 @@ local function validate(attempt: Attempt, others: { PortalMath.Portal }, slide: 
 end
 
 -- Lowers a spot that already fits onto a floor just below it. The spot stays where it was if that doesn't fit too.
-local function snapToFloor(attempt: Attempt, others: { PortalMath.Portal }, walls: Walls): Walls
+local function snapToFloor(
+	attempt: Attempt,
+	others: { PortalMath.Portal },
+	walls: Walls,
+	slide: number
+): Walls
 	local bottom = attempt.centre - Vector3.yAxis * (HALF.Y - EDGE) - Vector3.zAxis * SKIN
 	-- A block, not a ray: a gate's middle can sit right on a seam between two floor parts.
 	local floor = workspace:Blockcast(
@@ -195,11 +203,157 @@ local function snapToFloor(attempt: Attempt, others: { PortalMath.Portal }, wall
 	-- The wall itself can end a little above the floor, and then the opening stops at its edge.
 	attempt.centre += fitAxis(attempt, Y, HALF.Y, X, HALF.X) or Vector3.zero
 	-- The drop comes on top of MaxSlide: a slide to a corner has nearly used that up.
-	local lowered = validate(attempt, others, Config.MaxSlide + Config.FloorSnap)
+	local lowered = validate(attempt, others, slide + Config.FloorSnap)
 	if not lowered then
 		attempt.centre = before
 	end
 	return lowered or walls
+end
+
+-- Slides the opening from where it starts until it is clear of floors, corners, edges and other portals.
+local function settle(attempt: Attempt, others: { PortalMath.Portal }, slide: number): (Walls?, number)
+	-- Once another portal has pushed this one aside, running out of room is that portal's doing.
+	local refusal = Reason.NoRoom
+	for _ = 1, MAX_PASSES do
+		local before = attempt.centre
+		-- One axis can have no room until the other has moved, as beside a gate's side rail. `validate` has the last word.
+		attempt.centre += fitAxis(attempt, Y, HALF.Y, X, HALF.X) or Vector3.zero
+		attempt.centre += fitAxis(attempt, X, HALF.X, Y, HALF.Y) or Vector3.zero
+		for _, other in others do
+			local away = moveOff(attempt, other)
+			if away ~= Vector3.zero then
+				refusal = Reason.Taken
+				attempt.centre += away
+			end
+		end
+		if (attempt.centre - before).Magnitude < SETTLED then
+			return validate(attempt, others, slide), refusal
+		end
+	end
+	return nil, refusal
+end
+
+-- The places worth trying on one piece of a pad, nearest to the aim first: inside its edges, and beside each portal
+-- already on it. Joints are edges here: a portal is flat, so it lies on one piece.
+local function spots(
+	piece: PortalPad.Piece,
+	aim: Vector3,
+	others: { PortalMath.Portal }
+): ({ Vector3 }, boolean)
+	local at = piece.frame:PointToObjectSpace(aim)
+	local roomX, roomY = math.max(piece.width / 2 - HALF.X, 0), math.max(piece.height / 2 - HALF.Y, 0)
+	local x, y = math.clamp(at.X, -roomX, roomX), math.clamp(at.Y, -roomY, roomY)
+	local list = { Vector2.new(x, y) }
+	local taken = false
+	for _, other in others do
+		local there = piece.frame:PointToObjectSpace(other.cframe.Position)
+		if math.abs(there.Z) > SKIN or other.cframe.LookVector:Dot(piece.frame.ZVector) < FLAT then
+			continue
+		end
+		local reachX = HALF.X + other.size.X / 2 + 2 * EDGE
+		local reachY = HALF.Y + other.size.Y / 2 + 2 * EDGE
+		if math.abs(there.X - x) < reachX and math.abs(there.Y - y) < reachY then
+			taken = true
+		end
+		for _, side in { -1, 1 } do
+			local beside, above = there.X + side * reachX, there.Y + side * reachY
+			if math.abs(beside) <= roomX then
+				table.insert(list, Vector2.new(beside, y))
+			end
+			if math.abs(above) <= roomY then
+				table.insert(list, Vector2.new(x, above))
+			end
+		end
+	end
+	local near = Vector2.new(at.X, at.Y)
+	table.sort(list, function(a: Vector2, b: Vector2)
+		local left, right = (a - near).Magnitude, (b - near).Magnitude
+		if left ~= right then
+			return left < right
+		end
+		return if a.X ~= b.X then a.X < b.X else a.Y < b.Y
+	end)
+	local points = {}
+	for _, spot in list do
+		table.insert(points, piece.frame * Vector3.new(spot.X, spot.Y, 0))
+	end
+	return points, taken
+end
+
+-- On a pad: the piece that was hit, else a neighbour of it.
+local function onPad(
+	part: BasePart,
+	aim: Vector3,
+	others: { PortalMath.Portal },
+	params: RaycastParams,
+	requireMarked: boolean
+): (CFrame?, Walls?, number?)
+	local pieces = PortalPad.pieces(part)
+	local hitAt = 1
+	for index, piece in pieces do
+		if piece.part == part then
+			hitAt = index
+		end
+	end
+	local order = { pieces[hitAt] }
+	local beside: { { piece: PortalPad.Piece, distance: number } } = {}
+	for _, index in { hitAt - 1, hitAt + 1 } do
+		local piece = pieces[index]
+		if piece then
+			local _, _, distance = PortalPad.nearest({ piece }, aim)
+			table.insert(beside, { piece = piece, distance = distance })
+		end
+	end
+	table.sort(
+		beside,
+		function(
+			a: { piece: PortalPad.Piece, distance: number },
+			b: { piece: PortalPad.Piece, distance: number }
+		)
+			if a.distance ~= b.distance then
+				return a.distance < b.distance
+			end
+			return a.piece.index < b.piece.index
+		end
+	)
+	for _, entry in beside do
+		table.insert(order, entry.piece)
+	end
+
+	local refusal = Reason.NoRoom
+	for _, piece in order do
+		local points, taken = spots(piece, aim, others)
+		if taken then
+			refusal = Reason.Taken
+		end
+		local out = piece.frame.ZVector
+		local _, y, _ = PortalPad.nearest({ piece }, aim)
+		local x = math.clamp(piece.frame:PointToObjectSpace(aim).X, -piece.width / 2, piece.width / 2)
+		local origin = piece.frame * Vector3.new(x, y, 0)
+		local wall = CFrame.lookAlong(origin, out, piece.frame.UpVector)
+		for _, point in points do
+			if (point - aim).Magnitude > Config.PadSlide then
+				break
+			end
+			local attempt: Attempt = {
+				wall = wall,
+				centre = wall:PointToObjectSpace(point),
+				params = params,
+				requireMarked = requireMarked,
+			}
+			local walls, why = settle(attempt, others, Config.PadSlide)
+			if why == Reason.Taken then
+				refusal = why
+			end
+			if walls and (wall * attempt.centre - aim).Magnitude <= Config.PadSlide then
+				if requireMarked and math.abs(out.Y) <= MAX_LEAN then
+					walls = snapToFloor(attempt, others, walls, Config.PadSlide)
+				end
+				return wall * CFrame.new(attempt.centre), walls, nil
+			end
+		end
+	end
+	return nil, nil, refusal
 end
 
 -- Under a shuttle there are two fixed places, and no sliding: the nearer one to the aim, else the other.
@@ -254,38 +408,25 @@ function Placement.find(
 		return nil, nil, if requireMarked then Reason.NotAGate else Reason.NoRoom, nil, nil
 	end
 
+	if hit.Instance:GetAttribute("Pad") ~= nil then
+		local cframe, walls, refusal =
+			onPad(hit.Instance :: BasePart, hit.Position, others, params, requireMarked)
+		return cframe, walls, refusal, nil, nil
+	end
 	local attempt: Attempt = {
 		wall = CFrame.lookAlong(hit.Position, hit.Normal),
 		centre = Vector3.zero,
 		params = params,
 		requireMarked = requireMarked,
 	}
-	-- Once another portal has pushed this one aside, running out of room is that portal's doing.
-	local refusal = Reason.NoRoom
-	for _ = 1, MAX_PASSES do
-		local before = attempt.centre
-		-- One axis can have no room until the other has moved, as beside a gate's side rail. `validate` has the last word.
-		attempt.centre += fitAxis(attempt, Y, HALF.Y, X, HALF.X) or Vector3.zero
-		attempt.centre += fitAxis(attempt, X, HALF.X, Y, HALF.Y) or Vector3.zero
-		for _, other in others do
-			local away = moveOff(attempt, other)
-			if away ~= Vector3.zero then
-				refusal = Reason.Taken
-				attempt.centre += away
-			end
-		end
-		if (attempt.centre - before).Magnitude < SETTLED then
-			local walls = validate(attempt, others, Config.MaxSlide)
-			if not walls then
-				break
-			end
-			if requireMarked then
-				walls = snapToFloor(attempt, others, walls)
-			end
-			return attempt.wall * CFrame.new(attempt.centre), walls, nil, nil, nil
-		end
+	local walls, refusal = settle(attempt, others, Config.MaxSlide)
+	if not walls then
+		return nil, nil, refusal, nil, nil
 	end
-	return nil, nil, refusal, nil, nil
+	if requireMarked then
+		walls = snapToFloor(attempt, others, walls, Config.MaxSlide)
+	end
+	return attempt.wall * CFrame.new(attempt.centre), walls, nil, nil, nil
 end
 
 -- Where a player is aiming from and in which direction, or no direction if their camera makes no sense.

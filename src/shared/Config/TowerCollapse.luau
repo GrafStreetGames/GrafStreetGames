@@ -29,7 +29,7 @@ local east: { East } = {
 
 return {
 	-- What of the city belongs to the tower
-	footprint = { x0 = 112, x1 = 224, z0 = -226, z1 = -110 },
+	footprint = { x0 = 107, x1 = 229, z0 = -229, z1 = -107 }, -- balconies and fins stand proud of the walls
 	stumpTop = 43, -- all below this stays: one storey, so the heap lies low
 	bandFoot = 86, -- the blades fall from here; between stumpTop and this the storeys are crushed
 	westEdge = 159, -- parts centred west of this go with the west blade
@@ -58,6 +58,8 @@ return {
 	floorChunks = { 3, 1 },
 	brokenBands = 2,
 	voxel = 10,
+	maxPiece = 21, -- studs between the middles of a chunk's furthest parts; longer ones break again
+	tooth = 5, -- width of one step of that break
 	cellJitter = 3,
 	-- Tears follow a jagged line: how far a strip of the cut sits above or below the band edge, along and across
 	tearStrip = 12,
@@ -78,10 +80,14 @@ return {
 	rubblePerBand = 26,
 	rubbleAtCrush = 40, -- thrown from the crushed storeys, so they do not just vanish
 	rubbleAtTear = 16, -- slabs, columns and strips trailing from each tear
-	rubbleAtFoot = 170, -- medium and small chunks round the foot and in the gaps of the heap
+	rubbleAtFoot = 260, -- medium and small chunks round the foot and in the gaps of the heap
 	rubbleGravity = 90,
 
-	recordStep = 0.15,
+	-- Kill volume: what a body takes up around its root, and how far under resting rubble counts as pinned
+	body = 1.5,
+	pinned = 40,
+
+	recordStep = 0.25,
 	recordEnd = 17,
 
 	-- Test supports: points of bullet damage each upright takes, and how many of a blade's four must go
