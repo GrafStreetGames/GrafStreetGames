@@ -34,6 +34,9 @@ return table.freeze({
 	SlideMaxSpeed = 64,
 	SlideDuration = 1.05,
 	SlideCooldown = 0.35,
+	SlideExitEase = 0.16,
+	SlideFloorTolerance = 0.36,
+	SlideSeparationSpeed = 14,
 	-- A slide pressed this long before touchdown still counts, and a tap that was let go slides this long.
 	SlideBuffer = 0.15,
 	SlideTapTime = 0.35,
@@ -51,6 +54,11 @@ return table.freeze({
 	WallReach = 1.25,
 	-- Extra reach for the face being run on only. More than the body turning can take away.
 	WallHoldReach = 0.25,
+	-- Keep the root clear of shallow trim. Check both sides of narrow seams.
+	WallRunClearance = 0.42,
+	WallRunSample = 0.55,
+	WallRunResponse = 16,
+	WallRunPush = 6,
 	-- A first run ramps from the speed it was entered with up to this.
 	WallRunSpeed = 48,
 	WallRunRampTime = 0.6,

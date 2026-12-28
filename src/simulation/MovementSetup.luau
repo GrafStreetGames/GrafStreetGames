@@ -551,10 +551,12 @@ local function startClientInputAdapter()
 		wishInstance:Fire(worldWish + Vector3.yAxis * (if type(yaw) == "number" then yaw else 0))
 	end
 
-	table.insert(clientConnections, RunService.RenderStepped:Connect(updateWish))
+	-- Sample gameplay input before SoloView moves the camera for drawing.
+	RunService:BindToRenderStep("MovementWish", Enum.RenderPriority.Character.Value - 1, updateWish)
 	table.insert(
 		clientConnections,
 		script.Destroying:Connect(function()
+			RunService:UnbindFromRenderStep("MovementWish")
 			disconnectList(clientConnections)
 			table.clear(clientConnections)
 		end)

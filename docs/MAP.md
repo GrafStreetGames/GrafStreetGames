@@ -25,21 +25,30 @@ The rifts have a parapet 3 studs high, lit on top, on every edge of the under la
 - **Ways between levels:** stairs in wells, stairs to the gallery and plaza, two long flights through the open gap, the tunnel ramps, the court openings, open panes in the glass roof and the rifts.
 - **Towers:** four dark monoliths on the plaza's edge, 360 to 410 studs high, with deep fins and closed wall. Each is told apart by its crown (two slants, ring and mast, crane, sails), its colour of light and one picture sign with its name, facing the plaza side. TESSUM carries whole amber window bands towards the plaza. Heights are visual only; `top` in `tools/city/plan.json` is the old value.
 
+## Tower lifts
+
+One lift in each tower, on the face towards the middle of the map. Stops: a hall under the tower (a mouth in its foot, next to the shaft), street, an open gallery 14 under the roof, and the roof (ORVANE 356, TESSUM 340, KALLUM 334, BRISK 300). Call it at a door (T, D-pad right, or tap); in the car, T (D-pad right) goes up to the roof and Y (right stick press) down, to the street or, from there, to the hall under the tower. The car runs at 60 studs/s and stands shorter while someone waits elsewhere, so a caller waits under 20 s unless bodies hold the doors. Each tower shows a LIFT sign and where its car is on its face towards the middle. A car never leaves empty-handed: it stays while someone stands in it, and a body in the doorway holds it for up to 4 s. A body found in the shaft outside the car is put on its floor. Two stairs also join gallery and roof, and a roof parapet gives cover with two open lookouts on two sides. The car is glazed on two sides: shots pass the glass both ways, bodies do not (collision group `LiftGlass`; shot rays use `Shots`). Built by `tools/city/units/Lifts`, which cuts the shafts out of what the other pieces built; numbers in `src/shared/Config/Lifts.luau`, motion in `src/shared/LiftMotion.luau` and `src/simulation/Lifts.luau`.
+
+Riders: whoever shares a car is predicted with it; for everyone else a moving car is left unpredicted, so that it should be drawn as late as the players in it, and a rewound shot meets the car where it was then. Built, not tested with two clients; seen from outside a moving car steps at about 30 Hz. Not done yet: grenades and deployables treat the car as ordinary floor, a round reset does not send the cars back, and under heavy use a caller can wait about 70 s.
+
 ## Under-layer streets
 
 `tools/city/units/Under/Streets.luau` makes the old streets dense. Sign gantries cross them (every 42 studs on the long streets at x = ±240, every 84 elsewhere), hung signs are 14 studs or higher, and balconies, cooling boxes, awnings, pipes, windows (about 3 in 10 lit) and cables are on the walls above about 13.5. Lower down there is only flat paint, frames and joints, at most 0.2 studs deep. The signs are living signs (`panel` kind of `tools/city/parts/LiveSigns.luau`): a bullet puts one out; players and portals pass. The west half is built and turned by 180 degrees. None of the facade or gantry parts collides or can be queried. `settle.luau` then moves any new part whose face would flicker against another.
 
 It raised the Under part limit from 12,300 to 21,000 (about 8,000 more parts, 16 % on the whole map). Frame rate with it is not measured on a weak device.
 
-## The holographic fish
+## The two holographic fish
 
-A see-through voxel fish, 84 studs long, swims round the plaza on an 80 s lap: high past the towers, then down through the gap round the ring, once round the central column below (about 20 s of the lap), and out again. It replaces the twin-city hologram. The column's projector stays; while the fish is away a small echo of it circles in the light cone.
+Two voxel fish with long soft fins swim over the plaza, at the height of the tower fronts. They replace the twin-city hologram; the column's projector stays.
 
-- The client makes it (`src/client/HoloFish`, numbers in `src/shared/Config/HoloFish.luau`), so nothing of it is in the bake. No collision, touch, query or shadow: players and shots pass through.
-- `Workspace:GetServerTimeNow()` places it, the same for everyone.
-- Below y 60, or within 45 studs of the camera, it turns into a faint line drawing, so that it hides nobody.
-- Reduced motion: a calmer wave, no fin beat, flicker, ripple or scan. Graphics quality 1 to 3 (only when set by hand): no trail or small fish, 30 Hz.
-- `lune run test-city` checks that the path is closed and smooth and that the body and fins stay a stud or more from the baked map and out of the shuttle lanes. The trail, small fish and echo are not checked.
+- **Warm** (`cinder` in the code, names are never shown): about 42 studs of body, 88 with the tail, on the outer ring (inside x and z of 112 studs), 64 s a lap, y 88 before the north and south fronts and 104 at east and west. A rounded head with a set-back lower jaw, a tall sail, a narrow tail root and a split tail fin.
+- **Ice blue** (`rime`): the same size (about 45 studs of body), a flatter, wider head and a tail splayed as an X, on the inner ring the same way round, y 103 to 109. The warm one is 12 s ahead, so that the two are usually in one view. About every 8.5 minutes the blue one dives through the projector light and round the central column below, for about a minute; the emitter flares as it passes.
+- Both are see-through, with a deep back, a pale belly and thin bright lines along their edges.
+- The client makes them (`src/client/HoloFish`, numbers in `src/shared/Config/HoloFish.luau`), so nothing of them is in the bake: Neon slabs for the bodies, one `Beam` per fin strand. No collision, touch, query or shadow: players and shots pass through.
+- `Workspace:GetServerTimeNow()` places them, the same for everyone, except that reduced motion shows no dive.
+- Below y 60, or within 45 studs of the camera, a fish turns into a faint outline, so that it hides nobody.
+- Reduced motion: a calmer wave and fin sway, no ripple, no dive. Graphics quality 1 to 3 (only when set by hand): half the strands, fewer beam segments, 15 Hz.
+- `lune run test-city` checks that the ways are smooth, that the two keep 12 studs apart, and that bodies and strands stay a stud or more from the baked map, out of the shuttle lanes and 12 studs from where the sky craft fly. The ring of free air they need (x and z of 112 studs, above y 72) must stay free.
 
 ## Contracts for other lanes
 
@@ -89,7 +98,7 @@ Each room has an invisible part `shop lamp` just outside its doorway (the city l
 
 `src/client/CityMotion/Sky.luau` builds these on each client from `src/shared/Config/SkyTraffic.luau`; nothing is in the baked map. Places come from the server's clock, so everybody sees the same. Nothing collides or can be hit.
 
-- Ten voxel craft on two closed lanes: 4 east and west at y 118, 6 north and south at y 141. Both lanes are the same for the two halves. Anything that swims or hangs over the plaza stays clear of them below y 110, or inside x -75 to 75 and z -65 to 65 at any height.
+- Ten voxel craft on two closed lanes: 4 east and west at y 142, 6 north and south at y 164. Both lanes are the same for the two halves. Anything that swims or hangs over the plaza stays clear of them below y 126, or inside x -75 to 75 and z -65 to 65 at any height.
 - An airship circling 660 studs out at y 300, once in about 9 minutes.
 - Steam from 8 roof vents, four on each half.
 - 12 small lights gliding in the rifts between y -46 and -76.

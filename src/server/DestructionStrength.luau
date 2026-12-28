@@ -85,6 +85,7 @@ function DestructionStrength.hit(
 			)
 		end
 		if allowed ~= "yes" then
+			piece:SetAttribute("Held", true)
 			if allowed == "never" then
 				model:SetAttribute("Held", true)
 			end
@@ -94,6 +95,7 @@ function DestructionStrength.hit(
 				return nil
 			end
 		else
+			piece:SetAttribute("Held", nil)
 			falls[kind] = (falls[kind] or 0) + 1
 			lastFall = time()
 		end

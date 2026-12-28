@@ -259,9 +259,11 @@ local function probeFloor(
 	rootToSole: number,
 	velocity: Vector3,
 	wasGrounded: boolean,
+	sliding: boolean,
 	params: RaycastParams
 ): (boolean, Vector3, Vector3)
-	local castDirection = Vector3.new(0, -(rootToSole + config.GroundTolerance), 0)
+	local tolerance = if sliding then config.SlideFloorTolerance else config.GroundTolerance
+	local castDirection = Vector3.new(0, -(rootToSole + tolerance), 0)
 	-- Use the narrower horizontal half-extent so probes stay inside the footprint at every yaw.
 	local probeRadius = math.max(0, math.min(root.Size.X, root.Size.Z) * 0.5 - config.ProbeInset)
 
@@ -274,6 +276,9 @@ local function probeFloor(
 	}
 
 	local separationLimit = if wasGrounded then GROUNDED_SEPARATION_EPSILON else TAKEOFF_SEPARATION_EPSILON
+	if sliding then
+		separationLimit = config.SlideSeparationSpeed
+	end
 	local bestDistance = math.huge
 	local bestNormal = UP
 	local bestVelocity = Vector3.zero
@@ -379,7 +384,7 @@ local function stepPlayer(player: Player, now: number, dt: number)
 	local params = makeProbeParams(character)
 	local rootToSole = getHipHeight(humanoid) + root.Size.Y * 0.5
 	local grounded, normal, floorVelocity =
-		probeFloor(root, rootToSole, velocity, previous.WasGrounded, params)
+		probeFloor(root, rootToSole, velocity, previous.WasGrounded, previous.State == "Slide", params)
 
 	-- After spawn or an input gap, suppress held edges without resetting fuel, locks or cooldowns.
 	if not readBoolAttr(root, "MoveInputLatched", false) then
@@ -389,13 +394,15 @@ local function stepPlayer(player: Player, now: number, dt: number)
 	end
 
 	local wallNormal: Vector3? = nil
+	local wallGap: number? = nil
+	local barrier: Vector3? = nil
 	local mantleTarget: Vector3? = nil
 	local jumpPressed = bit32.btest(buttons, JUMP_BUTTON_BIT)
 		and not bit32.btest(previous.PrevButtons, JUMP_BUTTON_BIT)
 	local running = previous.State == "WallRun"
 	if not grounded and (jumpPressed or running or wish.Magnitude > config.MoveDeadzone) then
 		local runNormal = if running then previous.RunNormal else Vector3.zero
-		wallNormal, mantleTarget = Traversal.Probe(
+		wallNormal, mantleTarget, wallGap, barrier = Traversal.Probe(
 			root,
 			rootToSole,
 			wish,
@@ -429,6 +436,8 @@ local function stepPlayer(player: Player, now: number, dt: number)
 		dt = dt,
 		position = root.Position,
 		wallNormal = wallNormal,
+		wallGap = wallGap,
+		barrier = barrier,
 		mantleTarget = mantleTarget,
 		look = readLook(player) or (if wish.Magnitude > config.MoveDeadzone then wish else nil),
 		height = height,

@@ -23,7 +23,9 @@ return function(only: string?, frameTime: number?): string
 	local failed, count = 0, 0
 
 	local player = Players.LocalPlayer
-	local root = (player.Character :: Model):FindFirstChild("HumanoidRootPart") :: BasePart
+	local root = (player.Character or player.CharacterAdded:Wait()):WaitForChild(
+			"HumanoidRootPart"
+		) :: BasePart
 	local camera = workspace.CurrentCamera :: Camera
 	local setup = ReplicatedStorage:FindFirstChild("PortalTestSetup") :: RemoteFunction
 	local keyboard = (UserInputService :: any):CreateVirtualInput()
