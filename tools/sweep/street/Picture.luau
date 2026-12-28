@@ -6,6 +6,8 @@ local Wall = require("./Wall")
 
 local V, CF = r.Vector3, r.CFrame
 
+local SignUnit = require("../../city/parts/SignUnit")
+
 local Picture = {}
 
 local TUBE = 0.22
@@ -279,7 +281,7 @@ local function rim(c: Wall.Ctx, centre: any, right: any, up: any, w: number, h: 
 end
 
 -- A flat sign 10 x 7, 1 deep, its foot at y.
-function Picture.flat(c: Wall.Ctx, x: number, y: number, edge: { number }?)
+local function drawFlat(c: Wall.Ctx, x: number, y: number, edge: { number }?)
 	local motif = choose(c, (c.frame * CF.new(x, y, 0)).Position)
 	local board = Wall.box(c, "sign box", x - 5, x + 5, y, y + 7, 0, 1, Wall.colours.board)
 	glow(c, board, motif)
@@ -289,8 +291,14 @@ function Picture.flat(c: Wall.Ctx, x: number, y: number, edge: { number }?)
 	Wall.take(c, x - 5, x + 5, y, y + 7)
 end
 
+function Picture.flat(c: Wall.Ctx, x: number, y: number, edge: { number }?)
+	SignUnit.draw(c.k, "picture", function()
+		drawFlat(c, x, y, edge)
+	end)
+end
+
 -- A blade: a dark box square to the wall, a picture on both sides.
-function Picture.blade(c: Wall.Ctx, x: number, y: number, high: number, out: number, edge: { number }?)
+local function drawBlade(c: Wall.Ctx, x: number, y: number, high: number, out: number, edge: { number }?)
 	local motif = choose(c, (c.frame * CF.new(x, y, 0)).Position)
 	local colours = Wall.colours
 	local board = Wall.box(c, "blade", x - 0.6, x + 0.6, y, y + high, 0.6, out + 0.6, colours.board)
@@ -328,8 +336,14 @@ function Picture.blade(c: Wall.Ctx, x: number, y: number, high: number, out: num
 	end
 end
 
+function Picture.blade(c: Wall.Ctx, x: number, y: number, high: number, out: number, edge: { number }?)
+	SignUnit.draw(c.k, "blade", function()
+		drawBlade(c, x, y, high, out, edge)
+	end)
+end
+
 -- A company's 5 x 5 mark in tubes on a dark box, facing the street, its face `d` out.
-function Picture.mark(
+local function drawMark(
 	c: Wall.Ctx,
 	rows: { string },
 	rgb: { number },
@@ -387,6 +401,20 @@ function Picture.mark(
 			end
 		end
 	end
+end
+
+function Picture.mark(
+	c: Wall.Ctx,
+	rows: { string },
+	rgb: { number },
+	x: number,
+	y: number,
+	size: number,
+	d: number
+)
+	SignUnit.draw(c.k, "mark", function()
+		drawMark(c, rows, rgb, x, y, size, d)
+	end)
 end
 
 return Picture

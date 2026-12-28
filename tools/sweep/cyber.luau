@@ -185,6 +185,7 @@ end
 
 -- The ring building's own flat fronts give way to the street kit; its rooms, floors, stairs and glass panes stay.
 local function street(k: any, model: any, layout: any, lot: any, seed: number)
+	local low = not lot.up
 	local company = Look.lots[lot.id].company :: string
 	local all = groups(model)
 	for i = 1, lot.n do
@@ -225,6 +226,10 @@ local function street(k: any, model: any, layout: any, lot: any, seed: number)
 				keep = keeps,
 				canopy = if lobbySide then false else nil,
 				mark = lobbySide and i == 3,
+				low = low,
+				-- One warm block on each street: an end piece on the hall's side, the second piece on the other.
+				block = low and i == (if lobbySide then lot.n else 2),
+				niche = low and lobbySide and i == 1,
 			})
 		end
 	end
@@ -397,6 +402,11 @@ local ACROSS = {
 
 -- A lot whose plain upper mass the tower kit can stand in for.
 local function takes(layout: any, lot: any): boolean
+	-- The low ring buildings get the street kit and the DECK roof, and stay low: the sun comes in over them.
+	local entry = Look.lots[lot.id]
+	if lot.own == "a" and not lot.up and entry and entry.type == "DECK" then
+		return true
+	end
 	if not lot.up or lot.kind == "round" or lot.capture or (lot.floors and lot.own == "c") then
 		return false
 	end
@@ -516,7 +526,7 @@ function Cyber.join(k: any, model: any, layout: any, own: string)
 			dress(k, model, layout, lot, seed)
 		end
 		Towers.build(k, lot, seed)
-		if ring and lot.lobby == "in" then
+		if ring and lot.up and lot.lobby == "in" then
 			Cyber.hung(k, layout, lot, Look.lots[lot.id].company :: string)
 		end
 	end

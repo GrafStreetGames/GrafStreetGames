@@ -11,6 +11,7 @@ local Geometry = require("../tools/city/geometry")
 local Kit = require("../tools/city/kit")
 local Layout = require("../tools/sweep/layout")
 local PadField = require("../tools/sweep/parts/PadField")
+local SignUnit = require("../tools/city/parts/SignUnit")
 
 local TEAMS = {
 	{ name = "Plaza", own = "a", build = require("../tools/sweep/plaza") },
@@ -18,6 +19,8 @@ local TEAMS = {
 	{ name = "Points", own = "c", build = require("../tools/sweep/points") },
 }
 local FOLDER = "assets/maps/sweep/"
+
+SignUnit.on = true
 
 local wanted = process.args[1]
 local models, built = {}, {}
@@ -83,7 +86,8 @@ for _, team in built do
 			end
 		end
 	end
+	local signs = SignUnit.finish(team.model)
 	fs.writeFile(team.path, roblox.serializeModel({ team.model }))
 	local most = (Budget :: any)[team.name]
-	print(`{team.path}: {count} parts of {most}{if count > most then "  OVER BUDGET" else ""}`)
+	print(`{team.path}: {count} parts of {most}, {signs} signs{if count > most then "  OVER BUDGET" else ""}`)
 end
