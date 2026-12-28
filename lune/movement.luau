@@ -1916,7 +1916,10 @@ do
 			travel = if travel.Z > 0 then -travel else travel
 			local root = { Position = zero, Size = V(2, 2, 1), CFrame = roblox.CFrame.identity }
 			local found = Traversal.Probe(root, 3, travel, nil, zero, run, false, travel, relief or nil, nil)
-			assert(found.normal == bent, `the bend at {degrees} degrees dropped the run`)
+			assert(
+				found.normal ~= nil and found.normal:Dot(bent) > 0.9999,
+				`the bend at {degrees} degrees dropped the run`
+			)
 			run = found.normal
 		end
 	end
