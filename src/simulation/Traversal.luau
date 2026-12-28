@@ -59,8 +59,15 @@ function Traversal.Brush(root: BasePart, wish: Vector3, normal: Vector3, params:
 	if along.Magnitude < 0.1 then
 		return false
 	end
-	local reach = math.max(root.Size.X, root.Size.Z) * 0.5 + config.WallReach + 0.5
-	local from = root.Position + along.Unit * config.WallRunMinLength
+	local width = math.max(root.Size.X, root.Size.Z) * 0.5
+	local reach = width + config.WallReach + 0.5
+	-- The wall may continue behind a post. Do not immediately grab it
+	-- again while the player is still pushing into that obstruction.
+	local path = along.Unit * config.WallRunMinLength
+	if workspace:Raycast(root.Position, path, params) then
+		return true
+	end
+	local from = root.Position + path
 	local hit = workspace:Raycast(from, -normal * reach, params)
 	return not hit or hit.Normal:Dot(normal) < config.SameWallDot
 end
@@ -74,7 +81,7 @@ function Traversal.Probe(
 	runNormal: Vector3,
 	jumpPressed: boolean,
 	travel: Vector3?
-): (Vector3?, Vector3?)
+): (Vector3?, Vector3?, number?, Vector3?)
 	local target = if jumpPressed then ledge(root, sole, wish, params) else nil
 	local best: Vector3? = nil
 	local bestAlignment = math.huge
@@ -96,15 +103,42 @@ function Traversal.Probe(
 				+ math.abs(dir:Dot(cf.LookVector)) * root.Size.Z
 			)
 	end
-	-- A face straight ahead of a run is an inner corner: it wins before the runner reaches it.
+	-- Only turn onto a face that continues away from the old wall. A post
+	-- in the runner's path ends the drive and stays solid.
 	if travel and travel.Magnitude > 0.5 and wish:Dot(travel) > -0.5 then
 		local dir = travel.Unit
 		local hit = workspace:Raycast(root.Position, dir * (halfWidth(dir) + config.WallReach), params)
 		if hit and math.abs(hit.Normal.Y) <= config.WallMaxUpDot then
 			local h = (hit.Normal - up * hit.Normal.Y).Unit
 			if h:Dot(last) < config.SameWallDot and h:Dot(dir) < -0.5 then
-				return h, target
+				local outside = root.Position + runNormal * (halfWidth(runNormal) + config.WallRunSample)
+				local nextFace = workspace:Raycast(outside, dir * (hit.Distance + config.WallReach), params)
+				if nextFace and nextFace.Normal:Dot(h) >= config.SameWallDot then
+					return h, target, nil, nil
+				end
+				return nil, target, nil, h
 			end
+		end
+	end
+	if travel and travel.Magnitude > 0.5 and runNormal.Magnitude > 0.5 then
+		local reach = halfWidth(runNormal) + config.WallReach + config.WallHoldReach
+		local function sample(offset: Vector3): number?
+			local hit = workspace:Raycast(root.Position + offset, -runNormal * reach, params)
+			return if hit and hit.Normal:Dot(runNormal) >= config.SameWallDot then hit.Distance else nil
+		end
+		local distance = sample(Vector3.zero)
+		if not distance then
+			-- A seam needs backing on BOTH sides. One ray behind the runner
+			-- must never extend a wall beyond its end.
+			local step = travel.Unit * config.WallRunSample
+			local ahead, behind = sample(step), sample(-step)
+			if ahead and behind and math.abs(ahead - behind) <= config.WallRunClearance then
+				distance = (ahead + behind) * 0.5
+			end
+		end
+		if distance and wish:Dot(runNormal) <= config.WallRunIntent then
+			local width = math.max(root.Size.X, root.Size.Z) * 0.5
+			return runNormal, target, distance - width - config.WallRunClearance, nil
 		end
 	end
 	for _, dir in directions do
@@ -125,7 +159,7 @@ function Traversal.Probe(
 			end
 		end
 	end
-	return best, target
+	return best, target, nil, nil
 end
 
 return table.freeze(Traversal)
