@@ -122,11 +122,16 @@ function Traversal.Probe(
 	end
 	if travel and travel.Magnitude > 0.5 and runNormal.Magnitude > 0.5 then
 		local reach = halfWidth(runNormal) + config.WallReach + config.WallHoldReach
-		local function sample(offset: Vector3): number?
+		local function sample(offset: Vector3): (number?, Vector3?)
 			local hit = workspace:Raycast(root.Position + offset, -runNormal * reach, params)
-			return if hit and hit.Normal:Dot(runNormal) >= config.SameWallDot then hit.Distance else nil
+			if hit and hit.Normal:Dot(runNormal) >= config.SameWallDot then
+				return hit.Distance, (hit.Normal - up * hit.Normal.Y).Unit
+			end
+			return nil, nil
 		end
-		local distance = sample(Vector3.zero)
+		-- The face's own normal, so a wall bent a few degrees at a time (a curved portal pad) is followed round: the
+		-- tolerance holds per joint, not from where the run began.
+		local distance, face = sample(Vector3.zero)
 		if not distance then
 			-- A seam needs backing on BOTH sides. One ray behind the runner
 			-- must never extend a wall beyond its end.
@@ -138,7 +143,7 @@ function Traversal.Probe(
 		end
 		if distance and wish:Dot(runNormal) <= config.WallRunIntent then
 			local width = math.max(root.Size.X, root.Size.Z) * 0.5
-			return runNormal, target, distance - width - config.WallRunClearance, nil
+			return face or runNormal, target, distance - width - config.WallRunClearance, nil
 		end
 	end
 	for _, dir in directions do
