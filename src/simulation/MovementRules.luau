@@ -144,6 +144,8 @@ type Config = {
 	read WallHoverIn: number,
 	read WallHoverOut: number,
 	read WallHoverUrgent: number,
+	read WallHoverShallow: number,
+	read WallHoverSoft: number,
 	read WallHoverNear: number,
 	read WallHoverLead: number,
 	read WallHoverEase: number,
@@ -348,7 +350,7 @@ end
 
 -- The speed wanted along the wall normal (positive is away from the wall): out fast enough to be
 -- WallClear off the relief by the time it is reached, otherwise gently back in. True as well when
--- something close ahead needs more than the ordinary hover may give.
+-- something deep and close cannot be reached that gently and needs the full run acceleration.
 function Rules.Hover(gaps: Gaps, speed: number, c: Config): (number, boolean)
 	if #gaps == 0 then
 		return 0, false
@@ -357,11 +359,23 @@ function Rules.Hover(gaps: Gaps, speed: number, c: Config): (number, boolean)
 	for _, stretch in gaps do
 		-- The body arrives a little before its middle does.
 		local time_ = math.max(c.WallHoverTime, (stretch.at - c.WallHoverLead) / math.max(speed, 1))
-		local close = stretch.at < c.WallHoverNear
-		local most = if close then c.WallHoverUrgent else c.WallHoverOut
-		local need = math.min((c.WallClear - stretch.gap) / time_, most)
+		local far = c.WallClear - stretch.gap
+		local need = math.min(far / time_, c.WallHoverOut)
+		if far > 0 then
+			-- The speed that, built up at WallHoverEase, has covered the distance when it is reached.
+			local spare = (c.WallHoverEase * time_) ^ 2 - 2 * c.WallHoverEase * far
+			local eased = if spare >= 0 then c.WallHoverEase * time_ - math.sqrt(spare) else nil
+			if far <= c.WallHoverShallow then
+				-- Shallow trim is never dodged hard: the camera has the room to brush past it.
+				need = math.min(eased or c.WallHoverSoft, c.WallHoverSoft)
+			elseif eased then
+				need = math.min(eased, c.WallHoverOut)
+			elseif stretch.at < c.WallHoverNear then
+				need = math.min(far / time_, c.WallHoverUrgent)
+				urgent = true
+			end
+		end
 		v = math.max(v, need)
-		urgent = urgent or (close and need > 1)
 	end
 	return v, urgent
 end
@@ -515,7 +529,7 @@ local function wallDrive(s: Snapshot, n: Snapshot, f: Frame, wish: Vector3, c: C
 	if drift > 0 and out < drift then
 		most = c.WallRunAccel -- stopping an outward move is never left to the easing
 	end
-	if drift > c.WallHoverOut and out < drift then
+	if drift > c.WallHoverOut / 2 and out < drift then
 		most = c.WallHoverBrake
 		if out > 0 then
 			-- `out` asks to arrive in WallHoverTime: this is the speed that can still stop in that distance.

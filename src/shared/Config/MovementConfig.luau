@@ -103,7 +103,10 @@ return table.freeze({
 	WallHoverOut = 12,
 	-- Something standing out closer than WallHoverNear studs ahead may be dodged faster than that.
 	-- The body reaches it WallHoverLead studs early, and sideways speed otherwise changes this fast.
-	WallHoverUrgent = 40,
+	WallHoverUrgent = 18,
+	-- Trim this shallow (studs to move out) is only ever stepped round this softly.
+	WallHoverShallow = 1.1,
+	WallHoverSoft = 4,
 	WallHoverNear = 12,
 	WallHoverLead = 1,
 	WallHoverEase = 60,

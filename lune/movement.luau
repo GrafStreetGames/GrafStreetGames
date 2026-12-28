@@ -825,9 +825,9 @@ for _, hz in { 30, 60, 120 } do
 			assert(over.least >= 1.3, `rib clearance {over.least}`)
 			assert(math.abs(over.speed - level.speed) <= 0.1, "a rib cost speed")
 			assert(over.side <= 4, `rib sideways {over.side}`)
-			-- The first rib is closer than 12 studs at the start: that entry may move out faster.
-			assert(over.quick <= 12, `rib entry sideways {over.quick}`)
-			assert(over.first >= 1.1, `first rib clearance {over.first}`)
+			-- From the very first rib, not only once settled.
+			assert(over.quick <= 4.1, `rib entry sideways {over.quick}`)
+			assert(over.first >= 0.7, `first rib clearance {over.first}`)
 		end
 		for _, speed in { 48, 64 } do
 			for _, case in { { front(1.35, 200), 1.25 }, { front(2, 30), 1.25 }, { front(3, 3), 1.1 } } do
@@ -856,12 +856,17 @@ for _, hz in { 30, 60, 120 } do
 			assert(far.quick <= case[2], `{case[1]} deep from afar moved {far.quick} sideways`)
 			assert(far.speed >= 47.9 and far.least >= 1.25, `{case[1]} deep from afar: {far.least}`)
 		end
-		-- A run that starts close to a 3 deep frame is out of its way before the body gets there.
+		-- A run that starts close to a 3 deep frame moves out no faster than WallHoverUrgent. From 8 studs
+		-- that is enough; closer than that the camera and the lens hiding have to cover the rest.
 		for _, ahead in { 4, 6, 8, 10 } do
 			local at = sim(function(z: number): number
 				return if z >= ahead then 3 else 0
 			end, { fresh = true, time = (ahead - 0.5) / 48 })
-			assert(at.run and at.out >= 3.5, `only {at.out} out after {ahead} studs`)
+			assert(
+				at.run and at.quick <= config.WallHoverUrgent + 0.1,
+				`close entry moved {at.quick} sideways`
+			)
+			assert(at.out >= (if ahead >= 8 then 3.5 else 2.5), `only {at.out} out after {ahead} studs`)
 			-- And does not overshoot off the wall past a narrow one.
 			local post = sim(function(z: number): number
 				return if z >= ahead and z < ahead + 1.5 then 3 else 0

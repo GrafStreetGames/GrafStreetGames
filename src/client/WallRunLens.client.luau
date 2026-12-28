@@ -1,9 +1,9 @@
 --!strict
 -- Keeps the wall's trim out of the lens and out of the gun. A run steps round relief, but some of it
--- is deeper than a run steps (beams, awnings, banners), and lag or a close start can leave the camera
--- in the rest. Such a piece is hidden, on this client only, while the camera or the gun would be in it.
+-- is deeper than a run steps (beams, awnings, banners), lag or a close start can leave the camera
+-- in the rest, and walking, sliding or jumping walks straight into it. Such a piece is hidden, on
+-- this client only, while the camera or the gun would be in it, in any movement state.
 local CollectionService = game:GetService("CollectionService")
-local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
 local TAGS = { "WallRelief", "WallDeep" }
@@ -17,15 +17,10 @@ local POINTS = {
 	Vector3.new(0.5, -0.5, -2.8),
 }
 local ROOM = 0.6
--- Still looked after for this long once the run is over.
-local TAIL = 0.35
-
-local player = Players.LocalPlayer
 local cells: { [Vector3]: { [BasePart]: true } } = {}
 local moving: { [BasePart]: true } = {}
 local filed: { [BasePart]: { Vector3 } } = {}
 local hidden: { [BasePart]: true } = {}
-local until_ = 0
 
 local function cellOf(at: Vector3): Vector3
 	return Vector3.new(at.X // CELL, at.Y // CELL, at.Z // CELL)
@@ -85,13 +80,8 @@ end
 
 local function update()
 	local camera = workspace.CurrentCamera
-	local character = player.Character
-	local root = character and character.PrimaryPart
-	if root and root:GetAttribute("MoveState") == "WallRun" then
-		until_ = os.clock() + TAIL
-	end
 	local near: { [BasePart]: true } = {}
-	if camera and os.clock() < until_ then
+	if camera then
 		local view = camera:GetRenderCFrame()
 		for _, offset in POINTS do
 			local at = view:PointToWorldSpace(offset)
