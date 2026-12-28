@@ -51,8 +51,11 @@ Look.lots = {
 	B3 = { type = "SHOULDER", company = "ORVANE" },
 	B4 = { type = "STACK", company = "VESKAR" },
 	B5 = { type = "SHOULDER", company = "ORVANE" },
-	C = { type = "SHOULDER", company = "CALDUS" },
-	D = { type = "SPLIT", company = "CALDUS" },
+	-- The point halls wear their own colours (A orange, C cyan, D lime, E red): C, its twin A; D, its twin E.
+	C = { type = "SHOULDER", company = "ORVANE" },
+	Ct = { type = "SHOULDER", company = "TESSUM" },
+	D = { type = "SPLIT", company = "ESTUA" },
+	Dt = { type = "SPLIT", company = "CALDUS" },
 	M1 = { type = "STACK", company = "PALUDE" },
 	M2 = { type = "STACK", company = "PALUDE" },
 	M3 = { type = "STACK", company = "ORVANE" },

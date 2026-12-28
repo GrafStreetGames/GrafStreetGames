@@ -293,7 +293,7 @@ end
 -- shops, canopies, blades, tube pictures. A lot with floors keeps its walls and openings and is only dressed above run
 -- height.
 local function dress(k: any, model: any, layout: any, lot: any, seed: number)
-	local company = Look.lots[(lot.id:gsub("t$", ""))] or Look.lots[lot.id]
+	local company = Look.lots[lot.id] or Look.lots[(lot.id:gsub("t$", ""))]
 	local name = company.company or "PALUDE"
 	local closed = not lot.floors and not lot.capture
 	if closed then
@@ -367,7 +367,7 @@ function Cyber.retone(model: any)
 		local light = (c.R + c.G + c.B) / 3 * 255
 		if part.Material == r.Enum.Material.Concrete and light > 80 then
 			-- Yellow road paint stays.
-			if c.R - c.B > 0.3 then
+			if c.R - c.B > 0.3 and part.Size.Y < 0.4 then
 				continue
 			end
 			local f = math.clamp(light / 190, 0, 1)

@@ -227,7 +227,7 @@ function Street.front(k: any, frame: any, spec: Spec): number
 		end
 		Wall.shell(c, holes, paints)
 		-- Joints as single strips on the wall: large panels for a few parts.
-		if spec.lean and not spec.run and #holes == 0 then
+		if spec.lean and #holes == 0 then
 			local n = math.max(1, math.floor(c.width / 17))
 			for i = 1, n - 1 do
 				local x = -c.width / 2 + i * c.width / n
