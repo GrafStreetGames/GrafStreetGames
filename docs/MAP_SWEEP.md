@@ -59,6 +59,9 @@ into nothing.
 - **Heights of the ground:** the avenue team's square grid lies at 27.95, side streets at 27.98, the ring street at 28, so
   that each round edge is drawn by the part on top.
 - **Clip report:** `lune run clip-check sweep` checks the three files as one map and leaves out the proven false alarms.
+- **Flicker:** kit parts may butt and overlap freely. The bake's last step (`tools/sweep/parts/Tidy.luau`) moves one of
+  two faces that share a plane by 0.04. Pads, their backing, run walls, breakable glass and breakable buildings are left
+  as built, so flicker between two of those still needs a fix in their builder.
 
 ## Portal pads
 
