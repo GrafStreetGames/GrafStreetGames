@@ -9,6 +9,7 @@ local UserInputService = game:GetService("UserInputService")
 local Config = require(ReplicatedStorage.Shared.Config.Combat)
 local Effects = require(script.Parent.Effects)
 local Hud = require(script.Parent.Hud)
+local SoloView = require(script.Parent.Parent.SoloView)
 local ViewClock = require(script.Parent.ViewClock)
 local Viewmodel = require(script.Parent.Viewmodel)
 
@@ -68,7 +69,12 @@ local function render(dt: number)
 		UserInputService.MouseIconEnabled = false
 	end
 	local now = time()
-	local muzzle = Viewmodel.update(dt, camera, root, weapon, now)
+	local muzzle: Vector3? = nil
+	if SoloView.active() then
+		Viewmodel.clear()
+	else
+		muzzle = Viewmodel.update(dt, camera, root, weapon, now)
+	end
 	local context = player:FindFirstChild("GameplayContext")
 	local look = context and context:FindFirstChild("CombatLook")
 	local source = look and look:FindFirstChild("Source")
