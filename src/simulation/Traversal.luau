@@ -30,6 +30,8 @@ local WINDOWS = table.freeze({
 local MOST_PASSED = 64
 local START_OUT = 3.6
 local THIN = 0.1
+-- Root centre to the top of the head, about.
+local HEAD = 1.8
 
 -- Nil while the relief layer is not there; the run then behaves as on a flat wall.
 function Traversal.ProbeParams(exclude: { Instance }): RaycastParams?
@@ -98,13 +100,23 @@ function Traversal.Gaps(
 	local position = root.Position
 	local low, high = position.Y - sole + 0.6, position.Y + 2.6
 	local start = position + normal * (START_OUT - wallDistance)
-	local function window(from: number, to: number): number?
+	-- Studs still to run before a climbing body is up at something overhead, so that a ledge above is
+	-- stepped round over the whole climb and not the moment it comes into the window.
+	local function climbing(part: BasePart): number
+		local cf, size = part.CFrame, part.Size
+		local half = math.abs(cf.RightVector.Y) * size.X
+			+ math.abs(cf.UpVector.Y) * size.Y
+			+ math.abs(cf.LookVector.Y) * size.Z
+		local over = cf.Position.Y - half / 2 - (position.Y + HEAD)
+		return math.max(0, over) / math.max(vy, config.WallRunLift) * config.WallRunSpeed
+	end
+	local function window(from: number, to: number): (number?, number)
 		local length = to - from
 		-- As high and as low as the body can be by the time it gets there: what a rising run is about to
 		-- meet is seen far off, not when it is already beside the head.
 		local ahead = math.max(to, 0) / config.WallRunSpeed + 0.15
 		local bottom = low + math.clamp(vy * ahead, -4, 0)
-		local top = high + math.min(math.max(vy, config.WallRunLift) * ahead, 5)
+		local top = high + math.min(math.max(vy, config.WallRunLift) * ahead, 7)
 		local centre = start + dir * ((from + to) / 2)
 		centre = Vector3.new(centre.X, (bottom + top) / 2, centre.Z)
 		local box = CFrame.fromMatrix(centre, dir, up)
@@ -122,7 +134,10 @@ function Traversal.Gaps(
 				return protrusion(found) <= config.WallReliefMax
 			end
 		)
-		return if hit then wallDistance - protrusion(hit) else nil
+		if not hit then
+			return nil, 0
+		end
+		return wallDistance - protrusion(hit), climbing(hit.Instance :: BasePart)
 	end
 	local all = window(WINDOWS[1][1], WINDOWS[#WINDOWS][2])
 	if not all or all >= config.WallClear - THIN then
@@ -130,9 +145,9 @@ function Traversal.Gaps(
 	end
 	local gaps = {}
 	for _, range in WINDOWS do
-		local gap = window(range[1], range[2])
+		local gap, climb = window(range[1], range[2])
 		if gap then
-			table.insert(gaps, { at = math.max(range[1], 0), gap = gap })
+			table.insert(gaps, { at = math.max(range[1], climb, 0), gap = gap })
 		end
 	end
 	return gaps
