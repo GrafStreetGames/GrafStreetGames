@@ -444,6 +444,17 @@ local function breakJagged(state: State, job: Job, crack: boolean)
 		burst.origin, burst.structure = state.origin, state.id
 	end
 	table.insert(state.holes, { centre = opened.centre, reach = opened.reach, door = opened.passage })
+	local door = opened.passage
+	if door then
+		-- From a step over the floor to the top of the passage, well out to both sides of the wall.
+		local alongX = door.sx >= door.sz
+		DestructionChunks.KeepClear(
+			state.id,
+			state.origin
+				* CFrame.new(door.x + door.sx / 2, door.y + 0.6 + (door.sy - 0.6) / 2, door.z + door.sz / 2),
+			Vector3.new(if alongX then door.sx else 12, door.sy - 0.6, if alongX then 12 else door.sz)
+		)
+	end
 	for _, piece: any in opened.pieces do
 		unscar(state, piece, opened.centre, opened.reach)
 	end
