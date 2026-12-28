@@ -223,6 +223,7 @@ local Destruction = {
 		bigFrom = 16, -- with at least this much out, a big piece is thrown ...
 		twoBigFrom = 40, -- ... and with this much, two: one each way through the wall
 		-- Big ones break in two where they land; medium and small ones come down whole.
+		bigCount = 2, -- with `twoBigFrom` out
 		maxMedium = 2,
 		minSmall = 4,
 		maxSmall = 5,
@@ -278,6 +279,56 @@ local Destruction = {
 		uneven = 0.4, -- ground under it may differ by this much
 		fallGravity = 100,
 		fallSeconds = { 0.35, 0.9 }, -- shortest and longest fall
+	},
+
+	-- The jagged way of breaking (Destruction/Jagged, server/DestructionJagged), for the structures named in
+	-- `walls`; the rest of the city keeps the round hole. An empty table switches it off.
+	jagged = {
+		walls = { ["R1/2"] = true } :: { [string]: boolean },
+		least = 1.5, -- what holds no square of this size goes with the blast: no thin uprights stay
+		shape = {
+			aim = 8,
+			width = 5,
+			height = 7,
+			lintel = { 0, 1, 2, 3, 4.5 },
+			lowStumps = { 0, 0, 1 }, -- what stays beside the passage, low and high in turn
+			highStumps = { 2.5, 3.5, 5 },
+			sideColumns = { 2, 2 },
+			columnWidths = { 1.5, 2, 2 },
+			notches = 4,
+			highRadius = 3.5,
+			ring = 2.5,
+			shardWidths = { 1.5, 2, 3 },
+			shardHeights = { 1.5, 2, 3, 5, 6 },
+			shifts = { -0.5, -0.3, 0.3, 0.45 },
+			shades = { 0.85, 0.92, 1, 1.1 }, -- of the wall's colour; over 1 is lighter
+			moved = 0.55,
+			-- A blast that does not open the wall yet (a first grenade): blocks round the hit sink in and darken.
+			crack = {
+				radius = 3.5,
+				widths = { 1.5, 2 },
+				heights = { 1.5, 2, 3 },
+				shifts = { -0.8, -0.6, -0.4, 0.35 },
+				shades = { 0.85, 0.9, 1, 1.1 },
+				moved = 0.8,
+			},
+		},
+		-- Its rubble, over `debris` below: more of it, mixed, wider spread, and it stays.
+		debris = {
+			bigCount = 2,
+			maxMedium = 4,
+			minSmall = 6,
+			maxSmall = 9,
+			bigSizes = { { 5, 1, 2 }, { 6, 1, 1.5 }, { 3, 2, 2.5 }, { 4.5, 1.5, 2 } },
+			mediumSizes = { { 2.5, 1.5, 1.5 }, { 2, 2, 2 }, { 3.5, 1, 1.5 } },
+			smallSizes = { { 1, 1, 1 }, { 1.5, 1, 1 }, { 1.5, 1.5, 1.5 }, { 1, 0.5, 1.5 } },
+			near = 2,
+			far = 9,
+			spread = 6,
+			hardSpeed = 1000, -- slabs do not break again
+			maxLying = 100, -- of this kind, whole server
+			maxPerPlace = 48,
+		},
 	},
 
 	-- Client effects

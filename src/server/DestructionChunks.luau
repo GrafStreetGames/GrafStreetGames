@@ -1407,6 +1407,46 @@ local function clearGuards(chunk: Chunk): boolean
 	return changed
 end
 
+-- Ways through that nothing may come to lie in (jagged walls), by structure.
+type Lane = { structure: string, frame: CFrame, half: Vector3 }
+local lanes: { Lane } = {}
+
+local function inLane(chunk: Chunk, lane: Lane): boolean
+	for _, item in chunk.items do
+		local at = lane.frame:ToObjectSpace(item.part.CFrame)
+		local r, u, l, s = at.RightVector, at.UpVector, at.LookVector, item.part.Size / 2
+		if
+			math.abs(at.X)
+				< lane.half.X + math.abs(r.X) * s.X + math.abs(u.X) * s.Y + math.abs(l.X) * s.Z - 0.05
+			and math.abs(at.Y) < lane.half.Y + math.abs(r.Y) * s.X + math.abs(u.Y) * s.Y + math.abs(l.Y) * s.Z - 0.05
+			and math.abs(at.Z)
+				< lane.half.Z + math.abs(r.Z) * s.X + math.abs(u.Z) * s.Y + math.abs(l.Z) * s.Z - 0.05
+		then
+			return true
+		end
+	end
+	return false
+end
+
+-- What has just come to lie in a way through goes, after it has done its falling.
+local function clearLanes(chunk: Chunk)
+	for _, lane in lanes do
+		if not chunk.litter and not chunk.sign and inLane(chunk, lane) then
+			task.defer(DestructionChunks.Remove, chunk)
+			return
+		end
+	end
+end
+
+function DestructionChunks.KeepClear(structure: string, at: CFrame, size: Vector3)
+	table.insert(lanes, { structure = structure, frame = at, half = size / 2 })
+	for _, chunk in table.clone(chunks) do
+		if chunk.phase == "resting" then
+			clearLanes(chunk)
+		end
+	end
+end
+
 local function rest(chunk: Chunk)
 	chunk.phase = "resting"
 	RubbleDamage.stop(chunk.fall)
@@ -1414,6 +1454,7 @@ local function rest(chunk: Chunk)
 	chunk.root.AssemblyAngularVelocity = Vector3.zero
 	lift(chunk)
 	chunk.root.Anchored = true
+	clearLanes(chunk)
 	-- Written once more after anchoring, a hair off, so that clients get exactly this pose and not the last
 	-- one that physics happened to send.
 	chunk.root.CFrame += Vector3.yAxis * 0.001
@@ -1503,6 +1544,7 @@ local function shatter(chunk: Chunk, speed: number, count: number, fine: boolean
 	local paint: { boolean } = {}
 	for i, item in core do
 		paint[i] = DestructionBody.material(DestructionBody.matOf(item.part)).inner ~= nil
+			and not item.part:GetAttribute("OwnColour")
 	end
 	local function plan(pieces: number, finely: boolean): Shatter.Plan?
 		local made = Shatter.plan(
@@ -1936,6 +1978,7 @@ function DestructionChunks.Step(delta: number, deadline: number)
 		end
 		if chunk.times > 0 and chunk.welded and embedded(chunk) then
 			chunk.phase = "resting"
+			clearLanes(chunk)
 		else
 			release(chunk, chunk.breakUp)
 		end
@@ -1985,6 +2028,11 @@ function DestructionChunks.ResetStructure(id: string?)
 	for i = #work, 1, -1 do
 		if id == nil or work[i].structure == id then
 			table.remove(work, i)
+		end
+	end
+	for i = #lanes, 1, -1 do
+		if id == nil or lanes[i].structure == id then
+			table.remove(lanes, i)
 		end
 	end
 	for _, chunk in table.clone(chunks) do

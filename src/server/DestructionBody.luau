@@ -186,7 +186,10 @@ function DestructionBody.replace(
 		local face = inner ~= nil and i > #kept
 		if face then
 			local c = inner :: { number }
-			part.Color = Color3.fromRGB(c[1], c[2], c[3])
+			-- The wall's own colour, a little darker, where the structure asks for that (`jagged`).
+			part.Color = if item.part:GetAttribute("OwnColour")
+				then item.part.Color:Lerp(Color3.new(), 0.12)
+				else Color3.fromRGB(c[1], c[2], c[3])
 		end
 		-- Lamps and emitters stay on the biggest fragment only, so one hit never multiplies them. A broken
 		-- face has no facade images. Nested parts are items of their own.
