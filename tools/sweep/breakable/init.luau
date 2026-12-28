@@ -6,9 +6,11 @@
 -- front, 76 further on. On a face, `d` is the depth behind that front. Every solid block is on half studs.
 local r = require("@lune/roblox")
 
+local Adopt = require("./breakable/adopt")
 local Frame = require("./frame")
 local Kit = require("../city/kit")
 local Look = require("./look")
+local Pen = require("./breakable/pen")
 local Picture = require("./street/Picture")
 local Plan = require("./breakable/plan")
 local Wall = require("./street/Wall")
@@ -24,7 +26,6 @@ local LOW = 28
 -- Each floor's field: from, to. Between and above them run the floor edges of the frame.
 local STOREYS = { { LOW, 40.5 }, { 42, 54.5 }, { 56, 68.5 } }
 local TOP = 70
-local STAGE = 1
 
 local LAMP = { 255, 214, 160 }
 local FLOOR = { 150, 146, 138 }
@@ -32,75 +33,9 @@ local DESK = { 92, 66, 48 }
 local GLASS = { 150, 180, 190 }
 
 type Tone = Wall.Colour
-type Put = (
-	name: string,
-	x0: number,
-	y0: number,
-	z0: number,
-	x1: number,
-	y1: number,
-	z1: number,
-	tone: Tone,
-	mat: string,
-	detail: boolean?
-) -> any
+type Put = Pen.Put
 
-local function tone(rgb: { number }, material: string, clear: number?): Tone
-	return { rgb = rgb, material = material, shine = 0, clear = clear }
-end
-
-local function half(n: number): number
-	return math.round(n * 2) / 2
-end
-
--- One structure and the put function of each of its pieces.
-local function structure(k: any, id: string, frame: any)
-	local model = k.I.new("Model")
-	model.Name = "break " .. (id:gsub("/", "."))
-	model:AddTag("MapStructure")
-	model:SetAttribute("StructureId", id)
-	model:SetAttribute("Origin", frame * CF.new(0, LOW, 0))
-	model:SetAttribute("Kind", "building")
-	model:SetAttribute("ContactSupport", true)
-	model:SetAttribute("CutUnit", 2)
-	model:SetAttribute("Stage", STAGE)
-	model.Parent = k.unit
-
-	return function(pieceId: string, role: string, storey: number, restsOn: string?): Put
-		local piece = k.I.new("Model")
-		piece.Name = pieceId
-		piece:SetAttribute("PieceId", pieceId)
-		piece:SetAttribute("Role", role)
-		piece:SetAttribute("Storey", storey)
-		if restsOn then
-			assert(#restsOn <= 50, "RestsOn is too long")
-			piece:SetAttribute("RestsOn", restsOn)
-		end
-		piece.Parent = model
-		return function(name, x0, y0, z0, x1, y1, z1, look, mat, detail)
-			if not detail then
-				for _, v in { x0, y0, z0, x1, y1, z1 } do
-					assert(v == half(v), `{id}/{pieceId} {name}: {v} is off the half stud grid`)
-				end
-			end
-			local size = { math.abs(x1 - x0), math.abs(y1 - y0), math.abs(z1 - z0) }
-			local at = frame * CF.new((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2)
-			local clear = look.clear or 0
-			local part = k.part("breakable", name, size, at, look.rgb, {
-				material = look.material,
-				clear = clear,
-				solid = clear < 1 and not (detail and look.material == "Neon"),
-				shadow = clear == 0 and look.material ~= "Neon",
-			})
-			part.Parent = piece
-			part:SetAttribute("Mat", mat)
-			if detail then
-				part:SetAttribute("Detail", true)
-			end
-			return part
-		end
-	end
-end
+local tone, half, structure = Pen.tone, Pen.half, Pen.structure
 
 local function piece(k: any, lot: any, i: number)
 	local s = if i == 1 then 1 elseif i == lot.n then -1 else 0 -- towards the slanted end
@@ -416,14 +351,25 @@ end
 -- Adds the breakable pieces of team `own` to its model. After Cyber.join: the colours here are final.
 function Breakable.join(model: any, layout: any, own: string)
 	local k: any = nil
+	local function kit(): any
+		k = k or Kit.new(`{model.Name}_breakable`, model)
+		return k
+	end
 	for _, lot in layout.lots(own) do
 		if lot.kind ~= "arc" then
 			continue
 		end
 		for i = 1, lot.n do
 			if Plan.faces(lot.id, i) then
-				k = k or Kit.new(`{model.Name}_breakable`, model)
-				piece(k, lot, i)
+				piece(kit(), lot, i)
+			end
+			if Plan.adopted(lot.id, i) then
+				Adopt.front(kit(), model, lot, i)
+			end
+		end
+		for _, i in { 1, lot.n } do
+			if Plan.partition(lot.id) then
+				Adopt.partition(kit(), model, lot, i)
 			end
 		end
 	end
