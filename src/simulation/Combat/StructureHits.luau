@@ -12,16 +12,16 @@ export type Hit = {
 
 local LIMIT = 600
 
-export type Blast = { attacker: Player, position: Vector3 }
+export type Blast = { attacker: Player, position: Vector3, glassRadius: number? }
 
 local StructureHits = {}
 local queue: { Hit } = {}
 local blasts: { Blast } = {}
 
--- A grenade going off.
-function StructureHits.blast(attacker: Player, position: Vector3)
+-- Blast damage is applied after simulation alongside ordinary structural hits.
+function StructureHits.blast(attacker: Player, position: Vector3, glassRadius: number?)
 	if #blasts < LIMIT then
-		table.insert(blasts, { attacker = attacker, position = position })
+		table.insert(blasts, { attacker = attacker, position = position, glassRadius = glassRadius })
 	end
 end
 

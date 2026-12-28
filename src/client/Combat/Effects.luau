@@ -19,6 +19,7 @@ local movement = require(ReplicatedStorage.Shared.Config.MovementConfig)
 type Weapon = Combat.Weapon
 type Projectile = Ballistics.Projectile
 local Sculta = require(script.Parent.Sculta)
+local Special = require(script.Parent.SpecialEffects)
 local TracerPath = require(script.Parent.TracerPath)
 local style = require(ReplicatedStorage.Shared.Config.Tracers)
 local tuning = Combat.Effects
@@ -41,6 +42,9 @@ type Shooter = {
 	shot: number,
 	burst: Part?,
 	flashLeft: number,
+	swingAge: number,
+	swingInterval: number,
+	round: { [BasePart]: CFrame },
 	seen: boolean,
 }
 
@@ -159,6 +163,7 @@ end
 -- Another player's gun goes inside their character, so that whatever copies or hides the body (the portal
 -- views, the break-up on death) takes the gun with it.
 local function equip(root: BasePart, weapon: Weapon, device: AudioDeviceOutput, remote: boolean): Shooter?
+	local round: { [BasePart]: CFrame } = {}
 	local model: Model? = nil
 	local muzzle: Attachment? = nil
 	local arms: { IKControl } = {}
@@ -174,7 +179,15 @@ local function equip(root: BasePart, weapon: Weapon, device: AudioDeviceOutput, 
 		if detail and detail:IsA("Model") then
 			-- The viewmodel only prepares meshes for this player. Ask here too, or others may keep the proxy.
 			Sculta.prepare(detail)
-			Sculta.attach(detail, clone, nil)
+			if weapon.name == "RPG" then
+				Sculta.attach(detail, clone, function()
+					Special.mount(clone, round)
+				end)
+				-- Cached meshes attach synchronously, without the callback.
+				Special.mount(clone, round)
+			else
+				Sculta.attach(detail, clone, nil)
+			end
 		end
 		local grip = clone.PrimaryPart
 		local tip = grip and grip:FindFirstChild("Muzzle")
@@ -220,7 +233,7 @@ local function equip(root: BasePart, weapon: Weapon, device: AudioDeviceOutput, 
 	end
 	local voice = Instance.new("AudioPlayer")
 	voice.Asset = "rbxasset://sounds/impact_explosion_03.mp3"
-	voice.PlaybackSpeed = tuning.pitch[weapon.name]
+	voice.PlaybackSpeed = tuning.pitch[weapon.name] or 1
 	voice.Volume = tuning.volume
 	voice.Parent = container
 	if muzzle then
@@ -244,6 +257,9 @@ local function equip(root: BasePart, weapon: Weapon, device: AudioDeviceOutput, 
 		leftTarget = leftTarget,
 		voice = voice,
 		flashLeft = 0,
+		swingAge = math.huge,
+		swingInterval = math.huge,
+		round = round,
 		shot = (weaponAttribute(root, "CombatShot") :: number?) or 0,
 		seen = true,
 	}
@@ -668,6 +684,16 @@ local function observe(
 	local shot: number = (weaponAttribute(root, "CombatShot") :: number?) or 0
 	local direction: Vector3 = (weaponAttribute(root, "CombatShotDirection") :: Vector3?)
 		or root.CFrame.LookVector
+	if weapon.name == "Katana" then
+		if shot > state.shot then
+			state.swingInterval = state.swingAge + dt
+		end
+		state.swingAge = if shot > state.shot
+			then 0
+			elseif shot < state.shot then math.huge
+			else state.swingAge + dt
+		Special.cut(state.model or camera:FindFirstChild("CombatViewmodel"), state.swingAge)
+	end
 	if torso and state.model and state.muzzle then
 		-- Held at the chest and turned to where they look, whatever the body is doing.
 		local aim = weaponAttribute(root, "CombatAim")
@@ -706,7 +732,13 @@ local function observe(
 		)
 		local sway = CFrame.new(gait.x, gait.y, gait.z)
 			* CFrame.Angles(math.rad(gait.pitch), math.rad(gait.yaw), math.rad(gait.roll))
-		state.model:PivotTo(frame * CFrame.new(tuning.hold.grip) * sway * hold)
+		if weapon.name == "Katana" then
+			state.model:PivotTo(
+				frame * sway * Special.hold(state.swingAge, shot, drawing, state.swingInterval)
+			)
+		else
+			state.model:PivotTo(frame * CFrame.new(tuning.hold.grip) * sway * hold)
+		end
 		muzzle = state.muzzle.WorldPosition
 		local grip = state.model.PrimaryPart
 		if grip then
@@ -715,7 +747,21 @@ local function observe(
 				state.rightTarget.WorldPosition = grip.Position
 			end
 			local support = grip:FindFirstChild("Support") :: Attachment?
-			local free = not weaponAttribute(root, "CombatADS") and reload <= 0 and drawing <= 0 and kick <= 0
+			local hand = if support then support.WorldPosition else nil
+			if support and weapon.name == "RPG" then
+				hand = Special.reload(
+					grip,
+					state.round,
+					support,
+					1 - math.clamp(reload, 0, 1),
+					(weaponAttribute(root, "CombatAmmo") or 0) > 0
+				)
+			end
+			local free = weapon.name ~= "Katana"
+				and not weaponAttribute(root, "CombatADS")
+				and reload <= 0
+				and drawing <= 0
+				and kick <= 0
 			if free and mode == "Slide" then
 				-- Brace the free arm behind the sliding hip until the weapon is needed.
 				RemoteBody.reach(
@@ -726,11 +772,11 @@ local function observe(
 				)
 			elseif free and mode == "WallRun" and normal:Dot(frame.RightVector) > 0.5 then
 				RemoteBody.reach(player, "Left", origin - normal * 2.2 + frame.LookVector * 0.85, frame)
-			elseif support then
-				RemoteBody.reach(player, "Left", support.WorldPosition, frame)
+			elseif hand then
+				RemoteBody.reach(player, "Left", hand, frame)
 			end
-			if state.leftTarget and support then
-				state.leftTarget.WorldPosition = support.WorldPosition
+			if state.leftTarget and hand then
+				state.leftTarget.WorldPosition = hand
 			end
 		end
 	end
@@ -753,6 +799,7 @@ local function observe(
 		-- Forget rejected shots so the same ID can play after reconciliation.
 		state.shot = shot
 		clearPlayerTracersAfter(player, root, shot)
+		Special.reject(player, root, shot)
 		if state.burst then
 			state.burst:Destroy()
 			state.burst = nil
@@ -763,6 +810,9 @@ local function observe(
 		return
 	end
 	state.shot = shot
+	if weapon.name == "Katana" then
+		return
+	end
 	local visualStart = muzzle or camera.CFrame:PointToWorldSpace(Vector3.new(0.4, -0.35, -1))
 	local character = player.Character
 	if not character then
@@ -786,10 +836,25 @@ local function observe(
 		then direction.Unit
 		elseif look.Magnitude > 1e-4 then look.Unit
 		else -Vector3.zAxis
-	fire(state, visualStart, unitDirection, ads and torso == nil, camera)
+	if weapon.name ~= "RPG" then
+		fire(state, visualStart, unitDirection, ads and torso == nil, camera)
+	end
 	local projectiles = Ballistics.launch(character, origin, unitDirection, weapon, ads, shot, bloom)
 	for _, projectile in projectiles do
-		spawnTracer(player, root, weapon, projectile, visualStart, shot, ads and torso == nil)
+		if weapon.name == "RPG" then
+			Special.launch(
+				player,
+				root,
+				shot,
+				weapon,
+				projectile,
+				visualStart,
+				getTracerFolder(),
+				state.model or camera:FindFirstChild("CombatViewmodel")
+			)
+		else
+			spawnTracer(player, root, weapon, projectile, visualStart, shot, ads and torso == nil)
+		end
 	end
 end
 
@@ -823,6 +888,7 @@ function Effects.update(root: BasePart?, weapon: Weapon?, muzzle: Vector3?, dt: 
 		end
 	end
 	updateTracers(dt, camera)
+	Special.update(math.clamp(dt, 0, MAX_DT))
 	for player, state in shooters do
 		if not state.seen then
 			drop(state)
@@ -833,6 +899,7 @@ function Effects.update(root: BasePart?, weapon: Weapon?, muzzle: Vector3?, dt: 
 end
 
 function Effects.clear()
+	Special.clear()
 	for _, tracer in tracers do
 		tracer.part:Destroy()
 	end

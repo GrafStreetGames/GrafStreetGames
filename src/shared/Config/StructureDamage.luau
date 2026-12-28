@@ -10,6 +10,7 @@ local StructureDamage = {
 		Vesper = 60,
 		Cadence = 12,
 		Beacon = 12,
+		RPG = 150,
 	} :: { [string]: number },
 	paneToughness = 30,
 
