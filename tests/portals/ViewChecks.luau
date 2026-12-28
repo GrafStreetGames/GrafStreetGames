@@ -27,6 +27,7 @@ return function(): string
 		end
 	end
 	check("there are views", #views > 0, `{#views}`)
+	local shown = 2 -- only views with a portal hold characters, and one pair is placed
 	check("portals are placed", #inUse > 0, `{#inUse} views in use`)
 
 	-- Copies of the test prop in every view.
@@ -49,12 +50,12 @@ return function(): string
 
 	for _, case in
 		{
-			{ "a weapon taken out shows", "equip", #views },
+			{ "a weapon taken out shows", "equip", shown },
 			{ "a weapon put away goes", "unequip", 0 },
-			{ "taken out again", "equip", #views },
+			{ "taken out again", "equip", shown },
 			{ "a dropped weapon shows once", "drop", #inUse },
 			{ "a destroyed weapon goes", "destroy", 0 },
-			{ "something welded on shows", "weld", #views },
+			{ "something welded on shows", "weld", shown },
 		}
 	do
 		local count = #after(case[2] :: string)
@@ -64,7 +65,7 @@ return function(): string
 	for _, copy in after("recolour") do
 		matching += if copy.Color == Color3.new(1, 0, 0) and copy.Transparency == 0.5 then 1 else 0
 	end
-	check("a new colour and transparency show", matching == #views, `{matching} copies match`)
+	check("a new colour and transparency show", matching == shown, `{matching} copies match`)
 	local left = #after("destroy")
 	check("something destroyed on a character goes", left == 0, `{left} copies`)
 
@@ -83,7 +84,7 @@ return function(): string
 	end
 	check(
 		"your own body shows in views",
-		bodies == #views and hidden == 0,
+		bodies == shown and hidden == 0,
 		`{bodies} bodies, {hidden} hidden parts, head hidden from you by {hiddenHere}`
 	)
 
