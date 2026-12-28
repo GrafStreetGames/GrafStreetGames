@@ -40,7 +40,7 @@ Look.companies = {
 	CALDUS = { tube = { 255, 84, 62 }, mark = { "#...#", "##.##", "#####", ".###.", "..#.." } },
 	PALUDE = { tube = { 80, 232, 164 }, mark = { ".#.#.", "#.#.#", ".....", ".#.#.", "#.#.#" } },
 	VESKAR = { tube = { 255, 224, 60 }, mark = { "##.##", "#...#", ".....", "#...#", "##.##" } },
-	ESTUA = { tube = { 206, 232, 70 }, mark = { "#####", "#....", "#.###", "#....", "#####" } },
+	ESTUA = { tube = { 206, 232, 70 }, mark = { "#####", "#....", "###.#", "#....", "#####" } },
 } :: { [string]: Company }
 
 -- By lot id without the "t" of the twin, unless the twin differs. Types: HANGER, SPLIT, SHOULDER, STACK, DECK,
