@@ -403,13 +403,22 @@ end
 -- A wall that is already built, with stretches of it breaking: the `group`'s walls and the glass in them, cut over
 -- `cells`, with a frame 2 deep behind them (posts at the cells' sides, a strip under and floor edges inside the
 -- floors). `frame` is the wall's face at height 0, z into the building; a cell is `x0..x1` on one `storey`.
-export type Stretch = { x0: number, x1: number, storey: number }
+export type Stretch = {
+	x0: number,
+	x1: number,
+	storey: number,
+	-- How high it breaks (14, floor to floor, if left out: then a floor edge lies behind its top).
+	high: number?,
+	-- How far the posts reach in behind the wall (2 if left out; less where a stair runs along it).
+	post: number?,
+}
 
 function Adopt.face(k: any, model: any, id: string, frame: any, group: string, cells: { Stretch })
 	local new = Pen.structure(k, id, frame)
 	local f, _ = new("f", "foundation", 0)
 	local list: { Cell } = {}
 	local posts: { [number]: number } = {}
+	local deep = 2
 	for n, stretch in cells do
 		local y0 = LOW + (stretch.storey - 1) * 14
 		local pieceId = `w{stretch.storey}{n}`
@@ -420,20 +429,23 @@ function Adopt.face(k: any, model: any, id: string, frame: any, group: string, c
 			x0 = stretch.x0,
 			x1 = stretch.x1,
 			y0 = y0,
-			y1 = y0 + 14,
+			y1 = y0 + (stretch.high or 14),
 			model = piece,
 		})
+		deep = math.min(deep, stretch.post or 2)
 		for _, x in { stretch.x0, stretch.x1 } do
 			posts[x] = math.max(posts[x] or 0, stretch.storey)
 		end
 		-- Inside the floor over it, so that no face lies on one of the floor's.
-		f("floor edge", stretch.x0 + 0.5, y0 + 12.5, 2, stretch.x1 - 0.5, y0 + 13.5, 3, DEEP, "concrete")
+		if not stretch.high then
+			f("floor edge", stretch.x0 + 0.5, y0 + 12.5, 2, stretch.x1 - 0.5, y0 + 13.5, 3, DEEP, "concrete")
+		end
 		if stretch.storey == 1 then
 			f("strip", stretch.x0, LOW - 1, 0, stretch.x1, LOW, 2, HIDDEN, "concrete")
 		end
 	end
 	for x, top in posts do
-		f("post", x - 0.5, LOW - 1, 2, x + 0.5, LOW + top * 14 - 0.5, 4, DEEP, "concrete")
+		f("post", x - 0.5, LOW - 1, 2, x + 0.5, LOW + top * 14 - 0.5, 2 + deep, DEEP, "concrete")
 	end
 	local items = {}
 	for _, item in gatherAll(model, frame, group) do
@@ -448,7 +460,7 @@ function Adopt.face(k: any, model: any, id: string, frame: any, group: string, c
 				if part.Name == "breakable glass" then
 					part:RemoveTag("BreakablePane")
 					part.Name = "glass"
-				elseif part.Name == "lining" then
+				elseif part.Name == "lining" or part.Name == "sill" then
 					part.Name = "wall"
 				end
 				table.insert(items, item)

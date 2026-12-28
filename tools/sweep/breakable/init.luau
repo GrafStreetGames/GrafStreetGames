@@ -7,6 +7,7 @@
 local r = require("@lune/roblox")
 
 local Adopt = require("./breakable/adopt")
+local Avenue = require("./breakable/avenue")
 local Frame = require("./frame")
 local Halls = require("./breakable/halls")
 local Kit = require("../city/kit")
@@ -360,6 +361,10 @@ function Breakable.join(model: any, layout: any, own: string)
 		-- C and D carry a point, and so do their twins.
 		if own == "c" and (lot.capture or lot.floors) then
 			Halls.join(kit(), model, lot)
+			continue
+		end
+		if own == "b" and lot.floors then
+			Avenue.join(kit(), model, lot)
 			continue
 		end
 		if lot.kind ~= "arc" then
