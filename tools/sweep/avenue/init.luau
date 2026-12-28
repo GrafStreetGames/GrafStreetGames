@@ -2,6 +2,7 @@
 -- Team b: all ground from 264 to the edge, the avenue and streets, and its lots. The fronts along the avenue from the
 -- plaza to the bend (N4, V1, V2) are first art; everything in a group ending in `_greybox` is not finished.
 local Frame = require("./frame")
+local Infill = require("./avenue/infill")
 local Lamps = require("./avenue/lamps")
 local Lots = require("./avenue/lots")
 local Pad = require("./parts/Pad")
@@ -35,6 +36,7 @@ return function(k: any, lots: { any }, layout: any)
 		end
 	end
 	Lamps(k, layout)
+	Infill(k, layout)
 	for _, pad in layout.pads("b") do
 		Pad.build(k, pad)
 	end

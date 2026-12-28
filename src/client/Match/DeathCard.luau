@@ -50,6 +50,7 @@ function DeathCard.new()
 		title.Text = if message.killer
 			then message.killerName or "PLAYER"
 			elseif message.kind == "self" then "YOU"
+			elseif message.kind == "bot" then message.killerName or "BOT"
 			else "FELL"
 		local parts = {}
 		if message.kind == "shot" then

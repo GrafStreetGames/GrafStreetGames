@@ -15,7 +15,7 @@ return function(k: Kit.Kit)
 			local a = rad(i * 7.5)
 			-- B lies in a groove of the plaza floor (units/Centre/Plaza): narrow, so it does not hide legs.
 			local sunk = name == "B"
-			part(
+			local ring = part(
 				"Objectives",
 				name,
 				if sunk then { 0.4, 0.14, o[3] * 0.1 } else { 0.8, 0.4, o[3] * 0.1 },
@@ -23,6 +23,25 @@ return function(k: Kit.Kit)
 				if sunk then { 150, 112, 30 } else MARK,
 				GLOW
 			)
+			-- The one warm place under the city: the ring of B lights the floor and whoever stands on it.
+			if sunk and i % 8 == 4 then
+				k.light(ring, Palette.WARM, 24, 1.6)
+			end
+		end
+		-- Four warm lamps flush in the floor inside the ring of B: pools of light on the floor and the column.
+		if name == "B" then
+			for _, turn in { 40, 140, 220, 320 } do
+				local a = rad(turn)
+				local lens = part(
+					"Objectives",
+					"lamp head",
+					{ 1.6, 0.12, 1.6 },
+					CF.new(o[3] * 0.62 * cos(a), o[2] + 0.11, o[3] * 0.62 * sin(a)) * CF.Angles(0, -a, 0),
+					{ 170, 130, 84 },
+					GLOW
+				)
+				k.light(lens, { 255, 172, 96 }, 18, 1.8)
+			end
 		end
 		label(name, o[1], if name == "B" then 84 else UP + 40, 0, 18, { 255, 206, 70 }, 1400)
 	end

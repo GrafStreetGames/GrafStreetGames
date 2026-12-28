@@ -1240,6 +1240,30 @@ for _, hz in { 30, 60, 120 } do
 	assert(follow(-0.3).accel:Dot(out) > 0 and follow(0.3).accel:Dot(out) < 0, "restore clearance")
 	assert(near(follow(0).accel:Dot(out), 0), "no pressure against a flat wall")
 	assert(follow(-0.3).next.RunUntil == ran.RunUntil, "trim buys no extra time")
+	-- Ride a full-speed bend in both directions. Turning is not sideways drift.
+	for _, sign in { -1, 1 } do
+		local state = ran
+		local velocity = forth * config.WallRunSpeed
+		for i = 1, hz do
+			local angle = sign * math.rad(72) * i / hz
+			local h = out * math.cos(angle) + forth * math.sin(angle)
+			local dir = forth * math.cos(angle) - out * math.sin(angle)
+			local step = run({
+				air = true,
+				now = 10 + i / hz,
+				wallNormal = h,
+				wish = dir,
+				look = dir,
+				velocity = velocity,
+				gaps = { { at = 0, gap = config.WallClear } },
+			}, state)
+			state = step.next
+			velocity += step.kick + (step.accel + gravity) / hz
+			assert(state.State == "WallRun" and state.RunUntil == ran.RunUntil, "bend reset the wall timer")
+			assert(math.abs(velocity:Dot(h)) < 0.01, "drift on a bend at " .. hz)
+			assert(math.abs(velocity:Dot(dir) - config.WallRunSpeed) < 0.02, "lost pace on a bend")
+		end
+	end
 	local approach = forth * 48 + out * 3
 	local blocked = run({ air = true, now = 10.1, barrier = -forth, wish = forth, velocity = approach }, ran)
 	assert(
@@ -1784,6 +1808,32 @@ do
 	assert(Traversal.Brush(root, forward, normal, nil), "cannot re-grab through a post")
 	surface("seam")
 	assert(not Traversal.Brush(root, forward, normal, nil), "an unobstructed lane remains usable")
+	-- Two flat panels join beside the body. The support direction should
+	-- progress through the joint rather than jumping by a whole panel.
+	for _, sign in { -1, 1 } do
+		local slope = sign * math.tan(math.rad(15))
+		local second = V(-1, 0, -slope).Unit
+		function world.Raycast(_, from, ray)
+			if ray.X < 0.01 then
+				return nil
+			end
+			local dir = ray.Unit
+			local t = (1.4 - from.X) / dir.X
+			local nextPanel = from.Z + dir.Z * t < 0
+			if nextPanel then
+				t = (1.4 - from.X - slope * from.Z) / (dir.X + slope * dir.Z)
+			end
+			if t < 0 or t > ray.Magnitude then
+				return nil
+			end
+			return { Distance = t, Normal = if nextPanel then second else normal }
+		end
+		local seam = Traversal.Probe(root, 3, forward, nil, zero, normal, false, forward)
+		assert(
+			seam.normal and seam.normal:Dot((normal + second).Unit) > 0.999,
+			"panel seam should bisect the bend"
+		)
+	end
 end
 -- The relief helpers of the real probe: a short opening in the run wall is bridged, a long one is not.
 do
@@ -1968,7 +2018,7 @@ do
 				-- The cast starts 3.6 out from the wall face with a box 0.1 thick.
 				local distance = 3.6 - 0.05 - surface.out
 				if not params.excluded[surface] and (not best or distance < best.Distance) then
-					best = { Distance = distance, Instance = surface }
+					best = { Distance = distance, Instance = surface, Position = surface.contact or zero }
 				end
 			end
 			return best
@@ -2049,5 +2099,20 @@ do
 		first and is(first.at, 3 / config.WallRunLift * config.WallRunSpeed),
 		"an overhead ledge is met later"
 	)
+	-- A panel that rises 0.5 studs over 2.5 studs is a bend. A step
+	-- in front of it must still be included in the dodge distance.
+	local panel = surface(0.5, true, false)
+	panel.contact = V(0.9, 0, -2.5)
+	function world.Raycast(_, from)
+		return {
+			Distance = 3.6 + from.Z * 0.2,
+			Normal = V(-1, 0, 0.2).Unit,
+			Instance = panel,
+		}
+	end
+	assert(is(near({ panel }), 1.4), "an inside bend is not a ridge")
+	local post = surface(1.2, true, false)
+	post.contact = V(0.2, 0, -2.5)
+	assert(is(near({ panel, post }), 0.2), "a post on a bend still requires clearance")
 end
 print("Movement rules passed at 30/60/120 Hz")

@@ -42,6 +42,7 @@ function KillFeed.new()
 		local how = if message.kind == "shot"
 			then string.upper(message.weapon or "SHOT") .. (if message.head then " HEADSHOT" else "")
 			elseif message.kind == "left" then "LEFT"
+			elseif message.kind == "bot" then message.killerName or "BOT"
 			elseif message.killer then "PUSHED"
 			else "FELL"
 		order += 1
