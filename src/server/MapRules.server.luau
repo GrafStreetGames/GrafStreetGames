@@ -39,6 +39,19 @@ for _, panel in city:GetDescendants() do
 				part.CollisionGroup = Portals.WallGroup
 			end
 		end
+		-- Whoever steps out stands behind the panel for a moment. Where the floor ends at the panel, it goes on under it.
+		local foot = panel.Position + front * 2 - Vector3.yAxis * (panel.Size.Y / 2 - 1)
+		local floor = Workspace:Raycast(foot, -Vector3.yAxis * 3)
+		local sole = foot - front * 3
+		if lean == Vector3.yAxis and floor and not Workspace:Raycast(sole, -Vector3.yAxis * 3) then
+			local sill = Instance.new("Part")
+			sill.Name = "GateSill"
+			sill.Anchored = true
+			sill.Transparency = 1
+			sill.Size = Vector3.new(width, 1, BEHIND)
+			sill.CFrame = CFrame.lookAlong(Vector3.new(back.X, floor.Position.Y - 0.5, back.Z), front)
+			sill.Parent = city
+		end
 	end
 end
 

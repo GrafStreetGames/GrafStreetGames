@@ -64,6 +64,11 @@ function Drive.bind(root: BasePart, plan: Plan): RBXScriptConnection
 			velocity += Vector3.yAxis * root.AssemblyLinearVelocity.Y
 		end
 		root.AssemblyLinearVelocity = velocity
+		-- No keys are held, and movement would brake a plain fall. Earned speed it leaves alone.
+		local humanoid = (root.Parent :: Instance):FindFirstChildOfClass("Humanoid")
+		if humanoid then
+			humanoid:SetAttribute("MovePlain", false)
+		end
 	end, Enum.StepFrequency.Hz60, 1999)
 end
 

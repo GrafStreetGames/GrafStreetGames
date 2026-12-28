@@ -34,16 +34,55 @@ local before: CFrame? = nil
 local beforeTrips = 0
 
 local own: CFrame? = nil -- the camera's real CFrame while another is being drawn
+local hidden: { BasePart } = {} -- parts out of the way of the drawn eye
+local behind = OverlapParams.new()
+behind.FilterType = Enum.RaycastFilterType.Exclude
 
 local function getRoot(): BasePart?
 	local character = Players.LocalPlayer.Character
 	return if character then character:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
 end
 
+-- Movement works out where the keys point from the camera it finds, and sends this along, so the simulation knows
+-- which side of the trip that camera was on.
+local function tellYaw(yaw: number)
+	workspace.CurrentCamera:SetAttribute("PortalYaw", yaw)
+end
+
 local function restore()
 	if own then
 		workspace.CurrentCamera.CFrame = own
+		tellYaw(turnedYaw)
 		own = nil
+	end
+	for _, part in hidden do
+		part.LocalTransparencyModifier = 0
+	end
+	table.clear(hidden)
+end
+
+-- An eye drawn from inside a wall looks out through it, because parts aren't drawn from the inside. A thin panel is the
+-- exception: the eye is behind it and sees its back. So whatever lies between the eye and the exit is left out.
+local function clearWay(exit: PortalMath.Portal, eye: Vector3)
+	local depth = -PortalMath.signedDistance(exit, eye)
+	if depth <= 0 then
+		return
+	end
+	local characters: { Instance } = {}
+	for _, player in Players:GetPlayers() do
+		if player.Character then
+			table.insert(characters, player.Character)
+		end
+	end
+	behind.FilterDescendantsInstances = characters
+	local box = Vector3.new(exit.size.X * 0.7, exit.size.Y * 0.7, depth) -- clear of the floor and the gate's frame
+	for _, part in workspace:GetPartBoundsInBox(exit.cframe * CFrame.new(0, 0, depth / 2), box, behind) do
+		local at, half = part.CFrame:PointToObjectSpace(eye):Abs(), part.Size / 2
+		local isInside = at.X < half.X and at.Y < half.Y and at.Z < half.Z
+		if part.Anchored and not isInside and part.LocalTransparencyModifier == 0 then
+			part.LocalTransparencyModifier = 1
+			table.insert(hidden, part)
+		end
 	end
 end
 
@@ -79,6 +118,7 @@ function CameraTurn.update()
 	end
 	turnedTrips = trips
 	turnedRoot, turnedYaw = root, yaw -- a new root starts from its own value, so respawning doesn't turn
+	tellYaw(yaw)
 end
 
 local function isInOpening(portal: PortalMath.Portal, eye: Vector3): boolean
@@ -106,6 +146,7 @@ function CameraTurn.carryEye()
 			table.insert(portals, portal)
 		end
 	end
+	local cameOut: PortalMath.Portal? = nil
 
 	-- The body itself can rest slightly past the plane, see Travel.
 	for _, portal in portals do
@@ -117,6 +158,7 @@ function CameraTurn.carryEye()
 			and isInOpening(portal, drawn.Position)
 		then
 			drawn = PortalMath.transform(portal.cframe, portal.exit.cframe) * drawn
+			cameOut = portal.exit
 			break
 		end
 	end
@@ -134,15 +176,21 @@ function CameraTurn.carryEye()
 			and isInOpening(portal, drawn.Position)
 		then
 			drawn = PortalMath.transform(portal.cframe, portal.exit.cframe) * drawn
+			cameOut = portal.exit
 			break
 		end
 	end
 
 	if drawn ~= camera.CFrame then
+		if cameOut then
+			clearWay(cameOut, drawn.Position)
+		end
 		own = camera.CFrame
 		camera.CFrame = drawn
 		-- First-person models are posed against the camera every frame, so they come along and need no putting back.
 		local carry = drawn * (own :: CFrame):Inverse()
+		local ahead = carry:VectorToWorldSpace(-Vector3.zAxis)
+		tellYaw(turnedYaw + math.atan2(-ahead.X, -ahead.Z))
 		for _, child in camera:GetChildren() do
 			if child:IsA("PVInstance") then
 				child:PivotTo(carry * child:GetPivot())
