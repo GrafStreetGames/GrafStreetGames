@@ -84,6 +84,29 @@ return table.freeze({
 	-- How strongly the shade follows each wave, in the order of WAVES.
 	SHADE_WAVES = { 1, 0.3, 0.3, 0 },
 
+	-- A pad no taller than this keeps the pattern above. A taller one is "broad": its shapes grow with its height,
+	-- this much of their size again for each NORMAL_HEIGHT more, up to BROAD_MOST times.
+	NORMAL_HEIGHT = 14.5,
+	BROAD_GROWTH = 1.5,
+	BROAD_MOST = 2.5,
+	-- A broad pad flows this much slower, in closer and softer tones, and glows less.
+	BROAD_SPEED = 0.45,
+	BROAD_TONES = {
+		Color3.fromRGB(148, 28, 118),
+		Color3.fromRGB(166, 34, 132),
+		Color3.fromRGB(186, 42, 145),
+		Color3.fromRGB(204, 56, 160),
+	},
+	BROAD_LINE = Color3.fromRGB(226, 92, 182),
+	BROAD_TONE_SOFTNESS = 0.6,
+	BROAD_GLOW = 0.45,
+	-- Its spill light, as a share of a normal pad's: stronger, it lights a hot spot in the middle of the sheet.
+	BROAD_SPILL = 0.25,
+	-- Its colours are full only within this many studs of the outline or round an open portal; the middle is dimmed.
+	BROAD_EDGE = 5,
+	BROAD_MIDDLE = Color3.fromRGB(178, 160, 180),
+	BROAD_TROUGH = Color3.fromRGB(226, 208, 224),
+
 	-- Studs covered by one repeat of the texture. It is redrawn a quarter a frame, so 15 times a second at 60.
 	TEXTURE_SPAN = 16,
 	TEXTURE_PIXELS = 128,

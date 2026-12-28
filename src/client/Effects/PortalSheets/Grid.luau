@@ -47,6 +47,8 @@ export type Grid = {
 	ys: { number },
 	shape: PortalPad.Shape,
 	bent: boolean,
+	-- How many times larger than on a normal pad the pattern is: Grid.scale.
+	scale: number,
 	-- For each column of a bent sheet: PortalPad.at.
 	bends: { { number } },
 	-- Reused every update, so animation creates no tables.
@@ -96,7 +98,28 @@ for index = 1, #WAVES do
 end
 local rowSin, rowCos = table.create(#WAVES, 0), table.create(#WAVES, 0)
 
+-- The same for a broad pad: by how much of the full colour a point has, then by shade.
+local LIFTS = 8
+local broadShades: { Color3 } = {}
+for lift = 0, LIFTS do
+	for index = 0, SHADES do
+		local middle = Config.BROAD_TROUGH:Lerp(Config.SHADE_CREST, index / SHADES)
+		local dim = Config.BROAD_MIDDLE
+		local low = Color3.new(middle.R * dim.R, middle.G * dim.G, middle.B * dim.B)
+		broadShades[lift * (SHADES + 1) + index + 1] = low:Lerp(middle, lift / LIFTS)
+	end
+end
+
 local Grid = {}
+
+-- How many times larger the pattern is on a pad of this height. 1 on a normal pad.
+function Grid.scale(height: number): number
+	if height <= Config.NORMAL_HEIGHT then
+		return 1
+	end
+	local over = (height - Config.NORMAL_HEIGHT) / Config.NORMAL_HEIGHT
+	return math.min(1 + over * Config.BROAD_GROWTH, Config.BROAD_MOST)
+end
 
 -- Yields.
 function Grid.new(shape: PortalPad.Shape, cell: number, points: number): Grid
@@ -165,6 +188,7 @@ function Grid.new(shape: PortalPad.Shape, cell: number, points: number): Grid
 		ys = ys,
 		shape = shape,
 		bent = bent,
+		scale = Grid.scale(openHeight),
 		bends = bends,
 		positionValues = positions,
 		normalValues = table.create(#vertices, Vector3.zAxis),
@@ -275,18 +299,24 @@ function Grid.flow(
 	local waveWidth, waveHeight = Config.WAVE_WIDTH, Config.WAVE_HEIGHT
 	local tint = if holes or pulses then grid.tint else nil
 	local cell = sqrt((grid.width / (#xs - 1)) ^ 2 + (grid.height / (#ys - 1)) ^ 2)
+	-- A broad pad's swell and texture are larger and slower. Portals and waves from a hit keep their own size and time.
+	local size = grid.scale
+	local broad = size > 1
+	local swellTime = if broad then t * Config.BROAD_SPEED else t
+	local edgeBand = Config.BROAD_EDGE
 
 	for w, wave in WAVES do
 		local sines, cosines = columnSin[w], columnCos[w]
 		for i, x in xs do
-			sines[i], cosines[i] = sin(wave.across * (x + shiftX)), cos(wave.across * (x + shiftX))
+			sines[i], cosines[i] =
+				sin(wave.across * (x / size + shiftX)), cos(wave.across * (x / size + shiftX))
 		end
 	end
 
 	local shape, bends, bent = grid.shape, grid.bends, grid.bent
 	local halfLength = grid.openWidth / 2
-	local warp = Config.WARP * math.clamp((grid.openWidth - span) / span, 0, 1)
-	local warpTime = t * 0.21
+	local warp = Config.WARP * math.clamp((grid.openWidth / size - span) / span, 0, 1)
+	local warpTime = swellTime * 0.21
 	-- Where a point of the flat sheet goes: round the pad's pieces, and `z` out from whichever it is on.
 	local function lay(column: number, x: number, px: number, py: number, z: number): Vector3
 		if not bent then
@@ -302,10 +332,10 @@ function Grid.flow(
 
 	local index = 0
 	for _, y in ys do
-		local bendTurn = bend.up * (y + shiftY) + bend.speed * t
+		local bendTurn = bend.up * (y / size + shiftY) + bend.speed * swellTime
 		local bendNow, bendSlope = bend.height * sin(bendTurn), bend.height * bend.up * cos(bendTurn)
 		for w, wave in WAVES do
-			local turn = wave.up * (y + shiftY) - wave.speed * t + bendNow
+			local turn = wave.up * (y / size + shiftY) - wave.speed * swellTime + bendNow
 			rowSin[w], rowCos[w] = sin(turn), cos(turn)
 		end
 		-- Flat under the lip, rising from the wall part's edge inwards.
@@ -321,8 +351,8 @@ function Grid.flow(
 				shade += shadeWaves[w] * swell
 				height += wave.height * (2 * swell * swell - 0.75)
 				local slope = wave.height * 2 * swell * (ca * cb - sa * sb)
-				slopeX += slope * wave.across
-				slopeY += slope * (wave.up + bendSlope)
+				slopeX += slope * wave.across / size
+				slopeY += slope * (wave.up + bendSlope) / size
 			end
 			local edge = relief
 				* rowEdge
@@ -339,6 +369,11 @@ function Grid.flow(
 			-- The tint here: how much is left clear, the weight of each end, and how pale.
 			local clear, weightA, weightB, pale = 1, 0, 0, 0
 			local sunk = false
+			-- A broad pad: how much of the full colour this point has, by the outline.
+			local lift = 0
+			if broad then
+				lift = max(0, 1 - max(0, min(halfWidth - abs(x), halfHeight - abs(y))) / edgeBand)
+			end
 			if holes then
 				for _, hole in holes do
 					if hole.a < 0.2 then
@@ -347,6 +382,9 @@ function Grid.flow(
 					local dx, dy = x - hole.x, y - hole.y
 					local out = sqrt((dx / hole.a) ^ 2 + (dy / hole.b) ^ 2)
 					local distance = (out - 1) * min(hole.a, hole.b)
+					if broad then
+						lift = max(lift, min(1, max(0, 1 - (distance - reach) / edgeBand)) * hole.strength)
+					end
 					if distance >= reach then
 						continue
 					end
@@ -406,6 +444,7 @@ function Grid.flow(
 					band = band * band * pulse.fade
 					z += waveHeight * band
 					shade = min(1, shade + band)
+					lift = max(lift, band)
 					if length > 0.05 then
 						qx -= dx / length * band * 1.4
 						qy -= dy / length * band * 1.4
@@ -427,12 +466,12 @@ function Grid.flow(
 			end
 
 			if warp > 0 then
-				local a, b = qx, qy
-				qx += warp * sin(0.131 * a + 0.173 * b + warpTime)
-				qy += warp * sin(0.097 * a - 0.229 * b - 0.8 * warpTime)
+				local a, b = qx / size, qy / size
+				qx += warp * size * sin(0.131 * a + 0.173 * b + warpTime)
+				qy += warp * size * sin(0.097 * a - 0.229 * b - 0.8 * warpTime)
 			end
 
-			local u, v = (qx + shiftX) / span + 0.5, 0.5 - (qy + shiftY) / span
+			local u, v = (qx / size + shiftX) / span + 0.5, 0.5 - (qy / size + shiftY) / span
 
 			if tint then
 				local total = weightA + weightB
@@ -452,7 +491,10 @@ function Grid.flow(
 			end
 			normals[index] = normal
 			uvs[index] = Vector2.new(u, v)
-			colors[index] = shades[(math.clamp(shade, 0, 1) * SHADES + 0.5) // 1 + 1]
+			local step = (math.clamp(shade, 0, 1) * SHADES + 0.5) // 1
+			colors[index] = if broad
+				then broadShades[(lift * LIFTS + 0.5) // 1 * (SHADES + 1) + step + 1]
+				else shades[step + 1]
 		end
 	end
 	grid.mesh:BatchSetValues(grid.vertices, positions)

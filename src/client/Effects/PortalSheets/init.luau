@@ -103,9 +103,13 @@ type Variants = { grids: { Grid.Grid }, panels: number }
 local BASE = CFrame.new(0, 0, Config.BASE)
 
 local folder: Folder
--- One moving texture for every sheet at rest and one for the sheet aimed at.
-local textures: { calm: Liquid.Liquid, live: Liquid.Liquid }? = nil
-local drawingLive = false
+-- One moving texture for every sheet at rest and one for the sheet aimed at, and the same pair in soft tones for
+-- tall pads.
+type Textures = { calm: Liquid.Liquid, live: Liquid.Liquid, broad: Liquid.Liquid, broadLive: Liquid.Liquid }
+local textures: Textures? = nil
+-- Which of them is being redrawn.
+local drawing: Liquid.Liquid? = nil
+local drawingAt = 0
 -- Single-colour images for roughness and metalness.
 local finish: { roughness: EditableImage, metalness: EditableImage }? = nil
 local plainOnly = false
@@ -188,13 +192,14 @@ local function newSlot(panel: Panel, detailed: boolean): Slot
 	local part = Grid.part(grid, "Sheet")
 	Grid.addTint(grid)
 	local maps = assert(textures, "the textures are made first")
-	local look = sheetLook(maps.calm)
+	local broad = grid.scale > 1
+	local look = sheetLook(if broad then maps.broad else maps.calm)
 	look.Parent = part
 	local liveLook: SurfaceAppearance? = nil
 	local rake: Part? = nil
 	local rakeLight: SpotLight? = nil
 	if detailed then
-		liveLook = sheetLook(maps.live)
+		liveLook = sheetLook(if broad then maps.broadLive else maps.live)
 
 		local home = cosmetic("Rake")
 		home.Transparency = 1
@@ -280,6 +285,9 @@ local function draw(slot: Slot, panel: Panel)
 	elseif panel.aim < 0 then
 		glow += (Config.GLOW_IDLE - Config.GLOW_REFUSED) * panel.aim
 	end
+	if slot.grid.scale > 1 then
+		glow *= Config.BROAD_GLOW
+	end
 	slot.look.EmissiveStrength = glow
 	-- A panel with a portal keeps the calm one, so the opening stays the busiest thing on it.
 	local lively = panel.aim > 0 and #panel.marks == 0
@@ -355,7 +363,13 @@ local function build()
 				end
 				local far = Grid.part(variants.grids[panel.variant % #variants.grids + 1], "FarSheet")
 				far.CFrame = panel.frame * BASE
-				sheetLook(maps.calm).Parent = far
+				local look = sheetLook(maps.calm)
+				if Grid.scale(panel.height) > 1 then
+					look:Destroy()
+					look = sheetLook(maps.broad)
+					look.EmissiveStrength = Config.GLOW_IDLE * Config.BROAD_GLOW
+				end
+				look.Parent = far
 				if panels[anchor] == panel then
 					panel.far = far
 					showFar(panel)
@@ -884,6 +898,8 @@ local function placeSpills()
 			spill.home.CFrame = panel.focus * CFrame.new(Config.SPILL_OFFSET)
 		end
 		spill.light.Enabled = panel ~= nil
+		local broad = panel ~= nil and Grid.scale(panel.height) > 1
+		spill.light.Brightness = Config.SPILL_BRIGHTNESS * (if broad then Config.BROAD_SPILL else 1)
 	end
 end
 
@@ -1008,9 +1024,24 @@ local function step(dt: number)
 	if maps and nearest < math.huge and frameCount % (if low then 2 else often) == 0 then
 		-- A quarter of one picture a frame; the aimed one takes turns with the calm one.
 		local lively = aimed ~= nil and aimed.aim > 0
-		local map = if drawingLive then maps.live else maps.calm
-		if map.step(clock + (if drawingLive and aimed then aimed.ahead else 0)) then
-			drawingLive = lively and not drawingLive
+		local map = drawing or maps.calm
+		local broad = map == maps.broad or map == maps.broadLive
+		local ahead = if (map == maps.live or map == maps.broadLive) and aimed then aimed.ahead else 0
+		drawing = map
+		if map.step((clock + ahead) * (if broad then Config.BROAD_SPEED else 1)) then
+			-- The next one in turn, of those a sheet on screen shows now.
+			local wanted = { maps.calm }
+			if lively and aimed then
+				table.insert(wanted, if Grid.scale(aimed.height) > 1 then maps.broadLive else maps.live)
+			end
+			for _, panel in panels do
+				if panel.seen and Grid.scale(panel.height) > 1 then
+					table.insert(wanted, maps.broad)
+					break
+				end
+			end
+			drawingAt = drawingAt % #wanted + 1
+			drawing = wanted[drawingAt]
 		end
 	end
 
@@ -1089,8 +1120,13 @@ function PortalSheets.start()
 		local try = AssetService:CreateEditableMesh()
 		assert(try, "no memory left for a portal mesh")
 		try:Destroy()
-		textures = { calm = Liquid.new(), live = Liquid.new() }
-		for _, map in { textures.calm, textures.live } do
+		textures = {
+			calm = Liquid.new(),
+			live = Liquid.new(),
+			broad = Liquid.new(true),
+			broadLive = Liquid.new(true),
+		}
+		for _, map in { textures.calm, textures.live, textures.broad, textures.broadLive } do
 			repeat
 				local whole = map.step(0)
 				task.wait()
