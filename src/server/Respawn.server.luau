@@ -7,7 +7,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 -- On the city map the match owns death and respawn (src/server/Match). This stays for the other places.
-local Map = require(ReplicatedStorage:WaitForChild("Shared").Config.Maps.City)
+local Map = require(ReplicatedStorage:WaitForChild("Shared").Config.Maps.Current).Bounds
 if Workspace:FindFirstChild(Map.Model) then
 	return
 end
