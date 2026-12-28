@@ -169,6 +169,7 @@ local function encode(solids)
 end
 
 local function build(name, solids, pins, field)
+	local blade = name == "Katana"
 	local model = r.Instance.new("Model")
 	model.Name = name .. (if field then "_Field" else "")
 	local triangles = 0
@@ -180,7 +181,7 @@ local function build(name, solids, pins, field)
 		local half = s.size / 2
 		local delta = pins.Sight - s.center
 		-- Leave open optics clear in the low-memory fallback, including hollow scope barrels.
-		if math.abs(delta.X) < half.X + 0.055 and math.abs(delta.Y) < half.Y + 0.055 then
+		if not blade and math.abs(delta.X) < half.X + 0.055 and math.abs(delta.Y) < half.Y + 0.055 then
 			assert(not s.native, s.label)
 			continue
 		end
@@ -248,10 +249,14 @@ local function build(name, solids, pins, field)
 			and check.Grip.Support
 			and check.Grip.MagGrip
 	)
-	assert(check.Magazine and check.Barrel and check.Receiver)
+	if blade then
+		assert(check.Blade and check.Guard)
+	else
+		assert(check.Magazine and check.Barrel and check.Receiver)
+	end
 	if not field then
 		assert(check.Surface)
-		for i = 1, 5 do
+		for i = 1, if blade then 0 else 5 do
 			assert(check["Cell" .. i])
 		end
 	end
@@ -261,7 +266,10 @@ end
 if not fs.isDir("build") then
 	fs.writeDir("build")
 end
-for _, name in { "Relay", "Zip", "Breaker", "Vesper", "Cadence", "Beacon" } do
+-- Pass names to rebuild only selected weapons, e.g. lune run art/weapons/forge Katana RPG.
+local weapons = { "Relay", "Zip", "Breaker", "Vesper", "Cadence", "Beacon", "Katana", "RPG" }
+for _, name in if #process.args > 0 then process.args else weapons do
+	assert(table.find(weapons, name), "Unknown weapon: " .. name)
 	local solids, pins = readScene(name)
 	build(name, solids, pins, false)
 	build(name, solids, pins, true)

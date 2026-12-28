@@ -114,6 +114,7 @@ end
 
 shared.Config.Combat = {}
 shared.LoadoutInfo = load("src/shared/LoadoutInfo.luau")
+shared.Config.Specials = load("src/shared/Config/Specials.luau")
 shared.Config.Projectile = load("src/shared/Config/Projectile.luau")
 shared.Config.Portals = load("src/shared/Config/Portals.luau")
 shared.LoadoutInfo = load("src/shared/LoadoutInfo.luau")

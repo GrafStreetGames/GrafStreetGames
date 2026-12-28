@@ -9,6 +9,7 @@ return {
 	minFactor = 0.9,
 	rpm = 50,
 	magazine = 5,
+	regen = 0,
 	reserve = 20,
 	reloadTime = 2.55,
 	automatic = false,

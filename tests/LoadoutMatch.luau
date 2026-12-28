@@ -97,6 +97,7 @@ local shared = object({
 	LoadoutInfo = "Info",
 	PortalState = "Portal",
 	TeamRules = "TeamRules",
+	MatchRules = "MatchRules",
 })
 services.ReplicatedStorage = object({ Shared = shared })
 services.Workspace = {
@@ -111,7 +112,7 @@ services.RunService = {
 }
 
 local weapons = {}
-for index, name in { "Relay", "Zip", "Breaker", "Vesper", "Cadence", "Beacon" } do
+for index, name in { "Relay", "Zip", "Breaker", "Vesper", "Cadence", "Beacon", "Katana", "RPG" } do
 	weapons[index] = load(`src/shared/Config/Weapons/{name}.luau`)
 end
 modules.Combat = { Weapons = weapons }
@@ -119,6 +120,7 @@ modules.Loadout = load("src/shared/Config/Loadout.luau")
 modules.Info = load("src/shared/LoadoutInfo.luau")
 modules.Match = load("src/shared/Config/Match.luau")
 modules.Current = { Match = load("src/shared/Config/Maps/CityMatch.luau") }
+modules.MatchRules = load("src/shared/MatchRules.luau")
 modules.TeamRules = load("src/shared/TeamRules.luau")
 modules.Portal = function(root)
 	return root
@@ -150,7 +152,9 @@ services.Players = {
 }
 local parented = { Parent = { Roster = "Roster", State = "State" } }
 local Deaths = load("src/server/Match/Deaths.luau", { script = parented })
-for name, shown in { Burst = "Burst", Relay = "Relay", Rocket = false } :: { [string]: any } do
+for name, shown in
+	{ Burst = "Burst", Relay = "Relay", Katana = "Katana", RPG = "RPG", Rocket = false } :: { [string]: any }
+do
 	local humanoid = object()
 	humanoid:SetAttribute("CombatEliminatedBy", 2)
 	humanoid:SetAttribute("CombatEliminatedWith", name)
@@ -220,7 +224,10 @@ local function kit(): any
 	Loadout.step(player, character, character.classes.Humanoid, character.HumanoidRootPart, serverNow)
 	return character.values
 end
-assert(kit().LoadoutPrimary == 1 and first.values.LoadoutGadget == "Burst", "beginner kit")
+assert(
+	kit().LoadoutPrimary == 1 and first.values.LoadoutSpecial == 7 and first.values.LoadoutGadget == "Burst",
+	"beginner kit"
+)
 
 serverNow += 1
 step()
@@ -229,23 +236,39 @@ first:SetAttribute("GadgetUses", 1)
 step()
 assert(not first.classes.ForceField, "using a gadget ends protection")
 
--- The gadget use locked this life; the new choice waits for the respawn.
+-- Accepted changes apply in combat without granting protection or refilling gadgets.
 player:SetAttribute("LoadoutNextPrimary", "Vesper")
+player:SetAttribute("LoadoutNextSpecial", "RPG")
 player:SetAttribute("LoadoutNextGadget", "Barrier")
-assert(kit().LoadoutPrimary == 1 and first.values.LoadoutGadget == "Burst", "a used life keeps its kit")
+assert(
+	kit().LoadoutPrimary == 4 and first.values.LoadoutSpecial == 8 and first.values.LoadoutGadget == "Barrier",
+	"the accepted kit applies to this life"
+)
+assert(first.values.GadgetUses == 1 and not first.classes.ForceField, "no refill or renewed protection")
 first.classes.Humanoid.Health = 0
 step()
 assert(player.values.RespawnAt == serverNow + modules.Match.RespawnTime, "dead, waiting")
 serverNow += modules.Match.RespawnTime
 step()
 assert(player.Character ~= first and player.Character.classes.ForceField, "respawned and protected")
-assert(kit().LoadoutPrimary == 4 and player.Character.values.LoadoutGadget == "Barrier", "the chosen kit")
+assert(
+	kit().LoadoutPrimary == 4
+		and player.Character.values.LoadoutSpecial == 8
+		and player.Character.values.LoadoutGadget == "Barrier",
+	"the chosen kit"
+)
 step()
 assert(player.Character.classes.ForceField, "the last life's gadget use does not carry over")
 
 -- The menu stays above the death card, with buttons still big enough to touch.
-modules.Style = load("src/client/Match/Style.luau")
-local DeathCard = load("src/client/Match/DeathCard.luau", { script = { Parent = { Style = "Style" } } })
+local ui = { Parent = { UiTheme = "UiTheme" }, Style = "Style" }
+modules.UiTheme = load("src/client/UiTheme.luau", { TweenInfo = {
+	new = function()
+		return {}
+	end,
+} })
+modules.Style = load("src/client/Match/Style.luau", { script = { Parent = ui } })
+local DeathCard = load("src/client/Match/DeathCard.luau", { script = { Parent = ui } })
 local BUTTON = 48 -- the smallest button of the compact layouts
 for _, screen in { { 1920, 1080 }, { 1280, 720 }, { 844, 390 }, { 667, 375 } } do
 	local viewport = roblox.Vector2.new(screen[1], screen[2])
