@@ -8,6 +8,7 @@ local Combat = require(Storage.Shared.Config.Combat)
 local Health = require(script.Parent.Health)
 local Rig = require(script.Parent.PracticeRig)
 
+local Motion = require(script.Parent.PracticeMotion)
 local Pose = require(script.Parent.PracticePose)
 local Bots = {}
 local UP = Vector3.yAxis
@@ -20,16 +21,14 @@ type Bot = {
 	model: Model,
 	root: BasePart,
 	muzzle: Attachment,
-	animate: (CFrame, Vector3, Vector3, number, number) -> (),
+	animate: (CFrame, Vector3, Vector3, number, number, string, number, Vector3, boolean) -> (),
 	lastFire: number,
 	fill: Frame,
 	nextShot: number,
 	aim: Vector3?,
 	lastSeen: number,
-	center: Vector3,
-	side: number,
-	turnAt: number,
-	velocity: Vector3,
+	motion: typeof(Motion.new(Vector3.zero, 1, 0)),
+	facing: Vector3,
 	hp: number,
 }
 
@@ -74,7 +73,11 @@ local function spawnBot(index: number, target: BasePart, now: number, params: Ra
 		Vector3.zero,
 		(target.Position - point).Unit,
 		0,
-		0
+		0,
+		"Idle",
+		0,
+		Vector3.zero,
+		false
 	)
 	model.Parent = workspace
 	return {
@@ -82,13 +85,11 @@ local function spawnBot(index: number, target: BasePart, now: number, params: Ra
 		root = root,
 		animate = animate,
 		muzzle = muzzle,
-		velocity = Vector3.zero,
+		facing = (target.Position - point).Unit,
 		lastFire = 0,
 		fill = model:FindFirstChild("Fill", true) :: Frame,
 		hp = Combat.MaxHealth,
-		center = point,
-		side = side,
-		turnAt = now + 1 + index * 0.4,
+		motion = Motion.new(point, index, now),
 		nextShot = now + 1.5 + index,
 		lastSeen = now,
 		aim = nil,
@@ -100,12 +101,12 @@ local function fire(bot: Bot, player: Player, aim: Vector3, sight: RaycastParams
 	if (aim - from).Magnitude < 0.1 then
 		return
 	end
-	local chest = bot.center + UP * 0.5
+	local chest = (bot.model:FindFirstChild("UpperTorso") :: BasePart).Position
 	if workspace:Raycast(chest, from - chest, sight) then
 		return
 	end
 	bot.lastFire = time()
-	local dir = (aim - from).Unit
+	local dir = bot.facing
 	local hit = workspace:Raycast(from, dir * 130, sight)
 	local distance = if hit then hit.Distance else 130
 	local beam = Instance.new("Part")
@@ -149,47 +150,42 @@ local function update(
 		bot.fill.Size = UDim2.fromScale(hp / Combat.MaxHealth, 1)
 	end
 	local goal = target.Position + UP * 0.45
-	local delta = goal - bot.center
+	local delta = goal - bot.motion.pos
 	local flat = delta * Vector3.new(1, 0, 1)
 	if flat.Magnitude < 0.01 or delta.Magnitude > 135 or now - bot.lastSeen > 5 then
 		return false
 	end
 	local forward = flat.Unit
-	local right = forward:Cross(UP)
-	if now >= bot.turnAt then
-		bot.side = -bot.side
-		bot.turnAt = now + 1.8
+	local motion = bot.motion
+	local locking = now >= bot.nextShot - LOCK
+	Motion.step(motion, forward, flat.Magnitude, now, dt, walls, locking)
+	local origin = (bot.model:FindFirstChild("UpperTorso") :: BasePart).Position
+	local look = (bot.aim or goal) - origin
+	if look.Magnitude > 0.01 then
+		local desired = look.Unit
+		local yaw = math.atan2(-bot.facing.X, -bot.facing.Z)
+		local diff = math.atan2(-desired.X, -desired.Z) - yaw
+		local response = 1 - math.exp(-dt * 12)
+		yaw += math.clamp(math.atan2(math.sin(diff), math.cos(diff)) * response, -dt * 6, dt * 6)
+		local pitch = math.asin(math.clamp(bot.facing.Y + (desired.Y - bot.facing.Y) * response, -0.96, 0.96))
+		bot.facing = CFrame.fromOrientation(pitch, yaw, 0).LookVector
 	end
-	local advance = math.clamp((flat.Magnitude - 31) * 0.9, -11, 16)
-	local wanted = forward * advance + right * bot.side * 11
-	bot.velocity = bot.velocity:Lerp(wanted, 1 - math.exp(-10 * dt))
-	local step = bot.velocity * dt
-	local pos = bot.center + step
-	local ground = workspace:Raycast(pos + UP * 0.5, -UP * 4.6, walls)
-	if
-		not ground
-		or ground.Normal.Y < 0.75
-		or ground.Distance < 2.6
-		or (
-			step.Magnitude > 0.001
-			and workspace:Blockcast(CFrame.new(bot.center), Vector3.new(2, 4, 1.6), step, walls)
-		)
-	then
-		bot.side = -bot.side
-		bot.turnAt = now + 1
-		bot.velocity = Vector3.zero
-	else
-		bot.center = ground.Position + UP * 3
-	end
-	local chest = bot.center + UP * 0.5
-	local look = (bot.aim or goal) - chest
+	local heading = (bot.facing * Vector3.new(1, 0, 1)).Unit
 	bot.animate(
-		CFrame.lookAlong(bot.center, forward),
-		bot.velocity,
-		if look.Magnitude > 0.01 then look.Unit else forward,
+		CFrame.lookAlong(motion.pos, heading),
+		motion.vel,
+		bot.facing,
 		dt,
-		math.clamp(1 - (now - bot.lastFire) / 0.13, 0, 1)
+		math.clamp(1 - (now - bot.lastFire) / 0.13, 0, 1),
+		motion.mode,
+		now - motion.since,
+		motion.normal,
+		locking
 	)
+	if bot.root:GetAttribute("MoveState") ~= motion.mode then
+		bot.root:SetAttribute("MoveState", motion.mode)
+	end
+	local chest = (bot.model:FindFirstChild("UpperTorso") :: BasePart).Position
 	sight.ExcludeInstances = { bot.model }
 	local ray = workspace:Raycast(chest, goal - chest, sight)
 	local visible = ray and player.Character and ray.Instance:IsDescendantOf(player.Character)
@@ -199,7 +195,9 @@ local function update(
 	elseif visible then
 		bot.lastSeen = now
 		if now >= bot.nextShot and bot.aim then
-			fire(bot, player, bot.aim, sight)
+			if (bot.aim - chest).Unit:Dot(bot.facing) > 0.985 then
+				fire(bot, player, bot.aim, sight)
+			end
 			bot.aim = nil
 			bot.nextShot = now + INTERVAL
 		elseif not bot.aim and now >= bot.nextShot - LOCK then
