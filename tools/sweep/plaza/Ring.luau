@@ -302,29 +302,31 @@ local function endRoom(k: any, b: any, lot: any, i: number)
 	local joint = lot.a0 + (if i == 1 then 1 else lot.n - 1) * lot.step
 	local edgeways = Frame.put(k, Frame.at(lot.c, joint) * CF.new(0, 0, lot.r0), group)
 	local breaks = Plan.floors(lot.id, i)
-	-- A breakable front has the frame's floor edge, 4 deep, where these would begin.
-	if breaks then
-		inside = 4
-	end
+	-- A breakable face has the frame's floor edge, 4 deep, where these would begin: at the plaza end (`near`) and at
+	-- the ring street end (`far`).
+	local near = if breaks then 4 else inside
+	local far = if breaks or Plan.adopted(lot.id, i) then 4 else inside
+	-- The floors stop at the face of a breakable partition, where its own floor edges are.
+	local side = if Plan.partition(lot.id) then s * 0.5 else 0
 	for f, y in { MID, HIGH } do
 		local z0, z1 = flights[f].z, flights[f].z + 26
 		local function slab(x0, x1, from, to)
 			put("floor", s * x0, y - 1.5, from, s * x1, y, to, FLOOR)
 		end
-		edgeways("floor", 0, y - 1.5, inside, s * 7, y, DEPTH - inside, FLOOR)
+		edgeways("floor", side, y - 1.5, near, s * 7, y, DEPTH - far, FLOOR)
 		if breaks then
 			-- What the bays between s * -5 and s * 8 leave.
-			slab(-12, -5, inside, DEPTH - inside)
-			slab(8, sx0, inside, DEPTH - inside)
+			slab(-12, -5, near, DEPTH - far)
+			slab(8, sx0, near, DEPTH - far)
 		else
-			slab(-12, sx0, inside, DEPTH - inside)
+			slab(-12, sx0, near, DEPTH - far)
 		end
-		slab(sx0, sx1, inside, z0)
-		slab(sx0, sx1, z1, DEPTH - inside)
+		slab(sx0, sx1, near, z0)
+		slab(sx0, sx1, z1, DEPTH - far)
 		put("rail", s * sx0, y, z0, s * (sx0 + 0.6), y + 3, z1 - 8, tone.trim)
 	end
-	edgeways("ceiling", 0, ROOF - 1, inside, s * 7, ROOF, DEPTH - inside, tone.trim)
-	put("ceiling", s * -12, ROOF - 1, inside, s * edge, ROOF, DEPTH - inside, tone.trim)
+	edgeways("ceiling", side, ROOF - 1, near, s * 7, ROOF, DEPTH - far, tone.trim)
+	put("ceiling", s * -12, ROOF - 1, near, s * edge, ROOF, DEPTH - far, tone.trim)
 	-- One long desk for cover on each upper floor, and a lamp on every floor.
 	for f, y in { LOW, MID, HIGH } do
 		-- With breakable floors the desks, and the lamps that hang under them, belong to the bays.

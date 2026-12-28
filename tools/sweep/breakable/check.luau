@@ -133,40 +133,55 @@ local function held(models: { any }, fail: (string) -> ())
 	end
 end
 
--- 200 seeded holes of radius 2 and 3 in R1's fields, cut as the server cuts them: every one goes through at its
--- centre, and the parts it adds are counted.
+-- 400 seeded holes of radius 2 and 3 in the fields, cut as the server cuts them: every one goes through at its
+-- centre, and the parts it adds are counted. A partition lies along z (thin in x), a front along x.
 local function holes(models: { any }, fail: (string) -> ()): (number, number)
 	local fields = {}
 	for _, model in structures(models) do
 		local origin = model:GetAttribute("Origin")
 		for _, child in model:GetChildren() do
-			if
-				child:GetAttribute("Role") ~= "wall" or not model:GetAttribute("StructureId"):match("^R1/")
-			then
+			if child:GetAttribute("Role") ~= "wall" then
 				continue
 			end
 			local boxes = {}
 			for _, part in child:GetDescendants() do
-				if part:IsA("BasePart") and part:GetAttribute("Detail") ~= true then
-					if part:GetAttribute("Mat") ~= "glass" and part.Name == "wall" then
-						table.insert(boxes, box(origin, part))
-					end
+				if
+					part:IsA("BasePart")
+					and part:GetAttribute("Detail") ~= true
+					and (part.Name == "wall" or part.Name == "partition")
+				then
+					table.insert(boxes, box(origin, part))
 				end
 			end
-			table.insert(fields, { name = `{model.Name}/{child.Name}`, boxes = boxes })
+			if #boxes > 0 then
+				table.insert(fields, {
+					name = `{model.Name}/{child.Name}`,
+					boxes = boxes,
+					along = model:GetAttribute("StructureId"):match("p$") ~= nil,
+				})
+			end
 		end
 	end
 	local worst, extra, count = 0, 0, 0
-	for seed = 1, 200 do
+	for seed = 1, 400 do
 		local field = fields[(seed - 1) % #fields + 1]
-		-- A spot on one of the field's larger blocks, where a shot would land.
+		-- A spot on one of the field's blocks, where a shot would land.
 		local target = field.boxes[(seed * 7) % #field.boxes + 1]
-		local x = target.x + target.sx * ((seed * 0.618) % 1)
+		local u = if field.along then "z" else "x"
+		local x = target[u] + target[`s{u}`] * ((seed * 0.618) % 1)
 		local y = target.y + target.sy * ((seed * 0.377) % 1)
-		-- The wall's outer face, 0.5 inside: the first face the field shows.
-		local z = target.z + 0.5
+		-- The wall's face, a little inside: the first face the field shows.
+		local d = if field.along then target.x + 0.5 else target.z + 0.5
 		local radius = 2 + seed % 2
-		local classify, bounds = Hole.make(x, y, z, radius, seed, Config.roughness, Config.rimWidth)
+		local classify, bounds = Hole.make(
+			if field.along then d else x,
+			y,
+			if field.along then x else d,
+			radius,
+			seed,
+			Config.roughness,
+			Config.rimWidth
+		)
 		local made, through = 0, true
 		for _, one in field.boxes do
 			local kept, rim = VoxelCut.cut(one, bounds, classify, 2)
@@ -174,7 +189,7 @@ local function holes(models: { any }, fail: (string) -> ()): (number, number)
 			table.move(rim, 1, #rim, #after + 1, after)
 			made += #after - 1
 			for _, b in after do
-				if x > b.x and x < b.x + b.sx and y > b.y and y < b.y + b.sy then
+				if x > b[u] and x < b[u] + b[`s{u}`] and y > b.y and y < b.y + b.sy then
 					through = false
 				end
 			end
@@ -247,7 +262,7 @@ function BreakCheck.run(models: { any }, layout: any): ({ string }, { string })
 	local mean, worst = holes(models, fail)
 	table.insert(
 		notes,
-		`200 holes in R1's fields: {string.format("%.1f", mean)} extra parts each, at most {worst}`
+		`400 holes in the fields: {string.format("%.1f", mean)} extra parts each, at most {worst}`
 	)
 	if mean > 8 then
 		fail(`a hole costs {mean} extra parts on average, the most is 8`)
