@@ -36,7 +36,10 @@ type View = {
 	isSeen: boolean, -- is on the screen now, so it goes first
 	distance: number, -- from the player to the opening
 	copied: { Scenery }, -- everything with a copy in this view, and some that had one
+	fit: { distance: number, count: number, rounds: number }, -- what the last rounds over them were for
 	fitted: number, -- how far the round over them has come
+	sizes: { [number]: number }, -- in this round, how many there are of each smallness
+	smallest: number, -- things smaller than this stay out of the picture
 	hidden: Instance?, -- the exit portal itself: the eye looks out of it, so it is not in the picture
 	lamps: { ViewLighting.Lamp },
 	pool: { BasePart }, -- the light on the ground in front of the exit
@@ -68,6 +71,7 @@ type Data = {
 }
 export type SceneCopy = typeof(setmetatable({} :: Data, SceneCopy))
 
+local SIZE_STEPS = 8 -- how finely smallness is told apart
 local ACTOR_RADIUS = 8 -- reaches every part of a character from any other
 
 local MIRRORED: { [string]: true } = {
@@ -250,7 +254,10 @@ function SceneCopy.new(targets: { ViewportFrame }): SceneCopy
 			isSeen = false,
 			distance = 0,
 			copied = {},
+			fit = { distance = 0, count = 0, rounds = 0 },
 			fitted = 0,
+			sizes = {},
+			smallest = math.huge,
 			hidden = nil,
 			lamps = {},
 			pool = {},
@@ -373,29 +380,53 @@ function SceneCopy._bake(_self: SceneCopy, source: BasePart, view: View): Color3
 	return ViewLighting.bake(source, view.lamps, (view.exit :: CFrame).Position, view.entry)
 end
 
--- Whether an item can be made out from where the player is. Every copy in a picture costs time to draw, so a portal
--- across the street shows less than one the player stands in front of.
-function SceneCopy._isLarge(_self: SceneCopy, item: Scenery, view: View): boolean
+-- How far away an item looks from where the player is, in its own widths.
+local function smallness(item: Scenery, view: View): number
 	local distance = (item.center - (view.exit :: CFrame).Position).Magnitude - item.width / 2
-	return math.max(0, distance) + view.distance < PortalView.Detail * item.width
+	return (math.max(0, distance) + view.distance) / item.width
 end
 
--- Puts copies into the picture and takes them out, some of them each frame.
+-- Puts copies into the picture and takes them out, some of them each frame. Every copy in a picture costs time to draw,
+-- so the smaller the opening is on the screen, the fewer it holds, the most noticeable ones.
 function SceneCopy._fit(self: SceneCopy, index: number)
 	local view = self.views[index]
 	local copied = view.copied
+	local fit = view.fit
+	if view.count ~= fit.count or math.abs(view.distance - fit.distance) > fit.distance * 0.05 then
+		fit.distance, fit.count, fit.rounds = view.distance, view.count, 0
+	elseif fit.rounds > 2 then
+		return -- one round finds the size, the next goes by it
+	end
 	for _ = 1, math.min(#copied, PortalView.FittedPerFrame) do
-		view.fitted = view.fitted % #copied + 1
+		view.fitted += 1
+		if view.fitted > #copied then
+			-- A round is over: see how small things can be for as many as the picture may hold.
+			local room = PortalView.MaxCopies * math.min(1, PortalView.FullDistance / view.distance)
+			view.smallest = math.huge
+			for step = 0, table.maxn(view.sizes) do
+				room -= view.sizes[step] or 0
+				if room < 0 then
+					view.smallest = step / SIZE_STEPS
+					break
+				end
+			end
+			view.sizes, view.fitted = {}, 1
+			fit.rounds += 1
+		end
 		local item = copied[view.fitted]
 		local copy = item.copies[index]
 		if copy then
-			local parent = if self:_isLarge(item, view) then view.target else nil
+			local value = smallness(item, view)
+			local step = math.floor(value * SIZE_STEPS)
+			view.sizes[step] = (view.sizes[step] or 0) + 1
+			local parent = if value < view.smallest then view.target else nil
 			if copy.Parent ~= parent then
 				copy.Parent = parent
 			end
 		else
 			copied[view.fitted] = copied[#copied]
 			copied[#copied] = nil
+			view.fitted -= 1
 			if #copied == 0 then
 				break
 			end
@@ -418,7 +449,7 @@ function SceneCopy._put(self: SceneCopy, item: Scenery, index: number)
 	copy.Anchored = true
 	copy.Reflectance = 0 -- a view has no scene to reflect, only a grey sky
 	copy.Color = self:_bake(source, view)
-	copy.Parent = if self:_isLarge(item, view) then view.target else nil
+	copy.Parent = if smallness(item, view) < view.smallest then view.target else nil
 	item.copies[index] = copy
 	table.insert(view.copied, item)
 	view.count += 1

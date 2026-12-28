@@ -20,6 +20,7 @@ local ViewLighting = require(script.ViewLighting)
 
 type Shown = {
 	look: PortalLook.PortalLook,
+	slot: PortalEnergy.Slot,
 	count: any, -- PlacedCount when it appeared
 	cframe: CFrame,
 	size: Vector2,
@@ -106,6 +107,7 @@ local function updateLooks(portals: { PortalRegistry.PlacedPortal }, deltaTime: 
 			local look = PortalLook.new(slot, folder)
 			visual = {
 				look = look,
+				slot = slot,
 				count = part:GetAttribute("PlacedCount"),
 				cframe = portal.cframe,
 				size = portal.size,
@@ -278,6 +280,29 @@ local function updateWindows(portals: { PortalRegistry.PlacedPortal }, deltaTime
 	end
 end
 
+-- Which ends, A or B, may be on the screen. Moving the energy of one that isn't would cost as much as of one that is.
+local RING_RADIUS = 9 -- with its licks
+local function endsInFront(): { [string]: boolean }
+	local camera = workspace.CurrentCamera
+	local up = math.tan(math.rad(camera.FieldOfView / 2))
+	local corner = up * math.sqrt(1 + (camera.ViewportSize.X / camera.ViewportSize.Y) ^ 2)
+	local seen: { [string]: boolean } = {}
+	local function look(visual: Shown)
+		local at = camera.CFrame:PointToObjectSpace(visual.cframe.Position)
+		local ahead = RING_RADIUS - at.Z
+		if ahead > 0 and Vector2.new(at.X, at.Y).Magnitude < ahead * corner + RING_RADIUS then
+			seen[visual.slot] = true
+		end
+	end
+	for _, visual in shown do
+		look(visual)
+	end
+	for _, visual in closing do
+		look(visual)
+	end
+	return seen
+end
+
 RunService:BindToRenderStep("PortalCameraTurn", Enum.RenderPriority.Camera.Value - 1, CameraTurn.update)
 -- After the weapons (Camera + 2), which add recoil, sample the aim and pose the first-person model.
 RunService:BindToRenderStep("PortalEye", Enum.RenderPriority.Camera.Value + 3, CameraTurn.carryEye)
@@ -291,7 +316,7 @@ RunService:BindToRenderStep("PortalView", Enum.RenderPriority.Last.Value, functi
 		for _, visual in shown do
 			hasDiscs = hasDiscs or visual.cover > 0
 		end
-		PortalLook.animate(os.clock(), hasDiscs)
+		PortalLook.animate(os.clock(), endsInFront(), hasDiscs)
 	end
 	RefusedCue.update()
 end)

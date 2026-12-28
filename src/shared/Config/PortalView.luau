@@ -20,7 +20,8 @@ return table.freeze({
 	LooksPerFrame = 6, -- of the parts looked at again, how many get the slower test for what hides them
 	CopyTime = 0.12, -- share of each frame spent copying: 2 ms at 60 a second
 	CopyTimeWaiting = 0.3, -- the same while a view can't be shown yet
-	FittedPerFrame = 400, -- copies per view and frame that are put in or taken out as the player comes closer or leaves
+	FullDistance = 6, -- closer than this a view shows all its copies; twice as far away, half of them
+	FittedPerFrame = 600, -- copies per view and frame that are put in or taken out as the player comes closer or leaves
 	CheckedPerFrame = 150, -- parts looked at again per frame, to catch what has moved
 
 	-- ViewportFrames can't draw the sky, shadows or post effects. These bring the picture close to the scene:
