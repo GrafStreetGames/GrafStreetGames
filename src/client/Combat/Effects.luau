@@ -683,7 +683,18 @@ local function observe(
 				state.rightTarget.WorldPosition = grip.Position
 			end
 			local support = grip:FindFirstChild("Support") :: Attachment?
-			if support then
+			local free = not weaponAttribute(root, "CombatADS") and reload <= 0 and drawing <= 0 and kick <= 0
+			if free and mode == "Slide" then
+				-- Brace the free arm behind the sliding hip until the weapon is needed.
+				RemoteBody.reach(
+					player,
+					"Left",
+					frame:PointToWorldSpace(Vector3.new(-1.25, -1.68, 0.52)),
+					frame
+				)
+			elseif free and mode == "WallRun" and normal:Dot(frame.RightVector) > 0.5 then
+				RemoteBody.reach(player, "Left", origin - normal * 2.2 + frame.LookVector * 0.85, frame)
+			elseif support then
 				RemoteBody.reach(player, "Left", support.WorldPosition, frame)
 			end
 			if state.leftTarget and support then
@@ -737,7 +748,7 @@ end
 
 -- `root` and `weapon` are this player's own, and nil while dead: the others are still drawn then.
 function Effects.update(root: BasePart?, weapon: Weapon?, muzzle: Vector3?, dt: number)
-	RemoteBody.update()
+	RemoteBody.update(dt)
 	local camera = workspace.CurrentCamera
 	if not camera then
 		return

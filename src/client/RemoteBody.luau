@@ -158,7 +158,114 @@ local function create(character: Model, root: BasePart): Body?
 	return body
 end
 
-function RemoteBody.update()
+-- Solve the two rigid segments from the actual shoulder and elbow sockets.
+local function segment(link: Link, nextLink: Link, start: Vector3, finish: Vector3, right: Vector3)
+	-- The shoulder socket on a block rig is on the inside edge, not the center.
+	-- Align the actual socket-to-socket vector with the solved upper/lower arm.
+	local socket = link.into:Inverse().Position
+	local localUp = (socket - nextLink.from.Position).Unit
+	local localBack = -localUp:Cross(Vector3.xAxis)
+	local up = (start - finish).Unit
+	local back = right:Cross(up)
+	if back.Magnitude < 0.001 or localBack.Magnitude < 0.001 then
+		return
+	end
+	local bind = CFrame.fromMatrix(socket, localUp:Cross(localBack.Unit), localUp)
+	link.child.CFrame = CFrame.fromMatrix(start, up:Cross(back.Unit), up) * bind:Inverse()
+end
+
+-- Bring the soles to the actual wall plane, without stretching either bone.
+local function plant(body: Body, side: string, normal: Vector3, point: Vector3, along: Vector3)
+	local hip = body.links[side .. "Hip"]
+	local knee = body.links[side .. "Knee"]
+	local ankle = body.links[side .. "Ankle"]
+	local start = (hip.parent.CFrame * hip.from).Position
+	local goal = (ankle.parent.CFrame * ankle.from).Position
+	local clear = (goal - point):Dot(normal) - ankle.child.Size.Y * 0.5 + ankle.into.Position.Y
+	if clear > 0.16 then
+		return
+	end
+	local delta = goal - normal * clear - start
+	local a = (knee.from.Position - hip.into:Inverse().Position).Magnitude
+	local b = (ankle.from.Position - knee.into:Inverse().Position).Magnitude
+	if delta.Magnitude < 0.01 or math.min(a, b) < 0.01 then
+		return
+	end
+	local dir = delta.Unit
+	local d = math.clamp(delta.Magnitude, math.abs(a - b) + 0.001, a + b - 0.001)
+	local projection = (a * a - b * b + d * d) / (2 * d)
+	local pole = along - dir * along:Dot(dir)
+	if pole.Magnitude < 0.01 then
+		return
+	end
+	local joint = start
+		+ dir * projection
+		+ pole.Unit * math.sqrt(math.max(0, a * a - projection * projection))
+	local finish = start + dir * d
+	local right = along:Cross(normal)
+	segment(hip, knee, start, joint, right)
+	segment(knee, ankle, joint, finish, right)
+	ankle.child.CFrame = CFrame.lookAlong(finish, along, normal) * ankle.into
+end
+
+local function skid(foot: BasePart): Trail
+	local a, b = Instance.new("Attachment"), Instance.new("Attachment")
+	a.Position = Vector3.new(0, -foot.Size.Y * 0.45, foot.Size.Z * 0.34)
+	b.Position = a.Position + Vector3.new(0, 0.12, 0)
+	a.Parent, b.Parent = foot, foot
+	local trail = Instance.new("Trail")
+	trail.Name = "HeelSkid"
+	trail.Attachment0, trail.Attachment1 = a, b
+	trail.Color = ColorSequence.new(Color3.fromRGB(255, 202, 117), Color3.fromRGB(251, 89, 32))
+	trail.LightEmission = 0.85
+	trail.Transparency = NumberSequence.new(0.14, 1)
+	trail.WidthScale = NumberSequence.new(1, 0)
+	trail.Lifetime = 0.115
+	trail.MinLength = 0.09
+	trail.MaxLength = 5
+	trail.Parent = foot
+	return trail
+end
+
+local function contact(body: Body, character: Model, root: BasePart)
+	local mode = root:GetAttribute("MoveState")
+	local foot = body.links.RightAnkle.child
+	local trail = foot:FindFirstChild("HeelSkid") :: Trail?
+	if mode == "Slide" then
+		local mark = trail or skid(foot)
+		if not mark.Enabled then
+			mark:Clear()
+		end
+		mark.Enabled = true
+	elseif trail then
+		trail.Enabled = false
+	end
+	if mode ~= "WallRun" then
+		return
+	end
+	local normal = root:GetAttribute("MoveRunNormal")
+	if typeof(normal) ~= "Vector3" or normal.Magnitude < 0.9 then
+		return
+	end
+	local params = RaycastParams.new()
+	params.ExcludeInstances = { character }
+	params.RespectCanCollide = true
+	local wall = workspace:Raycast(root.Position, -normal * 3.5, params)
+	if not wall or wall.Normal:Dot(normal) < 0.95 then
+		return
+	end
+	local tangent = normal:Cross(Vector3.yAxis)
+	if tangent.Magnitude < 0.01 then
+		return
+	end
+	local forward = if tangent:Dot(body.links.Root.child.CFrame.LookVector) > 0
+		then tangent.Unit
+		else -tangent.Unit
+	plant(body, "Left", normal, wall.Position, forward)
+	plant(body, "Right", normal, wall.Position, forward)
+end
+
+function RemoteBody.update(dt: number)
 	for _, player in Players:GetPlayers() do
 		if player == Players.LocalPlayer then
 			continue
@@ -175,7 +282,7 @@ function RemoteBody.update()
 			release(player)
 			continue
 		end
-		local pose = Avatars.current(player, root)
+		local pose = Avatars.current(player, root, dt)
 		if not pose then
 			release(player)
 			continue
@@ -194,20 +301,11 @@ function RemoteBody.update()
 			local link = body.links[name]
 			link.child.CFrame = link.parent.CFrame * link.from * (pose[name] or CFrame.identity) * link.into
 		end
+		contact(body, character, root)
 		for _, link in body.gear do
 			link.child.CFrame = link.parent.CFrame * link.from * link.into
 		end
 	end
-end
-
--- Solve the two rigid segments from the actual shoulder and elbow sockets.
-local function segment(link: Link, start: Vector3, finish: Vector3, axis: Vector3)
-	local up = (start - finish).Unit
-	local right = up:Cross(axis)
-	if right.Magnitude < 0.001 then
-		return
-	end
-	link.child.CFrame = CFrame.fromMatrix(start, right.Unit, up) * CFrame.new(link.into.Position)
 end
 
 function RemoteBody.reach(player: Player, side: string, target: Vector3, grip: CFrame)
@@ -219,8 +317,8 @@ function RemoteBody.reach(player: Player, side: string, target: Vector3, grip: C
 	local elbow = body.links[side .. "Elbow"]
 	local wrist = body.links[side .. "Wrist"]
 	local start = (shoulder.parent.CFrame * shoulder.from).Position
-	local a = (shoulder.into.Position + elbow.from.Position).Magnitude
-	local b = (elbow.into.Position + wrist.from.Position).Magnitude
+	local a = (elbow.from.Position - shoulder.into:Inverse().Position).Magnitude
+	local b = (wrist.from.Position - elbow.into:Inverse().Position).Magnitude
 	local goal = target + grip.UpVector * 0.12
 	local delta = goal - start
 	if delta.Magnitude < 0.001 or math.min(a, b) < 0.01 then
@@ -236,8 +334,8 @@ function RemoteBody.reach(player: Player, side: string, target: Vector3, grip: C
 	end
 	local joint = start + dir * along + bend.Unit * math.sqrt(math.max(0, a * a - along * along))
 	local finish = start + dir * d
-	segment(shoulder, start, joint, grip.LookVector)
-	segment(elbow, joint, finish, grip.UpVector)
+	segment(shoulder, elbow, start, joint, grip.RightVector)
+	segment(elbow, wrist, joint, finish, grip.RightVector)
 	wrist.child.CFrame = CFrame.new(finish) * grip.Rotation * CFrame.Angles(math.pi / 2, 0, 0) * wrist.into
 end
 return RemoteBody

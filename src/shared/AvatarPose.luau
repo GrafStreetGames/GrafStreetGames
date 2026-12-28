@@ -1,9 +1,8 @@
 --!strict
--- Sample from the same simulation timestamp on every machine. No integrated
--- stride counter to drift when a spectator joins or a character streams back.
+-- R15 pose curves. The stride clock is continuous across direction and speed changes.
 local Pose = {}
 local rotate = CFrame.Angles
-
+local rad = math.rad
 export type Sample = {
 	state: string,
 	age: number,
@@ -16,58 +15,152 @@ export type Sample = {
 	cycles: number,
 	strideSpeed: number,
 	bank: number,
+	phase: number?,
 }
+
+-- Thigh lift, knee flexion, foot pitch in degrees. Beginning at the passing
+-- pose, drive the knee, reach, accept weight, push off and fold the heel.
+local run = {
+	Vector3.new(56, 112, -30),
+	Vector3.new(83, 87, -10),
+	Vector3.new(60, 25, 7),
+	Vector3.new(35, 32, 2),
+	Vector3.new(14, 30, 0),
+	Vector3.new(-15, 24, -16),
+	Vector3.new(-40, 42, -57),
+	Vector3.new(-4, 104, -78),
+}
+local walk = {
+	Vector3.new(36, 74, -21),
+	Vector3.new(51, 53, -6),
+	Vector3.new(40, 14, 5),
+	Vector3.new(27, 21, 1),
+	Vector3.new(10, 21, 0),
+	Vector3.new(-9, 17, -7),
+	Vector3.new(-24, 26, -34),
+	Vector3.new(-3, 67, -53),
+}
+local function curve(keys: { Vector3 }, t: number): Vector3
+	local at = (t % 1) * #keys
+	local i = math.floor(at)
+	local u = at - i
+	local a, b, c, d =
+		keys[(i - 1) % #keys + 1], keys[i + 1], keys[(i + 1) % #keys + 1], keys[(i + 2) % #keys + 1]
+	return b + ((c - a) + ((2 * a - 5 * b + 4 * c - d) + (3 * (b - c) + d - a) * u) * u) * (u * 0.5)
+end
+
+function Pose.advance(phase: number?, age: number, cycles: number, dt: number): number
+	if not phase then
+		return (age * cycles) % 1
+	end
+	-- Render smoothly between network snapshots. Never restart the stride on
+	-- a Walk/Sprint transition, a direction change or a stale server clock.
+	return (phase + math.min(dt, 0.1) * cycles) % 1
+end
 
 function Pose.body(s: Sample): { [string]: CFrame }
 	local look = s.root:VectorToObjectSpace(s.aim)
-	local flat = Vector3.new(look.X, 0, look.Z)
-	local yaw = if flat.Magnitude > 0.001 then math.atan2(-look.X, -look.Z) else 0
+	local yaw = if math.abs(look.X) + math.abs(look.Z) > 0.001 then math.atan2(-look.X, -look.Z) else 0
 	local pitch = math.asin(math.clamp(look.Y, -1, 1))
 	local facing = rotate(0, yaw, 0)
 	local basis = s.root * facing
-	local velocity = basis:VectorToObjectSpace(s.velocity)
-	local planar = Vector3.new(velocity.X, 0, velocity.Z)
+	local vel = basis:VectorToObjectSpace(s.velocity)
+	local planar = Vector3.new(vel.X, 0, vel.Z)
 	local speed = planar.Magnitude
 	local dir = if speed > 0.01 then planar.Unit else Vector3.zero
-	local phase = s.age * s.cycles * 2 * math.pi
-	local stride = if s.cycles > 0 then math.min(speed / s.strideSpeed, 1) else 0
-	local swing = math.sin(phase) * stride
-	local wall = if s.state == "WallRun" then math.sign(s.normal:Dot(basis.RightVector)) else 0
-	local bank = wall * s.bank
+	local slide = s.state == "Slide"
+	local wall = s.state == "WallRun"
+	local sprint = s.state == "Sprint" or wall
+	local stride = if s.cycles > 0 and not slide then math.min(speed / s.strideSpeed, 1) else 0
+	local phase = s.phase or s.age * s.cycles
+	local swing = math.sin(phase * 2 * math.pi) * stride
+	local lateral = math.abs(dir.X)
+	local strafe = if wall or slide then 0 else math.clamp((lateral - 0.55) / 0.43, 0, 1)
+	local backward = dir.Z > 0
+	-- Lead with the pelvis, counter-rotate the shoulders to retain the aim ray.
+	local travel = math.atan2(-dir.X, -dir.Z)
+	local turn = if wall or slide
+		then travel
+		else (
+			(if backward then math.atan2(dir.X, dir.Z) else travel) * (1 - strafe) - dir.X * 0.22 * strafe
+		) * stride
+	if speed < 0.01 then
+		turn = 0
+	end
+	local side = if wall then math.clamp(s.normal:Dot((basis * rotate(0, turn, 0)).RightVector), -1, 1) else 0
+	local bank = -side * s.bank
 	local lean = math.clamp(s.lean, -1, 1)
-	local sprint = s.state == "Sprint"
-	local tuck = if s.state == "Slide"
-		then 0.45
-		elseif sprint then -0.32
-		elseif s.state == "Jetpack" then -0.2
-		else 0
-	local bob = 0.14 * stride * math.abs(math.sin(phase))
 	local twist = swing * (if sprint then 0.24 else 0.13)
-	local joints = {
-		Root = facing * CFrame.new(lean * 0.35, bob - s.drop, 0) * rotate(0, 0, bank * 0.45),
-		Waist = rotate(pitch * 0.52 + tuck, twist, bank * 0.55 - lean * 0.38),
-		Neck = rotate(pitch * 0.48 - tuck * 0.7, -twist, lean * 0.18 - bank * 0.6),
+	local compression = math.cos(phase * 4 * math.pi)
+	local height = stride * (-0.09 - 0.045 * compression)
+	local roll = bank - 0.06 * swing + 0.07 * dir.X * strafe
+	local tilt = if sprint then -0.33 elseif s.state == "Jetpack" then -0.23 else -0.08 * stride
+	local hipPitch = 0
+	local shift = 0.08 * swing + 0.14 * dir.X * strafe
+	local trail = 0
+	if slide then
+		local hit = math.exp(-10 * s.age)
+		height = -1.42 - 0.1 * hit
+		hipPitch = 0.35
+		tilt = 0.25 + 0.12 * hit
+		roll = -0.17
+		shift = 0.18
+		trail = 0.18
+	elseif wall then
+		height = 0.28
+		shift = side * 0.42
+		tilt = -0.24
+	else
+		height -= s.drop
+	end
+	local joints: { [string]: CFrame } = {
+		Root = facing * rotate(0, turn, 0) * CFrame.new(shift + lean * 0.35, height, trail) * rotate(
+			0,
+			0,
+			roll
+		) * rotate(hipPitch, 0, 0),
+		Waist = rotate(0, -turn + twist, 0) * rotate(pitch * 0.52 + tilt, 0, -bank * 0.32 - lean * 0.38),
+		Neck = rotate(pitch * 0.48 - tilt - hipPitch, -twist, lean * 0.18 - bank * 0.43),
 	}
-	for _, side in { "Left", "Right" } do
-		local sign = if side == "Right" then 1 else -1
-		local knee = stride * (0.14 + (if sprint then 1.48 else 1.05) * math.max(0, sign * math.cos(phase)))
-		local hip = -dir.Z * swing * sign * (if sprint then 1.08 else 0.77) + knee * 0.45
-		local spread = sign * (0.06 + math.max(0, dir.X * swing) * 0.38) + dir.X * swing * 0.09
-		if s.state == "Slide" then
-			hip, knee, spread = if sign > 0 then 1.36 else 1.15, if sign > 0 then 0.26 else 1.94, sign * 0.2
+	for _, name in { "Left", "Right" } do
+		local sign = if name == "Right" then 1 else -1
+		local t = phase + (if sign < 0 then 0.5 else 0)
+		local key = curve(if sprint then run else walk, if backward and not wall then 0.5 - t else t)
+		local step = stride * (1 - 0.25 * lateral)
+		local hip = rad(key.X) * step + 0.06 * (1 - step)
+		local knee = rad(key.Y) * step + 0.12 * (1 - step)
+		local ankle = rad(key.Z) * step - hip + knee
+		local spread = sign * 0.05
+		if slide then
+			hip = if sign > 0 then 1.22 else 1.58
+			knee = if sign > 0 then 0.17 else 2.36
+			spread = if sign > 0 then 0.21 else -0.41
+			ankle = if sign > 0 then -0.35 else 0.43
+		elseif wall then
+			spread = bank * 0.36 + sign * 0.06
+			ankle += 0.2
 		elseif s.state == "Mantle" then
-			hip, knee = if sign > 0 then 1.45 else 0.45, 1.3
+			hip, knee, ankle = if sign > 0 then 1.45 else 0.45, 1.3, 0
 		elseif s.state == "Jetpack" then
-			hip, knee = 0.12 + sign * 0.18, 0.72 + sign * 0.22
+			hip, knee, ankle = 0.12 + sign * 0.27, 0.84 + sign * 0.27, -0.25
 		elseif s.state == "WallJump" or s.state == "Airborne" then
-			local lift = math.clamp(velocity.Y / 50, -1, 1)
-			hip, knee = 0.42 + sign * 0.36 + lift * 0.26, 0.78 + lift * 0.38
-		elseif wall ~= 0 then
-			spread -= bank
+			local lift = math.clamp(vel.Y / 50, -1, 1)
+			hip, knee, ankle = 0.42 + sign * 0.36 + lift * 0.26, 0.78 + lift * 0.38, -0.13
+		else
+			-- Lead foot opens first; the trailing leg then gathers under the hips.
+			local lead = sign * dir.X > 0
+			local opening = 0.5 + 0.5 * math.sin(2 * math.pi * (phase - (if lead then 0 else 0.16)))
+			local lift = math.max(0, math.cos(2 * math.pi * (phase - (if lead then 0.06 else 0.59))))
+			local bend = 0.39 + 0.8 * lift
+			local thigh = 0.5 * bend + (if lead then 0.15 else -0.12)
+			knee += (bend - knee) * strafe
+			hip += (thigh - hip) * strafe
+			ankle += (bend - thigh - 0.18 * lift - ankle) * strafe
+			spread += sign * strafe * stride * 0.39 * opening
 		end
-		joints[side .. "Hip"] = rotate(hip, 0, spread)
-		joints[side .. "Knee"] = rotate(-knee, 0, 0)
-		joints[side .. "Ankle"] = rotate((knee - hip) * 0.45, 0, -spread * 0.35)
+		joints[name .. "Hip"] = rotate(0, 0, spread) * rotate(hip, 0, 0)
+		joints[name .. "Knee"] = rotate(-knee, 0, 0)
+		joints[name .. "Ankle"] = rotate(ankle, 0, -spread * 0.55)
 	end
 	return joints
 end

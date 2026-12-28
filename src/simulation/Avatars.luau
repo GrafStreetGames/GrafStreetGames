@@ -15,6 +15,7 @@ type Rig = {
 	joints: { [string]: AnimationConstraint },
 	previous: { [string]: CFrame },
 	trips: number,
+	phase: number?,
 	connection: RBXScriptConnection,
 }
 local rigs: { [Player]: Rig } = {}
@@ -48,6 +49,7 @@ local function bind(character: Model, root: BasePart, trips: number): Rig
 		joints = joints,
 		previous = {},
 		trips = trips,
+		phase = nil,
 		connection = character.DescendantAdded:Connect(add),
 	}
 end
@@ -83,7 +85,7 @@ local function update(player: Player, dt: number, now: number)
 	-- Interpolated characters can report zero velocity even at full sprint.
 	local velocity = root.AssemblyLinearVelocity
 	local remote = RunService:IsClient() and player ~= Players.LocalPlayer
-	if remote and cycles[state] then
+	if remote and (cycles[state] or state == "Slide") then
 		local wall = state == "WallRun"
 		local wish = humanoid:GetAttribute(if wall then "MoveRunDir" else "MoveGroundWishDir")
 		local speed = if wall
@@ -97,16 +99,20 @@ local function update(player: Player, dt: number, now: number)
 		end
 	end
 	local aim = humanoid:GetAttribute("CombatAim")
+	local age = math.max(0, now - ((root:GetAttribute("MoveStateAt") :: number?) or now))
+	local rate = cycles[state] or 0
+	rig.phase = Pose.advance(rig.phase, age, rate, dt)
 	local target = Pose.body({
 		state = state,
-		age = math.max(0, now - ((root:GetAttribute("MoveStateAt") :: number?) or now)),
+		age = age,
+		phase = rig.phase,
 		root = root.CFrame,
 		velocity = velocity,
 		aim = if typeof(aim) == "Vector3" and aim.Magnitude > 0.5 then aim.Unit else root.CFrame.LookVector,
 		normal = (root:GetAttribute("MoveRunNormal") :: Vector3?) or Vector3.zero,
 		lean = (humanoid:GetAttribute("CombatLean") :: number?) or 0,
 		drop = (root:GetAttribute("MoveEyeDrop") :: number?) or 0,
-		cycles = cycles[state] or 0,
+		cycles = rate,
 		strideSpeed = tuning.strideSpeed,
 		bank = tuning.wallBank,
 	})
@@ -115,7 +121,7 @@ local function update(player: Player, dt: number, now: number)
 	rig.trips = trips
 	for name, goal in target do
 		local joint = rig.joints[name]
-		if joint and joint.Parent and joint.IsKinematic then
+		if remote or (joint and joint.Parent and joint.IsKinematic) then
 			local previous = rig.previous[name]
 			local pose = if previous then previous:Lerp(goal, alpha) else goal
 			rig.previous[name] = pose
@@ -128,7 +134,10 @@ end
 
 local Avatars = {}
 
-function Avatars.current(player: Player, root: BasePart): { [string]: CFrame }?
+function Avatars.current(player: Player, root: BasePart, dt: number): { [string]: CFrame }?
+	local clock = Storage:FindFirstChild("CombatClock")
+	local stamp = clock and clock:GetAttribute("Time")
+	update(player, dt, if type(stamp) == "number" then stamp else time())
 	local rig = rigs[player]
 	return if rig and rig.root == root and rig.previous.Root then rig.previous else nil
 end
@@ -136,11 +145,12 @@ end
 function Avatars.start()
 	Players.PlayerRemoving:Connect(release)
 	RunService.PreSimulation:Connect(function(dt)
-		local clock = Storage:FindFirstChild("CombatClock")
-		local stamp = clock and clock:GetAttribute("Time")
-		local remoteTime = if type(stamp) == "number" then stamp else time()
-		for _, player in Players:GetPlayers() do
-			update(player, dt, if player == Players.LocalPlayer then time() else remoteTime)
+		if RunService:IsClient() then
+			update(Players.LocalPlayer, dt, time())
+		else
+			for _, player in Players:GetPlayers() do
+				update(player, dt, time())
+			end
 		end
 	end)
 end

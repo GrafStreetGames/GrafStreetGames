@@ -12,7 +12,7 @@ return function(pose)
 			drop = 0,
 			cycles = 1,
 			strideSpeed = 27,
-			bank = 0.42,
+			bank = math.rad(52),
 		}
 	end
 	return {
@@ -26,7 +26,7 @@ return function(pose)
 			local s = sample("Slide")
 			s.cycles = 0
 			local slide = pose.body(s)
-			assert(slide.RightHip.LookVector.Y > 0.95)
+			assert((slide.Root * slide.RightHip).LookVector.Y > 0.95)
 			assert(slide.LeftKnee.UpVector.Y < 0 and slide.RightKnee.UpVector.Y > 0.9)
 		end,
 		["observers at the same timestamp agree after skipping frames"] = function()
@@ -48,11 +48,61 @@ return function(pose)
 				assert(body.RightHip.UpVector.X < body.LeftHip.UpVector.X)
 			end
 		end,
-		["slide follows camera drop"] = function()
+		["slide sits low and keeps the gaze level"] = function()
 			local s = sample("Slide")
 			s.cycles = 0
 			s.drop = 0.65
-			assert(math.abs(pose.body(s).Root.Position.Y + 0.65) < 0.001)
+			local body = pose.body(s)
+			assert(body.Root.Position.Y < -1.4)
+			assert(math.abs((body.Root * body.Waist * body.Neck).LookVector.Y) < 0.03)
+		end,
+		["legs keep cycling across stale timestamps at different render rates"] = function()
+			for _, hz in { 15, 30, 60, 120 } do
+				local s = sample("Sprint")
+				s.age = 0
+				s.cycles = 2.35
+				local phase = 0
+				local low, high = 1, -1
+				for _ = 1, hz do
+					phase = pose.advance(phase, 0, s.cycles, 1 / hz)
+					s.phase = phase
+					local y = pose.body(s).RightHip.LookVector.Y
+					low, high = math.min(low, y), math.max(high, y)
+				end
+				assert(high - low > 1.4 and math.abs(phase - 0.35) < 0.001)
+			end
+		end,
+		["both walls bank away while feet point into the surface"] = function()
+			for _, sign in { -1, 1 } do
+				local s = sample("WallRun")
+				s.age = 0 -- left foot is in its support phase
+				s.normal = Vector3.xAxis * sign
+				local body = pose.body(s)
+				assert((body.Root * body.Waist).UpVector:Dot(s.normal) > 0.4)
+				assert((body.Root * body.LeftHip).UpVector:Dot(s.normal) > 0.7)
+			end
+		end,
+		["each foot leads a lateral step without crossing"] = function()
+			for _, sign in { -1, 1 } do
+				local s = sample("Walk")
+				s.velocity = Vector3.xAxis * 27 * sign
+				local function foot(body, name, offset)
+					return (body.Root * CFrame.new(offset, 0, 0) * body[name .. "Hip"] * CFrame.new(
+						0,
+						-0.92,
+						0
+					) * body[name .. "Knee"] * CFrame.new(0, -1.01, 0)).Position
+				end
+				local low, high = 10, -10
+				for i = 0, 60 do
+					s.age = i / 60
+					local body = pose.body(s)
+					local l, r = foot(body, "Left", -0.5), foot(body, "Right", 0.5)
+					assert(r.X - l.X > 0.85)
+					low, high = math.min(low, l.Y - r.Y), math.max(high, l.Y - r.Y)
+				end
+				assert(low < -0.1 and high > 0.1)
+			end
 		end,
 		["turning backward and aiming straight up stay finite"] = function()
 			local s = sample("Idle")
