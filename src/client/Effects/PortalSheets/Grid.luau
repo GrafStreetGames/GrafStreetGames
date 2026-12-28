@@ -1,6 +1,9 @@
 --!strict
 --!native
 --!optimize 2
+-- A pad may be bent: the sheet is worked out flat, by distance along the pad and height, and then laid round its
+-- pieces, so the waves run straight over the joints.
+--
 -- One liquid sheet as a mesh of a fixed size in studs: a grid of vertices riding travelling waves, with the same grid
 -- bending the textures through its UVs. A portal opens in it: the liquid parts to the oval, its waves bend round the
 -- rim, and a second mesh of the same points, coloured and see-through, takes on the portal's colour there.
@@ -9,6 +12,7 @@ local AssetService = game:GetService("AssetService")
 
 local Shared = game:GetService("ReplicatedStorage").Shared.Config
 local Config = require(Shared.PortalSurface)
+local PortalPad = require(game:GetService("ReplicatedStorage").Shared.PortalPad)
 local PortalView = require(Shared.PortalView)
 
 -- A placed portal in sheet space: its middle and half size now (smaller while it opens or closes), which end it is
@@ -41,6 +45,12 @@ export type Grid = {
 	colors: { number },
 	xs: { number },
 	ys: { number },
+	shape: PortalPad.Shape,
+	bent: boolean,
+	-- How many times larger than on a normal pad the pattern is: Grid.scale.
+	scale: number,
+	-- For each column of a bent sheet: PortalPad.at.
+	bends: { { number } },
 	-- Reused every update, so animation creates no tables.
 	positionValues: { Vector3 },
 	normalValues: { Vector3 },
@@ -88,24 +98,62 @@ for index = 1, #WAVES do
 end
 local rowSin, rowCos = table.create(#WAVES, 0), table.create(#WAVES, 0)
 
+-- The same for a broad pad: by how much of the full colour a point has, then by shade.
+local LIFTS = 8
+local broadShades: { Color3 } = {}
+for lift = 0, LIFTS do
+	for index = 0, SHADES do
+		local middle = Config.BROAD_TROUGH:Lerp(Config.SHADE_CREST, index / SHADES)
+		local dim = Config.BROAD_MIDDLE
+		local low = Color3.new(middle.R * dim.R, middle.G * dim.G, middle.B * dim.B)
+		broadShades[lift * (SHADES + 1) + index + 1] = low:Lerp(middle, lift / LIFTS)
+	end
+end
+
 local Grid = {}
 
+-- How many times larger the pattern is on a pad of this height. 1 on a normal pad.
+function Grid.scale(height: number): number
+	if height <= Config.NORMAL_HEIGHT then
+		return 1
+	end
+	local over = (height - Config.NORMAL_HEIGHT) / Config.NORMAL_HEIGHT
+	return math.min(1 + over * Config.BROAD_GROWTH, Config.BROAD_MOST)
+end
+
 -- Yields.
-function Grid.new(openWidth: number, openHeight: number, detail: Vector2): Grid
-	local columns, rows = detail.X, detail.Y
+function Grid.new(shape: PortalPad.Shape, cell: number, points: number): Grid
+	local openWidth, openHeight = shape.width, shape.height
+	cell = math.max(cell, math.sqrt(openWidth * openHeight / points))
+	local rows = math.max(1, math.round(openHeight / cell))
+	local bent = #shape.segments > 1
 	local width, height = openWidth + 2 * Config.LAP, openHeight + 2 * Config.LAP
 	-- Players' devices only have room for about 8 open-ended meshes, but over 70 fixed-size ones (measured in a
 	-- Studio playtest). So the grid is laid out in one and kept as a fixed-size copy, which keeps the same IDs.
 	local draft = AssetService:CreateEditableMesh()
 	assert(draft, "no memory left for a portal mesh")
 	local xs, ys, positions, faces = {}, {}, {}, {}
-	for column = 0, columns do
-		table.insert(xs, (column / columns - 0.5) * width)
+	-- A column lies on every joint.
+	table.insert(xs, -width / 2)
+	for _, segment in shape.segments do
+		local count = math.max(1, math.round(segment.width / cell))
+		for column = 1, count do
+			table.insert(xs, segment.s + segment.width * column / count - openWidth / 2)
+		end
+	end
+	local columns = #xs - 1
+	local bends = {}
+	for index, x in xs do
+		bends[index] = { PortalPad.at(shape, x + openWidth / 2) }
 	end
 	for row = 0, rows do
 		table.insert(ys, (0.5 - row / rows) * height)
-		for _, x in xs do
-			table.insert(positions, Vector3.new(x, ys[row + 1], 0))
+		for index, x in xs do
+			local y = ys[row + 1]
+			table.insert(
+				positions,
+				if bent then Vector3.new(bends[index][1], y, bends[index][2]) else Vector3.new(x, y, 0)
+			)
 		end
 	end
 	local vertices = draft:BatchAdd(Enum.MeshAttribute.Vertex, positions) :: { number }
@@ -138,6 +186,10 @@ function Grid.new(openWidth: number, openHeight: number, detail: Vector2): Grid
 		colors = colors,
 		xs = xs,
 		ys = ys,
+		shape = shape,
+		bent = bent,
+		scale = Grid.scale(openHeight),
+		bends = bends,
 		positionValues = positions,
 		normalValues = table.create(#vertices, Vector3.zAxis),
 		uvValues = table.create(#vertices, Vector2.zero),
@@ -150,15 +202,19 @@ end
 local function meshPart(mesh: EditableMesh, grid: Grid, first: number, last: number, name: string): MeshPart
 	-- A flat mesh would give the part no depth and squash the relief, so it is measured with two corners pulled out.
 	local a, b = mesh:GetPosition(first), mesh:GetPosition(last)
-	local flatA, flatB = Vector3.new(a.X, a.Y, 0), Vector3.new(b.X, b.Y, 0)
-	mesh:SetPosition(first, Vector3.new(-grid.width / 2, grid.height / 2, 1))
-	mesh:SetPosition(last, Vector3.new(grid.width / 2, -grid.height / 2, -1))
+	-- The box is centred on the sheet's frame, so the part's middle is that frame's too.
+	local halfX, halfZ = grid.width / 2, 1
+	if grid.bent then
+		halfX, halfZ = grid.shape.halfX + 1.5, grid.shape.halfZ + 1.5
+	end
+	mesh:SetPosition(first, Vector3.new(-halfX, grid.height / 2, halfZ))
+	mesh:SetPosition(last, Vector3.new(halfX, -grid.height / 2, -halfZ))
 	local part = AssetService:CreateMeshPartAsync(
 		Content.fromObject(mesh),
 		{ CollisionFidelity = Enum.CollisionFidelity.Box }
 	)
-	mesh:SetPosition(first, flatA)
-	mesh:SetPosition(last, flatB)
+	mesh:SetPosition(first, a)
+	mesh:SetPosition(last, b)
 	part.Name = name
 	part.Anchored = true
 	part.CanCollide = false
@@ -243,20 +299,43 @@ function Grid.flow(
 	local waveWidth, waveHeight = Config.WAVE_WIDTH, Config.WAVE_HEIGHT
 	local tint = if holes or pulses then grid.tint else nil
 	local cell = sqrt((grid.width / (#xs - 1)) ^ 2 + (grid.height / (#ys - 1)) ^ 2)
+	-- A broad pad's swell and texture are larger and slower. Portals and waves from a hit keep their own size and time.
+	local size = grid.scale
+	local broad = size > 1
+	local swellTime = if broad then t * Config.BROAD_SPEED else t
+	local edgeBand = Config.BROAD_EDGE
 
 	for w, wave in WAVES do
 		local sines, cosines = columnSin[w], columnCos[w]
 		for i, x in xs do
-			sines[i], cosines[i] = sin(wave.across * (x + shiftX)), cos(wave.across * (x + shiftX))
+			sines[i], cosines[i] =
+				sin(wave.across * (x / size + shiftX)), cos(wave.across * (x / size + shiftX))
 		end
+	end
+
+	local shape, bends, bent = grid.shape, grid.bends, grid.bent
+	local halfLength = grid.openWidth / 2
+	local warp = Config.WARP * math.clamp((grid.openWidth / size - span) / span, 0, 1)
+	local warpTime = swellTime * 0.21
+	-- Where a point of the flat sheet goes: round the pad's pieces, and `z` out from whichever it is on.
+	local function lay(column: number, x: number, px: number, py: number, z: number): Vector3
+		if not bent then
+			return Vector3.new(px, py, z)
+		end
+		local joint = bends[column]
+		local bx, bz, nx, nz = joint[1], joint[2], joint[3], joint[4]
+		if px ~= x then
+			bx, bz, nx, nz = PortalPad.at(shape, px + halfLength)
+		end
+		return Vector3.new(bx + nx * z, py, bz + nz * z)
 	end
 
 	local index = 0
 	for _, y in ys do
-		local bendTurn = bend.up * (y + shiftY) + bend.speed * t
+		local bendTurn = bend.up * (y / size + shiftY) + bend.speed * swellTime
 		local bendNow, bendSlope = bend.height * sin(bendTurn), bend.height * bend.up * cos(bendTurn)
 		for w, wave in WAVES do
-			local turn = wave.up * (y + shiftY) - wave.speed * t + bendNow
+			local turn = wave.up * (y / size + shiftY) - wave.speed * swellTime + bendNow
 			rowSin[w], rowCos[w] = sin(turn), cos(turn)
 		end
 		-- Flat under the lip, rising from the wall part's edge inwards.
@@ -272,8 +351,8 @@ function Grid.flow(
 				shade += shadeWaves[w] * swell
 				height += wave.height * (2 * swell * swell - 0.75)
 				local slope = wave.height * 2 * swell * (ca * cb - sa * sb)
-				slopeX += slope * wave.across
-				slopeY += slope * (wave.up + bendSlope)
+				slopeX += slope * wave.across / size
+				slopeY += slope * (wave.up + bendSlope) / size
 			end
 			local edge = relief
 				* rowEdge
@@ -290,6 +369,11 @@ function Grid.flow(
 			-- The tint here: how much is left clear, the weight of each end, and how pale.
 			local clear, weightA, weightB, pale = 1, 0, 0, 0
 			local sunk = false
+			-- A broad pad: how much of the full colour this point has, by the outline.
+			local lift = 0
+			if broad then
+				lift = max(0, 1 - max(0, min(halfWidth - abs(x), halfHeight - abs(y))) / edgeBand)
+			end
 			if holes then
 				for _, hole in holes do
 					if hole.a < 0.2 then
@@ -298,6 +382,9 @@ function Grid.flow(
 					local dx, dy = x - hole.x, y - hole.y
 					local out = sqrt((dx / hole.a) ^ 2 + (dy / hole.b) ^ 2)
 					local distance = (out - 1) * min(hole.a, hole.b)
+					if broad then
+						lift = max(lift, min(1, max(0, 1 - (distance - reach) / edgeBand)) * hole.strength)
+					end
 					if distance >= reach then
 						continue
 					end
@@ -357,6 +444,7 @@ function Grid.flow(
 					band = band * band * pulse.fade
 					z += waveHeight * band
 					shade = min(1, shade + band)
+					lift = max(lift, band)
 					if length > 0.05 then
 						qx -= dx / length * band * 1.4
 						qy -= dy / length * band * 1.4
@@ -377,21 +465,36 @@ function Grid.flow(
 				z = -1
 			end
 
-			local u, v = (qx + shiftX) / span + 0.5, 0.5 - (qy + shiftY) / span
+			if warp > 0 then
+				local a, b = qx / size, qy / size
+				qx += warp * size * sin(0.131 * a + 0.173 * b + warpTime)
+				qy += warp * size * sin(0.097 * a - 0.229 * b - 0.8 * warpTime)
+			end
+
+			local u, v = (qx / size + shiftX) / span + 0.5, 0.5 - (qy / size + shiftY) / span
 
 			if tint then
 				local total = weightA + weightB
 				local mix = if total > 0 then floor(weightB / total * MIXES + 0.5) else 0
 				local hot = floor(min(pale, 1) * HOTS + 0.5)
-				tint.positions[index] = Vector3.new(px, py, if sunk then z else z + 0.03)
+				tint.positions[index] = lay(i, x, px, py, if sunk then z else z + 0.03)
 				tint.colors[index] = tints[mix * (HOTS + 1) + hot + 1]
 				tint.alphas[index] = 1 - clear
 			end
 
-			positions[index] = Vector3.new(px, py, z)
-			normals[index] = Vector3.new(-slopeX * steep, -slopeY * steep, 1).Unit
+			positions[index] = lay(i, x, px, py, z)
+			local normal = Vector3.new(-slopeX * steep, -slopeY * steep, 1).Unit
+			if bent then
+				local joint = bends[i]
+				local tx, tz = joint[5], joint[6]
+				normal = Vector3.new(tx * normal.X - tz * normal.Z, normal.Y, tz * normal.X + tx * normal.Z)
+			end
+			normals[index] = normal
 			uvs[index] = Vector2.new(u, v)
-			colors[index] = shades[(math.clamp(shade, 0, 1) * SHADES + 0.5) // 1 + 1]
+			local step = (math.clamp(shade, 0, 1) * SHADES + 0.5) // 1
+			colors[index] = if broad
+				then broadShades[(lift * LIFTS + 0.5) // 1 * (SHADES + 1) + step + 1]
+				else shades[step + 1]
 		end
 	end
 	grid.mesh:BatchSetValues(grid.vertices, positions)
