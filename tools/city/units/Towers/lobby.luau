@@ -7,6 +7,7 @@ local Kit = require("../../kit")
 local Layout = require("../../layout")
 local Marks = require("./marks")
 local Palette = require("../../palette")
+local Smooth = require("../../smooth")
 
 local LINER = { 168, 170, 176 }
 local TONES = { { 84, 88, 98 }, { 74, 78, 88 }, { 64, 68, 78 } }
@@ -110,8 +111,10 @@ return function(k: Kit.Kit, t: Layout.Tower)
 				skin("vent slat", a + 0.6, UP + 16.6, b - 0.6, UP + 17.1, 0.1, 0.3, LINER, "Metal")
 			end
 		end
-		-- Above the band: a ledge, the mark in the middle and fins beside it.
-		skin("ledge", from_, UP + 18.2, to, UP + 18.9, -0.8, 0.3, EDGE, "Concrete")
+		-- Above the band: a course, the mark in the middle and fins beside it. On the side built smooth the course
+		-- and the fins lie level with the wall.
+		local smooth = Smooth.tower(t.name, if out > 0 then "+x" else "-x")
+		skin("ledge", from_, UP + 18.2, to, UP + 18.9, if smooth then 0 else -0.8, 0.3, EDGE, "Concrete")
 		local mark = Marks[t.name]
 		local padded = { string.rep(".", #mark[1] + 2) }
 		for _, text in mark do
@@ -138,20 +141,42 @@ return function(k: Kit.Kit, t: Layout.Tower)
 				)
 			end, want)
 		end
+		local fins: { number } = {}
 		for _, span in { { from_, left - 0.25 }, { left + width + 0.25, to } } do
 			local n = math.max(1, math.floor((span[2] - span[1]) / 7.6 + 0.5))
 			local step = (span[2] - span[1]) / n
 			for i = 0, n - 1 do
 				local a = span[1] + i * step
-				skin("fin", a + 0.6, UP + 18.9, a + 1.4, UP + 24.6, -0.9, 0, EDGE, "Metal")
+				table.insert(fins, a + 0.6)
+				if smooth then
+					skin("fin", a + 0.6, UP + 18.9, a + 1.4, UP + 24.6, 0, 0.3, EDGE, "Metal")
+				else
+					skin("fin", a + 0.6, UP + 18.9, a + 1.4, UP + 24.6, -0.9, 0, EDGE, "Metal")
+				end
 			end
 		end
+		-- A panel of the top row. Where fins lie level with the wall it is cut round them.
+		local function upper(u0: number, u1: number)
+			if not smooth then
+				skin("upper panel", u0, UP + 19.15, u1, LOBBY, 0, 0.3, TONES[1], "Metal")
+				return
+			end
+			local u = u0
+			for _, fin in fins do
+				if fin >= u0 - 0.1 and fin + 0.8 <= u1 + 0.1 then
+					skin("upper panel", u, UP + 19.15, fin - 0.2, LOBBY, 0, 0.3, TONES[1], "Metal")
+					skin("upper panel", fin, UP + 24.75, fin + 0.8, LOBBY, 0, 0.3, TONES[1], "Metal")
+					u = fin + 1
+				end
+			end
+			skin("upper panel", u, UP + 19.15, u1, LOBBY, 0, 0.3, TONES[1], "Metal")
+		end
 		if marked then
-			skin("upper panel", from_, UP + 19.15, left - 0.25, LOBBY, 0, 0.3, TONES[1], "Metal")
-			skin("upper panel", left + width + 0.25, UP + 19.15, to, LOBBY, 0, 0.3, TONES[1], "Metal")
+			upper(from_, left - 0.25)
+			upper(left + width + 0.25, to)
 			skin("upper panel", left, UP + 19.15, left + width, bottom - 0.25, 0, 0.3, TONES[2], "Metal")
 		else
-			skin("upper panel", from_, UP + 19.15, to, LOBBY, 0, 0.3, TONES[1], "Metal")
+			upper(from_, to)
 		end
 		-- Inside: a skirting and ribs, so that the lobby is not a bare wall.
 		local within = if out > 0 then x else x + 3
