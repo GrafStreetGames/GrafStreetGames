@@ -3,6 +3,7 @@
 
 local Players = game:GetService("Players")
 
+local PortalMath = require(game:GetService("ReplicatedStorage").Shared.PortalMath)
 local PortalView = require(game:GetService("ReplicatedStorage").Shared.Config.PortalView)
 local Projection = require(script.Parent.Projection)
 local ViewLighting = require(script.Parent.ViewLighting)
@@ -43,9 +44,21 @@ function PortalWindow.new(parent: Instance): PortalWindow
 	local viewport = Instance.new("ViewportFrame")
 	viewport.Size = UDim2.fromScale(1, 1)
 	viewport.BorderSizePixel = 0
+	viewport.BackgroundTransparency = 1
 	viewport.Parent = gui
 	local corner = Instance.new("UICorner")
 	corner.Parent = viewport
+	local sky = Instance.new("Frame") -- behind the viewport
+	sky.Size = UDim2.fromScale(1, 1)
+	sky.BorderSizePixel = 0
+	sky.BackgroundColor3 = Color3.new(1, 1, 1)
+	sky.ZIndex = 0
+	sky.Parent = gui
+	local skyColors = Instance.new("UIGradient")
+	skyColors.Rotation = 90
+	skyColors.Parent = sky
+	local skyCorner = Instance.new("UICorner")
+	skyCorner.Parent = sky
 	local veil = Instance.new("Frame") -- the haze between the eye and the opening
 	veil.Size = UDim2.fromScale(1, 1)
 	veil.BorderSizePixel = 0
@@ -77,6 +90,13 @@ function PortalWindow.new(parent: Instance): PortalWindow
 		-- The canvas is square whatever the shape of the window, so a circle on it becomes exactly the opening's oval.
 		corner.CornerRadius = UDim.new(if sight.isWhole then 0.5 else 0, 0)
 		veilCorner.CornerRadius = corner.CornerRadius
+		skyCorner.CornerRadius = corner.CornerRadius
+		local through = PortalMath.transform(entry, exit) * entry
+		skyColors.Color = ViewLighting.sky(exit, entry.Position, function(share: number): Vector3
+			local height = sight.center.Y + sight.half.Y * (1 - 2 * share) - eye.Y
+			local direction = Vector3.new(sight.center.X - eye.X, height, sight.distance).Unit
+			return (through:VectorToWorldSpace(direction))
+		end)
 		local color, haze = ViewLighting.veil(sight.distance)
 		veil.BackgroundColor3 = color
 		veil.BackgroundTransparency = 1 - haze

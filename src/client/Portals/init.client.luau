@@ -275,7 +275,7 @@ local function updateWindows(portals: { PortalRegistry.PlacedPortal }, deltaTime
 			local isReady = scene:isReady(index)
 			clear[part] = isReady and candidate.distance < PortalView.MaxLiveDistance
 			if isReady and candidate.sight then
-				ViewLighting.apply(window.viewport, candidate.exit.cframe, candidate.portal.cframe.Position)
+				ViewLighting.apply(window.viewport, candidate.exit.cframe)
 				window.show(candidate.portal.cframe, candidate.exit.cframe, candidate.sight)
 				scene:follow(index)
 				continue

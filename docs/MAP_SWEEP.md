@@ -65,7 +65,7 @@ one high on R2, one under). P9 to P14 are high on building sides, each on a flat
 | Pad (twin adds "t") | Where | Foot above the street | Size | What it is for |
 |---|---|---|---|---|
 | P9 | R3 tower, plaza face, curved, 3 pieces | 64 | 75 x 24 | A long drop onto the open promenade |
-| P10 | C's tower (twin: A), side towards the middle | 32 | 48 x 28 | From the street onto the point's roof ledge and hatch |
+| P10 | C's tower (twin: A), side towards the middle, beside the letter | 38 | 28 x 28 | From the street onto the point's roof ledge and hatch |
 | P11 | D (twin: E), inner front, curved, 2 pieces | 18 | 49 x 30 | Come into the point's street from above, at gallery height |
 | P12 | V1 tower, avenue face, curved, 2 pieces, over P3 | 46 | 67 x 36 | Fly out over the avenue with speed |
 | P13 | N4, avenue face, tall, over the run wall | 18 | 34 x 40 | Up off the wall run, towards the high road |

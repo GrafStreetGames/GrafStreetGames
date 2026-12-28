@@ -322,6 +322,9 @@ function Tower.build(city: any, frame: any?): (any, { [string]: number })
 		part.CFrame = own:ToObjectSpace(part.CFrame)
 		if at.Y + extent(part).Y / 2 <= Config.stumpTop + 0.3 then
 			part.CFrame = own * part.CFrame
+		elseif part:GetAttribute("Front") then
+			-- The tower's name, blade and lit floors: not part of the recorded fall, gone with the standing tower.
+			part.Parent = nil
 		else
 			table.insert(taken, part)
 		end

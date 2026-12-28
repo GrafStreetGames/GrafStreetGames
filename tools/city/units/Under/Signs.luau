@@ -42,6 +42,7 @@ return function(k: Kit.Kit)
 			colour = COLOURS[i % #COLOURS + 1],
 			name = if kind == "shop" then SHOPS[i % #SHOPS + 1] else nil,
 			light = rank <= LIT,
+			street = true,
 		})
 		-- Short, so that no light comes through the floor of the upper city.
 		for _, item in circuit:GetDescendants() do
@@ -124,11 +125,74 @@ return function(k: Kit.Kit)
 			-- A little off the round numbers: no face of a bracket in one plane with a pipe or a window behind it.
 			local bx = x + if n[1] ~= 0 then n[1] * 0.03 else 0.03
 			local bz = z + if n[1] ~= 0 then 0.03 else n[2] * 0.03
-			LiveSigns.place(k, "blade", { face = face(n), x = bx, y = 15.73, z = bz }, {
+			-- Two blades stand a hair higher: their lowest tubes would lie in the plane of a ledge.
+			local low = (math.abs(bx + 9) < 3 and math.abs(bz + 274) < 3)
+				or (math.abs(bx + 317) < 3 and math.abs(bz + 51) < 3)
+			local lift = if low then 15.77 else 15.73
+			LiveSigns.place(k, "blade", { face = face(n), x = bx, y = lift, z = bz }, {
 				colour = COLOURS[blades % #COLOURS + 1],
 				name = BLADES[blades % #BLADES + 1],
 				pattern = if blades % 3 == 0 then "chase" else "steady",
 			})
+		end
+	end
+
+	-- Warm places: one lit front per long view, a canopy with lamps and their pool of light on floor and wall. Built
+	-- in pairs, so that both halves are alike.
+	local WARM = { 255, 176, 104 }
+	local spots = { { -240, -150 }, { -240, -230 }, { -80, -200 }, { -384, -30 }, { -20, -300 }, { 40, -40 } }
+	local used: { { number } } = {}
+	for _, spot in spots do
+		local best: Shared.Bay?, score = nil, 70 * 70
+		for _, run in long do
+			local d = (run.x - spot[1]) ^ 2 + (run.z - spot[2]) ^ 2
+			if d >= score or run.flush or run.tower or Smooth.front(run) or run.wide < 10 then
+				continue
+			end
+			local free = true
+			for _, u in used do
+				free = free and (u[1] - run.x) ^ 2 + (u[2] - run.z) ^ 2 > 40 * 40
+			end
+			if free then
+				best, score = run, d
+			end
+		end
+		if not best then
+			continue
+		end
+		table.insert(used, { best.x, best.z })
+		local n = WAY[best.face]
+		for _, t in { 1, -1 } do
+			local x, z = best.x * t, best.z * t
+			local function slab(
+				name: string,
+				along: number,
+				wide: number,
+				out: number,
+				deep: number,
+				y: number,
+				high: number,
+				rgb,
+				opts
+			): any
+				local px = x + n[1] * t * out + (if n[1] == 0 then along * t else 0)
+				local pz = z + n[2] * t * out + (if n[2] == 0 then along * t else 0)
+				local size = if n[1] ~= 0 then { deep, high, wide } else { wide, high, deep }
+				return k.part("UnderStreets", name, size, k.CF.new(px, y, pz), rgb, opts)
+			end
+			slab("canopy", 0, 8, 1.3, 2.6, 12.4, 0.5, Shared.TRIM, Shared.DECOR)
+			for i = -1, 1 do
+				local lens = slab("lens", i * 2.5, 1.8, 1.8, 0.5, 12.05, 0.2, { 190, 150, 110 }, Shared.GLOW)
+				-- The middle lamp carries the light.
+				if i == 0 then
+					local lamp = k.I.new("SpotLight")
+					lamp.Face = k.r.Enum.NormalId.Bottom
+					lamp.Angle, lamp.Range, lamp.Brightness, lamp.Shadows = 130, 30, 9, false
+					lamp.Color = k.C.fromRGB(WARM[1], WARM[2], WARM[3])
+					lamp.Parent = lens
+					k.light(lens, WARM, 14, 2.4)
+				end
+			end
 		end
 	end
 end
