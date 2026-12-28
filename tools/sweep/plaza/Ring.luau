@@ -313,7 +313,9 @@ local function endRoom(k: any, b: any, lot: any, i: number)
 		if f > 1 then
 			put("desk", -s * 8, y, 20 + f * 6, s * 2, y + 3.4, 23 + f * 6, THING[1])
 		end
-		local lamp = put("lamp", -4, y + 12.2, 34, 4, y + 12.45, 40, WARM, {
+		-- Flat under what is over it: the next floor's slab, or the ceiling under the roof.
+		local under = if f == 3 then ROOF - 1 else y + 12.5
+		local lamp = put("lamp", -4, under - 0.25, 34, 4, under, 40, WARM, {
 			material = "Neon",
 			solid = false,
 			shadow = false,
@@ -383,7 +385,8 @@ local function corridor(k: any, b: any, lot: any, bridged: boolean)
 		put("floor", -w, MID - 1.5, 2, w, MID, 10, FLOOR)
 		put("ceiling", -w, HIGH - 1, 2, w, HIGH, 10, tone.trim)
 		for _, y in { LOW, MID } do
-			local lamp = put("lamp", -3, y + 12, 3, 3, y + 12.25, 5, WARM, {
+			local under = if y == LOW then MID - 1.5 else HIGH - 1
+			local lamp = put("lamp", -3, under - 0.25, 3, 3, under, 5, WARM, {
 				material = "Neon",
 				solid = false,
 				shadow = false,

@@ -84,8 +84,8 @@ local function shop(c: any, wide: number, tube: { number })
 	Wall.box(
 		c,
 		"awning line",
-		-w - 1,
-		w + 1,
+		-w,
+		w,
 		STREET + 8.42,
 		STREET + 8.6,
 		2.1,
