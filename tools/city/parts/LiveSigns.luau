@@ -165,6 +165,10 @@ function LiveSigns.place(k: any, kind: Kind, at: Mount, options: Options?): any
 			panel = "amber",
 		} :: any)[kind]
 	local colour = assert((Palette.neon :: any)[colourName], `no neon colour {colourName}`)
+	-- Pink and violet belong to portals: a sign that asks for pink is red, in its tubes and in all the light it throws.
+	if colourName == "pink" then
+		colour = { 150, 55, 42 }
+	end
 	local pattern = o.pattern
 		or ({
 			shop = "sequence",
