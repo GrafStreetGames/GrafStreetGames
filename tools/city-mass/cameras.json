@@ -32,7 +32,7 @@
   },
   {
    "id": "street",
-   "label": "Street, looking to the plaza",
+   "label": "In the street, at eye height (each at its own typical spot)",
    "at": [
     3,
     33.5,
@@ -44,7 +44,33 @@
     0
    ],
    "fov": 70,
-   "exposure": 1.45
+   "exposure": 1.45,
+   "own": {
+    "2a": {
+     "at": [
+      279.7,
+      33.5,
+      -218.6
+     ],
+     "to": [
+      346.6,
+      52,
+      -48.7
+     ]
+    },
+    "2b": {
+     "at": [
+      168.7,
+      33.5,
+      -402.7
+     ],
+     "to": [
+      197.4,
+      52,
+      -239.7
+     ]
+    }
+   }
   },
   {
    "id": "skyline",

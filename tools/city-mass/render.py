@@ -159,6 +159,26 @@ def sky(D):
     return low * (1 - t) + high * t
 
 
+def local(b, X, Z):
+    """World to a building's own space: x along its front, z away from its centre."""
+    if "at" not in b:
+        return X, Z
+    x, z, a = b["at"]; a = np.radians(a)
+    return (X - x) * np.sin(a) - (Z - z) * np.cos(a), (X - x) * np.cos(a) + (Z - z) * np.sin(a)
+
+
+def shape(b):
+    from shapely.geometry import Polygon
+    if "tri" in b:
+        t = b["tri"]; q = [(t[0], t[1]), (t[2], t[3]), (t[4], t[5])]
+    else:
+        x0, z0, x1, z1 = b["rect"]; q = [(x0, z0), (x1, z0), (x1, z1), (x0, z1)]
+    if "at" in b:
+        x, z, a = b["at"]; a = np.radians(a)
+        q = [(x + u * np.sin(a) + v * np.cos(a), z - u * np.cos(a) + v * np.sin(a)) for u, v in q]
+    return Polygon(q)
+
+
 def view(S, cam, out, inside=False, halls=()):
     w, h = int(W * SS), int(H * SS)
     eye = np.array(cam["at"], float); f = np.array(cam["to"], float) - eye; f /= np.linalg.norm(f)
@@ -204,7 +224,8 @@ def view(S, cam, out, inside=False, halls=()):
     if not inside:
         for b in halls:
             x0, z0, x1, z1 = b["rect"]
-            within = (P[..., 0] > x0 + 2) & (P[..., 0] < x1 - 2) & (P[..., 2] > z0 + 2) & (P[..., 2] < z1 - 2) & (P[..., 1] > 27) & (P[..., 1] < b["top"] + 0.1)
+            X, Z = local(b, P[..., 0], P[..., 2]); m = 0 if "at" in b else 2
+            within = (X > x0 + m) & (X < x1 - m) & (Z > z0 + 2) & (Z < z1 - 2) & (P[..., 1] > 27) & (P[..., 1] < b["top"] + 0.1)
             if within.any():
                 light[within] += (0.62 * (0.35 + 0.65 * ao[within]))[..., None] * warm
     for x, y, z, reach, power in cam.get("lights", []):
@@ -271,22 +292,28 @@ def plan(S, info, out):
     X, Z = np.meshgrid((np.arange(n) + 0.5) / scale - PLAN_STUDS / 2, (np.arange(n) + 0.5) / scale - PLAN_STUDS / 2)
     for b in info.get("buildings", []):
         x0, z0, x1, z1 = b["rect"]
-        img[(X > x0) & (X < x1) & (Z > z0) & (Z < z1) & (zb > 20)] = (0.80, 0.77, 0.70)
+        lx, lz = local(b, X, Z)
+        img[(lx > x0) & (lx < x1) & (lz > z0) & (lz < z1) & (zb > 20)] = (0.80, 0.77, 0.70)
     img = np.where((hit & through[I[face]])[..., None], np.array([0.15, 0.17, 0.21]), img)
     img = np.where(hit[..., None], img, np.array([0.06, 0.08, 0.11]))
     # Outside the playable part everything is scenery: darker.
     outside = (np.abs(X) > info["half"][0]) | (np.abs(Z) > info["half"][1])
+    if info.get("round"):
+        outside = np.hypot(X, Z) > info["half"][0]
     img[outside] = img[outside] * 0.3 + 0.03
     pic = Image.fromarray((np.clip(img, 0, 1) * 255).astype(np.uint8)); d = ImageDraw.Draw(pic)
 
     def spot(x, z):
         return (x + PLAN_STUDS / 2) * scale, (z + PLAN_STUDS / 2) * scale
     hx, hz = info["half"]
-    d.rectangle([*spot(-hx, -hz), *spot(hx, hz)], outline=(255, 255, 255), width=3)
+    (d.ellipse if info.get("round") else d.rectangle)([*spot(-hx, -hz), *spot(hx, hz)], outline=(255, 255, 255), width=3)
     # Buildings with fighting floors: outlined. Portal places: pink.
-    for b in info.get("buildings", []):
-        x0, z0, x1, z1 = b["rect"]
-        d.rectangle([*spot(x0, z0), *spot(x1, z1)], outline=(60, 214, 150), width=5)
+    from shapely.ops import unary_union
+    groups = {}
+    for i, b in enumerate(info.get("buildings", [])):
+        groups.setdefault(b.get("id", -i - 1), []).append(shape(b).buffer(0.3))
+    for g in groups.values():
+        d.line([spot(*p) for p in unary_union(g).exterior.coords], fill=(60, 214, 150), width=5, joint="curve")
     for p in info.get("portals", []):
         for s in (1, -1):
             px, py = spot(s * p[0], s * p[2]); d.ellipse([px - 8, py - 8, px + 8, py + 8], fill=(235, 92, 186), outline=(20, 20, 24), width=2)
@@ -312,6 +339,7 @@ if __name__ == "__main__":
     os.makedirs(folder, exist_ok=True)
     scene = load(name)
     for c in cams["views"]:
+        c = {**c, **c.get("own", {}).get(name, {})}
         if not want or c["id"] in want:
             view(scene, c, f"{folder}/{name}-{c['id']}.jpg", halls=info["buildings"] if name != "now" else ()); print(name, c["id"], flush=True)
     if name in cams["inside"] and (not want or "inside" in want):

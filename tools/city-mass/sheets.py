@@ -33,11 +33,13 @@ def sheet(tiles, title, note, out):
 
 if __name__ == "__main__":
     src, dst, names = sys.argv[1], sys.argv[2], sys.argv[3:]
+    word = os.environ.get("MASS_NAME", "buildings")
     os.makedirs(dst, exist_ok=True)
     title = {n: json.load(open(f"{ROOT}/build/mass/{n}.json"))["title"] for n in names}
     views = json.load(open(HERE + "/cameras.json"))["views"]
-    note = "Block models, offline picture: not the game's light and not finished art. Same camera in every picture."
+    note = "Block models, offline picture: not the game's light and not finished art."
     for v in views + [{"id": "plan", "label": "Plan from above, same scale"}, {"id": "inside", "label": "Inside a building people fight over (red walls break, dark steel is reinforced, pink is a portal place)"}]:
         tiles = [(title[n], Image.open(f"{src}/{n}-{v['id']}.jpg")) for n in names if os.path.exists(f"{src}/{n}-{v['id']}.jpg")]
         if tiles:
-            sheet(tiles, v["label"], note, f"{dst}/buildings-{v['id']}.jpg")
+            same = v["id"] != "inside" and not (set(v.get("own", {})) & set(names))
+            sheet(tiles, v["label"], note + (" Same camera in every picture." if same else ""), f"{dst}/{word}-{v['id']}.jpg")

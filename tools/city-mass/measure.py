@@ -43,15 +43,23 @@ def measure(name):
         grid = np.zeros((n, n), bool)
         for i in np.nonzero(solid & (top > low + 0.05) & (bottom < high - 0.05) & (top > over))[0]:
             a, b = cell(P[i, 0] - reach[i, 0] + 0.6, P[i, 2] - reach[i, 2] + 0.6), cell(P[i, 0] + reach[i, 0] - 0.6, P[i, 2] + reach[i, 2] - 0.6)
-            if reach[i, 0] > 6 and reach[i, 2] > 6 and abs(P[i, 3]) not in (0, 1):
-                continue  # a large turned slab: its box would close open ground
-            grid[max(a[0], 0):b[0] + 1, max(a[1], 0):b[1] + 1] = True
+            ya, xa = max(a[0], 0), max(a[1], 0)
+            if min(abs(P[i, 3]), abs(P[i, 5])) < 1e-3 or abs(P[i, 7]) < 0.99:
+                grid[ya:b[0] + 1, xa:b[1] + 1] = True
+                continue
+            # A turned part: only the cells it really covers.
+            zz, xx = np.mgrid[ya:min(b[0] + 1, n), xa:min(b[1] + 1, n)]
+            wx, wz = (xx + 0.5 - n / 2) * CELL - P[i, 0], (zz + 0.5 - n / 2) * CELL - P[i, 2]
+            u, v = wx * P[i, 3] + wz * P[i, 9], wx * P[i, 5] + wz * P[i, 11]
+            grid[ya:b[0] + 1, xa:b[1] + 1] |= (np.abs(u) < max(P[i, 12] / 2, 1.2)) & (np.abs(v) < max(P[i, 14] / 2, 1.2))
         return grid
 
     floor = surface(S, solid, n, True, -200, CUT)
     crossing = closed(29, 35, CUT + 0.5)
     inside = np.zeros((n, n), bool)
     a, b = cell(-hx, -hz), cell(hx, hz); inside[a[0]:b[0], a[1]:b[1]] = True
+    if info.get("round"):
+        zz, xx = np.mgrid[0:n, 0:n]; inside &= np.hypot(xx - n / 2, zz - n / 2) * CELL < hx
     walk = inside & ~crossing & (floor > 26)
     print(f"open upper ground {walk.sum() * CELL ** 2:,} square studs, {walk.sum() * CELL ** 2 / 30:,.0f} for each of 30 players")
 
@@ -107,5 +115,25 @@ def measure(name):
     print()
 
 
+def overlaps(name):
+    """Footprints of the curved versions that run into each other, and slits too narrow to walk through."""
+    from shapely.ops import unary_union
+    from render import shape
+    g = [unary_union([shape(b).buffer(0.05) for b in p]) for p in json.load(open(f"{ROOT}/build/mass/{name}.json"))["prints"]]
+    bad = narrow = 0
+    for i in range(len(g)):
+        for j in range(i):
+            gap = g[i].distance(g[j])
+            if gap < 14:
+                both = g[i].intersection(g[j]).area
+                bad += both > 1; narrow += both <= 1
+                c = g[i].centroid
+                print(f"  {'overlap ' + format(both, '.0f') if both > 1 else 'gap ' + format(gap, '.1f')} at {c.x:.0f}, {c.y:.0f} with {g[j].centroid.x:.0f}, {g[j].centroid.y:.0f}")
+    print(f"{name}: {len(g)} footprints, {bad} overlaps, {narrow} gaps under 14 studs")
+
+
 for name in sys.argv[1:]:
-    measure(name)
+    if name.startswith("+"):
+        overlaps(name[1:])
+    else:
+        measure(name)

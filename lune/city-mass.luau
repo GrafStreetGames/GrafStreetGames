@@ -6,12 +6,29 @@ local fs = require("@lune/fs")
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
 
+local Curved = require("../tools/city-mass/curved")
+local Curves = require("../tools/city-mass/curves")
 local Draw = require("../tools/city-mass/draw")
 local Layouts = require("../tools/city-mass/layouts")
 local Plan = require("../tools/city/layout")
 
 local name = process.args[1] or "now"
-local layout = assert(Layouts[name], `no layout "{name}"`)
+local curved = Curved[name]
+local layout: any = Layouts[name]
+if curved then
+	-- The curved versions take the present plaza and the under layer from layout 2.
+	layout = {
+		title = curved.title,
+		drop = Layouts["2"].drop,
+		keep = 111,
+		half = { curved.edge, curved.edge },
+		bases = curved.bases,
+		marks = curved.marks,
+		masses = {},
+		dummies = Layouts.now.dummies,
+	}
+end
+assert(layout, `no layout "{name}"`)
 
 local city = roblox.deserializeModel(fs.readFile("assets/maps/City.rbxm"))[1] :: any
 local total, left = 0, 0
@@ -264,6 +281,238 @@ if layout.far then
 		end
 	end
 end
+-- The curved versions: a round edge, pieces placed by centre, angle and distance.
+local portals: { any }, prints: { any }, houses = layout.portals or {}, {}, #fought
+if curved then
+	local PAVE, STREET, PAINT = { 146, 142, 134 }, { 84, 86, 92 }, { 196, 160, 84 }
+	local edge, r = curved.edge, 109
+	for z = -edge, edge - 5, 5 do
+		local near = math.min(math.abs(z), math.abs(z + 5))
+		local x1 = math.sqrt(edge * edge - near * near)
+		local x0 = math.sqrt(math.max(0, r * r - math.max(0, near) ^ 2))
+		if x0 > 0 then
+			d.box("ground", -x1, 25, z, -x0, 27.9, z + 5, PAVE)
+			d.box("ground", x0, 25, z, x1, 27.9, z + 5, PAVE)
+		else
+			d.box("ground", -x1, 25, z, x1, 27.9, z + 5, PAVE)
+		end
+	end
+	local function lower(x: number, z: number, u: any?): any?
+		-- Low in the west, where the sun comes in at 21 degrees: it has to reach the middle of the plaza.
+		if u and x < -60 and math.abs(z) < 150 then
+			local top = 24 + (-x - 30) / 2.6
+			if top < 100 then
+				return nil
+			end
+			return { style = u.style, tone = u.tone, top = math.min(u.top, top) }
+		end
+		return u
+	end
+	for half = 1, 2 do
+		local s = if half == 1 then 1 else -1
+		local add = if half == 1 then 0 else 180
+		local function middle(c)
+			return { s * (if c then c[1] else 0), s * (if c then c[2] else 0) }
+		end
+		for _, given in curved.arcs do
+			local a = table.clone(given)
+			a.c, a.a0 = middle(given.c), given.a0 + add
+			local mid = math.rad(a.a0 + a.n * a.step / 2)
+			local ra = (a.r0 + a.r1) / 2
+			local x, z = a.c[1] + ra * math.cos(mid), a.c[2] + ra * math.sin(mid)
+			local u = lower(x, z, if half == 1 then given.up else given.twin)
+			seed += 1
+			if a.floors then
+				Curves.hall(d, a, if u then u.tone else "slate")
+				houses += 1
+			end
+			if u then
+				Curves.mass(d, a, if a.floors then a.top + 3 else 28, u, seed)
+			end
+			local shape = {}
+			for i = 1, a.n do
+				local w = Curves.chord(a.r1, a.step) / 2
+				local at = { a.c[1], a.c[2], a.a0 + (i - 0.5) * a.step }
+				if a.floors then
+					table.insert(
+						fought,
+						{ rect = { -w, a.r0, w, a.r1 }, at = at, floors = a.floors, top = a.top, id = seed }
+					)
+				end
+				table.insert(shape, { rect = { -w, a.r0, w, a.r1 }, at = at })
+				if i == 1 and a.head0 then
+					local q = a.head0
+					table.insert(shape, {
+						tri = { w, a.r0, w, a.r1, w + q.w, if q.wide == "out" then a.r1 else a.r0 },
+						at = at,
+					})
+				end
+				if i == a.n and a.head1 then
+					local q = a.head1
+					table.insert(shape, {
+						tri = { -w, a.r0, -w, a.r1, -w - q.w, if q.wide == "out" then a.r1 else a.r0 },
+						at = at,
+					})
+				end
+			end
+			table.insert(prints, shape)
+			if a.pad and half == 1 then
+				local at = math.rad(a.a0 + (a.pad[1] - 0.5) * a.step)
+				local rr = if a.pad[2] == "out" then a.r1 else a.r0
+				table.insert(portals, { a.c[1] + rr * math.cos(at), 28, a.c[2] + rr * math.sin(at), "" })
+			end
+		end
+		for _, b in curved.straights do
+			local c = middle(b.c)
+			local frame = Curves.frame(c, b.a + add)
+			local turnBy = b.turn or 0
+			-- Turned by itself, round its own middle.
+			local own = frame
+				* roblox.CFrame.new(0, 0, b.r0 + b.l / 2)
+				* roblox.CFrame.Angles(0, math.rad(turnBy), 0)
+			local rect = { -b.w / 2, -b.l / 2, b.w / 2, b.l / 2 }
+			local at = own.Position
+			local u = lower(at.X, at.Z, if half == 1 then b.up else b.twin)
+			d.frame = own
+			local top, floors = 28, nil
+			if b.capture then
+				floors, top = { 28, 42 }, 56
+				d.hall({
+					rect = rect,
+					floors = floors,
+					top = top,
+					atrium = { -48, -36, 48, 36 },
+					bridges = {},
+					tone = u and u.tone or "pale",
+					ramps = true,
+				})
+			elseif b.floors then
+				floors, top = { 28, 42, 56 }, 70
+				local ax, az = b.w * 0.24, b.l * 0.2
+				d.hall({
+					rect = rect,
+					floors = floors,
+					top = top,
+					atrium = { -ax, -az, ax, az },
+					bridges = { 56 },
+					tone = u and u.tone or "slate",
+					lobby = true,
+				})
+			end
+			if u then
+				mass({
+					rect = rect,
+					y0 = if floors then top + 3 else 28,
+					y1 = u.top,
+					style = u.style,
+					tone = u.tone,
+				})
+			end
+			d.frame = roblox.CFrame.new(0, 0, 0)
+			local place = { at.X, at.Z, b.a + add - turnBy }
+			if floors then
+				houses += 1
+				table.insert(
+					fought,
+					{ rect = rect, at = place, floors = floors, top = top, id = 1000 + houses }
+				)
+			end
+			table.insert(prints, { { rect = rect, at = place } })
+		end
+		for _, q in curved.rounds do
+			local c = middle(q.c)
+			Curves.round(
+				d,
+				c,
+				q.r,
+				28,
+				if half == 1 then q.top else q.twin,
+				if half == 1 then q.tone else q.twinTone
+			)
+			local shape = {}
+			for i = 0, 17 do
+				local w = Curves.chord(q.r, 10) / 2
+				table.insert(shape, { rect = { -w, -q.r, w, q.r }, at = { c[1], c[2], i * 10 } })
+			end
+			table.insert(prints, shape)
+		end
+		for _, k in curved.decks do
+			local deck = table.clone(k)
+			deck.c, deck.a0 = middle(k.c), k.a0 + add
+			Curves.deck(d, deck, if k.y0 > 60 then { 92, 96, 104 } else nil)
+		end
+		for _, k in curved.bridges do
+			d.frame = Curves.frame(middle(k.c), k.a + add)
+			d.deck(-5, k.r0, 5, k.r1, k.y or 42, { 150, 146, 138 }, 2)
+			d.frame = roblox.CFrame.new(0, 0, 0)
+		end
+		for _, k in curved.streets do
+			local n = math.ceil((k.a1 - k.a0) / 5)
+			local step = (k.a1 - k.a0) / n
+			local c = middle(k.c)
+			for i = 1, n do
+				local a = k.a0 + (i - 0.5) * step + add
+				local x, z = c[1] + k.r1 * math.cos(math.rad(a)), c[2] + k.r1 * math.sin(math.rad(a))
+				local far = math.sqrt(x * x + z * z)
+				if far > edge - 8 or far < 128 then
+					continue
+				end
+				d.frame = Curves.frame(c, a)
+				local w = Curves.chord(k.r1, step) / 2
+				d.box("street", -w, 27.8, k.r0, w, 28, k.r1, STREET)
+				d.box("paint", -w, 28, k.r0 + 3, w, 28.05, k.r0 + 3.8, PAINT)
+				d.box("paint", -w, 28, k.r1 - 3.8, w, 28.05, k.r1 - 3, PAINT)
+			end
+			d.frame = roblox.CFrame.new(0, 0, 0)
+		end
+	end
+	for _, p in curved.dummies do
+		d.player(p[1], p[2], p[3], p[4])
+	end
+	for i, b in curved.bases do
+		mass({
+			rect = { -72, b[3] - 40, 72, b[3] + 40 },
+			y0 = 60,
+			y1 = 190,
+			style = "frame",
+			tone = "slate",
+			legs = true,
+		})
+		table.insert(prints, { { rect = { -72, -40, 72, 40 }, at = { 0, b[3], 90 } } })
+		local z = b[3] + (if i == 1 then 1 else -1) * 40.5
+		d.box(
+			"team band",
+			-60,
+			52,
+			z - 1,
+			60,
+			58,
+			z + 1,
+			if i == 1 then { 62, 118, 180 } else { 190, 104, 58 }
+		)
+	end
+	-- Round rows of plain blocks behind the edge, low in the west for the sun.
+	for row, rr in { 715, 880, 1080 } do
+		local n = 40 + row * 4
+		for i = 0, n - 1 do
+			local a = (i + (row % 2) * 0.5) * 360 / n
+			local top = (190 + (i * 97 + row * 31) % 230) * (0.8 + row * 0.25)
+			if math.abs(a - 180) < 14 then
+				top = math.min(top, 120 + row * 40)
+			end
+			local w = 40 + (i * 17 + row * 5) % 22
+			d.frame = Curves.frame(nil, a)
+			mass({
+				rect = { -w, rr - 45, w, rr + 45 },
+				y0 = -60,
+				y1 = top,
+				style = "far",
+				tone = if row == 1 then "slate" else "teal",
+			})
+		end
+	end
+	d.frame = roblox.CFrame.new(0, 0, 0)
+end
 model.Parent = city
 
 if not fs.isDir("build/mass") then
@@ -303,13 +552,18 @@ fs.writeFile(
 		marks = layout.marks,
 		bases = layout.bases,
 		half = layout.half,
-		portals = layout.portals or {},
+		portals = portals,
+		prints = prints,
+		round = curved ~= nil,
 		buildings = if #fought > 0 then fought else layout.known or {},
 		parts = { kept = left, sketch = d.count, rooms = d.rooms },
 	})
 )
 print(
-	`{name}: present map {total} parts, kept {left}, sketch adds {d.count}, {#fought} buildings to fight in, {d.rooms} shallow rooms`
+	`{name}: present map {total} parts, kept {left}, sketch adds {d.count}, {math.max(
+		houses,
+		if curved then 0 else #fought
+	)} buildings to fight in, {d.rooms} shallow rooms`
 )
 
 if table.find(process.args, "--place") then

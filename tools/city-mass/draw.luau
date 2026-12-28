@@ -5,7 +5,7 @@ local roblox = require("@lune/roblox")
 
 export type Rgb = { number }
 export type Rect = { number } -- x0, z0, x1, z1
-export type Options = { solid: boolean?, clear: number?, glow: boolean?, fill: number? } -- fill: lit by a lamp in its room, for the offline picture
+export type Options = { solid: boolean?, clear: number?, glow: boolean?, fill: number?, wedge: boolean? } -- fill: lit by a lamp in its room, for the offline picture
 export type Tone = { wall: Rgb, deep: Rgb, trim: Rgb }
 export type Mass = { rect: Rect, y0: number, y1: number, style: string, tone: string, legs: boolean? }
 export type Hall = {
@@ -17,6 +17,7 @@ export type Hall = {
 	doors: { number }?, -- middles (along each side) of the ways in on the lowest floor
 	tone: string?,
 	open: boolean?, -- no roof
+	lobby: boolean?, -- the atrium runs through to the front (the low z side): an entrance hall as high as the building
 	ramps: boolean?, -- two stairs inside the atrium, up to the first gallery
 }
 
@@ -37,11 +38,12 @@ Draw.TONES = {
 local LIT: Rgb, PORTAL: Rgb, FLOOR: Rgb = { 150, 116, 78 }, { 235, 92, 186 }, { 150, 146, 138 }
 
 function Draw.new(model: any)
-	local d = { count = 0, rooms = 0, fill = {} :: { [any]: number } }
+	-- `frame`: where the piece being drawn stands. Everything is drawn in its own straight space and turned as a whole.
+	local d = { count = 0, rooms = 0, fill = {} :: { [any]: number }, frame = CF.new(0, 0, 0) :: any }
 
 	local function part(name: string, size: any, at: any, rgb: Rgb, o: Options?)
-		local p = roblox.Instance.new("Part") :: any
-		p.Name, p.Size, p.CFrame, p.Anchored = name, size, at, true
+		local p = roblox.Instance.new(if o and o.wedge then "WedgePart" else "Part") :: any
+		p.Name, p.Size, p.CFrame, p.Anchored = name, size, d.frame * at, true
 		p.Color = C.fromRGB(rgb[1], rgb[2], rgb[3])
 		local opt = o or {} :: Options
 		p.CanCollide = opt.solid ~= false
@@ -133,7 +135,7 @@ function Draw.new(model: any)
 	end
 
 	-- Dim small panes on all four sides of the recessed wall: far away only. Near the plaza real shallow rooms.
-	local function windows(r: Rect, y0, y1, seed: number, share: number)
+	local function windows(r: Rect, y0, y1, seed: number, share: number, long: boolean?)
 		local rows = math.floor((y1 - y0 - 8) / 14)
 		for row = 0, rows - 1 do
 			for side = 0, 3 do
@@ -143,13 +145,17 @@ function Draw.new(model: any)
 					continue
 				end
 				local axis = side % 2 + 1
+				if long and axis == 2 then
+					continue
+				end
 				local long = r[axis + 2] - r[axis]
 				local wide = math.min(long * 0.3, 5 + q / share * 9)
 				local a = r[axis] + 5 + (long - wide - 10) * ((q * 7.3) % 1)
 				local y = y0 + 6 + row * 14
-				local mx, mz = (r[1] + r[3]) / 2, (r[2] + r[4]) / 2
+				local mid = (d.frame * CF.new((r[1] + r[3]) / 2, 0, (r[2] + r[4]) / 2)).Position
+				local mx, mz = mid.X, mid.Z
 				if math.sqrt(mx * mx + mz * mz) < 270 and y < 260 then
-					if q < share * 0.42 and long > 30 then
+					if q < share * 0.42 and long > 18 then
 						local first = side < 2
 						local f = if axis == 1
 							then (if first then r[2] else r[4])
@@ -171,6 +177,7 @@ function Draw.new(model: any)
 		end
 	end
 
+	d.windows = windows
 	local function shrink(r: Rect, by: number): Rect
 		return { r[1] + by, r[2] + by, r[3] - by, r[4] - by }
 	end
@@ -340,12 +347,17 @@ function Draw.new(model: any)
 			if i == 1 or not a then
 				box("floor", e[1], y - 2, e[2], e[3], y, e[4], rgb)
 			else
-				box("floor", e[1], y - 2, e[2], e[3], y, a[2], rgb)
+				if h.lobby then
+					box("floor", e[1], y - 2, e[2], a[1], y, a[2], rgb)
+					box("floor", a[3], y - 2, e[2], e[3], y, a[2], rgb)
+				else
+					box("floor", e[1], y - 2, e[2], e[3], y, a[2], rgb)
+				end
 				box("floor", e[1], y - 2, a[4], e[3], y, e[4], rgb)
 				box("floor", e[1], y - 2, a[2], a[1], y, a[4], rgb)
 				box("floor", a[3], y - 2, a[2], e[3], y, a[4], rgb)
 				-- A solid parapet round the hole, with two gaps to jump through.
-				for _, z in { a[2] - 1, a[4] } do
+				for _, z in if h.lobby then { a[4] } else { a[2] - 1, a[4] } do
 					box("parapet", a[1], y, z, (a[1] + a[3]) / 2 - 10, y + 3.4, z + 1, t.trim)
 					box("parapet", (a[1] + a[3]) / 2 + 10, y, z, a[3], y + 3.4, z + 1, t.trim)
 				end
@@ -418,10 +430,34 @@ function Draw.new(model: any)
 				end
 				for f = 2, #levels do
 					local y = levels[f]
-					put("beam", a0, a1, y - 5, y, f0, f1, t.trim)
 					local y0 = levels[f - 1]
 					for i = 0, n - 1 do
 						local u0, u1 = a0 + i * wide + 2.5, a0 + (i + 1) * wide - 2.5
+						local tall = h.lobby
+							and a
+							and axis == 1
+							and side == 1
+							and u0 > a[1] - 9
+							and u1 < a[3] + 9
+						if tall and f < #levels then
+							continue
+						end
+						put("beam", u0 - 2.5, u1 + 2.5, y - 5, y, f0, f1, t.trim)
+						if tall then
+							local g = { clear = 0.8 }
+							put(
+								"breakable glass",
+								u0,
+								u1,
+								low + 14,
+								y - 5,
+								f0 + 1.3,
+								f1 - 1.3,
+								{ 150, 180, 190 },
+								g
+							)
+							continue
+						end
 						local kind = (i + f + side) % 3
 						if f == 2 then
 							kind = if i == 0 or i == n - 1 then 0 else 1
