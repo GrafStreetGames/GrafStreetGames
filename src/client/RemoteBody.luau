@@ -339,13 +339,106 @@ local function animate(
 	end
 end
 
+local function reach(body: Body, side: string, target: Vector3, grip: CFrame)
+	local shoulder = body.links[side .. "Shoulder"]
+	local elbow = body.links[side .. "Elbow"]
+	local wrist = body.links[side .. "Wrist"]
+	local start = (shoulder.parent.CFrame * shoulder.from).Position
+	local a = (elbow.from.Position - shoulder.into:Inverse().Position).Magnitude
+	local b = (wrist.from.Position - elbow.into:Inverse().Position).Magnitude
+	local goal = target + grip.UpVector * 0.12
+	local delta = goal - start
+	if delta.Magnitude < 0.001 or math.min(a, b) < 0.01 then
+		return
+	end
+	local dir = delta.Unit
+	local d = math.clamp(delta.Magnitude, math.abs(a - b) + 0.001, a + b - 0.001)
+	local along = (a * a - b * b + d * d) / (2 * d)
+	local pole = grip.RightVector * (if side == "Right" then 0.65 else -0.65) - grip.UpVector
+	local bend = pole - dir * pole:Dot(dir)
+	if bend.Magnitude < 0.001 then
+		return
+	end
+	local joint = start + dir * along + bend.Unit * math.sqrt(math.max(0, a * a - along * along))
+	local finish = start + dir * d
+	segment(shoulder, elbow, start, joint, grip.RightVector)
+	segment(elbow, wrist, joint, finish, grip.RightVector)
+	wrist.child.CFrame = CFrame.new(finish) * grip.Rotation * CFrame.Angles(math.pi / 2, 0, 0) * wrist.into
+end
+
+local Storage = game:GetService("ReplicatedStorage")
+local Combat = require(Storage.Shared.Config.Combat)
+local holdPose = require(script.Parent.Combat.HoldPose)
+local weaponAttribute = require(script.Parent.Combat.WeaponAttributes)
+
+local function portalWeapon(view: Model, body: Body, preview: boolean)
+	local root = body.root
+	local weapon = Combat.Weapons[weaponAttribute(root, "CombatWeapon") or 0]
+	local old = view:FindFirstChild("PortalWeapon")
+	if old and (not weapon or old:GetAttribute("Weapon") ~= weapon.name) then
+		old:Destroy()
+		old = nil
+	end
+	if not weapon then
+		return
+	end
+	local gun: Model
+	if old and old:IsA("Model") then
+		gun = old
+	else
+		local template = Storage.Assets.weapons:FindFirstChild(weapon.name .. "_Field")
+		if not template or not template:IsA("Model") then
+			return
+		end
+		local clone = template:Clone()
+		clone.Name = "PortalWeapon"
+		clone:SetAttribute("Weapon", weapon.name)
+		clone.Parent = view
+		gun = clone
+	end
+	local camera = workspace.CurrentCamera
+	local held = preview and camera and camera:FindFirstChild("HeldWeapon")
+	if held and held:IsA("Model") then
+		gun:PivotTo(held:GetPivot())
+		return
+	end
+	local aim = weaponAttribute(root, "CombatAim")
+	local facing = if typeof(aim) == "Vector3" and aim.Magnitude > 0.5 then aim else root.CFrame.LookVector
+	local frame = CFrame.lookAlong(body.links.Waist.child.Position, facing)
+	local hold, free = holdPose(root, weapon)
+	gun:PivotTo(frame * CFrame.new(Combat.Effects.hold.grip) * hold)
+	local grip = gun.PrimaryPart
+	if not grip then
+		return
+	end
+	reach(body, "Right", grip.Position, frame)
+	local support = grip:FindFirstChild("Support")
+	local normal = root:GetAttribute("MoveRunNormal")
+	local mode = root:GetAttribute("MoveState")
+	if free and mode == "Slide" then
+		reach(body, "Left", frame:PointToWorldSpace(Vector3.new(-1.25, -1.68, 0.52)), frame)
+	elseif
+		free
+		and mode == "WallRun"
+		and typeof(normal) == "Vector3"
+		and normal:Dot(frame.RightVector) > 0.5
+	then
+		reach(body, "Left", frame.Position - normal * 2.2 + frame.LookVector * 0.85, frame)
+	elseif support and support:IsA("Attachment") then
+		reach(body, "Left", support.WorldPosition, frame)
+	end
+end
+
 -- A first-person player has no world display rig. Keep one off-scene
 -- for visible portal views, without changing the real character's visibility.
 function RemoteBody.portalSource(player: Player, character: Model)
 	local localRig: Body? = nil
-	local function sample(): { [BasePart]: BasePart }?
+	local function sample(view: Model): { [BasePart]: BasePart }?
 		local displayed = bodies[player]
 		if displayed and displayed.root.Parent == character then
+			if player == Players.LocalPlayer then
+				portalWeapon(view, displayed, true)
+			end
 			return displayed.parts
 		end
 		if player ~= Players.LocalPlayer then
@@ -365,6 +458,7 @@ function RemoteBody.portalSource(player: Player, character: Model)
 		end
 		localRig = rig
 		animate(rig, character, root, pose, rotation)
+		portalWeapon(view, rig, false)
 		return rig.parts
 	end
 	return sample, function()
@@ -421,32 +515,8 @@ end
 
 function RemoteBody.reach(player: Player, side: string, target: Vector3, grip: CFrame)
 	local body = bodies[player]
-	if not body then
-		return
+	if body then
+		reach(body, side, target, grip)
 	end
-	local shoulder = body.links[side .. "Shoulder"]
-	local elbow = body.links[side .. "Elbow"]
-	local wrist = body.links[side .. "Wrist"]
-	local start = (shoulder.parent.CFrame * shoulder.from).Position
-	local a = (elbow.from.Position - shoulder.into:Inverse().Position).Magnitude
-	local b = (wrist.from.Position - elbow.into:Inverse().Position).Magnitude
-	local goal = target + grip.UpVector * 0.12
-	local delta = goal - start
-	if delta.Magnitude < 0.001 or math.min(a, b) < 0.01 then
-		return
-	end
-	local dir = delta.Unit
-	local d = math.clamp(delta.Magnitude, math.abs(a - b) + 0.001, a + b - 0.001)
-	local along = (a * a - b * b + d * d) / (2 * d)
-	local pole = grip.RightVector * (if side == "Right" then 0.65 else -0.65) - grip.UpVector
-	local bend = pole - dir * pole:Dot(dir)
-	if bend.Magnitude < 0.001 then
-		return
-	end
-	local joint = start + dir * along + bend.Unit * math.sqrt(math.max(0, a * a - along * along))
-	local finish = start + dir * d
-	segment(shoulder, elbow, start, joint, grip.RightVector)
-	segment(elbow, wrist, joint, finish, grip.RightVector)
-	wrist.child.CFrame = CFrame.new(finish) * grip.Rotation * CFrame.Angles(math.pi / 2, 0, 0) * wrist.into
 end
 return RemoteBody

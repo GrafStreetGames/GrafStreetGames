@@ -87,7 +87,10 @@ function Deaths.record(victim: Player, character: Model, live: boolean, left: bo
 	local wounds = seen[victim]
 	local killer: number?, weapon: string?, head, distance: number? = nil, nil, false, nil
 	local kind = "fall"
-	if wounds.killedBy then
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if humanoid and humanoid:GetAttribute("PracticeDefeat") then
+		kind = "bot"
+	elseif wounds.killedBy then
 		killer, kind = wounds.killedBy, "shot"
 		weapon, head, distance = wounds.weapon, wounds.head, wounds.distance
 	else
@@ -124,7 +127,9 @@ function Deaths.record(victim: Player, character: Model, live: boolean, left: bo
 		victimName = victim.DisplayName,
 		victimSide = victimSide,
 		killer = killer,
-		killerName = killerName,
+		killerName = if kind == "bot" and humanoid
+			then humanoid:GetAttribute("PracticeDefeat")
+			else killerName,
 		killerSide = killerSide,
 		weapon = weapon,
 		head = head,

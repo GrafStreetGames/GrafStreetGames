@@ -74,7 +74,7 @@ type Data = {
 			models: { Model },
 			pairs: { Pair },
 			connections: { RBXScriptConnection },
-			sample: (() -> { [BasePart]: BasePart }?)?,
+			sample: ((Model) -> { [BasePart]: BasePart }?)?,
 			dispose: (() -> ())?,
 		},
 	},
@@ -107,6 +107,9 @@ local KEPT_IN_ACTOR = {
 	"CharacterAppearance",
 	"Attachment",
 	"BaseWrap",
+	"SurfaceGui",
+	"GuiObject",
+	"UICorner",
 }
 
 -- A change to any of these on a character means copying it again.
@@ -164,12 +167,50 @@ end
 -- Keeps the copies looking like their source.
 local function mirror(pair: Pair): RBXScriptConnection
 	return pair.source.Changed:Connect(function(property)
-		if MIRRORED[property] then
+		if property ~= "CFrame" and MIRRORED[property] then
 			for _, copy in pair.copies do
 				(copy :: any)[property] = (pair.source :: any)[property]
 			end
 		end
 	end)
+end
+
+-- Layered garments retain their bind pose in a ViewportFrame. Use the
+-- animated body mesh as a fitted silhouette for those garments.
+local function fitClothes(model: Model)
+	local top, bottom, shoes = false, false, false
+	for _, item in model:GetChildren() do
+		if not item:IsA("Accessory") then
+			continue
+		end
+		local handle = item:FindFirstChild("Handle")
+		if not handle or not handle:IsA("BasePart") or not handle:FindFirstChildOfClass("WrapLayer") then
+			continue
+		end
+		local kind = item.AccessoryType.Name
+		if kind == "Jacket" or kind == "Sweater" or kind == "Shirt" or kind == "TShirt" then
+			top = true
+		elseif kind == "Pants" or kind == "Shorts" or kind == "DressSkirt" then
+			bottom = true
+		elseif kind == "LeftShoe" or kind == "RightShoe" then
+			shoes = true
+		else
+			continue
+		end
+		handle.LocalTransparencyModifier = 1
+	end
+	for _, part in model:GetChildren() do
+		if not part:IsA("BasePart") then
+			continue
+		end
+		if top and (part.Name:match("Torso$") or part.Name:match("Arm$")) then
+			part.Color = Color3.fromRGB(40, 48, 55)
+		elseif bottom and part.Name:match("Leg$") then
+			part.Color = Color3.fromRGB(30, 33, 39)
+		elseif shoes and part.Name:match("Foot$") then
+			part.Color = Color3.fromRGB(108, 115, 120)
+		end
+	end
 end
 
 local function cloneActor(actor: Model): Model?
@@ -752,6 +793,7 @@ function SceneCopy._copyActor(self: SceneCopy, actor: Model)
 			humanoid.EvaluateStateMachine = false
 			humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 		end
+		fitClothes(model)
 		model.Parent = target
 		models[index] = model
 	end
@@ -779,7 +821,7 @@ function SceneCopy._copyActor(self: SceneCopy, actor: Model)
 		models = models,
 		pairs = pairs,
 		connections = connections,
-		sample = nil :: (() -> { [BasePart]: BasePart }?)?,
+		sample = nil :: ((Model) -> { [BasePart]: BasePart }?)?,
 		dispose = nil :: (() -> ())?,
 	}
 	if player then
@@ -809,7 +851,7 @@ function SceneCopy.follow(self: SceneCopy, index: number)
 				or Projection.canSee(camera, copy.Position, ACTOR_RADIUS)
 			)
 		then
-			local animated = if actor.sample then actor.sample() else nil
+			local animated = if actor.sample then actor.sample(actor.models[index]) else nil
 			for _, pair in actor.pairs do
 				local part = pair.copies[index]
 				local source = (animated and animated[pair.source]) or pair.source
