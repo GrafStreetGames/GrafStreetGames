@@ -4,6 +4,11 @@
 -- Piece 3 carries the portal pad and stays whole, as does the hall's front (pieces 2 to 4 on the plaza).
 local Plan = {}
 
+-- Whether the ring's walls that face the plaza break, on any floor. The owner has not decided: with them gone, the
+-- upper floors see over 360 across the plaza (lune run sweep-check says how many spots). Off, those walls are baked
+-- as static parts that look the same, and only their glass breaks. Re-bake after changing it (lune run sweep).
+Plan.plazaBreaks = false
+
 local FACES: { [string]: { [number]: { string } } } = {
 	R1 = { [1] = { "in", "out" }, [2] = { "out" }, [5] = { "in", "out" } },
 }

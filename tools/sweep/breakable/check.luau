@@ -281,8 +281,11 @@ function BreakCheck.run(models: { any }, layout: any): ({ string }, { string })
 	end
 	local before, spots, long = upstairs(models, layout)
 	local open, _, longOpen = upstairs(gone, layout)
-	-- The design's target (at most a tenth more spots than whole) is not met: a broken front looks across the
-	-- whole plaza. Reported here; the stage stays off until the owner has decided.
+	-- The design's target (at most a tenth more spots than whole) is not met once the plaza walls break: a broken
+	-- front looks across the whole plaza. With them closed, breaking opens no such spot at all.
+	if not Plan.plazaBreaks and open > before then
+		fail(`plaza walls are closed, yet {open - before} more upstairs spots see over 360 once broken`)
+	end
 	if open - before > spots * 0.1 then
 		table.insert(notes, `TARGET MISSED upstairs: {open - before} more spots see over 360 once broken`)
 	end

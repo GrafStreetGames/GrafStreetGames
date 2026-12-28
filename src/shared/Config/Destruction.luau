@@ -49,8 +49,9 @@ local Destruction = {
 	planShare = 0.6, -- share of the chunk time per frame for cutting up sections; the rest lets chunks go
 
 	collapseEnabled = true, -- false: holes only, nothing falls
-	-- A structure with a `Stage` above this is left whole: only its window glass breaks
-	cityStage = 0,
+	-- A structure with a `Stage` above this is left whole: only its window glass breaks. 1: the curved city's walls,
+	-- end-room floors and bridge railings break (docs/MAP_SWEEP.md says which)
+	cityStage = 1,
 
 	-- Support: a piece fails below this share of its intact Volume
 	volumeLimit = {

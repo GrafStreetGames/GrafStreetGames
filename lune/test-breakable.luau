@@ -406,7 +406,7 @@ do
 	check(#Debris.evict(list, rules) == 0, "nothing to take from nothing")
 end
 
-check(Config.cityStage == 0, "the city's buildings stay off until the map is ready")
+check(Config.cityStage == 1, "the city's breakable walls are switched on")
 
 print(`{checks - failures}/{checks} checks passed`)
 if failures > 0 then
