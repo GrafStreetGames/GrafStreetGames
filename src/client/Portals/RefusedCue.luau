@@ -60,16 +60,17 @@ local seenRoot: BasePart? = nil
 local seenAt = 0
 local shownCount = 0 -- so only the latest refusal's timer hides the cue
 
-local seenOwn: { [BasePart]: CFrame } = {}
+local seenOwn: { [BasePart]: number } = {}
 
 -- Whether one of your own portals has just been placed or moved.
 local function hasPlaced(): boolean
-	local own: { [BasePart]: CFrame } = {}
+	local own: { [BasePart]: number } = {}
 	local placed = false
 	for _, portal in PortalRegistry.getPlaced() do
 		if portal.part:GetAttribute("OwnerId") == Players.LocalPlayer.UserId then
-			own[portal.part] = portal.cframe
-			placed = placed or seenOwn[portal.part] ~= portal.cframe
+			local count = (portal.part:GetAttribute("PlacedCount") :: number?) or 0
+			own[portal.part] = count
+			placed = placed or seenOwn[portal.part] ~= count
 		end
 	end
 	seenOwn = own

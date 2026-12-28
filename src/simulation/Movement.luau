@@ -6,6 +6,8 @@ local RunService = game:GetService("RunService")
 
 local MovementRules = require(script.Parent.MovementRules)
 local MovementSetup = require(script.Parent.MovementSetup)
+local PortalRegistry = require(ReplicatedStorage.Shared.PortalRegistry)
+local PortalState = require(ReplicatedStorage.Shared.PortalState)
 local Traversal = require(script.Parent.Traversal)
 local config = require(ReplicatedStorage.Shared.Config.MovementConfig)
 
@@ -160,17 +162,19 @@ local function writeSnapshot(root: BasePart, humanoid: Humanoid, snapshot: Snaps
 	writeAttrIfChanged(root, "MoveMantleReadyAt", snapshot.MantleReadyAt)
 end
 
-local function readInput(player: Player): (Vector3, number, boolean, boolean)
+local function readInput(player: Player): (Vector3, number, boolean, boolean, number)
 	local context = player:FindFirstChild(INPUT_CONTEXT_NAME)
 	if not context or not context:IsA("InputContext") then
-		return Vector3.zero, 0, false, false
+		return Vector3.zero, 0, false, false, 0
 	end
 
 	local wish = Vector3.zero
+	local wishYaw = 0 -- how far portals had turned the camera that the wish was read from
 	local wishAction = context:FindFirstChild("Wish")
 	if wishAction and wishAction:IsA("InputAction") then
 		local rawWish = wishAction:GetState()
 		if typeof(rawWish) == "Vector3" and isFiniteVector3(rawWish) then
+			wishYaw = rawWish.Y
 			local planar = Vector3.new(rawWish.X, 0, rawWish.Z)
 			local mag = planar.Magnitude
 			if mag > 1 then
@@ -190,12 +194,12 @@ local function readInput(player: Player): (Vector3, number, boolean, boolean)
 		or not slideAction
 		or not slideAction:IsA("InputAction")
 	then
-		return Vector3.zero, 0, false, false
+		return Vector3.zero, 0, false, false, 0
 	end
 	local jump = jumpAction:GetState()
 	local slide = slideAction:GetState()
 	if typeof(jump) ~= "boolean" or typeof(slide) ~= "boolean" then
-		return Vector3.zero, 0, false, false
+		return Vector3.zero, 0, false, false, 0
 	end
 	local buttons = (if jump then JUMP_BUTTON_BIT else 0) + (if slide then SLIDE_BUTTON_BIT else 0)
 
@@ -208,7 +212,7 @@ local function readInput(player: Player): (Vector3, number, boolean, boolean)
 		end
 	end
 
-	return wish, buttons, sprint, true
+	return wish, buttons, sprint, true, wishYaw
 end
 
 -- The aim the combat context already sends. Movement only needs its heading.
@@ -358,11 +362,17 @@ local function stepPlayer(player: Player, now: number, dt: number)
 		return
 	end
 
-	local wish, buttons, sprint, hasInput = readInput(player)
+	local wish, buttons, sprint, hasInput, wishYaw = readInput(player)
 	if not hasInput then
 		writeAttrIfChanged(root, "MoveInputLatched", false)
 		clearDrive(character, root)
 		return
+	end
+
+	-- The camera these keys were read from can be on the other side of a portal than the body.
+	local missing = ((PortalState(root):GetAttribute("PortalYaw") :: number?) or 0) - wishYaw
+	if math.abs(missing) > 1e-3 then
+		wish = CFrame.Angles(0, missing, 0) * wish
 	end
 
 	local previous = readSnapshot(root, humanoid, now)
@@ -393,7 +403,10 @@ local function stepPlayer(player: Player, now: number, dt: number)
 			previous.LastWallNormal,
 			runNormal,
 			jumpPressed,
-			if running then previous.RunDir else nil
+			if running then previous.RunDir else nil,
+			function(hit: RaycastResult): boolean
+				return PortalRegistry.isWayThrough(hit, root.Position, velocity)
+			end
 		)
 	end
 
