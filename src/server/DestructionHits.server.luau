@@ -138,11 +138,12 @@ local function seen(from: Vector3, at: Vector3, piece: Instance): boolean
 end
 
 -- The nearest part of each class within reach of a blast. Cover stops it: for the classes named in `covered`
--- only what can be seen counts.
+-- only what can be seen counts. `only` leaves out every piece of another role.
 local function inReach(
 	position: Vector3,
 	reach: { [string]: number },
-	covered: { [string]: boolean }
+	covered: { [string]: boolean },
+	only: string?
 ): { [string]: Found }
 	local found: { [string]: Found } = {}
 	local widest = math.max(reach.weak, reach.normal, reach.reinforced)
@@ -162,7 +163,7 @@ local function inReach(
 		end
 		local class = classOf(piece, DestructionBody.matOf(part))
 		local role = (piece:GetAttribute("Role") :: string?) or "wall"
-		if class == "reinforced" and not Strength.targetable(role) then
+		if (class == "reinforced" and not Strength.targetable(role)) or (only and role ~= only) then
 			continue
 		end
 		local at = nearest(part, position)
@@ -225,21 +226,27 @@ local function blast(attacker: Player, position: Vector3)
 	end
 end
 
--- An RPG: one breach, in a wall the blast can see, a normal one before a weak one. A normal breach also takes
--- the weak parts inside it.
+-- An RPG: one breach, in a wall the blast can see, a normal one before a weak one; a floor or anything else
+-- only where there is no wall. A normal breach also takes the weak parts inside it, so a rocket through a window
+-- opens the wall round it.
 local function rocket(attacker: Player, position: Vector3)
 	local rules = Rules.rocket
 	local reach = { weak = rules.weakReach, normal = rules.normalReach, reinforced = rules.reinforcedReach }
-	local found = inReach(position, reach, { weak = true, normal = true, reinforced = true })
-	local weak, normal, strong = found.weak, found.normal, found.reinforced
+	local covered = { weak = true, normal = true, reinforced = true }
+	local found = inReach(position, reach, covered)
+	local walls = inReach(position, reach, covered, "wall")
+	local weak, normal, strong = walls.weak, walls.normal, found.reinforced
+	if not (weak or normal) then
+		weak, normal = found.weak, found.normal
+	end
 	if normal then
 		local mat = DestructionBody.matOf(normal.part)
 		local needed = Rules.bites.normal.points
-		local door = DestructionService.DoorAt(normal.part, position)
+		local door = DestructionService.DoorAt(normal.part, normal.at)
 		-- A whole bite's worth at once: it opens the spot, worn or not.
 		wearAt("normal", normal.at, needed, needed, rules.normalRadius, attacker, mat, door)
 	elseif weak then
-		hole(attacker, weak, rules.weakRadius, "weak", DestructionService.DoorAt(weak.part, position))
+		hole(attacker, weak, rules.weakRadius, "weak", DestructionService.DoorAt(weak.part, weak.at))
 	end
 	if strong then
 		DestructionService.HitSupport(strong.part, rules.reinforcedPoints, attacker, strong.at)
