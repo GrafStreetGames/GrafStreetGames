@@ -1,12 +1,15 @@
 --!strict
 -- Server side of a tower coming down: the uprights that hold it, the start, who it kills, the heap's solid boxes
 -- and the rebuild. Nothing calls Start in the match (only the tower test place), so it is off there.
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config.TowerCollapse)
+local LiftConfig = require(ReplicatedStorage.Shared.Config.Lifts)
 local TowerFall = require(ReplicatedStorage.Shared.Destruction.TowerFall)
+local TowerKill = require(ReplicatedStorage.Shared.Destruction.TowerKill)
 local TowerModel = require(ReplicatedStorage.Shared.Destruction.TowerModel)
 local TowerPlayback = require(ReplicatedStorage.Shared.Destruction.TowerPlayback)
 
@@ -26,6 +29,11 @@ local ramped = false
 local heap: Folder? = nil
 local clock, crushed = 0, false
 local killed = 0
+local dead: { [Model]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+local reaches: { [string]: number } = {}
+local frame = CFrame.identity
+local swept = 0 -- the clock of the last kill check
+local falling: { TowerKill.Falling } = {}
 
 local function set(instance: any, property: string, value: any)
 	local old = instance[property]
@@ -47,9 +55,11 @@ function TowerCollapse.Drop()
 	if not model or model:GetAttribute("FallAt") then
 		return
 	end
-	clock, crushed, killed, ramped = 0, false, 0, false
+	clock, crushed, killed, ramped, swept = 0, false, 0, false, 0
 	model:SetAttribute("FallAt", time())
 	model:SetAttribute("TowerState", "Falling")
+	TowerCollapse.killUpstairs()
+	TowerCollapse.takeLifts()
 	for _, band in bands do
 		for _, shard in band.shards do
 			for _, part in shard.model:GetDescendants() do
@@ -115,47 +125,98 @@ local function killer(): Player?
 	return best
 end
 
-local function inside(cframe: CFrame, half: Vector3, point: Vector3): boolean
-	local at = cframe:PointToObjectSpace(point)
-	return math.abs(at.X) < half.X and math.abs(at.Y) < half.Y and math.abs(at.Z) < half.Z
+-- A position in the building's own frame, and whether it is within the footprint.
+local function within(point: Vector3): (boolean, Vector3)
+	local at = frame:PointToObjectSpace(point)
+	local f = Config.footprint
+	return at.X > f.x0 and at.X < f.x1 and at.Z > f.z0 and at.Z < f.z1, at
 end
 
--- Anyone inside a moving band or a flying shard dies. The downer's teammates do not.
-local function kill()
+-- One life dies once, through the match's own path (src/server/Match/Deaths reads the health and who did it).
+-- The downer's teammates are spared.
+local function strike(test: (point: Vector3) -> boolean)
 	local by = killer()
 	for _, player in Players:GetPlayers() do
 		local character = player.Character
-		local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		local root = character and character:FindFirstChild("HumanoidRootPart")
 		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-		if not root or not humanoid or humanoid.Health <= 0 then
+		if not character or not root or not root:IsA("BasePart") or not humanoid then
+			continue
+		end
+		if dead[character] or humanoid.Health <= 0 then
 			continue
 		end
 		if by and player ~= by and player.Team and player.Team == by.Team then
 			continue
 		end
-		local point, struck = root.Position, false
+		if not test(root.Position) then
+			continue
+		end
+		dead[character] = true
+		if by and by ~= player then
+			humanoid:SetAttribute("CombatEliminatedBy", by.UserId)
+		end
+		root:SetAttribute("CombatHealth", 0)
+		humanoid.Health = 0
+		killed += 1
+		(tower :: Model):SetAttribute("Killed", killed)
+	end
+end
+
+-- Whoever is up in the building when it goes (lift, shaft, gallery, roof, rooms) goes with it.
+function TowerCollapse.killUpstairs()
+	strike(function(point)
+		local over, at = within(point)
+		return over and at.Y > Config.stumpTop + 3
+	end)
+end
+
+local function kill()
+	local from = swept
+	swept = clock
+	strike(function(point)
 		for _, band in bands do
-			local strike = TowerFall.strikeTime(Config, band.fall)
-			if clock < strike then
-				local half = Vector3.new(band.fall.halfX, band.fall.halfY, 42)
-				struck = struck
-					or (clock > 1 and inside(TowerModel.bandCFrame(Config, band, clock), half, point))
-			else
-				for _, shard in band.shards do
-					local track = tracks[shard.name]
-					if not track or shard.size.Y == 0 then
-						continue
-					end
-					local now = TowerPlayback.at(track, step, clock)
-					local moved = (now.Position - TowerPlayback.at(track, step, clock - step).Position).Magnitude
-					struck = struck
-						or (moved / step > 12 and inside(now, shard.size / 2 + Vector3.one, point))
+			local struck = TowerFall.strikeTime(Config, band.fall)
+			if clock > 1 and from < struck then
+				-- the band as one body, up to its strike
+				local half = Vector3.new(band.fall.halfX * 2, band.fall.halfY * 2, 84)
+				local whole = { { at = CFrame.identity, size = half } }
+				local a = TowerModel.bandCFrame(Config, band, from)
+				local b = TowerModel.bandCFrame(Config, band, math.min(clock, struck))
+				if TowerKill.swept(whole, a, b, half.Magnitude / 2, point, Config.body) then
+					return true
 				end
 			end
 		end
-		if struck then
-			humanoid.Health = 0
-			killed += 1
+		return TowerKill.hit(falling, TowerPlayback.at, step, from, clock, point, Vector3.yAxis, Config)
+	end)
+end
+
+-- The tower's lift goes into the dust: it takes no more calls (src/server/Lifts), and nothing of it is left to see,
+-- stand on or shoot until the rebuild.
+function TowerCollapse.takeLifts()
+	for _, model in CollectionService:GetTagged(LiftConfig.tag) do
+		local floor: BasePart? = nil
+		for _, item in model:GetDescendants() do
+			if item:IsA("BasePart") and item:GetAttribute("LiftState") then
+				floor = item
+			end
+		end
+		if not floor or not within(floor.Position) then
+			continue
+		end
+		model:SetAttribute("Down", true)
+		table.insert(undo, function()
+			model:SetAttribute("Down", nil)
+		end)
+		for _, item in model:GetDescendants() do
+			if item:IsA("BasePart") then
+				set(item, "Transparency", 1)
+				set(item, "CastShadow", false)
+				open(item)
+			elseif item:IsA("Light") or item:IsA("ProximityPrompt") then
+				set(item, "Enabled", false)
+			end
 		end
 	end
 end
@@ -193,9 +254,11 @@ end
 function TowerCollapse.Start(model: Model)
 	tower = model
 	bands = TowerModel.read(model)
+	frame = (model:GetAttribute("Frame") :: CFrame?) or CFrame.identity
 	for _, band in bands do
 		for _, shard in band.shards do
 			solids[shard.name] = TowerModel.solids(Config, band, shard)
+			reaches[shard.name] = TowerKill.reach(solids[shard.name])
 		end
 	end
 	local module = ReplicatedStorage.Shared.Destruction:FindFirstChild("TowerRecording")
@@ -209,6 +272,12 @@ function TowerCollapse.Start(model: Model)
 					tracks[shard.name] = TowerPlayback.decode(text, TowerFall.strikeTime(Config, band.fall))
 				end
 			end
+		end
+	end
+	table.clear(falling)
+	for name, track in tracks do
+		if solids[name] and #solids[name] > 0 then
+			table.insert(falling, { boxes = solids[name], reach = reaches[name], track = track })
 		end
 	end
 	for _, part in workspace:GetDescendants() do
@@ -234,6 +303,10 @@ function TowerCollapse.Start(model: Model)
 			crushed = true
 			local crush = model:FindFirstChild("Crush")
 			local stump = model:FindFirstChild("Stump")
+			strike(function(point)
+				local over, at = within(point)
+				return over and at.Y > Config.ground + 1 and at.Y < Config.bandFoot
+			end)
 			for _, part in if crush then crush:GetDescendants() else {} do
 				open(part)
 			end
