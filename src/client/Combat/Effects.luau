@@ -342,6 +342,9 @@ local function fire(state: Shooter, start: Vector3, direction: Vector3, aimed: b
 	end
 	if not aimed then
 		jet(-Vector3.zAxis, style.flashWidth)
+		for _, way in { Vector3.xAxis, -Vector3.xAxis, Vector3.yAxis, -Vector3.yAxis } do
+			jet(way * style.starReach, style.starWidth)
+		end
 	end
 	local side = if state.shot % 2 == 0 then 1 else -1
 	local vent = style.ventReach
@@ -350,7 +353,7 @@ local function fire(state: Shooter, start: Vector3, direction: Vector3, aimed: b
 	local light = Instance.new("PointLight")
 	light.Color = style.flashColor
 	light.Range = style.flashRange
-	light.Brightness = scale
+	light.Brightness = scale * style.flashLight
 	light.Parent = flash
 	state.voice.TimePosition = 0
 	state.voice:Play()
