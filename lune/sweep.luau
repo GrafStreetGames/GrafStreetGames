@@ -9,6 +9,7 @@ local Budget = require("../tools/sweep/budget")
 local Geometry = require("../tools/city/geometry")
 local Kit = require("../tools/city/kit")
 local Layout = require("../tools/sweep/layout")
+local PadField = require("../tools/sweep/parts/PadField")
 
 local TEAMS = {
 	{ name = "Plaza", own = "a", build = require("../tools/sweep/plaza") },
@@ -31,6 +32,8 @@ for _, team in TEAMS do
 		model.Name = team.name
 		local kit = Kit.new(`{team.name}_greybox`, model)
 		team.build(kit, Layout.lots(team.own), Layout)
+		-- After the whole team: the pads' plain fields are cut out of whatever fronts stand there.
+		PadField.clear(kit, model, Layout.pads())
 		table.insert(built, { name = team.name, model = model, path = path })
 	end
 	if model then

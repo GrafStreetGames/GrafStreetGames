@@ -74,6 +74,10 @@ one high on R2, one under). P9 to P14 are high on building sides, each on a flat
 The front and tower kits (`parts/towers`, `street`) are not in the bake yet. Whoever wires them in keeps these
 rectangles, and the air in front of them, free.
 
+P9 to P14 have `field = true`: after each team is built, `parts/PadField.luau` cuts whatever the front put within 3
+studs of the pad (windows, piers, bands) and sets a plain plate with a thin frame there, flush with the front. It works
+on any front built by the three teams, so a new front needs nothing done. Mark a new high pad the same way.
+
 ## Lifts
 
 `tools/sweep/parts/Lift.luau` places a working lift in a building turned by any angle. The six ring halls' cores, the four avenue halls (V1, S3)
