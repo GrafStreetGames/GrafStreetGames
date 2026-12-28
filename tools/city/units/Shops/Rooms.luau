@@ -377,13 +377,36 @@ function Rooms.build(k: Kit.Kit, room: Room, look: Look, seed: number)
 	box("head", a0 - 0.17, a1 + 0.17, y + look.door, top + 0.05 + j, -0.55, 0.16 + j, look.trim, DECOR)
 
 	-- The walls: `u` runs along a wall, `t` out from it into the room.
-	local function place(name, wall: Inside.Wall, u0, u1, y0, y1, t0, t1, rgb, o: any): any
+	-- A prop that would stand in the way through a passage is left out.
+	local function stands(made: any): any
+		local p, size = made.CFrame.Position, made.Size
+		for _, lane in room.passages do
+			local alongLane = math.abs(lane[4] - lane[2] - DOOR) < 0.1 -- a passage is DOOR wide, and may be short
+			local x, z = if alongLane then 2 else 0.2, if alongLane then 0.2 else 2
+			if
+				p.Y - size.Y / 2 < y + 8
+				and p.X + size.X / 2 > lane[1] - x
+				and p.X - size.X / 2 < lane[3] + x
+				and p.Z + size.Z / 2 > lane[2] - z
+				and p.Z - size.Z / 2 < lane[4] + z
+			then
+				made.Parent = nil
+				break
+			end
+		end
+		return made
+	end
+	local function put(name, wall: Inside.Wall, u0, u1, y0, y1, t0, t1, rgb, o: any): any
 		if wall == "back" then
 			return box(name, u0, u1, y0, y1, -deep + t0, -deep + t1, rgb, o)
 		elseif wall == "low" then
 			return box(name, a0 + t0, a0 + t1, y0, y1, u0, u1, rgb, o)
 		end
 		return box(name, a1 - t1, a1 - t0, y0, y1, u0, u1, rgb, o)
+	end
+	local function place(name, wall: Inside.Wall, u0, u1, y0, y1, t0, t1, rgb, o: any): any
+		local made = put(name, wall, u0, u1, y0, y1, t0, t1, rgb, o)
+		return if name == "shop wall" then made else stands(made)
 	end
 	local along = if alongX then { "Right", "Left" } else { "Back", "Front" } -- towards more and less of `a`
 	local out = if n[1] > 0 then "Right" elseif n[1] < 0 then "Left" elseif n[2] > 0 then "Back" else "Front"
