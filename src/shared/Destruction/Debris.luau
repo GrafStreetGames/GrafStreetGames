@@ -10,6 +10,7 @@ export type Rules = {
 	minVolume: number,
 	bigFrom: number,
 	twoBigFrom: number,
+	bigCount: number, -- big pieces when `twoBigFrom` is out
 	maxMedium: number,
 	minSmall: number,
 	maxSmall: number,
@@ -58,7 +59,11 @@ function Debris.pieces(taken: number, rules: Rules, random: Random): { Piece }
 			table.insert(out, { size = size, big = big })
 		end
 	end
-	add(if taken >= rules.twoBigFrom then 2 elseif taken >= rules.bigFrom then 1 else 0, rules.bigSizes, true)
+	add(
+		if taken >= rules.twoBigFrom then rules.bigCount elseif taken >= rules.bigFrom then 1 else 0,
+		rules.bigSizes,
+		true
+	)
 	add(1 + math.floor(random() * rules.maxMedium), rules.mediumSizes, false)
 	add(
 		rules.minSmall + math.floor(random() * (rules.maxSmall - rules.minSmall + 1)),

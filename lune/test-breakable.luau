@@ -9,6 +9,7 @@ local ChunkPlan = require("../src/shared/Destruction/ChunkPlan")
 local Config = require("../src/shared/Config/Destruction")
 local Debris = require("../src/shared/Destruction/Debris")
 local Hole = require("../src/shared/Destruction/Hole")
+local Jagged = require("../src/shared/Destruction/Jagged")
 local Remnants = require("../src/shared/Destruction/Remnants")
 local RubbleDamage = require("../src/shared/Destruction/RubbleDamage")
 local Rules = require("../src/shared/Config/Strength")
@@ -487,6 +488,78 @@ do
 end
 
 check(Config.cityStage == 1, "the city's breakable walls are switched on")
+
+-- The jagged way of breaking a wall.
+do
+	local shape = Config.jagged.shape
+	local wall = { u0 = -13.5, u1 = 17, y0 = 0, y1 = 12.5 }
+	local function meets(r: any, o: any): boolean
+		return r.u0 < o.u1 and r.u1 > o.u0 and r.y0 < o.y1 and r.y1 > o.y0
+	end
+	local function after(shots: { number }, seed: number)
+		local boxes = { box(wall.u0, 0, 0, wall.u1 - wall.u0, wall.y1, 2) }
+		local passages = {}
+		for i, u in shots do
+			local plan = Jagged.plan(wall, u, 3, seed + i, shape)
+			table.insert(passages, (assert(plan.passage, "a low hit opens a passage")))
+			for _, c in plan.cuts do
+				boxes = minus(boxes, box(c.u0, c.y0, -1, c.u1 - c.u0, c.y1 - c.y0, 4))
+			end
+		end
+		return boxes, passages
+	end
+	local clear, wide, uneven, most = true, true, 0, true
+	for seed = 1, 200 do
+		local u = (seed % 29) - 12
+		local boxes, passages = after({ u }, seed * 7)
+		local p = passages[1]
+		wide = wide and p.u1 - p.u0 == shape.width and p.y1 - p.y0 == shape.height and p.y0 == wall.y0
+		for _, b in boxes do
+			clear = clear and not meets({ u0 = b.x, u1 = b.x + b.sx, y0 = b.y, y1 = b.y + b.sy }, p)
+		end
+		-- How high the wall still stands, every stud along the hole.
+		local heights, seen = {}, 0
+		for at = p.u0 - 4, p.u1 + 3 do
+			-- From the floor up, to the first gap.
+			local high = 0
+			local solid = true
+			while solid and high < wall.y1 do
+				solid = false
+				for _, b in boxes do
+					if
+						at + 0.25 > b.x
+						and at + 0.25 < b.x + b.sx
+						and high + 0.25 > b.y
+						and high + 0.25 < b.y + b.sy
+					then
+						solid = true
+						high += 0.5
+						break
+					end
+				end
+			end
+			if not heights[high] then
+				heights[high] = true
+				seen += 1
+			end
+		end
+		if seen >= 3 then
+			uneven += 1
+		end
+		local left = VoxelCut.volume(after({ -10, -2, 6, 13 }, seed * 7))
+		most = most and left < (wall.u1 - wall.u0) * wall.y1 * 2 * 0.6
+	end
+	check(wide, "jagged: the passage is 5 wide and 7 high, down to the floor")
+	check(clear, "jagged: nothing stands in the passage")
+	check(uneven >= 175, `jagged: what stays beside a hole has different heights ({uneven} of 200)`)
+	check(most, "jagged: four rockets take most of the wall")
+	local one, two = Jagged.plan(wall, 2, 3, 41, shape), Jagged.plan(wall, 2, 3, 41, shape)
+	check(#one.cuts == #two.cuts and #one.shards == #two.shards, "jagged: the same seed gives the same hole")
+	local crack = Jagged.plan(wall, 2, 1, 5, shape, true)
+	check(#crack.cuts == 0 and #crack.shards >= 8, "jagged: a crack moves blocks and takes nothing")
+	local high = Jagged.plan(wall, 2, 10, 5, shape)
+	check(high.passage == nil and #high.cuts > 0, "jagged: a high hit opens no passage")
+end
 
 print(`{checks - failures}/{checks} checks passed`)
 if failures > 0 then

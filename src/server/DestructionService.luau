@@ -14,6 +14,7 @@ local ChunkPlan = require(ReplicatedStorage.Shared.Destruction.ChunkPlan)
 local Config = require(ReplicatedStorage.Shared.Config.Destruction)
 local DestructionBody = require(script.Parent.DestructionBody)
 local DestructionChunks = require(script.Parent.DestructionChunks)
+local DestructionJagged = require(script.Parent.DestructionJagged)
 local DestructionPanes = require(script.Parent.DestructionPanes)
 local DestructionPlayers = require(script.Parent.DestructionPlayers)
 local DestructionRubble = require(script.Parent.DestructionRubble)
@@ -73,6 +74,7 @@ type Job = {
 	cause: Cause?,
 	clear: VoxelCut.Box?, -- a doorway, in the structure's own space
 	burst: Burst?,
+	jagged: boolean?, -- the whole stretch of wall struck, the jagged way (DestructionJagged)
 }
 
 -- A doorway to open with a bite: which structure, and the box in its space.
@@ -200,6 +202,14 @@ local function load(model: Model): State?
 	end
 	local pieces: { [string]: PieceState }, order: { PieceState }, count = {}, {}, 0
 	unjoin(model) -- before the copy, so that a reset cannot bring joints back
+	if DestructionJagged.is(id) then
+		-- Broken faces and rubble keep the wall's own colour.
+		for _, part in model:GetDescendants() do
+			if part:IsA("BasePart") then
+				part:SetAttribute("OwnColour", true)
+			end
+		end
+	end
 	local backup = model:Clone()
 	for _, child in model:GetChildren() do
 		if child:IsA("Model") and child:GetAttribute("PieceId") then
@@ -390,10 +400,73 @@ local function unscar(state: State, piece: PieceState, centre: Vector3, reach: n
 	end
 end
 
+-- One blast on a jagged wall. `from`: where it went off.
+local function breakJagged(state: State, job: Job, crack: boolean)
+	state.touched = true
+	local maxRank = job.maxRank or Strength.rank("normal")
+	local function allow(part: BasePart): boolean
+		local piece = part.Parent
+		local found = piece and state.pieces[(piece:GetAttribute("PieceId") :: string?) or piece.Name]
+		return found ~= nil and Strength.rank(Strength.partClass(found.class, matOf(part))) <= maxRank
+	end
+	local burst = job.burst
+	local from = if burst then burst.position else job.position
+	local opened = DestructionJagged.open(
+		state,
+		job.position,
+		from,
+		job.seed,
+		crack,
+		allow,
+		if burst then burst.taken else nil
+	)
+	if not opened or #opened.pieces == 0 then
+		return
+	end
+	for _, piece: any in opened.pieces do
+		piece.data.remaining = volumeOf(piece.solids)
+		if not state.contacts then
+			dropLoose(state, piece, opened.made, job.cause)
+			piece.data.remaining = volumeOf(piece.solids)
+		end
+	end
+	if state.contacts then
+		dropUnheld(state, job.cause)
+	end
+	state.dirty = true
+	state.cause = job.cause
+	if crack then
+		return
+	end
+	if burst then
+		burst.door = opened.passage
+		burst.rules = Config.jagged.debris
+		burst.origin, burst.structure = state.origin, state.id
+	end
+	table.insert(state.holes, { centre = opened.centre, reach = opened.reach, door = opened.passage })
+	for _, piece: any in opened.pieces do
+		unscar(state, piece, opened.centre, opened.reach)
+	end
+	local reach = Vector3.one * opened.reach
+	local low, high = extentIn(state.origin, {
+		x = opened.centre.X - reach.X,
+		y = opened.centre.Y - reach.Y,
+		z = opened.centre.Z - reach.Z,
+		sx = reach.X * 2,
+		sy = reach.Y * 2,
+		sz = reach.Z * 2,
+	})
+	DestructionChunks.WakeNear(low, high, job.cause)
+end
+
 local function run(job: Job)
 	DestructionBody.causer = if job.cause then job.cause.who else nil
 	if job.chunk then
 		DestructionChunks.Cut(job.chunk, job.position, job.radius, job.power, job.seed, job.cause)
+		return
+	end
+	if job.jagged then
+		breakJagged(job.state :: State, job, false)
 		return
 	end
 	local state, piece = job.state :: State, job.piece :: PieceState
@@ -581,7 +654,13 @@ local function trim(state: State)
 	DestructionBody.causer = if state.cause then state.cause.who else nil
 	local holes = state.holes
 	state.holes = {}
-	if DestructionTidy.walls(state, holes) then
+	if
+		DestructionTidy.walls(
+			state,
+			holes,
+			if DestructionJagged.is(state.id) then Config.jagged.least else nil
+		)
+	then
 		if state.contacts then
 			dropUnheld(state, state.cause)
 		end
@@ -680,6 +759,7 @@ function DestructionService.Damage(
 	local cause = if attacker then DestructionPlayers.causeOf(attacker) else nil
 	local mats: { string }, seenMats: { [string]: boolean } = {}, {}
 	local burst: Burst? = nil
+	local done: { [State]: boolean } = {}
 
 	for _, model in structuresNear(position, radius * Config.radiusScaleMax) do
 		local state = load(model)
@@ -719,7 +799,15 @@ function DestructionService.Damage(
 					end
 				end
 			end
-			if hit then
+			-- A blast on a jagged wall is one job for the whole stretch, not one for each piece.
+			local jagged = hit
+				and blasted == true
+				and piece.data.role == "wall"
+				and DestructionJagged.is(state.id)
+			if hit and not (jagged and done[state]) then
+				if jagged then
+					done[state] = true
+				end
 				if blasted then
 					if not burst then
 						burst = {
@@ -729,6 +817,7 @@ function DestructionService.Damage(
 							position = position,
 							radius = radius,
 							door = clear,
+							rules = nil,
 							cause = cause,
 							seed = seed,
 							taken = {},
@@ -752,6 +841,7 @@ function DestructionService.Damage(
 					cause = cause,
 					clear = clear,
 					burst = burst,
+					jagged = jagged,
 				})
 			end
 		end
@@ -797,6 +887,12 @@ function DestructionService.Scar(part: BasePart, at: Vector3, from: Vector3)
 	local id = (below :: Instance):GetAttribute("PieceId")
 	local piece = if state and type(id) == "string" then state.pieces[id] else nil
 	if not state or not piece or piece.data.dead or piece.data.role ~= "wall" then
+		return
+	end
+	if DestructionJagged.is(state.id) then
+		-- No painted patch here: the wall itself splits and sags out of line.
+		nextSeed += 1
+		breakJagged(state, { position = at, radius = 0, power = 0, seed = nextSeed }, true)
 		return
 	end
 	local look = Config.scar

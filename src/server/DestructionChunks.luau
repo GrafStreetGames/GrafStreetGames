@@ -1503,6 +1503,7 @@ local function shatter(chunk: Chunk, speed: number, count: number, fine: boolean
 	local paint: { boolean } = {}
 	for i, item in core do
 		paint[i] = DestructionBody.material(DestructionBody.matOf(item.part)).inner ~= nil
+			and not item.part:GetAttribute("OwnColour")
 	end
 	local function plan(pieces: number, finely: boolean): Shatter.Plan?
 		local made = Shatter.plan(

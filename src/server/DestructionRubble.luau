@@ -16,6 +16,15 @@ local RubbleDamage = require(ReplicatedStorage.Shared.Destruction.RubbleDamage)
 local VoxelCut = require(ReplicatedStorage.Shared.Destruction.VoxelCut)
 
 local rules = Config.debris
+-- A jagged wall's rubble: its own numbers over the others.
+local function merged(): any
+	local out: any = table.clone(rules :: any)
+	for key, value in Config.jagged.debris :: any do
+		out[key] = value
+	end
+	return out
+end
+local jagged: typeof(rules) = merged()
 
 export type Burst = {
 	structure: string,
@@ -26,6 +35,7 @@ export type Burst = {
 	cause: RubbleDamage.Cause?,
 	seed: number,
 	taken: { DestructionBody.Taken },
+	rules: any?, -- `Config.jagged.debris`: a jagged wall's rubble
 }
 -- An opening in the world: its middle, the way through it (away from the blast) and along it.
 type Opening = { centre: Vector3, through: Vector3, along: Vector3, halfWidth: number, depth: number }
@@ -42,8 +52,9 @@ type Flying = {
 	speed: number,
 	opening: Opening,
 	cause: RubbleDamage.Cause?,
+	jagged: boolean?,
 }
-type Lying = { chunk: DestructionChunks.Chunk, born: number }
+type Lying = { chunk: DestructionChunks.Chunk, born: number, jagged: boolean? }
 type Send = (kind: string, payload: { [string]: any }) -> ()
 
 local DestructionRubble = {}
@@ -165,11 +176,12 @@ local function lay(flight: Flying)
 	part:SetAttribute("Mat", flight.look.mat)
 	local solid = Debris.solid({ flight.size.X, flight.size.Y, flight.size.Z }, rules)
 		and mayBlock(flight.to, flight.size)
-		and backed(flight.to, flight.size, flight.opening, params())
+		-- A jagged wall's rubble lies anywhere outside the clear way through.
+		and (flight.jagged == true or backed(flight.to, flight.size, flight.opening, params()))
 	local chunk = DestructionChunks.Lay(flight.structure, part, solid, flight.cause)
 	if chunk then
 		born += 1
-		table.insert(lying, { chunk = chunk, born = born })
+		table.insert(lying, { chunk = chunk, born = born, jagged = flight.jagged })
 	end
 end
 
@@ -181,28 +193,41 @@ local function fade(chunk: DestructionChunks.Chunk)
 	table.insert(fading, { chunk = chunk, at = time() + rules.fadeSeconds })
 end
 
-local function enforce()
-	local list: { Debris.Lying } = {}
-	for i = #lying, 1, -1 do
-		if lying[i].chunk.gone then
-			table.remove(lying, i)
+local function enforceOn(of: boolean, limits: typeof(rules))
+	local list: { Debris.Lying }, at_: { number } = {}, {}
+	for i, one in lying do
+		if (one.jagged == true) ~= of then
+			continue
 		end
-	end
-	for _, one in lying do
 		local at = one.chunk.root.Position
 		local size = one.chunk.root.Size
 		table.insert(
 			list,
 			{ volume = size.X * size.Y * size.Z, born = one.born, x = at.X, y = at.Y, z = at.Z }
 		)
+		table.insert(at_, i)
 	end
-	local out = Debris.evict(list, rules)
+	local out = {}
+	for _, index in Debris.evict(list, limits) do
+		table.insert(out, at_[index])
+	end
 	table.sort(out, function(a: number, b: number)
 		return a > b
 	end)
 	for _, index in out do
 		fade((table.remove(lying, index) :: Lying).chunk)
 	end
+end
+
+-- Each kind of rubble has its own limits.
+local function enforce()
+	for i = #lying, 1, -1 do
+		if lying[i].chunk.gone then
+			table.remove(lying, i)
+		end
+	end
+	enforceOn(false, rules)
+	enforceOn(true, jagged)
 end
 
 local function openingOf(burst: Burst, centre: Vector3): Opening
@@ -241,6 +266,8 @@ end
 
 -- Throws what a blast took out. Panes, signs and stair wedges leave only their chips.
 function DestructionRubble.Burst(burst: Burst)
+	local own = burst.rules ~= nil
+	local use = if own then jagged else rules
 	local taken: { DestructionBody.Taken } = {}
 	local volume, weighed = 0, Vector3.zero
 	for _, one in burst.taken do
@@ -271,7 +298,7 @@ function DestructionRubble.Burst(burst: Burst)
 	end
 	local ray = params()
 	local batch = {}
-	for i, piece in Debris.pieces(volume, rules, number) do
+	for i, piece in Debris.pieces(volume, use, number) do
 		if #flying >= rules.maxFlying then
 			break
 		end
@@ -280,7 +307,7 @@ function DestructionRubble.Burst(burst: Burst)
 		local source = taken[if not solid and i % 3 == 0 then math.min(2, #taken) else 1]
 		local inner = DestructionBody.material(source.mat).inner
 		local color = source.color
-		if inner and i % 5 == 0 then
+		if inner and not own and i % 5 == 0 then
 			color = Color3.fromRGB(inner[1], inner[2], inner[3])
 		end
 		local height = math.max(centre.Y, burst.position.Y + 1)
@@ -293,7 +320,7 @@ function DestructionRubble.Burst(burst: Burst)
 			solid = Debris.solid(dims, rules)
 			local found = false
 			for _ = 1, if solid then 5 else 1 do
-				local spot = Debris.spot(dims, opening.halfWidth, rules, number)
+				local spot = Debris.spot(dims, opening.halfWidth, use, number)
 				if big then -- one flies on, the other drops back: both sides of the wall see what happened
 					spot.v = if i == 1 then math.abs(spot.v) else -math.abs(spot.v)
 				end
@@ -303,7 +330,7 @@ function DestructionRubble.Burst(burst: Burst)
 					+ opening.along * spot.u
 					+ opening.through * spot.v
 				to = landing(start, target, size, ray)
-				if to and (not solid or backed(to, size, opening, ray)) then
+				if to and (not solid or own or backed(to, size, opening, ray)) then
 					found = true
 					break
 				end
@@ -311,7 +338,7 @@ function DestructionRubble.Burst(burst: Burst)
 			if found or not solid then
 				break
 			end
-			local sizes = if big then rules.mediumSizes else rules.smallSizes
+			local sizes = if big then use.mediumSizes else use.smallSizes
 			dims, big = sizes[random:NextInteger(1, #sizes)], false
 		end
 		if to then
@@ -332,7 +359,8 @@ function DestructionRubble.Burst(burst: Burst)
 				speed = 0,
 				opening = opening,
 				cause = burst.cause,
-			}, rules.rise, batch)
+				jagged = own,
+			}, use.rise, batch)
 		end
 	end
 	if #batch > 0 then
@@ -367,7 +395,7 @@ function DestructionRubble.Step()
 		local flight = flying[i]
 		if flight and now >= flight.due then
 			table.remove(flying, i)
-			if flight.big and flight.speed >= rules.hardSpeed then
+			if flight.big and flight.speed >= (if flight.jagged then jagged else rules).hardSpeed then
 				ray = ray or params()
 				shatter(flight, ray :: RaycastParams, batch)
 			else

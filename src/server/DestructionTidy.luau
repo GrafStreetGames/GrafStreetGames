@@ -83,8 +83,9 @@ local function faces(pieces: { Piece }, x: boolean): { Remnants.Rect }
 end
 
 -- Takes the slivers the blasts at `holes` left. True if anything went.
-function DestructionTidy.walls(structure: Structure, holes: { Hole }): boolean
+function DestructionTidy.walls(structure: Structure, holes: { Hole }, least: number?): boolean
 	local changed = false
+	local leastBlock = least or Config.leastBlock
 	local struck = Remnants.distinct(holes)
 	for _, plane in planes(structure) do
 		local x = plane.x
@@ -104,9 +105,9 @@ function DestructionTidy.walls(structure: Structure, holes: { Hole }): boolean
 			local walls, over: { Remnants.Rect } = faces(plane.pieces, x), {}
 			for _, piece in plane.pieces do
 				local top = face(piece.bounds, x)
-				table.insert(over, { u0 = top.u0, u1 = top.u1, y0 = top.y1, y1 = top.y1 + Config.leastBlock })
+				table.insert(over, { u0 = top.u0, u1 = top.u1, y0 = top.y1, y1 = top.y1 + leastBlock })
 			end
-			local rects = Remnants.find(walls, over, region, Config.leastBlock)
+			local rects = Remnants.find(walls, over, region, leastBlock)
 			for _, rect in rects do
 				-- Through the whole wall: both its layers, and the reveals just behind it.
 				local wide, high = rect.u1 - rect.u0, rect.y1 - rect.y0
