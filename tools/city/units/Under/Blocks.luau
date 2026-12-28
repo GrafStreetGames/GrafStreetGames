@@ -2,7 +2,7 @@
 -- The feet of the buildings and towers: the walls of the old street. About every 40 studs a wall has one lit cluster
 -- (a frosted shop front, a stall, a shutter under a small sign, or pipes with a vent); between them it stays calm.
 -- Where a wall run or a stair passes, and on the towers, the wall stays flat.
-local Front = require("./Front")
+local Frontage = require("../../parts/Frontage")
 local Kit = require("../../kit")
 local Layout = require("../../layout")
 local Rooms = require("../Shops/Rooms")
@@ -320,13 +320,21 @@ return function(k: Kit.Kit)
 		if Smooth.front(run) then
 			-- The smooth trial: one flush wall in place of the plinth, ledge, fronts and posts.
 			local count = shops(run)
-			local list: { Front.Shop } = {}
+			-- The wall is built in its own frame; this turns a place along the street into u.
+			local n = Layout.WAY[run.face]
+			local way = if n[1] ~= 0 then -n[1] else n[2]
+			local function stretch(from: number, to: number): { number }
+				local p, q = (from - run.at) * way, (to - run.at) * way
+				return { math.min(p, q), math.max(p, q) }
+			end
+			local list: { Frontage.Shop } = {}
 			for c = 1, count do
 				local cluster = plans[index][c]
 				if not cluster then
 					continue
 				end
 				local room = cluster.room
+				local doorway: { number }? = nil
 				if room then
 					local kind = Trades[cluster.number % #Trades + 1]
 					Rooms.build(k, room, {
@@ -337,17 +345,19 @@ return function(k: Kit.Kit)
 						kind = kind.kind,
 						trim = Shared.TRIM,
 					}, cluster.number)
+					local d0, d1 = Rooms.doorway(room, cluster.number)
+					doorway = stretch(d0, d1)
 				end
 				table.insert(list, {
-					at = cluster.at,
+					at = (cluster.at - run.at) * way,
 					half = cluster.half,
 					number = cluster.number,
 					door = not market(run) and cluster.kind == 3 and cluster.half >= 5,
-					room = room,
+					doorway = doorway,
 				})
 			end
 			local passages: { { number } } = {}
-			local along = if Layout.WAY[run.face][1] ~= 0 then 2 else 1
+			local along = if n[1] ~= 0 then 2 else 1
 			local across = 3 - along
 			for _, h in holes do
 				if
@@ -355,11 +365,21 @@ return function(k: Kit.Kit)
 					and h[along + 2] > a0
 					and h[along] < a1
 				then
-					table.insert(passages, { h[along], h[along + 2] })
+					table.insert(passages, stretch(h[along], h[along + 2]))
 				end
 			end
 			local family = math.floor((solids[run.block] - 1) / 2) % #FAMILY + 1
-			Front(k, run, list, Shared.DADO[family], FAMILY[family].rgb, passages)
+			local x = if n[1] ~= 0 then run.plane else run.at
+			local z = if n[1] ~= 0 then run.at else run.plane
+			Frontage(k, Smooth.frame(k, x, z, n[1], n[2]), {
+				half = run.wide / 2,
+				dado = Shared.DADO[family],
+				body = FAMILY[family].rgb,
+				shops = list,
+				passages = passages,
+				seed = run.plane,
+				group = "UnderBlocks",
+			})
 			continue
 		end
 

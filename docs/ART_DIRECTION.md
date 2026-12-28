@@ -181,7 +181,15 @@ A flat box with windows on it is not a building. Depth below is measured from th
 
 ## Walls stay flush where players move
 
-This wins over the depths above. It is a trial on one tower side and one street front (`tools/city/smooth.luau`).
+This wins over the depths above. It is the standard for every new building. In the present city, which is being
+replaced, only the walls listed in `tools/city/smooth.luau` follow it.
+
+Build with the kit, in the wall's own frame, so that a building may stand at any angle:
+
+- `Smooth.frame(k, x, z, outX, outZ)` is the frame of one straight stretch: u along it, y up, d out into the street.
+- `Smooth.put(k, frame)` builds boxes in that frame.
+- `parts/Frontage(k, frame, spec)` builds a whole flush front: `half`, `dado`, `body`, `shops`, `floor`, `turns`.
+- Where stretches meet at an angle, give `turns` (or use `Smooth.joint`): the outer faces then end on one line.
 
 - **Run height** is 18 studs above any floor a player uses: jumping, wall running and one wall jump stay under it.
 - **Do** keep a wall one plane up to run height. Courses and bands change colour, not depth.
