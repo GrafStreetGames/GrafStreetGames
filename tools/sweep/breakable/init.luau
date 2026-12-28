@@ -190,6 +190,16 @@ local function piece(k: any, lot: any, i: number)
 		end
 		margin(lo, a - POST)
 		margin(b + POST, hi)
+		-- The static floors behind a front begin where the frame's floor edge ends, 4 deep; beside the posts there is
+		-- no edge, so fill the slot.
+		for _, y in { 42, 56, TOP } do
+			for _, x in { { lo, a - POST }, { b + POST, hi } } do
+				if x[2] - x[1] >= 0.5 then
+					local under = if y == TOP then y - 1 else y - 1.5
+					static("floor", x[1], under, z(THICK), x[2], y, z(POST_DEEP), FLOOR)
+				end
+			end
+		end
 		f("post", a - POST, LOW - 1, z(0), a, TOP, z(POST_DEEP), deep, "concrete")
 		f("post", b, LOW - 1, z(0), b + POST, TOP, z(POST_DEEP), deep, "concrete")
 		for n, storey in STOREYS do
