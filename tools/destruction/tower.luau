@@ -324,9 +324,18 @@ function Tower.build(city: any): (any, { [string]: number })
 			bandModel.Parent = tower
 			-- the four faces become wall slabs, the middle floor slabs
 			local faces: { { any } } = { {}, {}, {}, {}, {} }
+			local loose: { any } = {}
 			for _, part in buckets[index] do
 				local at = part.CFrame.Position
 				local from = { at.X - blade.x0, blade.x1 - at.X, at.Z - z0, z1 - at.Z }
+				-- the bridges and the lift hang between the blades: they go to rubble, not onto a wall slab
+				if at.X < blade.x0 - 2 or at.X > blade.x1 + 2 then
+					counts.parts += 1
+					counts.bits += 1
+					part:SetAttribute("Bit", true)
+					table.insert(loose, part)
+					continue
+				end
 				local face, least = 5, 6.5
 				if part.Name ~= "broken slab" and part.Name ~= "column" and part.Name ~= "room wall" then
 					for f, d in from do
@@ -361,6 +370,10 @@ function Tower.build(city: any): (any, { [string]: number })
 					table.insert(faces[face], lining)
 				end
 				table.insert(faces[face], part)
+			end
+			-- they hang on a shard of their own with nothing solid in it, hidden at the strike
+			if #loose > 0 then
+				group(string.format("%s%d_900", side, index), loose, bandModel)
 			end
 			for face, list in faces do
 				local cells = if face == 5
