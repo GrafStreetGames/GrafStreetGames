@@ -95,10 +95,11 @@ function Support.evaluate(pieces: { Piece }, rules: Rules): ({ string }, number?
 			end
 		end
 
-		-- Storey collapse: too few breakable piers left.
+		-- Storey collapse: too few supports left. Piers and core panels count as one; unbreakable ones count as
+		-- standing.
 		local total: { [number]: number }, standing: { [number]: number } = {}, {}
 		for _, p in pieces do
-			if p.role == "pier" and not p.unbreakable then
+			if p.role == "pier" or p.role == "core" then
 				total[p.storey] = (total[p.storey] or 0) + 1
 				if not failed[p.id] then
 					standing[p.storey] = (standing[p.storey] or 0) + 1
@@ -133,6 +134,40 @@ function Support.evaluate(pieces: { Piece }, rules: Rules): ({ string }, number?
 		table.insert(ids, p.id)
 	end
 	return ids, collapsed
+end
+
+-- Would losing this piece bring a whole storey down, or any support on a storey above it?
+function Support.fells(pieces: { Piece }, lost: string, rules: Rules): boolean
+	local copy, gone = {}, {}
+	local level = 0
+	for _, piece in pieces do
+		local one = table.clone(piece)
+		if one.id == lost then
+			level = one.storey
+			one.remaining = 0
+		end
+		table.insert(copy, one)
+	end
+	local already, down = Support.evaluate(pieces, rules)
+	for _, id in already do
+		gone[id] = true
+	end
+	local failed, storey = Support.evaluate(copy, rules)
+	if storey ~= nil and storey ~= down then
+		return true
+	end
+	local byId: { [string]: Piece } = {}
+	for _, piece in copy do
+		byId[piece.id] = piece
+	end
+	for _, id in failed do
+		local piece = byId[id]
+		local support = piece.role == "pier" or piece.role == "core" or piece.role == "ring"
+		if support and piece.storey > level and not gone[id] then
+			return true
+		end
+	end
+	return false
 end
 
 return Support
