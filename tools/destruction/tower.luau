@@ -83,6 +83,171 @@ local function group(name: string, parts: { any }, parent: any): any
 	return model
 end
 
+-- Looks of what the break opens: broken slabs, columns and the colours of the rooms behind the glass.
+local SLAB = roblox.Color3.fromRGB(128, 122, 114)
+local COLUMN = roblox.Color3.fromRGB(96, 92, 90)
+local ROOMS = {
+	roblox.Color3.fromRGB(150, 122, 92),
+	roblox.Color3.fromRGB(84, 112, 112),
+	roblox.Color3.fromRGB(140, 86, 66),
+}
+-- Thin detail that is too much to carry down: only every nth of it stays on a shard.
+local THIN = {
+	fin = 3,
+	["amber band"] = 3,
+	["floor band"] = 2,
+	["bridge post"] = 99,
+	["weight cable"] = 99,
+	["guide rail"] = 99,
+	["bridge rail"] = 99,
+	["rail tie"] = 99,
+	["cabin bar"] = 99,
+	["plant slot"] = 99,
+}
+
+local function box(name: string, size: any, at: any, color: any, material: any, parent: any): any
+	local part = Instance.new("Part")
+	part.Name = name
+	part.Anchored = true
+	part.Size = size
+	part.CFrame = CFrame.new(at)
+	part.Color = color
+	part.Material = material
+	part.Parent = parent
+	return part
+end
+
+-- Turns the solid blocks of a blade into what they stand for: a pane on every open side and, behind it, a floor
+-- slab, a column and a room wall. From outside it looks the same; broken, it is a building.
+local function hollow(parts: { any }): { any }
+	local solid, out = {}, {}
+	for _, part in parts do
+		if (part.Name == "core" or part.Name == "plinth") and square(part) then
+			table.insert(solid, { part = part, at = part.CFrame.Position, size = extent(part) })
+		else
+			table.insert(out, part)
+		end
+	end
+	local function covered(mine: any, point: any): boolean
+		for _, other in solid do
+			local d = point - other.at
+			if
+				other ~= mine
+				and math.abs(d.X) < other.size.X / 2
+				and math.abs(d.Y) < other.size.Y / 2
+				and math.abs(d.Z) < other.size.Z / 2
+			then
+				return true
+			end
+		end
+		return false
+	end
+	local material = roblox.Enum.Material
+	for n, block in solid do
+		local part, at, size, parent = block.part, block.at, block.size, block.part.Parent
+		local thick = if part.Name == "plinth" then 1.6 else 0.6
+		for _, side in { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } } do
+			local reach = Vector3.new(side[1] * size.X / 2, 0, side[2] * size.Z / 2)
+			if covered(block, at + reach + Vector3.new(side[1], 0, side[2])) then
+				continue
+			end
+			local pane = part:Clone()
+			pane.Size = Vector3.new(
+				if side[1] ~= 0 then thick else size.X,
+				size.Y,
+				if side[2] ~= 0 then thick else size.Z
+			)
+			pane.CFrame = CFrame.new(at + reach - Vector3.new(side[1], 0, side[2]) * (thick / 2))
+			pane.Parent = parent
+			table.insert(out, pane)
+		end
+		local foot = at.Y - size.Y / 2
+		local plate = Vector3.new(size.X - 2.4, 1.6, size.Z - 2.4)
+		table.insert(
+			out,
+			box("broken slab", plate, Vector3.new(at.X, foot + 0.8, at.Z), SLAB, material.Concrete, parent)
+		)
+		if n % 2 == 0 then
+			local tall = 4 + (n * 3) % 5
+			local where = Vector3.new(at.X + 3, foot + 1.6 + tall / 2, at.Z - 3)
+			table.insert(
+				out,
+				box("column", Vector3.new(2.4, tall, 2.4), where, COLUMN, material.Concrete, parent)
+			)
+		end
+		if n % 3 == 0 then
+			local where = Vector3.new(at.X - 2, foot + 4.6, at.Z)
+			local color = ROOMS[n % #ROOMS + 1]
+			table.insert(
+				out,
+				box(
+					"room wall",
+					Vector3.new(0.8, 6, size.Z - 6),
+					where,
+					color,
+					material.SmoothPlastic,
+					parent
+				)
+			)
+		end
+		part:Destroy()
+	end
+	return out
+end
+
+-- Joins boxes of one look that share a whole face, so a shard moves as few parts as it can.
+local function merge(list: { any }): { any }
+	local found = true
+	while found do
+		found = false
+		for i = #list, 1, -1 do
+			local a = list[i]
+			for j = i - 1, 1, -1 do
+				local b = list[j]
+				if
+					a.Name ~= b.Name
+					or a.Color ~= b.Color
+					or a.Material ~= b.Material
+					or a.Transparency ~= b.Transparency
+					or a.Material == roblox.Enum.Material.Neon
+					or not square(a)
+					or not square(b)
+				then
+					continue
+				end
+				local sa, sb, pa, pb = extent(a), extent(b), a.CFrame.Position, b.CFrame.Position
+				local along: string? = nil
+				local same = 0
+				for _, axis in AXES do
+					if math.abs(sa[axis] - sb[axis]) < 0.05 and math.abs(pa[axis] - pb[axis]) < 0.05 then
+						same += 1
+					else
+						along = axis
+					end
+				end
+				if same ~= 2 or not along then
+					continue
+				end
+				if math.abs(math.abs(pa[along] - pb[along]) - (sa[along] + sb[along]) / 2) > 0.1 then
+					continue
+				end
+				local low = math.min(pa[along] - sa[along] / 2, pb[along] - sb[along] / 2)
+				local high = math.max(pa[along] + sa[along] / 2, pb[along] + sb[along] / 2)
+				local size, mid = { sa.X, sa.Y, sa.Z }, { pa.X, pa.Y, pa.Z }
+				local k = table.find(AXES, along) :: number
+				size[k], mid[k] = high - low, (high + low) / 2
+				b.CFrame = CFrame.new(mid[1], mid[2], mid[3])
+				b.Size = Vector3.new(size[1], size[2], size[3])
+				a:Destroy()
+				table.remove(list, i)
+				found = true
+				break
+			end
+		end
+	end
+	return list
+end
+
 -- Takes the tower out of `city` into a new model and returns it.
 function Tower.build(city: any): (any, { [string]: number })
 	local f = Config.footprint
@@ -133,6 +298,8 @@ function Tower.build(city: any): (any, { [string]: number })
 			parts = cut(parts, "Y", plan[i].high, 0.2)
 		end
 		local blade = if side == "W" then Config.blades.west else Config.blades.east
+		parts = hollow(parts)
+		local z0, z1 = Config.middleZ - 42, Config.middleZ + 42
 		local buckets, tops = {}, {}
 		for index, band in plan do
 			buckets[index], tops[index] = {}, band.low
@@ -144,37 +311,9 @@ function Tower.build(city: any): (any, { [string]: number })
 				end
 			end
 		end
+		local seen: { [string]: number } = {}
 		for index, band in plan do
-			local mine, top = buckets[index], tops[index]
-			local high = math.min(band.high, top)
-			local spans =
-				{ { blade.x0, blade.x1 }, { band.low, high }, { Config.middleZ - 42, Config.middleZ + 42 } }
-			local planes: { { number } } = {}
-			for a, span in spans do
-				planes[a] = {}
-				for i = 1, Config.cells[a] - 1 do
-					local at = span[1] + (span[2] - span[1]) * i / Config.cells[a] + jitter()
-					table.insert(planes[a], at)
-					mine = cut(mine, AXES[a], at, 3)
-				end
-			end
-			local cells: { [number]: { any } } = {}
-			for _, part in mine do
-				local at = part.CFrame.Position
-				local key, step = 0, 1
-				for a, axis in AXES do
-					local n = 0
-					for _, plane in planes[a] do
-						if at[axis] > plane then
-							n += 1
-						end
-					end
-					key += n * step
-					step *= Config.cells[a]
-				end
-				cells[key] = cells[key] or {}
-				table.insert(cells[key], part)
-			end
+			local high = math.min(band.high, tops[index])
 			local bandModel = Instance.new("Model")
 			bandModel.Name = side .. index
 			bandModel:SetAttribute(
@@ -183,33 +322,168 @@ function Tower.build(city: any): (any, { [string]: number })
 			)
 			bandModel:SetAttribute("Half", Vector3.new((blade.x1 - blade.x0) / 2, (high - band.low) / 2, 42))
 			bandModel.Parent = tower
-			for key = 0, Config.cells[1] * Config.cells[2] * Config.cells[3] - 1 do
-				local list = cells[key]
-				if not list then
+			-- the four faces become wall slabs, the middle floor slabs
+			local faces: { { any } } = { {}, {}, {}, {}, {} }
+			local loose: { any } = {}
+			for _, part in buckets[index] do
+				local at = part.CFrame.Position
+				local from = { at.X - blade.x0, blade.x1 - at.X, at.Z - z0, z1 - at.Z }
+				-- the bridges and the lift hang between the blades: they go to rubble, not onto a wall slab
+				if at.X < blade.x0 - 2 or at.X > blade.x1 + 2 then
+					counts.parts += 1
+					counts.bits += 1
+					part:SetAttribute("Bit", true)
+					table.insert(loose, part)
 					continue
 				end
-				local lo, hi = { math.huge, math.huge, math.huge }, { -math.huge, -math.huge, -math.huge }
-				for _, part in list do
-					local at, size = part.CFrame.Position, extent(part)
-					counts.parts += 1
-					if size.X * size.Y * size.Z < Config.solidVolume then
-						counts.bits += 1
-						part:SetAttribute("Bit", true)
-						continue
-					end
-					for a, axis in AXES do
-						lo[a] = math.min(lo[a], at[axis] - size[axis] / 2)
-						hi[a] = math.max(hi[a], at[axis] + size[axis] / 2)
+				local face, least = 5, 6.5
+				if part.Name ~= "broken slab" and part.Name ~= "column" and part.Name ~= "room wall" then
+					for f, d in from do
+						if d < least then
+							face, least = f, d
+						end
 					end
 				end
-				local shard = group(string.format("%s%d_%02d", side, index, key), list, bandModel)
-				if lo[1] < hi[1] then
-					shard:SetAttribute(
-						"At",
-						Vector3.new((lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2, (lo[3] + hi[3]) / 2)
+				-- a thick wall is thinned to its outer half, with the room's colour on what was inside it
+				if part.Name == "closed wall" and face < 5 and square(part) then
+					local size = extent(part)
+					local out = ({ { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 } })[face]
+					local across = if out[1] ~= 0 then size.X else size.Z
+					local normal = Vector3.new(out[1], 0, out[2])
+					local function slice(thick: number): any
+						return Vector3.new(
+							if out[1] ~= 0 then thick else size.X,
+							size.Y,
+							if out[2] ~= 0 then thick else size.Z
+						)
+					end
+					part.Size = slice(1.8)
+					part.CFrame = CFrame.new(at + normal * (across / 2 - 0.9))
+					local lining = box(
+						"room lining",
+						slice(0.4),
+						at + normal * (across / 2 - 2),
+						ROOMS[(index + face) % #ROOMS + 1],
+						roblox.Enum.Material.SmoothPlastic,
+						part.Parent
 					)
-					shard:SetAttribute("Size", Vector3.new(hi[1] - lo[1], hi[2] - lo[2], hi[3] - lo[3]))
-					counts.shards += 1
+					table.insert(faces[face], lining)
+				end
+				table.insert(faces[face], part)
+			end
+			-- they hang on a shard of their own with nothing solid in it, hidden at the strike
+			if #loose > 0 then
+				group(string.format("%s%d_900", side, index), loose, bandModel)
+			end
+			for face, list in faces do
+				local cells = if face == 5
+					then Config.floorCells
+					elseif face <= 2 then Config.wallCells
+					else Config.endCells
+				local spans = {
+					{ band.low, high },
+					if face <= 2 or face == 5 then { z0, z1 } else { blade.x0, blade.x1 },
+				}
+				local axes = { "Y", if face <= 2 or face == 5 then "Z" else "X" }
+				local planes: { { number } } = { {}, {} }
+				local counted = { cells[1], cells[2] }
+				for a, span in spans do
+					for i = 1, cells[a] - 1 do
+						table.insert(planes[a], span[1] + (span[2] - span[1]) * i / cells[a] + jitter())
+					end
+				end
+				if face == 5 then
+					-- floors part storey by storey, so each shard is a thin slab and not a crate
+					local levels = {}
+					for _, part in list do
+						if part.Name == "broken slab" then
+							table.insert(levels, part.CFrame.Position.Y)
+						end
+					end
+					table.sort(levels)
+					planes[1] = {}
+					local last: number? = nil
+					for _, y in levels do
+						if last and y - last > 8 then
+							table.insert(planes[1], y - 3)
+						end
+						last = y
+					end
+					counted[1] = #planes[1] + 1
+				end
+				for a = 1, 2 do
+					for _, at in planes[a] do
+						list = cut(list, axes[a], at, 2)
+					end
+				end
+				local grouped: { [number]: { any } } = {}
+				for _, part in list do
+					local at = part.CFrame.Position
+					local key, step = 0, 1
+					for a, axis in axes do
+						local n = 0
+						for _, plane in planes[a] do
+							if at[axis] > plane then
+								n += 1
+							end
+						end
+						key += n * step
+						step *= counted[a]
+					end
+					grouped[key] = grouped[key] or {}
+					table.insert(grouped[key], part)
+				end
+				for key = 0, counted[1] * counted[2] - 1 do
+					local mine = grouped[key]
+					if not mine then
+						continue
+					end
+					mine = merge(mine)
+					local lo, hi = { math.huge, math.huge, math.huge }, { -math.huge, -math.huge, -math.huge }
+					local solidParts = 0
+					for _, part in mine do
+						local at, size = part.CFrame.Position, extent(part)
+						counts.parts += 1
+						local every = THIN[part.Name]
+						local thinned = false
+						if every then
+							seen[part.Name] = (seen[part.Name] or 0) + 1
+							thinned = every == 99 or seen[part.Name] % every ~= 0
+						end
+						if thinned or size.X * size.Y * size.Z < Config.solidVolume then
+							counts.bits += 1
+							part:SetAttribute("Bit", true)
+							continue
+						end
+						solidParts += 1
+						-- a sign or a thin proud piece must not make the solid box thick
+						if
+							part.Name == "fin"
+							or part.Name == "column"
+							or part.Name == "room wall"
+							or part.Material == roblox.Enum.Material.Neon
+						then
+							continue
+						end
+						for a, axis in AXES do
+							lo[a] = math.min(lo[a], at[axis] - size[axis] / 2)
+							hi[a] = math.max(hi[a], at[axis] + size[axis] / 2)
+						end
+					end
+					local shard = group(string.format("%s%d_%d%02d", side, index, face, key), mine, bandModel)
+					if lo[1] < hi[1] then
+						shard:SetAttribute(
+							"At",
+							Vector3.new((lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2, (lo[3] + hi[3]) / 2)
+						)
+						shard:SetAttribute("Size", Vector3.new(hi[1] - lo[1], hi[2] - lo[2], hi[3] - lo[3]))
+						counts.shards += 1
+					else
+						-- nothing solid: it all goes into the dust
+						for _, part in mine do
+							part:SetAttribute("Bit", true)
+						end
+					end
 				end
 			end
 		end
@@ -218,7 +492,7 @@ function Tower.build(city: any): (any, { [string]: number })
 	-- A torn crown of fins left standing on the stump, unseen until the blades are gone.
 	local stump = Instance.new("Model")
 	stump.Name = "Stump"
-	local heights = { 34, 17, 48, 22, 11, 40, 28, 15, 44, 20 }
+	local heights = { 14, 7, 20, 9, 5, 16, 11, 6, 18, 8 }
 	for i = 1, #heights do
 		for _, x in { 128, 208 } do
 			local fin = Instance.new("Part")
