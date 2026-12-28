@@ -153,6 +153,9 @@ only when `Config/Destruction.cityStage` is 1 or more; at 0 only their glass bre
 
 The partitions beside the hall and the hall's own walls are not breakable yet.
 
+On the plaza side the blade on the corner post and the mark over the door are signs on parts that never break. From
+y 46 up the upper windows sit 3.5 behind the face, and the third floor stands 1.5 back from the posts.
+
 `lune run sweep-check` also checks the destruction contract on all three map files, that every piece is held by what
 it names, that no static part stands in a field, 200 seeded holes, and the map's views with every field gone.
 **Target missed, to decide before stage 1 is switched on:** with the plaza fronts broken, all 40 sample spots on floors
