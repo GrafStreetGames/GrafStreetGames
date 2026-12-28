@@ -163,6 +163,10 @@ they look, cut at the frame behind them. Two sorts:
   opens a view of 420 along the ring street). Upstairs there is mostly no floor behind them: the hole looks into the
   dark gap beside the hall, down to its ground floor.
 
+**After a blast** (`server/DestructionTidy`, `Config/Destruction`): a doorway is one width from the floor to the hit (never undercut); what it leaves narrower or lower than `leastBlock`
+(3.5 studs) goes with it; posts and floor edges stay. A sign that is broken into, or that has less than `signHold` (80%)
+of the wall behind it left, comes off as one piece and is dark; a reset puts it back.
+
 **Point halls and avenue** (`breakable/halls.luau`, `avenue.luau`, `bridges.luau`; walls move as built, a frame
 behind them). Each stretch was picked with the sight line check; the ones left out gave views of 380 to 520 along the
 outer streets, or had a stair behind them.

@@ -18,6 +18,7 @@ local DestructionPanes = require(script.Parent.DestructionPanes)
 local DestructionPlayers = require(script.Parent.DestructionPlayers)
 local DestructionRubble = require(script.Parent.DestructionRubble)
 local DestructionStrength = require(script.Parent.DestructionStrength)
+local DestructionTidy = require(script.Parent.DestructionTidy)
 local Remotes = require(ReplicatedStorage.Shared.Destruction.Remotes)
 local RubbleDamage = require(ReplicatedStorage.Shared.Destruction.RubbleDamage)
 local Rules = require(ReplicatedStorage.Shared.Config.Strength)
@@ -55,6 +56,8 @@ type State = {
 	touched: boolean, -- changed since it was loaded: a reset replaces only these
 	gone: boolean, -- reset: ignore anything still waiting for it
 	bars: { [number]: { BasePart } }, -- what destroyed pillars left standing, by storey
+	holes: { DestructionTidy.Hole }, -- blasts whose slivers have not gone yet
+	signs: { DestructionTidy.Sign }, -- its neon signs and the wall behind each
 }
 -- One blast, over all the pieces it cuts: its rubble is thrown once, when the last of them is done.
 type Burst = DestructionRubble.Burst & { left: number }
@@ -224,7 +227,10 @@ local function load(model: Model): State?
 		contacts = model:GetAttribute("ContactSupport") == true,
 		cutUnit = model:GetAttribute("CutUnit") :: number?,
 		touched = false,
+		holes = {},
+		signs = {},
 	}
+	state.signs = DestructionTidy.signs(state)
 	-- Out of Workspace, so its tags do not count as a live structure.
 	local store = ServerStorage:FindFirstChild("DestructionBackups") :: Folder?
 	if not store then
@@ -420,6 +426,13 @@ local function run(job: Job)
 		end
 		state.dirty = true
 		state.cause = job.cause
+		if job.burst or job.clear then
+			table.insert(state.holes, {
+				centre = cut.centre,
+				reach = job.radius * (1 + Config.roughness),
+				door = job.clear,
+			})
+		end
 		unscar(state, piece, cut.centre, job.radius * Config.radiusScaleMax + Config.scar.reach)
 		-- Rubble leaning on what was just removed may move now.
 		local reach = job.radius * Config.radiusScaleMax
@@ -560,6 +573,22 @@ local function answerFor(state: State, cause: Cause?)
 	end
 end
 
+-- Slivers beside and under this frame's blasts go with them, and what then hangs in the air breaks off.
+local function trim(state: State)
+	if #state.holes == 0 then
+		return
+	end
+	DestructionBody.causer = if state.cause then state.cause.who else nil
+	local holes = state.holes
+	state.holes = {}
+	if DestructionTidy.walls(state, holes) then
+		if state.contacts then
+			dropUnheld(state, state.cause)
+		end
+		state.dirty = true
+	end
+end
+
 local function step(delta: number)
 	local deadline = os.clock() + Config.workSeconds
 	while #jobs > 0 and os.clock() < deadline do
@@ -578,13 +607,21 @@ local function step(delta: number)
 		if burst then
 			burst.left -= 1
 			if burst.left == 0 and not (state and state.gone) then
+				-- Before the rubble comes down: it must not lean on a sliver that is about to go.
+				for _, each in states do
+					if each.queued == 0 then
+						trim(each)
+					end
+				end
 				DestructionRubble.Burst(burst)
 			end
 		end
 	end
 	for _, state in states do
 		if state.dirty and state.queued == 0 then
+			trim(state)
 			settle(state)
+			DestructionTidy.drop(state, state.signs, state.cause)
 		end
 	end
 	DestructionChunks.Step(delta, os.clock() + Config.workSeconds)
@@ -788,17 +825,19 @@ function DestructionService.Scar(part: BasePart, at: Vector3, from: Vector3)
 		end
 		return nil, 0
 	end
-	local function strip(u0: number, y0: number, u1: number, y1: number)
+	-- One shallow chip: a flat block on the face, `shade` of the wall's colour. Left out where it would hang over
+	-- an edge or an opening.
+	local function chip(u0: number, y0: number, u1: number, y1: number, shade: number, proud: number)
 		local u, y = (u0 + u1) / 2, (y0 + y1) / 2
-		local item, face = backing(u, y)
-		local first, f0 = backing(u0, y0)
-		local last, f1 = backing(u1, y1)
-		if not item or not first or not last or f0 ~= face or f1 ~= face then
+		local item, front = backing(u, y)
+		local first, f0 = backing(u0 + 0.05, y0 + 0.05)
+		local last, f1 = backing(u1 - 0.05, y1 - 0.05)
+		if not item or not first or not last or f0 ~= front or f1 ~= front then
 			return
 		end
-		local long, tall = math.max(math.abs(u1 - u0), look.width), math.max(math.abs(y1 - y0), look.width)
-		local thick = look.proud + 0.05
-		local out = face + side * (look.proud - thick / 2)
+		local thick = proud + 0.05
+		local out = front + side * (proud - thick / 2)
+		local long, tall = u1 - u0, y1 - y0
 		local size = if alongX then Vector3.new(long, tall, thick) else Vector3.new(thick, tall, long)
 		local centre = if alongX then Vector3.new(u, y, out) else Vector3.new(out, y, u)
 		local crack = Instance.new("Part")
@@ -806,7 +845,7 @@ function DestructionService.Scar(part: BasePart, at: Vector3, from: Vector3)
 		crack.Anchored = true
 		crack.CanCollide, crack.CanQuery, crack.CanTouch, crack.CastShadow = false, false, false, false
 		crack.Material = item.part.Material
-		crack.Color = item.part.Color:Lerp(Color3.new(), 1 - look.shade)
+		crack.Color = item.part.Color:Lerp(Color3.new(), 1 - shade)
 		crack.Size = size
 		crack.CFrame = state.origin * CFrame.new(centre)
 		crack:SetAttribute("Mat", matOf(item.part))
@@ -837,34 +876,52 @@ function DestructionService.Scar(part: BasePart, at: Vector3, from: Vector3)
 			end
 		end
 	end
-	-- Stepped cracks running out from where the blast struck, a few studs up: square blocks, as the voxels are.
+	-- A patch of broken surface where the blast struck, a few studs up, and short crooked splits out of it that
+	-- thin as they go: square blocks, as the voxels are.
 	local random = Random.new(nextSeed + math.floor(u * 7))
 	local cy = y + look.up
-	local turn = random:NextNumber(0, math.pi * 2)
-	local function along(length: number, share: number): number
-		return math.round(length * share * 2) / 2
+	for _, c in look.patch do
+		chip(u + c[1], cy + c[2], u + c[1] + c[3], cy + c[2] + c[4], c[5], c[6])
 	end
-	for ray = 1, look.rays do
-		local angle = turn + ray * math.pi * 2 / look.rays + random:NextNumber(-0.3, 0.3)
+	local turn = random:NextNumber(0, math.pi * 2)
+	local function half(n: number): number
+		return math.round(n * 2) / 2
+	end
+	for ray = 1, look.splits do
+		local angle = turn + ray * math.pi * 2 / look.splits + random:NextNumber(-0.4, 0.4)
 		local du, dy = math.cos(angle), math.sin(angle)
-		local u0, y0 = u, cy
-		for _ = 1, 2 do
-			local long = random:NextNumber(0.8, 1.7)
-			local u1, y1 = u0 + along(long, du), y0 + along(long, dy)
-			-- Along the longer way first, then the shorter: a step.
-			if math.abs(du) > math.abs(dy) then
-				strip(u0, y0, u1, y0)
-				strip(u1, y0, u1, y1)
+		local flat = math.abs(du) > math.abs(dy)
+		local su, sy = math.sign(du), math.sign(dy)
+		-- From the rim of the patch: along the longer way, stepping aside between blocks.
+		local pu, py = half(u + du * 1.5), half(cy + dy * 1.5)
+		for _, wide in { 0.75, 0.5, 0.25 } do
+			local long = if random:NextNumber() < 0.5 then 0.5 else 0.75
+			local aside = if random:NextNumber() < 0.6 then 0.25 else 0
+			if flat then
+				chip(
+					math.min(pu, pu + su * long),
+					py,
+					math.max(pu, pu + su * long),
+					py + wide,
+					look.shade,
+					look.proud
+				)
+				pu += su * long
+				py += sy * aside
 			else
-				strip(u0, y0, u0, y1)
-				strip(u0, y1, u1, y1)
+				chip(
+					pu,
+					math.min(py, py + sy * long),
+					pu + wide,
+					math.max(py, py + sy * long),
+					look.shade,
+					look.proud
+				)
+				py += sy * long
+				pu += su * aside
 			end
-			u0, y0 = u1, y1
 		end
 	end
-	-- The chip at the middle.
-	strip(u - 0.5, cy, u + 0.5, cy)
-	strip(u, cy - 0.5, u, cy + 0.5)
 end
 
 -- The doorway a rocket at `position` opens in the wall that `part` belongs to, if it is one and was hit low.

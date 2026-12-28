@@ -246,8 +246,28 @@ local Destruction = {
 		fadeSeconds = 1.5,
 	},
 
-	-- What a grenade leaves on a wall it has not opened yet: dark cracks on the face, gone with the wall
-	scar = { width = 0.25, proud = 0.15, shade = 0.45, up = 2.5, rays = 5, reach = 3 },
+	-- What a grenade leaves on a wall it has not opened yet: chipped, split surface, gone with the wall
+	scar = {
+		proud = 0.12,
+		shade = 0.5, -- of the wall's colour, for the deepest chips and the splits
+		up = 2.5,
+		splits = 3,
+		reach = 3,
+		-- The broken patch: from the middle { along, up, long, tall, shade, how far it stands proud }.
+		patch = {
+			{ -0.75, -0.75, 1.5, 1.5, 0.45, 0.14 },
+			{ 0.75, 0, 1, 0.75, 0.55, 0.11 },
+			{ -1.75, -0.25, 1, 1.25, 0.72, 0.09 },
+			{ -0.25, 0.75, 1.75, 0.75, 0.68, 0.1 },
+			{ 0, -1.75, 1.25, 1, 0.75, 0.08 },
+			{ 0.5, -0.75, 0.75, 0.75, 0.62, 0.13 },
+		},
+	},
+
+	-- A blast takes with it what it leaves thinner or lower than this (Destruction/Remnants) ...
+	leastBlock = 3.5, -- a doorway leaves jambs no narrower than this
+	-- ... and a sign falls once less than this share of the wall behind it is left.
+	signHold = 0.8,
 
 	-- Client effects
 	maxDebris = 250, -- parts in the pool; the oldest are used again

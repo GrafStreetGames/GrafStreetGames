@@ -9,6 +9,7 @@ local ChunkPlan = require("../src/shared/Destruction/ChunkPlan")
 local Config = require("../src/shared/Config/Destruction")
 local Debris = require("../src/shared/Destruction/Debris")
 local Hole = require("../src/shared/Destruction/Hole")
+local Remnants = require("../src/shared/Destruction/Remnants")
 local RubbleDamage = require("../src/shared/Destruction/RubbleDamage")
 local Rules = require("../src/shared/Config/Strength")
 local Support = require("../src/shared/Destruction/Support")
@@ -404,6 +405,61 @@ do
 	check(#list <= rules.maxLying, "the limit for the server holds")
 	table.clear(list)
 	check(#Debris.evict(list, rules) == 0, "nothing to take from nothing")
+end
+
+-- What a blast leaves too thin or too low to be a block goes with it.
+do
+	local function rect(u0: number, u1: number, y0: number, y1: number): Remnants.Rect
+		return { u0 = u0, u1 = u1, y0 = y0, y1 = y1 }
+	end
+	local function area(list: { Remnants.Rect }): number
+		local total = 0
+		for _, r in list do
+			total += (r.u1 - r.u0) * (r.y1 - r.y0)
+		end
+		return total
+	end
+	local least = Config.leastBlock
+	local over = { rect(0, 20, 14, 17) } -- the floor edge
+	local region = rect(2, 10, 0, 8)
+	-- A doorway from 2.5 to 10 up to 6: a sliver at the post, a low sill, a lintel above.
+	local walls = {
+		rect(0, 1.5, 0, 6),
+		rect(2.5, 6, 0, 1.5),
+		rect(0, 20, 6, 14),
+		rect(10, 20, 0, 6),
+	}
+	local gone = Remnants.find(walls, over, region, least)
+	check(area(gone) == 1.5 * 6 + 3.5 * 1.5, "the sliver by the post and the low sill go")
+	-- A blast that leaves a strip under the floor edge leaves it: the edge holds it.
+	local lintel = { rect(0, 20, 12, 14), rect(0, 2, 0, 12), rect(16, 20, 0, 12) }
+	check(
+		area(Remnants.find(lintel, over, rect(4, 12, 4, 13), least)) == 0,
+		"a strip under a floor edge stays"
+	)
+	-- A narrow strip far from the blast is the wall's own design.
+	local far = { rect(0, 1, 0, 14), rect(5, 20, 0, 14) }
+	check(#Remnants.find(far, over, rect(10, 14, 0, 6), least) == 0, "a sliver the blast did not reach stays")
+	check(#Remnants.find({ rect(0, 20, 0, 14) }, over, region, least) == 0, "a whole wall loses nothing")
+	-- A ragged tooth on a solid wall is squared off.
+	local tooth = { rect(8, 20, 0, 14), rect(6, 8, 4, 6) }
+	check(area(Remnants.find(tooth, over, region, least)) == 4, "a tooth goes")
+end
+
+-- A rocket doorway is never undercut: what stands beside it stands on the floor.
+do
+	for _, high in { 1, 5 } do
+		local classify, bounds = Hole.make(0, high, 0, 3, 7, 0.22, 0, 0)
+		local uneven = 0
+		for x = -5, 5 do
+			for y = 0, 3 do
+				-- The jitter goes by 2-stud cell, so compare within one.
+				local low = y - y % 2
+				uneven += if classify(x + 0.5, y + 0.5, 0) ~= classify(x + 0.5, low + 0.5, 0) then 1 else 0
+			end
+		end
+		check(uneven == 0 and bounds.y0 <= 0, `a doorway hit {high} up is as wide at the floor as above it`)
+	end
 end
 
 check(Config.cityStage == 1, "the city's breakable walls are switched on")

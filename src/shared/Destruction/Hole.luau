@@ -16,18 +16,20 @@ function Hole.make(
 	radius: number,
 	seed: number,
 	roughness: number,
-	rim: number
+	rim: number,
+	foot: number? -- a doorway's floor: from it up to the hit (4 studs at least) the hole has one width, so no jamb hangs
 )
 	local reach = radius * (1 + roughness) + rim
 	local bounds = {
 		x0 = x - reach,
-		y0 = y - reach,
+		y0 = if foot then math.min(foot, y - reach) else y - reach,
 		z0 = z - reach,
 		x1 = x + reach,
-		y1 = y + reach,
+		y1 = if foot then math.max(foot + 4, y + reach) else y + reach,
 		z1 = z + reach,
 	}
-	local function classify(cx: number, cy: number, cz: number): number
+	local function classify(cx: number, at: number, cz: number): number
+		local cy = if foot and at >= foot and at <= math.max(y, foot + 4) then y else at
 		local jitter = hash(seed, math.floor(cx / 2), math.floor(cy / 2), math.floor(cz / 2)) * 2 - 1
 		local limit = radius * (1 + roughness * jitter)
 		local d = math.sqrt((cx - x) ^ 2 + (cy - y) ^ 2 + (cz - z) ^ 2)
