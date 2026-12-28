@@ -50,17 +50,20 @@ return {
 
 	crushAt = 5.0, -- the storeys between stumpTop and bandFoot go
 
-	-- Shards: cells of one band along x, y and z
-	cells = { 2, 3, 4 },
-	cellJitter = 3,
+	-- Shards: cells of one band, up and along. Long faces and end faces give wall slabs, the middle floor slabs
+	wallCells = { 2, 3 },
+	endCells = { 2, 1 },
+	floorCells = { 3, 2 },
+	cellJitter = 4,
 	solidVolume = 9, -- cubic studs; smaller bits go into the dust
 	seed = 41,
 
-	-- Shatter recording. A shard's simulated box is this share of its parts' box, so the heap packs down
-	colliderShare = 0.65,
+	-- Shatter recording. A shard is simulated at this share of its box: close to 1, so what is seen is what is solid
+	colliderShare = 0.93,
 
 	-- Small rubble thrown where a band strikes (client only, not solid)
-	rubblePerBand = 70,
+	rubblePerBand = 26,
+	rubbleAtCrush = 40, -- thrown from the crushed storeys, so they do not just vanish
 	rubbleGravity = 90,
 
 	recordStep = 0.15,
@@ -71,7 +74,22 @@ return {
 	uprightsNeeded = 3,
 	secondBladeDelay = 4.2,
 
+	-- Lamps left flickering on a falling blade: one window in this many
+	flickerEvery = 7,
+
+	-- Sounds (placeholders from Roblox's licensed library, not final) and camera shake
+	sounds = {
+		creak = "",
+		tear = "",
+		boom = "",
+		rumble = "",
+	},
+	soundSpeed = 700, -- studs per second: a far boom comes late
+	shakeStuds = 0.35,
+	shakeDegrees = 0.6,
+	shakeReach = 500, -- studs; no shake beyond
+
 	-- Dust
-	dustSpriteSize = 46,
+	dustSpriteSize = 34,
 	dustClearAt = 15,
 }

@@ -28,17 +28,18 @@ local function emitter(
 	local e = Instance.new("ParticleEmitter")
 	e.Texture = "rbxasset://textures/particles/smoke_main.dds"
 	e.Enabled = false
-	e.Lifetime = NumberRange.new(7, 12)
+	e.Lifetime = NumberRange.new(5, 9)
 	e.Speed = NumberRange.new(speed * 0.4, speed)
 	e.Drag = 1.3
-	e.SpreadAngle = Vector2.new(180, 180)
+	-- mostly sideways: dust rolls along the ground
+	e.SpreadAngle = Vector2.new(180, 25)
 	e.Shape = Enum.ParticleEmitterShape.Box
 	e.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
 	e.Acceleration = Vector3.new(0, up, 0)
 	e.Rotation = NumberRange.new(0, 360)
 	e.RotSpeed = NumberRange.new(-12, 12)
 	e.LightInfluence = 0.75
-	e.Color = ColorSequence.new(Color3.fromRGB(196, 180, 164), Color3.fromRGB(128, 126, 130))
+	e.Color = ColorSequence.new(Color3.fromRGB(150, 146, 142), Color3.fromRGB(96, 98, 106))
 	e.Size = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, sprite * 0.3),
 		NumberSequenceKeypoint.new(0.25, sprite * 0.8),
@@ -46,8 +47,8 @@ local function emitter(
 	})
 	e.Transparency = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 0.5),
-		NumberSequenceKeypoint.new(0.08, 0.05),
-		NumberSequenceKeypoint.new(0.6, 0.45),
+		NumberSequenceKeypoint.new(0.08, 0.15),
+		NumberSequenceKeypoint.new(0.6, 0.6),
 		NumberSequenceKeypoint.new(1, 1),
 	})
 	e.Parent = part
@@ -70,21 +71,22 @@ function Dust.new(bands: { any })
 	-- the crushed storeys under both blades, and along the ground at the foot
 	for _, x in { 142, 194 } do
 		local e =
-			emitter(folder, Vector3.new(x, 72, Config.middleZ), Vector3.new(36, 24, 84), size * 0.75, 45, 1)
-		add(e, { 4.6, 5.3, 5.9, 6.5, 7.0 }, 26)
+			emitter(folder, Vector3.new(x, 70, Config.middleZ), Vector3.new(36, 24, 84), size * 0.8, 45, -1)
+		-- already thick when the storeys and the stump are swapped
+		add(e, { 4.3, 4.8, 5.4, 6.2, 7.0 }, 18)
 	end
 	for _, band in bands do
 		if band.data.fall.side == "W" then
 			local plan = Config.west[band.data.fall.index]
 			local e = emitter(
 				folder,
-				Vector3.new(plan.x, plan.floor + 8, Config.middleZ),
-				Vector3.new(band.data.fall.halfY * 1.4, 12, 90),
+				Vector3.new(plan.x, plan.floor + 3, Config.middleZ),
+				Vector3.new(band.data.fall.halfY * 1.4, 4, 90),
 				size,
-				60,
-				0.5
+				70,
+				-1
 			)
-			add(e, { band.strike, band.strike + 0.25, band.strike + 0.7 }, 42)
+			add(e, { band.strike, band.strike + 0.6 }, 18)
 			-- the break itself
 			local tear = emitter(
 				folder,

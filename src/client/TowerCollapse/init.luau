@@ -7,11 +7,19 @@ local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage.Shared.Config.TowerCollapse)
 local Dust = require(script.Dust)
 local Rubble = require(script.Rubble)
+local Shock = require(script.Shock)
 local TowerFall = require(ReplicatedStorage.Shared.Destruction.TowerFall)
 local TowerModel = require(ReplicatedStorage.Shared.Destruction.TowerModel)
 local TowerPlayback = require(ReplicatedStorage.Shared.Destruction.TowerPlayback)
 
-type Piece = { original: BasePart, copy: BasePart, offset: CFrame, dark: number?, bit: boolean }
+type Piece = {
+	original: BasePart,
+	copy: BasePart,
+	offset: CFrame,
+	dark: number?,
+	flicker: number?,
+	bit: boolean,
+}
 type Shard = { pieces: { Piece }, offset: CFrame, track: TowerPlayback.Track?, settled: boolean }
 type Band = { data: TowerModel.Band, strike: number, shards: { Shard }, struck: boolean }
 
@@ -27,7 +35,7 @@ function TowerCollapse.start(tower: Model)
 	copies.Name = "TowerCopies"
 
 	local bands: { Band } = {}
-	local made = 0
+	local made, lamps = 0, 0
 	for _, data in TowerModel.read(tower) do
 		local strike = TowerFall.strikeTime(Config, data.fall)
 		local base = CFrame.new(data.fall.x, data.fall.y, data.z)
@@ -62,7 +70,15 @@ function TowerCollapse.start(tower: Model)
 					)
 					dark = tear + math.floor((1 - up) * 6) / 6 * 0.8
 				end
+				local flicker: number? = nil
+				if dark and not SIGN[part.Name] then
+					lamps += 1
+					if lamps % Config.flickerEvery == 0 then
+						flicker = lamps
+					end
+				end
 				table.insert(entry.pieces, {
+					flicker = flicker,
 					original = part,
 					copy = copy,
 					offset = base:ToObjectSpace(part.CFrame),
@@ -123,7 +139,24 @@ function TowerCollapse.start(tower: Model)
 		table.insert(datas, band.data)
 		strikes[band.data.name] = band.strike
 	end
-	local rubble = Rubble.new(datas, strikes, { tower, copies })
+	-- where every shard will lie, for the rubble to rest on
+	local lying = {}
+	for _, band in bands do
+		for _, shard in band.data.shards do
+			local text = recording.shards[shard.name]
+			if text and shard.size.Y > 0 then
+				local poses = TowerPlayback.decode(text, 0).poses
+				table.insert(lying, { cframe = poses[#poses], size = shard.size })
+			end
+		end
+	end
+	local ignore: { Instance } = { tower, copies }
+	local serverHeap = workspace:FindFirstChild("TowerHeap")
+	if serverHeap then
+		table.insert(ignore, serverHeap)
+	end
+	local rubble = Rubble.new(datas, strikes, ignore, lying)
+	local shock = Shock.new(datas, strikes)
 	rubble.start()
 	local fallAt: number? = nil
 	local clock, crushed = 0, false
@@ -136,6 +169,7 @@ function TowerCollapse.start(tower: Model)
 		table.clear(undo)
 		dust.clear()
 		rubble.clear()
+		shock.clear()
 		for _, band in bands do
 			band.struck = false
 			for _, shard in band.shards do
@@ -182,9 +216,17 @@ function TowerCollapse.start(tower: Model)
 					table.insert(parts, piece.copy)
 					table.insert(poses, (from or bandCFrame) * piece.offset)
 					local dark = piece.dark
-					if dark and clock >= dark and piece.copy.Material ~= Enum.Material.SmoothPlastic then
-						piece.copy.Material = Enum.Material.SmoothPlastic
-						piece.copy.Color = piece.original.Color:Lerp(Color3.fromRGB(20, 22, 28), 0.82)
+					if dark and clock >= dark then
+						-- a dead window stays readable against the wall; a few lamps flicker on
+						local lit = piece.flicker ~= nil
+							and math.noise(clock * 9, piece.flicker :: number * 0.37) > 0.1
+						local material = if lit then Enum.Material.Neon else Enum.Material.SmoothPlastic
+						if piece.copy.Material ~= material then
+							piece.copy.Material = material
+							piece.copy.Color = if lit
+								then piece.original.Color
+								else piece.original.Color:Lerp(Color3.fromRGB(66, 72, 88), 0.75)
+						end
 					end
 				end
 			end
@@ -234,6 +276,7 @@ function TowerCollapse.start(tower: Model)
 		move()
 		dust.step(clock, rate)
 		rubble.step(clock)
+		shock.step(clock, rate)
 		tower:SetAttribute("Clock", clock)
 		tower:SetAttribute("PlaybackMs", (os.clock() - began) * 1000)
 	end)
