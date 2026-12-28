@@ -264,7 +264,7 @@ local Destruction = {
 	},
 
 	-- A blast takes with it what it leaves thinner or lower than this (Destruction/Remnants) ...
-	leastBlock = 2.5,
+	leastBlock = 3.5, -- a doorway leaves jambs no narrower than this
 	-- ... and a sign falls once less than this share of the wall behind it is left.
 	signHold = 0.8,
 

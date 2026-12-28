@@ -183,8 +183,8 @@ local function backing(structure: Structure, items: { Item }, x: boolean): numbe
 		y0, y1 = math.min(y0, r.y0), math.max(y1, r.y1)
 	end
 	local total, held = 0, 0
-	for u = u0 + 0.25, u1, 0.5 do
-		for y = y0 + 0.25, y1, 0.5 do
+	for u = (u0 :: number) + 0.25, u1 :: number, 0.5 do
+		for y = (y0 :: number) + 0.25, y1 :: number, 0.5 do
 			total += 1
 			for _, piece in structure.order do
 				if not piece.data.dead and piece.data.role == "wall" and covers(piece.solids, x, u, y) then
