@@ -38,6 +38,7 @@ export type Options = {
 	style: Style,
 	mark: { string }?, -- the company's pixel mark
 	centrepiece: string?, -- "ring", "stack" or "blade"
+	room: string?, -- `floor` only, its one large thing: "table" or "servers"
 	pad: number?, -- side of the outer portal pad: 1 or -1, 0 for none
 	slab: boolean?, -- `floor` only: its own floor; off when it stands on a lobby
 }
@@ -50,6 +51,9 @@ local Headquarters = {}
 local STOREY = 14
 local WALL = 2
 local GLASS = { 150, 186, 200 }
+local TUBE = 0.22
+local PALE = { 232, 240, 246 }
+local BOARD = { 16, 18, 24 }
 local PAD = { 196, 104, 168 } -- hue 318: portal pads are pink
 local CARPET = 0.15
 
@@ -57,40 +61,40 @@ Headquarters.SHAFT = 11 -- clear inside the lift shaft, both ways; the doors are
 
 Headquarters.styles = {
 	ORVANE = {
-		wall = { 196, 196, 194 },
-		upper = { 226, 228, 228 },
-		floor = { 168, 170, 174 },
-		inlay = { 74, 92, 108 },
-		stone = { 228, 226, 220 },
-		metal = { 92, 108, 122 },
-		wood = { 190, 160, 122 },
-		accent = { 120, 206, 226 },
-		light = { 255, 238, 216 },
-		bright = 1,
-		ceiling = { 196, 170, 138 },
-		ceilingMaterial = "WoodPlanks",
-		wallMaterial = "Limestone",
+		wall = { 56, 66, 80 },
+		upper = { 70, 82, 98 },
+		floor = { 40, 46, 58 },
+		inlay = { 60, 76, 96 },
+		stone = { 42, 48, 62 },
+		metal = { 150, 160, 172 },
+		wood = { 124, 98, 76 },
+		accent = { 40, 200, 240 },
+		light = { 255, 236, 212 },
+		bright = 1.3,
+		ceiling = { 82, 70, 62 },
+		ceilingMaterial = "Wood",
+		wallMaterial = "SmoothPlastic",
 		upperMaterial = "SmoothPlastic",
-		floorMaterial = "Marble",
-		stoneMaterial = "Marble",
+		floorMaterial = "SmoothPlastic",
+		stoneMaterial = "SmoothPlastic",
 	},
 	TESSUM = {
-		wall = { 148, 136, 124 },
-		upper = { 164, 118, 82 },
-		floor = { 146, 132, 120 },
-		inlay = { 160, 116, 62 },
-		stone = { 104, 96, 94 },
-		metal = { 164, 118, 62 },
-		wood = { 128, 86, 56 },
-		accent = { 226, 160, 60 },
-		light = { 255, 206, 148 },
+		wall = { 64, 52, 48 },
+		upper = { 100, 66, 44 },
+		floor = { 42, 34, 32 },
+		inlay = { 98, 68, 36 },
+		stone = { 40, 34, 36 },
+		metal = { 170, 120, 62 },
+		wood = { 112, 72, 46 },
+		accent = { 255, 150, 30 },
+		light = { 255, 208, 156 },
 		bright = 1.2,
-		ceiling = { 150, 102, 68 },
-		ceilingMaterial = "WoodPlanks",
-		wallMaterial = "Slate",
-		upperMaterial = "WoodPlanks",
-		floorMaterial = "Marble",
-		stoneMaterial = "Slate",
+		ceiling = { 80, 52, 36 },
+		ceilingMaterial = "Wood",
+		wallMaterial = "SmoothPlastic",
+		upperMaterial = "Wood",
+		floorMaterial = "SmoothPlastic",
+		stoneMaterial = "SmoothPlastic",
 	},
 } :: { [string]: Style }
 
@@ -159,12 +163,12 @@ local function tools(k: Kit.Kit, frame: any, s: Style)
 		return part(group, name, { x1 - x0, y1 - y0, z1 - z0 }, at, rgb, strength, options)
 	end
 
-	local wallOpt = { material = s.wallMaterial } :: Kit.Options
+	local wallOpt = { material = s.wallMaterial, shine = 0.02 } :: Kit.Options
 	local upperOpt = { material = s.upperMaterial } :: Kit.Options
-	local floorOpt = { material = s.floorMaterial, shine = 0.08 } :: Kit.Options
-	local stoneOpt = { material = s.stoneMaterial } :: Kit.Options
+	local floorOpt = { material = s.floorMaterial, shine = 0.07 } :: Kit.Options
+	local stoneOpt = { material = s.stoneMaterial, shine = 0.08 } :: Kit.Options
 	local metalOpt = { material = "Metal" } :: Kit.Options
-	local woodOpt = { material = "WoodPlanks" } :: Kit.Options
+	local woodOpt = { material = "Wood" } :: Kit.Options
 	local glassOpt = { material = "Glass", clear = 0.82, shadow = false } :: Kit.Options
 	local neon = { material = "Neon", solid = false, shadow = false } :: Kit.Options
 	local decor = { material = "Metal", solid = false, shadow = false } :: Kit.Options
@@ -410,11 +414,11 @@ local function centrepiece(k: Kit.Kit, t: any, s: Style, kind: string, z: number
 	local box, part, o = t.box, t.part, t.opt
 	if kind == "ring" then
 		-- A great square ring of pale stone on a plinth, a dark block turned on its point inside it.
-		box("Centre", "plinth", -11, 11, 0, 2, z - 5, z + 5, s.metal, "reinforced", o.metal)
-		box("Centre", "ring foot", -9, 9, 2, 6, z - 2, z + 2, s.stone, "reinforced", o.stone)
-		box("Centre", "ring head", -9, 9, 16, 20, z - 2, z + 2, s.stone, "normal", o.stone)
+		box("Centre", "plinth", -11, 11, 0, 2, z - 5, z + 5, s.stone, "reinforced", o.stone)
+		box("Centre", "ring foot", -9, 9, 2, 6, z - 2, z + 2, s.metal, "reinforced", o.metal)
+		box("Centre", "ring head", -9, 9, 16, 20, z - 2, z + 2, s.metal, "normal", o.metal)
 		for _, e in { -1, 1 } do
-			box("Centre", "ring side", e * 7 - 2, e * 7 + 2, 6, 16, z - 2, z + 2, s.stone, "normal", o.stone)
+			box("Centre", "ring side", e * 7 - 2, e * 7 + 2, 6, 16, z - 2, z + 2, s.metal, "normal", o.metal)
 			box(
 				"Centre",
 				"ring line",
@@ -434,9 +438,9 @@ local function centrepiece(k: Kit.Kit, t: any, s: Style, kind: string, z: number
 			"ring block",
 			{ 4.6, 4.6, 2.4 },
 			CF.new(0, 11, z) * CF.Angles(0, 0, math.rad(45)),
-			s.metal,
-			"normal",
-			o.metal
+			GLASS,
+			"weak",
+			o.glass
 		)
 	elseif kind == "stack" then
 		-- Four great blocks, each turned further than the one below, a line of light in every joint.
@@ -492,7 +496,7 @@ local function centrepiece(k: Kit.Kit, t: any, s: Style, kind: string, z: number
 end
 
 -- The pixel mark, merged into bars, flat on a wall that faces -z. `z` is the wall face.
-local function inlay(
+local function tubes(
 	t: any,
 	rows: { string },
 	x: number,
@@ -502,24 +506,124 @@ local function inlay(
 	rgb: Rgb,
 	group: string
 )
-	local left, top = x - #rows[1] * cell / 2, y + #rows * cell / 2
-	for j, row in rows do
-		for a, b in row:gmatch("()#+()") :: any do
+	local wide, high = #rows[1], #rows
+	local left, top = x - wide * cell / 2, y + high * cell / 2
+	local function filled(i: number, j: number): boolean
+		return i >= 1 and i <= wide and j >= 1 and j <= high and rows[j]:sub(i, i) == "#"
+	end
+	local function runs(count: number, edge: (number) -> boolean, draw: (number, number) -> ())
+		local from: number? = nil
+		for n = 1, count + 1 do
+			if n <= count and edge(n) then
+				from = from or n
+			elseif from then
+				draw(from - 1, n - 1)
+				from = nil
+			end
+		end
+	end
+	local h = TUBE / 2
+	for j = 0, high do
+		local at = top - j * cell
+		runs(wide, function(i)
+			return filled(i, j) ~= filled(i, j + 1)
+		end, function(a, b)
 			t.box(
 				group,
-				"mark",
-				left + ((a :: number) - 1) * cell,
-				left + ((b :: number) - 1) * cell,
-				top - j * cell,
-				top - (j - 1) * cell,
-				z - 0.25,
+				"tube",
+				left + a * cell - h,
+				left + b * cell + h,
+				at - h,
+				at + h,
+				z - TUBE,
 				z,
 				rgb,
 				nil,
-				t.opt.decor
+				t.opt.neon
 			)
-		end
+		end)
 	end
+	for i = 0, wide do
+		local at = left + i * cell
+		runs(high, function(j)
+			return filled(i, j) ~= filled(i + 1, j)
+		end, function(a, b)
+			t.box(
+				group,
+				"tube",
+				at - h,
+				at + h,
+				top - b * cell + h,
+				top - a * cell - h,
+				z - TUBE,
+				z,
+				rgb,
+				nil,
+				t.opt.neon
+			)
+		end)
+	end
+end
+
+-- A tall dark sign box, the mark in tubes on its face and one pale tube under it. `z` is the back of the box.
+local function sign(
+	t: any,
+	s: Style,
+	rows: { string },
+	x: number,
+	y: number,
+	z: number,
+	wide: number,
+	high: number
+)
+	t.box("Sign", "sign box", x - wide / 2, x + wide / 2, y, y + high, z - 0.8, z, BOARD, "weak", t.opt.stone)
+	local cell = math.min((wide - 3) / #rows[1], (high - 4) / #rows)
+	tubes(t, rows, x, y + high / 2 + 0.8, z - 0.8, cell, s.accent, "Sign")
+	t.box(
+		"Sign",
+		"tube",
+		x - wide / 2 + 1.5,
+		x + wide / 2 - 1.5,
+		y + 1,
+		y + 1 + TUBE,
+		z - 0.8 - TUBE,
+		z - 0.8,
+		PALE,
+		nil,
+		t.opt.neon
+	)
+end
+
+-- A lift door marked by a tube up both sides and over the top. `z` is the wall face it stands on.
+local function doorFrame(t: any, s: Style, y: number, z: number)
+	for _, e in { -1, 1 } do
+		t.box(
+			"Core",
+			"tube",
+			e * 4.2 - TUBE / 2,
+			e * 4.2 + TUBE / 2,
+			y,
+			y + 9.2,
+			z - TUBE,
+			z,
+			s.accent,
+			nil,
+			t.opt.neon
+		)
+	end
+	t.box(
+		"Core",
+		"tube",
+		-4.2 - TUBE / 2,
+		4.2 + TUBE / 2,
+		y + 9.2,
+		y + 9.2 + TUBE,
+		z - TUBE,
+		z,
+		s.accent,
+		nil,
+		t.opt.neon
+	)
 end
 
 local function counted(k: Kit.Kit, build: () -> { Way }): Room
@@ -713,47 +817,7 @@ function Headquarters.lobby(k: Kit.Kit, frame: any, options: Options): Room
 			o.stone
 		)
 		for _, y in { 0, STOREY } do
-			box(
-				"Core",
-				"door head",
-				-4.6,
-				4.6,
-				y + 9,
-				y + 9.6,
-				coreFront - 0.25,
-				coreFront,
-				s.metal,
-				nil,
-				o.decor
-			)
-			for _, e in { -1, 1 } do
-				box(
-					"Core",
-					"door jamb",
-					e * 4.3 - 0.3,
-					e * 4.3 + 0.3,
-					y,
-					y + 9,
-					coreFront - 0.25,
-					coreFront,
-					s.metal,
-					nil,
-					o.decor
-				)
-			end
-			box(
-				"Core",
-				"door light",
-				-3.6,
-				3.6,
-				y + 9.7,
-				y + 9.9,
-				coreFront - 0.3,
-				coreFront - 0.15,
-				s.accent,
-				nil,
-				o.neon
-			)
+			doorFrame(t, s, y, coreFront)
 		end
 
 		-- Gallery: along the back and down one side, 14 up. The other side is the run wall.
@@ -797,17 +861,18 @@ function Headquarters.lobby(k: Kit.Kit, frame: any, options: Options): Room
 		end
 		for _, run in
 			{
-				{ left + 6, balcony - 0.75, right - 6, balcony - 0.6 },
-				{ side + 0.6, 10.3, side + 0.75, balcony - 0.6 },
+				{ left + 6, balcony - 0.6 - TUBE, right - 6, balcony - 0.6 },
+				{ right + 6, balcony - 0.6 - TUBE, inner, balcony - 0.6 },
+				{ side + 0.6, 10, side + 0.6 + TUBE, balcony - 0.6 },
 			}
 		do
 			box(
 				"Gallery",
-				"edge light",
+				"edge tube",
 				run[1],
 				run[3],
-				STOREY - 1.7,
-				STOREY - 1.55,
+				STOREY - 1,
+				STOREY - 1 + TUBE,
 				run[2],
 				run[4],
 				s.accent,
@@ -815,31 +880,27 @@ function Headquarters.lobby(k: Kit.Kit, frame: any, options: Options): Room
 				o.neon
 			)
 		end
-		-- Parapets: a few long blocks with gaps, cover on the gallery.
+		-- Parapets: long straight pieces with clear gaps, cover on the gallery.
 		for _, run in
 			{
-				{ side + 2, balcony, left - 8, balcony + 1.2 },
-				{ left + 8, balcony, -12, balcony + 1.2 },
-				{ 12, balcony, right - 8, balcony + 1.2 },
-				{ side - 0.6, 12, side + 0.6, 26 },
-				{ side - 0.6, 34, side + 0.6, balcony - 6 },
+				{ left + 6, balcony, -6, balcony + 1 },
+				{ 6, balcony, right - 6, balcony + 1 },
+				{ side - 0.6, 16, side + 0.4, balcony - 10 },
 			}
 		do
-			if run[3] - run[1] > 2 or run[4] - run[2] > 2 then
-				box(
-					"Gallery",
-					"parapet",
-					run[1],
-					run[3],
-					STOREY,
-					STOREY + 3.6,
-					run[2],
-					run[4],
-					s.stone,
-					"normal",
-					o.stone
-				)
-			end
+			box(
+				"Gallery",
+				"parapet",
+				run[1],
+				run[3],
+				STOREY,
+				STOREY + 3.4,
+				run[2],
+				run[4],
+				s.stone,
+				"normal",
+				o.stone
+			)
 		end
 
 		-- Wide stairs: one up each side of the hall to the back gallery.
@@ -887,21 +948,23 @@ function Headquarters.lobby(k: Kit.Kit, frame: any, options: Options): Room
 		box("Reception", "desk top", -10.6, 10.6, 3.4, 4, desk - 0.6, desk + 3, s.stone, "normal", o.stone)
 		box("Reception", "desk light", -9.6, 9.6, 0.5, 0.7, desk - 0.15, desk, s.accent, nil, o.neon)
 		if options.mark then
-			local x = (shaft + WALL + inner) / 2
-			box(
-				"Reception",
-				"mark board",
-				x - 9,
-				x + 9,
-				STOREY + 2,
-				STOREY + 11.6,
-				back - 0.4,
-				back,
-				s.stone,
-				nil,
-				o.stone
-			)
-			inlay(t, options.mark, x, STOREY + 6.8, back - 0.4, 1.1, s.metal, "Reception")
+			-- Hung over the gallery edge, behind the desk.
+			sign(t, s, options.mark, 0, STOREY + 1.4, balcony - 1.2, 15, 11)
+			for _, x in { -5, 5 } do
+				box(
+					"Sign",
+					"rod",
+					x - 0.15,
+					x + 0.15,
+					STOREY + 12.4,
+					height - 1,
+					balcony - 1.75,
+					balcony - 1.45,
+					s.metal,
+					nil,
+					o.decor
+				)
+			end
 			-- Over the glass, outside: the same mark, so the street knows whose house this is.
 			box(
 				"Front",
@@ -916,14 +979,14 @@ function Headquarters.lobby(k: Kit.Kit, frame: any, options: Options): Room
 				"normal",
 				o.stone
 			)
-			inlay(
+			tubes(
 				t,
 				options.mark,
 				0,
-				height + 2,
+				height + 1.9,
 				-0.4 - math.max(bow, 0),
-				5.2 / #options.mark,
-				s.metal,
+				4.6 / #options.mark,
+				s.accent,
 				"Front"
 			)
 		end
@@ -972,10 +1035,18 @@ function Headquarters.floor(k: Kit.Kit, frame: any, options: Options): Room
 		if options.slab then
 			slab("floor", rect, 0, { well, hole }, s.wood, "reinforced", o.wood)
 		end
+		if not options.slab then
+			-- A dark floor over the timber of the hall's ceiling.
+			for _, r in
+				rest({ -inner, 1, inner, back }, { well, { -shaft - WALL, coreFront, shaft + WALL, back } })
+			do
+				box("Slabs", "floor finish", r[1], r[3], 0, CARPET, r[2], r[4], s.floor, "normal", o.floor)
+			end
+		end
 		way("stair", hw - 12, 3, back - 4.5)
 		-- Ceiling with a hatch to the roof.
 		local hatch = { -hw + 14, 14, -hw + 26, 26 }
-		slab("ceiling", rect, STOREY, { hatch, hole }, s.upper, "normal", { material = "Concrete" })
+		slab("ceiling", rect, STOREY, { hatch, hole }, s.wall, "normal", o.wall)
 		way("roof hatch", -hw + 20, STOREY - 0.5, 20)
 
 		-- Sides: two great windows and a door out to a ledge.
@@ -1041,9 +1112,9 @@ function Headquarters.floor(k: Kit.Kit, frame: any, options: Options): Room
 			"reinforced",
 			o.stone
 		)
-		box("Core", "door light", -3.6, 3.6, 9.4, 9.6, coreFront - 0.15, coreFront, s.accent, nil, o.neon)
+		doorFrame(t, s, 0, coreFront)
 
-		-- Cover: four columns, a screen wall across the middle in two halves, two long desks.
+		-- Cover: four columns, and one large thing that says what the room is.
 		local mid = depth * 0.42
 		for _, x in { -hw / 2.4, hw / 2.4 } do
 			for _, z in { mid - 13, mid + 13 } do
@@ -1061,9 +1132,38 @@ function Headquarters.floor(k: Kit.Kit, frame: any, options: Options): Room
 					o.stone
 				)
 			end
-			box("Cover", "half wall", x - 9, x + 9, 0, 3.6, mid - 1, mid + 1, s.wall, "normal", o.wall)
 		end
-		box("Cover", "screen wall", -5, 5, 0, 8, mid - 1.2, mid + 1.2, s.wood, "normal", o.wood)
+		if options.room == "servers" then
+			-- A server wall in two rows with gaps to fight through.
+			for row, z in { mid - 4, mid + 6 } do
+				for _, x in { -11, 0, 11 } do
+					local u = x + (row - 1.5) * 5
+					box("Cover", "rack", u - 3.5, u + 3.5, 0, 8, z - 1.5, z + 1.5, s.stone, "normal", o.stone)
+					for _, y in { 2.6, 5.4 } do
+						box(
+							"Cover",
+							"rack tube",
+							u - 2.8,
+							u + 2.8,
+							y,
+							y + TUBE,
+							z - 1.5 - TUBE,
+							z - 1.5,
+							s.accent,
+							nil,
+							o.neon
+						)
+					end
+				end
+			end
+		else
+			-- One long meeting table on a solid foot.
+			box("Cover", "table foot", -12, 12, 0, 3, mid - 2, mid + 2, s.stone, "normal", o.stone)
+			box("Cover", "table top", -15, 15, 3, 3.8, mid - 4.5, mid + 4.5, s.wood, "normal", o.wood)
+			for _, z in { mid - 4.5 - TUBE, mid + 4.5 } do
+				box("Cover", "table tube", -14.5, 14.5, 3.3, 3.3 + TUBE, z, z + TUBE, s.accent, nil, o.neon)
+			end
+		end
 		for _, e in { -1, 1 } do
 			local x = e * (hw - 16)
 			box(
@@ -1079,19 +1179,9 @@ function Headquarters.floor(k: Kit.Kit, frame: any, options: Options): Room
 				"normal",
 				o.wood
 			)
-			box(
-				"Cover",
-				"desk top",
-				x - 3,
-				x + 3,
-				3.4,
-				3.9,
-				depth - 40.5,
-				depth - 23.5,
-				s.stone,
-				"normal",
-				o.stone
-			)
+		end
+		if options.mark then
+			sign(t, s, options.mark, -18, 1.5, back, 13, 10.5)
 		end
 
 		for i, x in { -hw / 2.2, hw / 2.2 } do

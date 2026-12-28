@@ -50,6 +50,7 @@ return function(): (any, { Built })
 			style = Headquarters.styles[style],
 			mark = Marks[style],
 			centrepiece = centre,
+			room = if style == "TESSUM" then "servers" else "table",
 			bow = bow,
 			pad = pad,
 		}
