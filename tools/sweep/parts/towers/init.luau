@@ -88,7 +88,9 @@ function Towers.build(k: any, lot: any, seed: number): number
 	local T = if lot.up then lot.up.top else 70
 	local next01 = random(seed)
 	if entry.type == "DECK" or T <= 100 then
-		Tops.deck(k, lot, cols, company, capIn, capOut, count)
+		-- A DECK roof ends about at the wall line: no ledge stands out of a low building.
+		local low = entry.type == "DECK"
+		Tops.deck(k, lot, cols, company, if low then 0.6 else capIn, if low then 0.6 else capOut, count)
 		return count.n
 	end
 	-- The first closed slab, so that no hole shows if the street kit is missing.
