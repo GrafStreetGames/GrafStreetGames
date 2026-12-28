@@ -248,6 +248,24 @@ local DEEP = Pen.tone({ 40, 44, 54 }, "SmoothPlastic")
 local HIDDEN = Pen.tone({ 40, 44, 54 }, "SmoothPlastic", 1)
 local FLOOR = { 150, 146, 138 }
 
+-- The parts of a wall's group, and the glass panes set into it: within 2 of the face's plane.
+local function gatherAll(model: any, frame: any, group: string): { Item }
+	local list = {}
+	for _, part in model:GetDescendants() do
+		if not part:IsA("BasePart") or inStructure(part) then
+			continue
+		end
+		if part.Parent.Name ~= group and part.Name ~= "breakable glass" then
+			continue
+		end
+		local p = frame:PointToObjectSpace(part.CFrame.Position)
+		if p.Z > -0.5 and p.Z < 2.1 and square(frame, part) then
+			table.insert(list, itemOf(frame, part))
+		end
+	end
+	return list
+end
+
 -- The ring street face of an end piece, as the street kit built it.
 function Adopt.front(k: any, model: any, lot: any, i: number)
 	local s = if i == 1 then 1 else -1
@@ -379,6 +397,67 @@ function Adopt.partition(k: any, model: any, lot: any, i: number)
 	end
 	move(frame, items, 3, cells, heads, function()
 		return "concrete"
+	end)
+end
+
+-- A wall that is already built, with stretches of it breaking: the `group`'s walls and the glass in them, cut over
+-- `cells`, with a frame 2 deep behind them (posts at the cells' sides, a strip under and floor edges inside the
+-- floors). `frame` is the wall's face at height 0, z into the building; a cell is `x0..x1` on one `storey`.
+export type Stretch = { x0: number, x1: number, storey: number }
+
+function Adopt.face(k: any, model: any, id: string, frame: any, group: string, cells: { Stretch })
+	local new = Pen.structure(k, id, frame)
+	local f, _ = new("f", "foundation", 0)
+	local list: { Cell } = {}
+	local posts: { [number]: number } = {}
+	for n, stretch in cells do
+		local y0 = LOW + (stretch.storey - 1) * 14
+		local pieceId = `w{stretch.storey}{n}`
+		local _, piece = new(pieceId, "wall", stretch.storey, "f")
+		table.insert(list, {
+			id = pieceId,
+			storey = stretch.storey,
+			x0 = stretch.x0,
+			x1 = stretch.x1,
+			y0 = y0,
+			y1 = y0 + 14,
+			model = piece,
+		})
+		for _, x in { stretch.x0, stretch.x1 } do
+			posts[x] = math.max(posts[x] or 0, stretch.storey)
+		end
+		-- Inside the floor over it, so that no face lies on one of the floor's.
+		f("floor edge", stretch.x0 + 0.5, y0 + 12.5, 2, stretch.x1 - 0.5, y0 + 13.5, 3, DEEP, "concrete")
+		if stretch.storey == 1 then
+			f("strip", stretch.x0, LOW - 1, 0, stretch.x1, LOW, 2, HIDDEN, "concrete")
+		end
+	end
+	for x, top in posts do
+		f("post", x - 0.5, LOW - 1, 2, x + 0.5, LOW + top * 14 - 0.5, 4, DEEP, "concrete")
+	end
+	local items = {}
+	for _, item in gatherAll(model, frame, group) do
+		local part = item.part
+		for _, cell in list do
+			if
+				item.lo[1] < cell.x1 - 0.1
+				and item.hi[1] > cell.x0 + 0.1
+				and item.lo[2] < cell.y1 - 0.1
+				and item.hi[2] > cell.y0 + 0.1
+			then
+				if part.Name == "breakable glass" then
+					part:RemoveTag("BreakablePane")
+					part.Name = "glass"
+				elseif part.Name == "lining" then
+					part.Name = "wall"
+				end
+				table.insert(items, item)
+				break
+			end
+		end
+	end
+	move(frame, items, 1, list, {}, function(part)
+		return if part.Name == "wall" then "concrete" elseif part.Name == "glass" then "glass" else nil
 	end)
 end
 
