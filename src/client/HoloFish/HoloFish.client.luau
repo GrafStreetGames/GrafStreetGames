@@ -71,6 +71,7 @@ type Fish = {
 	name: string,
 	def: any,
 	items: { Item },
+	flanks: { BasePart }, -- by segment
 	carriers: { Carrier },
 	frames: { Body.Frame },
 	path: Path.Path,
@@ -114,6 +115,7 @@ for _, name in Config.order do
 		name = name,
 		def = def,
 		items = {},
+		flanks = {},
 		carriers = {},
 		frames = {},
 		path = paths[name],
@@ -171,16 +173,15 @@ local eye = Vector3.zero
 local calm, low = false, false
 
 local function lookOf(fish: Fish, look: string): (Color3, number, boolean)
-	if look == "flank" then
-		return color(fish.def.looks.flank.rgb), fish.def.looks.flank.clear, false
-	elseif look == "cap" then
-		return color(fish.def.looks.cap.rgb), fish.def.looks.cap.clear, true
-	elseif look == "collar" then
-		return color(Config.collar.rgb), Config.collar.clear, true
-	elseif look == "eye" then
+	if look == "eye" then
 		return color(Config.eye.rgb), 0, true
+	elseif look == "pupil" then
+		return color(Config.eye.dark), 0, true
+	elseif look == "scan" then
+		return color(fish.def.looks.edge.rgb), Config.scan.clear, false
 	end
-	return color(Config.eye.dark), 0, true
+	local of = fish.def.looks[look]
+	return color(of.rgb), of.clear, look == "edge"
 end
 
 local function add(part: BasePart, cf: CFrame)
@@ -193,7 +194,7 @@ end
 
 local function body(fish: Fish)
 	local index = 0
-	Body.pose(Config, fish.def, fish.name == "cinder", fish.frames, function(_, cf, size, look)
+	Body.pose(Config, fish.def, fish.frames, function(seg, cf, size, look)
 		index += 1
 		local item = fish.items[index]
 		if not item then
@@ -215,6 +216,9 @@ local function body(fish: Fish)
 			}
 			fish.items[index] = item
 			table.insert(items, item)
+			if look == "flank" then
+				fish.flanks[seg] = part
+			end
 		end
 		if (size - item.size).Magnitude > Config.resize then
 			item.size = size
@@ -257,7 +261,7 @@ local function fins(fish: Fish, nose: number, t: number)
 				local strand = s.strand
 				local ring = fish.def.body[strand.seg]
 				local _, top, bottom = Body.caps(Config, ring)
-				local flank = fish.items[(strand.seg - 1) * 3 + 1].part
+				local flank = fish.flanks[strand.seg]
 				local out, back = Fins.aims(Config, strand)
 				local root = Vector3.new(
 					strand.root.X,
@@ -361,7 +365,7 @@ local function pose(ahead: number)
 	for i, fish in fishes do
 		fish.path = if calm and fish.name == "rime" then calmPath else paths[fish.name]
 		local period = if fish.path == calmPath then Config.calmPath.period else fish.def.path.period
-		noses[i] = Path.distance(fish.path, now % period)
+		noses[i] = Path.distance(fish.path, (now + fish.def.lead) % period)
 		Body.spine(Config, fish.def, fish.path, noses[i], now, wave, fish.frames)
 		fish.middle = fish.frames[4].cf.Position
 		fish.close = false

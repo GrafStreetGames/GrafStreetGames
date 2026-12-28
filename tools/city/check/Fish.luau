@@ -244,11 +244,11 @@ return function(parts: { Space.Part }): { Result }
 		for _, name in Config.order do
 			local fish = (Config.fish :: any)[name]
 			local frames = {}
-			local nose = Path.distance(paths[name], t % periods[name])
+			local nose = Path.distance(paths[name], (t + fish.lead) % periods[name])
 			Body.spine(Config, fish, paths[name], nose, t, 1, frames)
 			spot = {}
 			used = 0
-			Body.pose(Config, fish, name == "cinder", frames, function(_, cf: any, size: any)
+			Body.pose(Config, fish, frames, function(_, cf: any, size: any)
 				box(cf, size)
 				table.insert(spot, cf.Position)
 			end)
@@ -317,7 +317,6 @@ return function(parts: { Space.Part }): { Result }
 			hue(`{name} strand {i}`, rgb)
 		end
 	end
-	hue("collar", Config.collar.rgb)
 	hue("eye", Config.eye.rgb)
 	hue("light", Config.light.rgb)
 	table.insert(results, {

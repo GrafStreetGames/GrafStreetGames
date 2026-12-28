@@ -19,24 +19,25 @@ local function ring(first: { { number } }): { { number } }
 	return out
 end
 
+-- The outer ring, Cinder's, swum the same way round as the inner one so that the two are often in one view.
 local outer = ring({
 	{ 0, 88, -90, 9.5, 0 },
-	{ 42, 90, -87, 9.5, 0 },
-	{ 72, 102, -70, 9.5, 0 },
-	{ 91, 104, -40, 9.5, 0 },
-	{ 96, 104, 0, 9.5, 0 },
-	{ 91, 104, 36, 9.5, 0 },
-	{ 72, 102, 69, 9.5, 0 },
-	{ 42, 90, 87, 9.5, 0 },
+	{ -42, 90, -87, 9.5, 0 },
+	{ -72, 102, -70, 9.5, 0 },
+	{ -91, 104, -40, 9.5, 0 },
+	{ -96, 104, 0, 9.5, 0 },
+	{ -91, 104, 36, 9.5, 0 },
+	{ -72, 102, 69, 9.5, 0 },
+	{ -42, 90, 87, 9.5, 0 },
 })
--- The inner ring, swum the other way round.
+-- The inner ring, Rime's.
 local inner = ring({
-	{ 0, 106, -46, 8, 0 },
-	{ -50, 108, -46, 8, 0 },
+	{ 0, 103, -46, 8, 0 },
+	{ -50, 105, -46, 8, 0 },
 	{ -84, 109, -30, 8, 0 },
 	{ -98, 108, 0, 8, 0 },
 	{ -84, 106, 30, 8, 0 },
-	{ -50, 105, 46, 8, 0 },
+	{ -50, 103, 46, 8, 0 },
 })
 
 -- Rime's whole cycle: six laps of the inner ring, then a dive that takes the time of two.
@@ -98,22 +99,37 @@ export type Fan = {
 	weave: number?,
 }
 
+-- A solid block that is not a segment: jaw, sail, tail fin. `d0` to `d1` behind the nose, `y0` to `y1` from the spine,
+-- `wide` across, `x` to the side. `line` 1 draws a bright line along its top, -1 along its bottom.
+export type Block = {
+	d0: number,
+	d1: number,
+	y0: number,
+	y1: number,
+	wide: number,
+	look: string,
+	line: number?,
+}
+
 local function fish(
 	path: any,
+	lead: number,
 	segment: number,
 	body: { { number } },
-	flank: Look,
-	cap: Look,
+	looks: { [string]: Look },
 	strand: { { number } },
+	blocks: { Block },
 	fans: { Fan }
 )
 	return {
 		path = path,
+		lead = lead, -- seconds this fish is ahead on the clock
 		segment = segment,
 		-- Nose to tail: half width, top, bottom (from the spine). Read by Path and Body with the tables below.
 		body = body,
-		looks = { flank = flank, cap = cap },
+		looks = looks, -- flank (see-through), back (deep), belly (pale), edge (the thin bright outline), fin
 		strand = strand, -- root colour, tip colour
+		blocks = blocks,
 		fans = fans,
 		wave = { base = 0.3, gain = 2.2, power = 1.6, rate = 0.22, long = 90, tuckLoss = 0.5 },
 		bank = { per = 45, most = 0.4, tuckLoss = 0.8 }, -- roll = curvature * speed^2 / per
@@ -122,27 +138,45 @@ end
 
 local cinder = fish(
 	{ points = outer, period = 64, samples = 1200, bankSmooth = 10 },
+	12,
 	5.2,
 	{
-		{ 3.5, 3.5, -3.5 },
-		{ 5.2, 6.5, -5.5 },
-		{ 6.2, 8.8, -7 },
-		{ 6.5, 9.5, -7.5 },
-		{ 6.2, 9, -7 },
-		{ 5, 7, -5.5 },
-		{ 3.4, 4.5, -3.5 },
-		{ 2.4, 3, -2.5 },
+		{ 3.6, 2.8, -1.4 }, -- snout over the set-back lower jaw
+		{ 5.6, 6.2, -6 },
+		{ 6.6, 8.4, -9.5 },
+		{ 6.8, 9.2, -10.5 }, -- the deep belly
+		{ 6, 8.4, -9 },
+		{ 4.2, 5.8, -6 },
+		{ 2.2, 3, -2.8 },
+		{ 1.2, 1.8, -1.8 }, -- the narrow tail root
 	},
 	-- Green stays low: orange Neon burns to yellow.
-	{ rgb = { 146, 28, 12 }, clear = 0.08 },
-	{ rgb = { 196, 56, 24 }, clear = 0.05 },
-	{ { 255, 96, 44 }, { 255, 176, 104 } },
+	{
+		flank = { rgb = { 150, 30, 10 }, clear = 0.55 },
+		back = { rgb = { 92, 10, 14 }, clear = 0.25 },
+		belly = { rgb = { 214, 112, 76 }, clear = 0.4 },
+		edge = { rgb = { 255, 108, 56 }, clear = 0 },
+		fin = { rgb = { 176, 40, 16 }, clear = 0.4 },
+	},
+	{ { 255, 96, 44 }, { 255, 160, 96 } },
+	{
+		{ d0 = 2, d1 = 5.2, y0 = -4.8, y1 = -2.6, wide = 6, look = "belly", line = -1 }, -- lower jaw
+		-- the dorsal sail
+		{ d0 = 13, d1 = 19, y0 = 8.4, y1 = 12, wide = 1.2, look = "fin", line = 1 },
+		{ d0 = 19, d1 = 25, y0 = 8, y1 = 15.5, wide = 1.2, look = "fin", line = 1 },
+		{ d0 = 25, d1 = 30, y0 = 6, y1 = 13, wide = 1.2, look = "fin", line = 1 },
+		-- the split tail fin
+		{ d0 = 40.5, d1 = 45, y0 = 0.3, y1 = 6.5, wide = 1.4, look = "fin", line = 1 },
+		{ d0 = 45, d1 = 50, y0 = 3.5, y1 = 12, wide = 1.2, look = "fin", line = 1 },
+		{ d0 = 40.5, d1 = 44.5, y0 = -5.5, y1 = -0.3, wide = 1.4, look = "fin", line = -1 },
+		{ d0 = 44.5, d1 = 48.5, y0 = -10, y1 = -3, wide = 1.2, look = "fin", line = -1 },
+	},
 	{
 		-- tail, an upright fork
 		{
 			count = 8,
-			root = { 0, 0.3, 40.6 },
-			rootLast = { 0, 2.3, 40.6 },
+			root = { 0, 4.5, 49.6 },
+			rootLast = { 0, 11.5, 49.6 },
 			tip = { 0, 3, 73.6 },
 			tipLast = { 0, 15, 87.6 },
 			sway = 1,
@@ -150,8 +184,8 @@ local cinder = fish(
 		},
 		{
 			count = 8,
-			root = { 0, -0.3, 40.6 },
-			rootLast = { 0, -2.1, 40.6 },
+			root = { 0, -3.5, 48.2 },
+			rootLast = { 0, -9.5, 48.2 },
 			tip = { 0, -3, 71.6 },
 			tipLast = { 0, -12, 83.6 },
 			sway = 1,
@@ -160,17 +194,17 @@ local cinder = fish(
 		-- dorsal
 		{
 			count = 8,
-			root = { 0, 8.8, 12 },
-			rootLast = { 0, 7, 30.2 },
-			tip = { 0, 16, 28 },
+			root = { 0, 14.5, 22 },
+			rootLast = { 0, 11, 29.8 },
+			tip = { 0, 16, 36 },
 			tipLast = { 0, 10.2, 60.2 },
 			sway = 0.5,
 		},
 		-- side and belly fins
 		{
 			count = 5,
-			root = { 5.5, -4.5, 13 },
-			rootLast = { 5.5, -4.5, 16.6 },
+			root = { 6, -5, 13 },
+			rootLast = { 6, -5, 16.6 },
 			tip = { 14, -13, 25 },
 			tipLast = { 10, -7.6, 41 },
 			sway = 0.5,
@@ -178,8 +212,8 @@ local cinder = fish(
 		},
 		{
 			count = 3,
-			root = { 2, -5, 27 },
-			rootLast = { 2, -5, 29.4 },
+			root = { 2, -6.5, 27 },
+			rootLast = { 2, -5.5, 29.4 },
 			tip = { 5, -13, 38 },
 			tipLast = { 5, -9, 46 },
 			sway = 0.5,
@@ -187,71 +221,79 @@ local cinder = fish(
 		},
 	}
 )
-local rime = fish(
-	{ points = deep, period = 512, samples = 8000, bankSmooth = 10 },
-	4.6,
+-- Rime is Cinder's equal in size: a flatter, wider head and a tail splayed as an X.
+local rime = fish({ points = deep, period = 512, samples = 8000, bankSmooth = 10 }, 0, 5.6, {
+	{ 5.4, 2.4, -2 },
+	{ 7.4, 5.2, -6 },
+	{ 8.4, 7.8, -8.6 },
+	{ 8.4, 9, -9.6 },
+	{ 7.6, 8.2, -8.4 },
+	{ 5.4, 6, -6 },
+	{ 3, 3.4, -3 },
+	{ 1.5, 2, -2 },
+}, {
+	flank = { rgb = { 14, 72, 178 }, clear = 0.55 },
+	back = { rgb = { 8, 36, 116 }, clear = 0.3 },
+	belly = { rgb = { 112, 176, 222 }, clear = 0.4 },
+	edge = { rgb = { 176, 228, 250 }, clear = 0 },
+	fin = { rgb = { 20, 96, 192 }, clear = 0.4 },
+}, { { 112, 190, 232 }, { 30, 104, 214 } }, {
+	{ d0 = 2.4, d1 = 6, y0 = -5, y1 = -3, wide = 8.6, look = "belly", line = -1 },
+	{ d0 = 17, d1 = 24, y0 = 8, y1 = 12, wide = 1.2, look = "fin", line = 1 },
+	{ d0 = 24, d1 = 31, y0 = 7, y1 = 14, wide = 1.2, look = "fin", line = 1 },
+	{ d0 = 44, d1 = 49, y0 = 0.3, y1 = 6, wide = 2.4, look = "fin", line = 1 },
+	{ d0 = 49, d1 = 53.5, y0 = 3, y1 = 10.5, wide = 4.4, look = "fin", line = 1 },
+	{ d0 = 44, d1 = 49, y0 = -5.4, y1 = -0.3, wide = 2.4, look = "fin", line = -1 },
+	{ d0 = 49, d1 = 53.5, y0 = -9.5, y1 = -3, wide = 4.4, look = "fin", line = -1 },
+}, {
+	-- tail, splayed as an X so that it is a fish from below too
 	{
-		{ 4.5, 2.5, -3 },
-		{ 6, 5, -5 },
-		{ 7, 7, -6.5 },
-		{ 7, 8, -7 },
-		{ 6.5, 8, -6.5 },
-		{ 5, 6.5, -5 },
-		{ 3.5, 4.5, -3.2 },
-		{ 2.2, 3, -2 },
+		count = 5,
+		root = { 2, 4, 53 },
+		rootLast = { 2, 10, 53 },
+		tip = { 5, 5, 80 },
+		tipLast = { 15, 15.5, 97 },
+		sway = 1,
+		both = true,
 	},
-	{ rgb = { 24, 88, 148 }, clear = 0.7 },
-	{ rgb = { 72, 154, 208 }, clear = 0.35 },
-	{ { 112, 190, 232 }, { 45, 128, 214 } },
 	{
-		-- tail, splayed as an X so that it is a fish from below too
-		{
-			count = 5,
-			root = { 1, 0.5, 35.8 },
-			rootLast = { 1, 2, 35.8 },
-			tip = { 4, 4, 66.8 },
-			tipLast = { 13, 14, 80.8 },
-			sway = 1,
-			both = true,
-		},
-		{
-			count = 5,
-			root = { 1, -0.5, 35.8 },
-			rootLast = { 1, -1.5, 35.8 },
-			tip = { 4, -3, 64.8 },
-			tipLast = { 13, -12, 76.8 },
-			sway = 1,
-			both = true,
-		},
-		{
-			count = 6,
-			root = { 0, 7.6, 14 },
-			rootLast = { 0, 7.6, 27 },
-			tip = { 0, 15, 32 },
-			tipLast = { 0, 9, 57 },
-			sway = 0.5,
-		},
-		{
-			count = 6,
-			root = { 6.5, -3, 11 },
-			rootLast = { 6.5, -3, 16 },
-			tip = { 19, -12, 27 },
-			tipLast = { 11.5, -4, 52 },
-			sway = 0.5,
-			both = true,
-		},
-	}
-)
+		count = 5,
+		root = { 2, -3.5, 53 },
+		rootLast = { 2, -9, 53 },
+		tip = { 5, -4, 78 },
+		tipLast = { 15, -13, 92 },
+		sway = 1,
+		both = true,
+	},
+	{
+		count = 6,
+		root = { 0, 13.5, 26 },
+		rootLast = { 0, 12, 31 },
+		tip = { 0, 16.5, 42 },
+		tipLast = { 0, 10, 68 },
+		sway = 0.5,
+	},
+	{
+		count = 6,
+		root = { 8, -4, 13 },
+		rootLast = { 8, -4, 19 },
+		tip = { 23, -13, 32 },
+		tipLast = { 14, -5, 62 },
+		sway = 0.5,
+		both = true,
+	},
+})
 HoloFish.fish = { cinder = cinder, rime = rime }
 -- With reduced motion Rime keeps to its ring and does not dive.
 HoloFish.calmPath = { points = inner, period = 64, samples = 1200, bankSmooth = 10 }
 HoloFish.order = { "cinder", "rime" }
 
-HoloFish.collar = { segment = 3, long = 1.6, rgb = { 222, 122, 70 }, clear = 0 } -- Cinder's only marking
 HoloFish.eye =
-	{ segment = 2, y = 1.3, size = 2.6, pupil = 1.3, rgb = { 235, 240, 235 }, dark = { 20, 14, 14 } }
-HoloFish.cap = { thick = 2.4, small = 1.5, tall = 7, width = 0.62 } -- back and belly slabs: the bright rim
-HoloFish.shrink = 0.45 -- folded for a gap a fish is this much smaller
+	{ segment = 2, y = 1.6, size = 2.2, pupil = 1.5, rgb = { 214, 222, 216 }, dark = { 14, 10, 12 } }
+HoloFish.cap = { thick = 2.6, small = 0.9, tall = 6, width = 0.7 } -- the back and belly slabs
+HoloFish.line = 0.3 -- thickness of the bright outline
+HoloFish.scan = { at = 0.38, high = 0.2, clear = 0.5 } -- one faint line along each flank, at this share of its height
+HoloFish.shrink = 0.56 -- folded for a gap a fish is this much smaller
 HoloFish.fold = 5 -- and its strands keep this close to the spine
 
 HoloFish.tips = {
@@ -288,7 +330,7 @@ HoloFish.fair = {
 	closest = 25,
 	body = 0.93,
 	fill = 0.85,
-	edge = 0.6,
+	edge = 0.35,
 	edgeClosest = 0.9,
 	dim = 0.8,
 	over = 0.4,

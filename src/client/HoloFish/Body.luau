@@ -67,8 +67,10 @@ function Body.caps(config: any, ring: { number }): (number, number, number)
 	return thick, ring[2] - thick, ring[3] + thick
 end
 
--- Three touching slabs a segment (flank, brighter back and belly: the rim), the eyes, and Cinder's collar.
-function Body.pose(config: any, fish: any, collar: boolean, frames: { Frame }, emit: Emit)
+-- Three touching slabs a segment (flank, deep back, pale belly), thin bright lines along the back's and the belly's
+-- edges, one faint line a flank, the solid blocks (jaw, sail, tail fin) and the eyes. The flank of segment `seg` is the
+-- first part emitted for it, with the look "flank": the fins hang their strands on it.
+function Body.pose(config: any, fish: any, frames: { Frame }, emit: Emit)
 	local scale = frames[1].scale
 	local function slab(
 		seg: number,
@@ -88,46 +90,37 @@ function Body.pose(config: any, fish: any, collar: boolean, frames: { Frame }, e
 		)
 	end
 	local long = fish.segment + 0.02
+	local line = config.line
+	local scan = config.scan
 	for seg, ring in fish.body do
 		local w = ring[1]
 		local thick, top, bottom = Body.caps(config, ring)
+		local half = w * config.cap.width
 		slab(seg, 0, (top + bottom) / 2, 0, w * 2, top - bottom, long, "flank")
-		slab(seg, 0, ring[2] - thick / 2, 0, w * 2 * config.cap.width, thick, long, "cap")
-		slab(seg, 0, ring[3] + thick / 2, 0, w * 2 * config.cap.width, thick, long, "cap")
+		slab(seg, 0, ring[2] - thick / 2, 0, half * 2, thick, long, "back")
+		slab(seg, 0, ring[3] + thick / 2, 0, half * 2, thick, long, "belly")
+		for _, s in { -1, 1 } do
+			slab(seg, s * half, ring[2], 0, line, line, long, "edge")
+			slab(seg, s * half, ring[3], 0, line, line, long, "edge")
+			slab(seg, s * (w + 0.05), bottom + (top - bottom) * scan.at, 0, 0.1, scan.high, long, "scan")
+		end
+	end
+	for _, block in fish.blocks do
+		local mid = (block.d0 + block.d1) / 2
+		local seg = math.clamp(math.floor(mid / fish.segment) + 1, 1, #fish.body)
+		local z = mid - (seg - 0.5) * fish.segment
+		local deep = block.d1 - block.d0
+		slab(seg, 0, (block.y0 + block.y1) / 2, z, block.wide, block.y1 - block.y0, deep, block.look)
+		if block.line then
+			local y = if block.line > 0 then block.y1 else block.y0
+			slab(seg, 0, y, z, block.wide + 0.1, line, deep, "edge")
+		end
 	end
 	local eye = config.eye
 	local w = fish.body[eye.segment][1]
 	for _, s in { -1, 1 } do
 		slab(eye.segment, s * (w + 0.1), eye.y, 0, 0.5, eye.size, eye.size, "eye")
 		slab(eye.segment, s * (w + 0.4), eye.y, -0.2, 0.4, eye.pupil, eye.pupil, "pupil")
-	end
-	if collar then
-		local at = config.collar.segment
-		local ring = fish.body[at]
-		local thick, top, bottom = Body.caps(config, ring)
-		local deep = config.collar.long
-		local z = (deep - fish.segment) / 2
-		slab(at, 0, (top + bottom) / 2, z, ring[1] * 2 + 0.3, top - bottom, deep, "collar")
-		slab(
-			at,
-			0,
-			ring[2] - thick / 2 + 0.1,
-			z,
-			ring[1] * 2 * config.cap.width + 0.3,
-			thick + 0.1,
-			deep,
-			"collar"
-		)
-		slab(
-			at,
-			0,
-			ring[3] + thick / 2 - 0.1,
-			z,
-			ring[1] * 2 * config.cap.width + 0.3,
-			thick + 0.1,
-			deep,
-			"collar"
-		)
 	end
 end
 
