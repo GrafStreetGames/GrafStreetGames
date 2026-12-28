@@ -446,6 +446,30 @@ do
 	check(area(Remnants.find(tooth, over, region, least)) == 4, "a tooth goes")
 end
 
+-- What the server asks of the wall behind a sign, and of painted details beside a blast.
+do
+	local function rect(u0: number, u1: number, y0: number, y1: number): Remnants.Rect
+		return { u0 = u0, u1 = u1, y0 = y0, y1 = y1 }
+	end
+	local sign = rect(0, 4, 4, 8)
+	check(Remnants.share(sign, { rect(-10, 10, 0, 14) }) == 1, "a whole wall backs all of a sign")
+	check(Remnants.share(sign, { rect(0, 2, 0, 14) }) == 0.5, "half a wall backs half of it")
+	check(Remnants.share(sign, { rect(0, 2, 0, 14), rect(0, 2, 0, 14) }) == 0.5, "two layers count once")
+	check(Remnants.share(sign, { rect(4, 9, 0, 14) }) == 0, "a wall beside it backs nothing")
+end
+
+-- One blast notes the same hole for every piece it cut: the slivers are looked for once.
+do
+	local door = { x = 0, y = 0, z = 0, sx = 4, sy = 6, sz = 3 }
+	local holes = {
+		{ centre = 1, reach = 3, door = door },
+		{ centre = 1, reach = 3, door = door },
+		{ centre = 1, reach = 3 },
+		{ centre = 2, reach = 3, door = door },
+	}
+	check(#Remnants.distinct(holes) == 3, "repeated holes are dropped, different ones kept")
+end
+
 -- A rocket doorway is never undercut: what stands beside it stands on the floor.
 do
 	for _, high in { 1, 5 } do

@@ -20,6 +20,7 @@ function Remnants.find(walls: { Rect }, over: { Rect }, region: Rect, least: num
 	local nu = math.ceil((region.u1 + margin - u0) / CELL)
 	local ny = math.ceil((region.y1 + margin - y0) / CELL)
 
+	local cells = nu * ny
 	local function paint(grid: { boolean }, rects: { Rect })
 		for _, r in rects do
 			local i0 = math.max(math.round((r.u0 - u0) / CELL), 0)
@@ -33,32 +34,47 @@ function Remnants.find(walls: { Rect }, over: { Rect }, region: Rect, least: num
 			end
 		end
 	end
-	local wall: { boolean }, solid: { boolean } = {}, {}
+	local wall: { boolean }, solid: { boolean } = table.create(cells, false), table.create(cells, false)
 	paint(wall, walls)
 	paint(solid, walls)
 	paint(solid, over)
 
-	-- Cells inside some solid square of k by k. `run[i]`: how many cells upwards of this one are solid.
-	local open: { boolean } = {}
-	local run: { number } = {}
+	-- Cells inside some solid square of k by k. First the top right cell of every such square (`run[i]`: how many
+	-- cells upwards of this one are solid), then one sweep back along the rows and one down the columns. Each cell
+	-- is looked at a few times only: this runs on the server in the middle of a fight.
+	local corner: { boolean } = table.create(cells, false)
+	local run: { number } = table.create(nu, 0)
 	for j = 0, ny - 1 do
 		local across = 0
 		for i = 0, nu - 1 do
-			run[i] = if solid[j * nu + i + 1] then (run[i] or 0) + 1 else 0
-			across = if run[i] >= k then across + 1 else 0
-			if across >= k then
-				for y = j - k + 1, j do
-					for x = i - k + 1, i do
-						open[y * nu + x + 1] = true
-					end
-				end
-			end
+			local at = j * nu + i + 1
+			local high = if solid[at] then run[i + 1] + 1 else 0
+			run[i + 1] = high
+			across = if high >= k then across + 1 else 0
+			corner[at] = across >= k
+		end
+	end
+	local open: { boolean } = table.create(cells, false)
+	for j = 0, ny - 1 do
+		local reach = 0
+		for i = nu - 1, 0, -1 do
+			local at = j * nu + i + 1
+			reach = if corner[at] then k else reach - 1
+			open[at] = reach > 0
+		end
+	end
+	for i = 0, nu - 1 do
+		local reach = 0
+		for j = ny - 1, 0, -1 do
+			local at = j * nu + i + 1
+			reach = if open[at] then k else reach - 1
+			open[at] = reach > 0
 		end
 	end
 
 	-- Connected slivers; those that reach into the region go.
-	local gone: { boolean } = {}
-	local seen: { boolean } = {}
+	local gone: { boolean } = table.create(cells, false)
+	local seen: { boolean } = table.create(cells, false)
 	for start = 1, nu * ny do
 		if seen[start] or not wall[start] or open[start] then
 			continue
@@ -128,7 +144,7 @@ function Remnants.find(walls: { Rect }, over: { Rect }, region: Rect, least: num
 			end
 			for y = j, j1 do
 				for x = i, i1 do
-					gone[y * nu + x + 1] = nil :: any
+					gone[y * nu + x + 1] = false
 				end
 			end
 			table.insert(out, {
@@ -137,6 +153,48 @@ function Remnants.find(walls: { Rect }, over: { Rect }, region: Rect, least: num
 				y0 = y0 + j * CELL,
 				y1 = y0 + (j1 + 1) * CELL,
 			})
+		end
+	end
+	return out
+end
+
+-- The share of half stud samples of `outline` that have one of `walls` behind them.
+function Remnants.share(outline: Rect, walls: { Rect }): number
+	-- Only what reaches into the outline is asked at every sample.
+	local near = {}
+	for _, r in walls do
+		if r.u0 < outline.u1 and r.u1 > outline.u0 and r.y0 < outline.y1 and r.y1 > outline.y0 then
+			table.insert(near, r)
+		end
+	end
+	local total, held = 0, 0
+	for u = outline.u0 + 0.25, outline.u1, CELL do
+		for y = outline.y0 + 0.25, outline.y1, CELL do
+			total += 1
+			for _, r in near do
+				if u > r.u0 and u < r.u1 and y > r.y0 and y < r.y1 then
+					held += 1
+					break
+				end
+			end
+		end
+	end
+	return if total == 0 then 0 else held / total
+end
+
+-- The holes without the repeats: one blast notes the same hole once for every piece it cut.
+function Remnants.distinct<T>(holes: { T & { centre: any, reach: number, door: any } }): { T }
+	local out: { any } = {}
+	for _, hole in holes do
+		local known = false
+		for _, other in out do
+			if other.centre == hole.centre and other.reach == hole.reach and other.door == hole.door then
+				known = true
+				break
+			end
+		end
+		if not known then
+			table.insert(out, hole)
 		end
 	end
 	return out

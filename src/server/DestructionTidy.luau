@@ -69,22 +69,24 @@ local function planes(structure: Structure): { { x: boolean, depth: number, piec
 	return out
 end
 
-local function covers(solids: { Item }, x: boolean, u: number, y: number): boolean
-	for _, item in solids do
-		local r = face(item, x)
-		if u > r.u0 and u < r.u1 and y > r.y0 and y < r.y1 then
-			return true
+-- The faces of the blocks of `pieces`, for Remnants.share.
+local function faces(pieces: { Piece }, x: boolean): { Remnants.Rect }
+	local out = {}
+	for _, piece in pieces do
+		for _, item in piece.solids do
+			table.insert(out, face(item, x))
 		end
 	end
-	return false
+	return out
 end
 
 -- Takes the slivers the blasts at `holes` left. True if anything went.
 function DestructionTidy.walls(structure: Structure, holes: { Hole }): boolean
 	local changed = false
+	local struck = Remnants.distinct(holes)
 	for _, plane in planes(structure) do
 		local x = plane.x
-		for _, hole in holes do
+		for _, hole in struck do
 			local c = hole.centre
 			if math.abs((if x then c.Z else c.X) - plane.depth) > hole.reach + 2 then
 				continue
@@ -97,11 +99,8 @@ function DestructionTidy.walls(structure: Structure, holes: { Hole }): boolean
 				region.u0, region.u1 = math.min(region.u0, door.u0), math.max(region.u1, door.u1)
 				region.y0, region.y1 = math.min(region.y0, door.y0), math.max(region.y1, door.y1)
 			end
-			local walls: { Remnants.Rect }, over: { Remnants.Rect } = {}, {}
+			local walls, over: { Remnants.Rect } = faces(plane.pieces, x), {}
 			for _, piece in plane.pieces do
-				for _, item in piece.solids do
-					table.insert(walls, face(item, x))
-				end
 				local top = face(piece.bounds, x)
 				table.insert(over, { u0 = top.u0, u1 = top.u1, y0 = top.y1, y1 = top.y1 + Config.leastBlock })
 			end
@@ -131,28 +130,19 @@ function DestructionTidy.walls(structure: Structure, holes: { Hole }): boolean
 				end
 			end
 			-- What was painted or fixed on the slivers: gone where no wall is left under any of it.
+			local left = faces(plane.pieces, x)
 			for _, piece in plane.pieces do
 				for _, item in table.clone(piece.loose) do
 					if (item.part.Parent :: Instance):HasTag(Names.circuitTag) then
 						continue
 					end
 					local on = face(item, x)
-					local taken, held = false, false
+					local taken = false
 					for _, rect in rects do
 						taken = taken
 							or (on.u0 < rect.u1 and on.u1 > rect.u0 and on.y0 < rect.y1 and on.y1 > rect.y0)
 					end
-					if not taken then
-						continue
-					end
-					for u0 = on.u0 + 0.25, on.u1, 0.5 do
-						for y0 = on.y0 + 0.25, on.y1, 0.5 do
-							for _, other in plane.pieces do
-								held = held or covers(other.solids, x, u0, y0)
-							end
-						end
-					end
-					if not held then
+					if taken and Remnants.share(on, left) == 0 then
 						DestructionBody.remove(structure, piece.loose, item)
 						changed = true
 					end
@@ -182,19 +172,16 @@ local function backing(structure: Structure, items: { Item }, x: boolean): numbe
 		u0, u1 = math.min(u0, r.u0), math.max(u1, r.u1)
 		y0, y1 = math.min(y0, r.y0), math.max(y1, r.y1)
 	end
-	local total, held = 0, 0
-	for u = (u0 :: number) + 0.25, u1 :: number, 0.5 do
-		for y = (y0 :: number) + 0.25, y1 :: number, 0.5 do
-			total += 1
-			for _, piece in structure.order do
-				if not piece.data.dead and piece.data.role == "wall" and covers(piece.solids, x, u, y) then
-					held += 1
-					break
-				end
-			end
+	local walls = {}
+	for _, piece in structure.order do
+		if not piece.data.dead and piece.data.role == "wall" then
+			table.insert(walls, piece)
 		end
 	end
-	return if total == 0 then 0 else held / total
+	return Remnants.share(
+		{ u0 = u0 :: number, u1 = u1 :: number, y0 = y0 :: number, y1 = y1 :: number },
+		faces(walls, x)
+	)
 end
 
 local function itemsOf(sign: Sign): { Item }
@@ -248,6 +235,7 @@ function DestructionTidy.drop(structure: Structure, signs: { Sign }, cause: any)
 		for _, item in items do
 			table.remove(sign.piece.loose, table.find(sign.piece.loose, item) :: number)
 			table.insert(sign.piece.solids, item)
+			item.part:SetAttribute("Passable", true)
 			if item.part:IsA("Part") and item.sx * item.sy * item.sz > most then
 				biggest, most = item, item.sx * item.sy * item.sz
 			end

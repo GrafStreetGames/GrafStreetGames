@@ -465,7 +465,15 @@ end
 DestructionChunks.onLitterWoken = nil :: ((chunk: Chunk) -> ())?
 
 -- Lets a chunk go soon: `Step` frees it within the moving cap and the time budget. Until then it stays solid.
+-- A fallen sign (DestructionTidy.drop marks its parts). Lying, it is for looking at only.
+local function passable(chunk: Chunk): boolean
+	return chunk.root:GetAttribute("Passable") == true
+end
+
 local function wake(chunk: Chunk)
+	if passable(chunk) and chunk.phase == "resting" then
+		return
+	end
 	if chunk.litter then
 		if DestructionChunks.onLitterWoken then
 			DestructionChunks.onLitterWoken(chunk)
@@ -810,7 +818,8 @@ function DestructionChunks.Cut(
 	seed: number,
 	cause: Cause?
 )
-	if chunk.gone or chunk.debris then
+	-- A lying sign is not cut up: the pieces would block again.
+	if chunk.gone or chunk.debris or (passable(chunk) and chunk.phase == "resting") then
 		return
 	end
 	local origin = frame(chunk)
@@ -1311,6 +1320,12 @@ local function rest(chunk: Chunk)
 			and item.sx * item.sy * item.sz >= breaking.solidDetail
 		then
 			part.CanCollide, part.CanQuery = true, true
+		end
+	end
+	-- A sign comes down across the doorway it hung over: it must not shut it. Shots still hit it.
+	if passable(chunk) then
+		for _, item in chunk.items do
+			item.part.CanCollide = false
 		end
 	end
 	if clearGuards(chunk) then
