@@ -8,6 +8,7 @@ local Kit = require("../../kit")
 local Layout = require("../../layout")
 local Neighbours = require("./neighbours")
 local Palette = require("../../palette")
+local Smooth = require("../../smooth")
 
 type Rgb = Palette.Rgb
 type Rect = { number } -- x0, z0, x1, z1
@@ -539,6 +540,11 @@ local function walls(k: Kit.Kit, t: Layout.Tower, glow: Rgb)
 		local frame = k.CF.new(mx, 0, mz) * k.CF.Angles(0, math.atan2(n[1], n[2]), 0)
 		local put = Common.put(k, frame)
 		local half = long / 2
+		local face = if math.abs(n[1]) > 0.5
+			then (if n[1] > 0 then "+x" else "-x")
+			else (if n[2] > 0 then "+z" else "-z")
+		-- The side built smooth: courses lie level with the wall, light and heads sit inside it.
+		local smooth = long >= 16 and Smooth.tower(t.name, face)
 		local before = normals[(i - 2) % #points + 1]
 		k.box(
 			"Walls",
@@ -559,10 +565,20 @@ local function walls(k: Kit.Kit, t: Layout.Tower, glow: Rgb)
 		end
 		local bays = math.floor(long / 11 + 0.5)
 		local wide = (long - 4) / bays
-		put("Walls", "slab edge", -half + 2, half - 2, 54, 56, -WALL, 0.3, CAP, Common.FAR_STONE)
-		put("Walls", "header", -half + 2, half - 2, 66, 70.02, -WALL, 0.2, CLOSED, Common.FAR_STONE)
-		put("Walls", "header", -half + 2, half - 2, 80, 85.9, -WALL, 0.25, CLOSED, Common.FAR_STONE)
-		put("Walls", "accent", -half + 2, half - 2, 82.6, 83.4, 0.25, 0.45, glow, Common.FAR_LINE)
+		if smooth then
+			put("Walls", "slab edge", -half + 2, half - 2, 54, 56, -WALL, -0.04, CAP, Common.FAR_STONE)
+			put("Walls", "header", -half + 2, half - 2, 66, 70.02, -WALL, -0.04, CLOSED, Common.FAR_STONE)
+			put("Walls", "header", -half + 2, half - 2, 80, 82.6, -WALL, -0.04, CLOSED, Common.FAR_STONE)
+			put("Walls", "header", -half + 2, half - 2, 82.6, 83.4, -WALL, -0.5, CLOSED, Common.FAR_STONE)
+			put("Walls", "header", -half + 2, half - 2, 83.4, 85.9, -WALL, -0.04, CLOSED, Common.FAR_STONE)
+			-- One thin tube in a groove under the roof terrace.
+			put("Walls", "accent", -half + 2, half - 2, 82.9, 83.1, -0.5, -0.3, glow, Common.FAR_LINE)
+		else
+			put("Walls", "slab edge", -half + 2, half - 2, 54, 56, -WALL, 0.3, CAP, Common.FAR_STONE)
+			put("Walls", "header", -half + 2, half - 2, 66, 70.02, -WALL, 0.2, CLOSED, Common.FAR_STONE)
+			put("Walls", "header", -half + 2, half - 2, 80, 85.9, -WALL, 0.25, CLOSED, Common.FAR_STONE)
+			put("Walls", "accent", -half + 2, half - 2, 82.6, 83.4, 0.25, 0.45, glow, Common.FAR_LINE)
+		end
 		for bay = 0, bays do
 			local u = -half + 2 + bay * wide
 			local u0, u1 = math.max(-half + 2.05, u - 1.2), math.min(half - 2.05, u + 1.2)
@@ -620,7 +636,22 @@ local function walls(k: Kit.Kit, t: Layout.Tower, glow: Rgb)
 				end
 				if kind == 1 or kind == 3 or open then
 					-- An opening that can be used: a lit head in the tower's colour over it.
-					put("Balconies", "open head", u0, u1, y + 9.3, y + 9.9, 0, 0.35, glow, Common.SMOOTH)
+					if smooth then
+						put(
+							"Balconies",
+							"open head",
+							u0,
+							u1,
+							y + 9.72,
+							y + 9.9,
+							-0.45,
+							-0.2,
+							glow,
+							Common.SMOOTH
+						)
+					else
+						put("Balconies", "open head", u0, u1, y + 9.3, y + 9.9, 0, 0.35, glow, Common.SMOOTH)
+					end
 				end
 				if kind == 1 and not open then
 					for u = u0, u1 - 0.3, u1 - u0 - 0.3 do

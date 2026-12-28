@@ -5,6 +5,7 @@ local Kit = require("../../kit")
 local Layout = require("../../layout")
 local LiveSigns = require("../../parts/LiveSigns")
 local Shared = require("./shared")
+local Smooth = require("../../smooth")
 
 local LIT = 8 -- the nearest signs carry a real light, which dies with them
 local FLAT = { "screen", "arrow", "tube", "shop" }
@@ -63,6 +64,7 @@ return function(k: Kit.Kit)
 				local d = math.sqrt((run.x - court) ^ 2 + (run.z - side * 30) ^ 2)
 				if
 					not run.flush
+					and not Smooth.front(run)
 					and not run.tower
 					and run.wide >= 14
 					and run.z * side > 0
@@ -100,7 +102,7 @@ return function(k: Kit.Kit)
 		return a.x * 1000 + a.z < b.x * 1000 + b.z
 	end)
 	for _, run in order2 do
-		if run.flush or run.tower then
+		if run.flush or run.tower or Smooth.front(run) then
 			continue
 		end
 		for at = run.at - run.wide / 2 + 5, run.at + run.wide / 2 - 5, 9 do
