@@ -141,7 +141,7 @@ local function piece(k: any, lot: any, i: number)
 		end
 		-- 4 studs round the portal pad of piece 3 stay whole.
 		if i == 2 and side == "out" then
-			a = -14
+			a = -13.5
 		end
 
 		-- A field's blocks, cut where the colour behind a figure changes.
@@ -360,13 +360,14 @@ end
 
 -- Adds the breakable pieces of team `own` to its model. After Cyber.join: the colours here are final.
 function Breakable.join(model: any, layout: any, own: string)
-	local k = Kit.new(`{model.Name}_breakable`, model)
+	local k: any = nil
 	for _, lot in layout.lots(own) do
 		if lot.kind ~= "arc" then
 			continue
 		end
 		for i = 1, lot.n do
 			if Plan.faces(lot.id, i) then
+				k = k or Kit.new(`{model.Name}_breakable`, model)
 				piece(k, lot, i)
 			end
 		end
