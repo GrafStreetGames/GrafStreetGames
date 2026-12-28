@@ -38,9 +38,11 @@ Wall.colours = {
 	cool = colour({ 104, 110, 118 }, SMOOTH, 0),
 	lamp = colour({ 255, 214, 160 }, "Neon", 0),
 	line = colour({ 255, 226, 178 }, "Neon", 0),
+	slot = colour({ 34, 40, 52 }, "Glass", 0.1),
 }
 
 export type Rect = { x0: number, x1: number, y0: number, y1: number }
+export type Paint = { x0: number, x1: number, y0: number, y1: number, tone: Colour }
 
 export type Ctx = {
 	k: any,
@@ -126,8 +128,9 @@ function Wall.take(c: Ctx, x0: number, x1: number, y0: number, y1: number)
 	table.insert(c.taken, { x0 = x0, x1 = x1, y0 = y0, y1 = y1 })
 end
 
--- The flush wall itself, `THICK` into the building, with `holes` left open and `frames` painted in the run colour.
-function Wall.shell(c: Ctx, holes: { Rect }, frames: { Rect })
+-- The flush wall itself, `THICK` into the building, with `holes` left open. `paints` change the colour of a stretch
+-- without changing the plane; a later one wins.
+function Wall.shell(c: Ctx, holes: { Rect }, paints: { Paint })
 	local half = c.width / 2
 	local colours = Wall.colours
 	local bands = {
@@ -139,7 +142,7 @@ function Wall.shell(c: Ctx, holes: { Rect }, frames: { Rect })
 	for _, band in bands do
 		local b0, b1, tone = band[1] :: number, band[2] :: number, band[3] :: Colour
 		local cuts = { b0, b1 }
-		for _, list in { holes, frames } do
+		for _, list in { holes, paints :: { any } } do
 			for _, h in list do
 				for _, y in { h.y0, h.y1 } do
 					if y > b0 + 0.05 and y < b1 - 0.05 then
@@ -154,7 +157,7 @@ function Wall.shell(c: Ctx, holes: { Rect }, frames: { Rect })
 			if y1 - y0 < 0.05 then
 				continue
 			end
-			local function over(list: { Rect }): { Rect }
+			local function over(list: { any }): { any }
 				local found = {}
 				for _, h in list do
 					if h.y0 < y1 - 0.05 and h.y1 > y0 + 0.05 then
@@ -163,7 +166,7 @@ function Wall.shell(c: Ctx, holes: { Rect }, frames: { Rect })
 				end
 				return found
 			end
-			local open, painted = over(holes), over(frames)
+			local open, painted = over(holes), over(paints)
 			local xs = { -half, half }
 			for _, list in { open, painted } do
 				for _, h in list do
@@ -196,7 +199,7 @@ function Wall.shell(c: Ctx, holes: { Rect }, frames: { Rect })
 				local want: Colour = tone
 				for _, h in painted do
 					if mid > h.x0 and mid < h.x1 then
-						want = colours.run
+						want = h.tone
 					end
 				end
 				if hole then
@@ -240,7 +243,7 @@ function Wall.interior(c: Ctx, h: Rect, turn: number)
 		back + 3,
 		colours.lamp
 	)
-	c.k.light(lamp, colours.lamp.rgb, 14, 1)
+	c.k.light(lamp, colours.lamp.rgb, 18, 1.7)
 	local a = x0 + wide * (0.12 + (turn % 3) * 0.08)
 	Wall.box(
 		c,

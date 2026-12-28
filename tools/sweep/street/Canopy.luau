@@ -22,17 +22,8 @@ function Canopy.build(c: Wall.Ctx, x0: number, x1: number, y: number, deep: numb
 	local n = math.max(1, math.floor((x1 - x0) / 24 + 0.5))
 	for i = 1, n do
 		local x = x0 + (i - 0.5) * (x1 - x0) / n
-		local lamp = Wall.box(
-			c,
-			"canopy lamp",
-			x - 1.5,
-			x + 1.5,
-			y - 0.2,
-			y,
-			deep * 0.3,
-			deep * 0.3 + 1.2,
-			colours.lamp
-		)
+		local lamp =
+			Wall.box(c, "canopy lamp", x - 1, x + 1, y - 0.2, y, deep * 0.3, deep * 0.3 + 0.8, colours.lamp)
 		c.k.light(lamp, colours.lamp.rgb, 22, 1.1)
 	end
 	Wall.take(c, x0, x1, y - 0.5, y + THICK + 0.5)

@@ -51,6 +51,25 @@ local LOBBY_DEEP = 12
 
 local Street = {}
 
+-- What keeps a flush wall from being one plain sheet: upright seams below run height, and above the course long dark
+-- slots of glass. Paint only; nothing steps out.
+local function panels(c: Wall.Ctx): { Wall.Paint }
+	local half = c.width / 2
+	local list: { Wall.Paint } = {}
+	local function paint(x0, x1, y0, y1, tone: Wall.Colour)
+		table.insert(list, { x0 = x0, x1 = x1, y0 = y0, y1 = y1, tone = tone })
+	end
+	local n = math.max(1, math.floor(c.width / 14))
+	for i = 0, n do
+		local x = math.clamp(-half + i * c.width / n, -half + 2, half - 2)
+		paint(x - 0.5, x + 0.5, Wall.FOOT, Wall.RUN_TOP, Wall.colours.coal)
+	end
+	for _, y in { 51.5, 61, 65.6 } do
+		paint(-half + 2, half - 2, y, y + 2.4, Wall.colours.slot)
+	end
+	return list
+end
+
 -- The shops of a closed lot: a door 10 x 10 and one or two wide windows.
 local function shops(c: Wall.Ctx, holes: { Wall.Rect }, windows: { Wall.Rect }, doors: { Wall.Rect })
 	local half = c.width / 2
@@ -84,7 +103,7 @@ end
 function Street.front(k: any, frame: any, spec: Spec): number
 	local c = Wall.context(k, frame, spec.group, spec.width, spec.seed)
 	local half = spec.width / 2
-	local holes: { Wall.Rect }, frames: { Wall.Rect } = {}, {}
+	local holes: { Wall.Rect }, frames: { Wall.Paint } = {}, {}
 	local windows: { Wall.Rect }, doors: { Wall.Rect } = {}, {}
 	local planned: { Keep } = spec.keep or {}
 	local lobby, pad = false, nil :: Keep?
@@ -98,7 +117,13 @@ function Street.front(k: any, frame: any, spec: Spec): number
 		if keep.kind == "pad" then
 			pad = keep
 			table.insert(holes, keep)
-			table.insert(frames, { x0 = keep.x0 - 4, x1 = keep.x1 + 4, y0 = keep.y0, y1 = keep.y1 + 4 })
+			table.insert(frames, {
+				x0 = keep.x0 - 4,
+				x1 = keep.x1 + 4,
+				y0 = keep.y0,
+				y1 = keep.y1 + 4,
+				tone = Wall.colours.run,
+			})
 			Wall.take(c, keep.x0 - 4, keep.x1 + 4, keep.y0, keep.y1 + 4)
 		else
 			table.insert(holes, keep)
@@ -126,7 +151,12 @@ function Street.front(k: any, frame: any, spec: Spec): number
 				table.insert(holes, niche :: Wall.Rect)
 			end
 		end
-		Wall.shell(c, holes, frames)
+		local paints = panels(c)
+		-- Last, so that the frame round a pad stays calm.
+		for _, paint in frames do
+			table.insert(paints, paint)
+		end
+		Wall.shell(c, holes, paints)
 		for _, keep in planned do
 			if keep.kind == "window" then
 				Wall.glass(c, keep)
