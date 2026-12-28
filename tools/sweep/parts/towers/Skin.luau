@@ -7,8 +7,6 @@ local r = require("@lune/roblox")
 local Frame = require("../../frame")
 local Look = require("../../look")
 
-local V = r.Vector3
-
 local Skin = {}
 
 export type Column = {
@@ -96,7 +94,7 @@ function Skin.put(k: any, lot: any, col: Column, count: { n: number }): Put
 	end
 end
 
-export type Room = { y: number, high: number, side: string, warm: boolean }
+export type Room = { y: number, high: number, side: string, warm: boolean, real: boolean? }
 export type Groove = { edge: number, y0: number, y1: number, rgb: { number } } -- edge: 1 = the +x side
 export type Mass = {
 	col: Column,
@@ -128,14 +126,14 @@ function Skin.rows(m: Mass): { number }
 end
 
 -- One half of a mass, from the face on one side to the middle of the lot, with its lit rooms and groove cut out.
-local function half(put: Put, m: Mass, side: string, rooms: { Room })
+local function half(k: any, put: Put, m: Mass, side: string, rooms: { Room })
 	local col = m.col
 	local s = if side == "in" then 1 else -1 -- the way into the building
 	local face = if side == "in" then col.front - m.din else col.back + m.dout
 	local mid = (col.front + col.back) / 2
 	local x0, x1 = col.span(face)
-	local function box(name, a, y0, z0, b, y1, z1, colour, more)
-		put(name, a, y0, math.min(z0, z1), b, y1, math.max(z0, z1), colour, more)
+	local function box(name, a, y0, z0, b, y1, z1, colour, more): any
+		return put(name, a, y0, math.min(z0, z1), b, y1, math.max(z0, z1), colour, more)
 	end
 	local groove = if side == "in" then m.groove else nil
 	local cuts = {}
@@ -162,7 +160,7 @@ local function half(put: Put, m: Mass, side: string, rooms: { Room })
 			box("room back", a, cut.y0, face + s * 3, b, cut.y1, mid, warm, { shadow = false })
 			local at = (a + b) / 2
 			local wide = (b - a) * 0.22
-			box(
+			local lamp = box(
 				"room lamp",
 				at - wide,
 				cut.y1 - 0.35,
@@ -176,6 +174,9 @@ local function half(put: Put, m: Mass, side: string, rooms: { Room })
 					shadow = false,
 				}
 			)
+			if cut.room.real then
+				k.light(lamp, Look.colours.lamp.rgb, 24, 0.8)
+			end
 			box("window", a, cut.y0, face + s * 0.1, b, cut.y1, face + s * 0.3, "clear", { shadow = false })
 			for _, f in { 0.3, 0.68 } do
 				local u = a + (b - a) * f
@@ -217,7 +218,7 @@ function Skin.mass(k: any, lot: any, count: { n: number }, m: Mass)
 				table.insert(here, room)
 			end
 		end
-		half(put, m, side, here)
+		half(k, put, m, side, here)
 		local s = if side == "in" then 1 else -1
 		local face = if side == "in" then col.front - m.din else col.back + m.dout
 		local x0, x1 = col.span(face)
@@ -285,7 +286,5 @@ function Skin.mass(k: any, lot: any, count: { n: number }, m: Mass)
 		)
 	end
 end
-
-Skin.V = V
 
 return Skin

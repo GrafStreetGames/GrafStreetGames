@@ -56,12 +56,14 @@ local function light(masses: { Skin.Mass }, next01: () -> number)
 			end
 			if not near then
 				table.insert(taken, { y = f.y, i = f.m.col.i })
+				local real = side == "in" and #taken <= 4
 				local rooms = f.m.rooms or {}
 				table.insert(rooms, {
 					y = f.y,
 					high = (f.m.slots :: any).high,
 					side = side,
 					warm = next01() < 0.7,
+					real = real,
 				})
 				f.m.rooms = rooms
 			end

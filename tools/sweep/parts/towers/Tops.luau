@@ -61,9 +61,9 @@ function Tops.deck(
 	local put = Skin.put(k, lot, col, count)
 	local z = col.front - din + 5
 	for _, x in { -28, -10, 8, 26 } do
-		put("leg", x, 73, z, x + 2, 91, z + 2, "steel")
+		put("leg", x, 73, z, x + 2, 101, z + 2, "steel")
 	end
-	for _, y in { 75, 89 } do
+	for _, y in { 85, 99 } do
 		put("frame", -29, y, z + 0.5, 29, y + 1, z + 1.5, "steel")
 	end
 	-- The tubes hang in front of the frame's bars; nothing closes the frame.
@@ -75,7 +75,7 @@ function Tops.deck(
 		`{lot.id}/signs`,
 		company,
 		0,
-		82 - 5 * scale,
+		92 - 5 * scale,
 		scale,
 		Look.companies[company].tube,
 		count,
