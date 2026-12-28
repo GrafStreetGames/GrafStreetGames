@@ -245,7 +245,9 @@ Few kinds: shop sign, blade, billboard, and hung signs on a lattice gantry over 
 
 - A dark board with a **line picture in thin tubes** just in front of it, a rim and visible brackets. Never a whole glowing plate.
 - Signs are few and large rather than many and small: a picture or a word that reads at 60 studs, at most two colours.
-- Under the city each sign lays a long, narrow, broken streak of its colour on the wet floor, which goes out with it.
+- No painted reflections and no dark patches on the road (both were tried and read as paint and as holes). The sign's own light colours the floor under it, and goes out with it.
+- Shop doorways carry one thin frame in the trade's colour (`tools/city/parts/NeonFrame`). Each tower has a large picture sign over its lobby, towards the plaza.
+- A letter or picture is drawn in joined strokes, never a row of short dashes.
 - One warm lit front per long street view (a canopy with lamps), so that the eye has somewhere to go.
 - A flat lit pane at street height is a closed shutter until a real room stands behind it.
 - Original abstract patterns and simple pictures of our own. No real words, brands or known symbols. Sector letters for finding your way are allowed.
