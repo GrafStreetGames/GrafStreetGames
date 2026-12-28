@@ -19,6 +19,7 @@ local RewindMath = require(ReplicatedStorage.Shared.RewindMath)
 local SpecialHits = require(script.SpecialHits)
 local Specials = require(ReplicatedStorage.Shared.Config.Specials)
 local StructureHits = require(script.StructureHits)
+local Traversal = require(script.Parent.Traversal)
 local WeaponState = require(script.WeaponState)
 local portalState = require(ReplicatedStorage.Shared.PortalState)
 
@@ -375,7 +376,12 @@ local function simulatePlayer(
 		humanoid:GetAttribute("CombatADS") == true or rawShotADS == true,
 		read(context, "CombatLeanLeft") == true,
 		read(context, "CombatLeanRight") == true,
-		dt
+		dt,
+		if root:GetAttribute("MoveState") == "WallRun"
+			then function(from: Vector3, along: Vector3)
+				return Traversal.Surface(from, along, { character })
+			end
+			else nil
 	)
 	if current ~= amount then
 		humanoid:SetAttribute("CombatLean", amount)

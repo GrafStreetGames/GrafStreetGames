@@ -20,6 +20,7 @@ local KatanaPose = require(script.Parent.KatanaPose)
 local Lean = require(ReplicatedStorage.Simulation.Combat.Lean)
 local Motion = require(script.Parent.Motion)
 local RPGPose = require(script.Parent.RPGPose)
+local Traversal = require(ReplicatedStorage.Simulation.Traversal)
 local tracks = script.Parent.Flair
 local sample = require(tracks.Sample)
 type Track = { { number } }
@@ -97,6 +98,12 @@ type Rig = {
 	outgoing: Model?,
 	outgoingPose: CFrame,
 	heave: number,
+	tuck: number,
+	tuckUntil: number,
+	tuckSide: number,
+	-- The wall being run on and how far the eye is from what stands out of it.
+	wallNormal: Vector3?,
+	wallReach: number,
 	aim: number,
 	follow: CFrame,
 }
@@ -314,6 +321,11 @@ local function equip(camera: Camera, root: BasePart, weapon: Weapon): Rig?
 		outgoingPose = CFrame.identity,
 		heave = 0,
 		aim = 0,
+		tuck = 0,
+		tuckUntil = 0,
+		tuckSide = 1,
+		wallNormal = nil,
+		wallReach = 0,
 		follow = camera:GetRenderCFrame().Rotation,
 	}
 end
@@ -363,6 +375,46 @@ local function updateAim(rig: Rig, target: number, zoom: number, dt: number, swa
 	rig.lastSensitivity = UserInputService.MouseDeltaSensitivity
 end
 
+-- The wall beside the runner, as far out as anything on it gets between just behind the eye and past
+-- the muzzle. Comes in at once and goes back slowly.
+local function beside(rig: Rig, view: CFrame, normal: Vector3, dt: number): Arms.Wall?
+	local flat = view.LookVector - Vector3.yAxis * view.LookVector.Y
+	local along = flat - normal * flat:Dot(normal)
+	along = if along.Magnitude > 0.1 then along.Unit else normal:Cross(Vector3.yAxis)
+	local exclude: { Instance } = { rig.root.Parent :: Instance, rig.camera :: Instance }
+	local nearest = 3
+	for _, ahead in { -0.2, 0.8, 1.8, 2.8 } do
+		for _, below in { 0.2, 1.1 } do
+			local from = view.Position + along * ahead - Vector3.yAxis * below
+			local hit = Traversal.Surface(from, -normal * 3, exclude)
+			if hit then
+				nearest = math.min(nearest, hit.Distance)
+			end
+		end
+	end
+	rig.wallReach = math.min(nearest, rig.wallReach + 6 * dt)
+	return { normal = normal, plane = view.Position:Dot(normal) - rig.wallReach + 0.02 }
+end
+
+-- How far the gun has to move out of the wall.
+local function sunk(rig: Rig, wall: Arms.Wall): number
+	local low = math.huge
+	for _, part in rig.model:GetDescendants() do
+		if
+			part:IsA("BasePart")
+			and part.Transparency < 1
+			and part.Name ~= "Sleeve"
+			and part.Name ~= "Cuff"
+			and part.Parent
+			and part.Parent.Name ~= "SupportHand"
+			and part.Parent.Name ~= "TriggerHand"
+		then
+			low = math.min(low, Arms.lowest(part.CFrame, part.Size, wall.normal))
+		end
+	end
+	return math.clamp(wall.plane - low, 0, 1.2)
+end
+
 -- Where the free hand rests on a wall to the left, palm to it.
 local function wallTouch(rig: Rig, view: CFrame, normal: Vector3): CFrame?
 	local flat = Vector3.new(view.LookVector.X, 0, view.LookVector.Z)
@@ -372,15 +424,13 @@ local function wallTouch(rig: Rig, view: CFrame, normal: Vector3): CFrame?
 	end
 	along = along.Unit
 	local from = view.Position + along * feel.HandAhead - Vector3.yAxis * feel.HandBelowEye
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = { rig.root.Parent :: Instance, rig.camera }
-	params.RespectCanCollide = true
-	local hit = workspace:Raycast(from, -normal * feel.ContactRay, params)
+	local hit =
+		Traversal.Surface(from, -normal * feel.ContactRay, { rig.root.Parent :: Instance, rig.camera })
 	if not hit then
 		return nil
 	end
-	return CFrame.lookAlong(hit.Position + normal * 0.18, along + Vector3.yAxis * 0.35, -Vector3.yAxis)
+	local turn = CFrame.lookAlong(Vector3.zero, along + Vector3.yAxis * 0.35, -Vector3.yAxis)
+	return Arms.rest(rig.arms, turn, hit.Position, normal)
 end
 
 local function motion(rig: Rig, view: CFrame, dt: number): CFrame
@@ -427,6 +477,28 @@ local function motion(rig: Rig, view: CFrame, dt: number): CFrame
 	local offset = CFrame.new(yaw * 0.46, handling.airTravel * rig.heave + pitch * 0.31, rig.speed * 0.032)
 		* CFrame.Angles(pitch - 0.018 * rig.speed, -yaw, -math.rad(handling.strafeRoll * rig.strafe))
 	return offset:Lerp(CFrame.identity, 1 - (1 - rig.aim) ^ 2)
+end
+
+-- How far the gun has to come in for the muzzle and the right elbow to stay clear of the wall
+-- and what sticks out of it: 0 none, 1 all the way.
+local function crowded(rig: Rig, view: CFrame, pivot: CFrame): (number, Vector3?)
+	local muzzle = rig.model:GetPivot():ToObjectSpace(rig.muzzle.WorldCFrame).Position
+	local exclude: { Instance } = { rig.root.Parent :: Instance, rig.camera :: Instance }
+	local least = 1
+	-- The face of whatever is nearest in the way.
+	local face: Vector3? = nil
+	for _, target in { pivot:PointToWorldSpace(muzzle), view:PointToWorldSpace(rig.arms.arm.elbow) } do
+		local line = target - view.Position
+		if line.Magnitude > 0.01 then
+			local long = line.Magnitude + 0.2
+			local hit = Traversal.Surface(view.Position, line.Unit * long, exclude)
+			if hit and hit.Distance / long < least then
+				least = hit.Distance / long
+				face = hit.Normal
+			end
+		end
+	end
+	return math.clamp((1 - least) / 0.6, 0, 1), face
 end
 
 function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: Weapon, now: number): Vector3?
@@ -631,6 +703,32 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 		end
 		rig.lastPose = view:ToObjectSpace(pivot)
 	end
+	-- Near a run wall the gun comes back and turns off it. Shots start at the head, so they do not move.
+	local near, face = crowded(rig, view, pivot)
+	if mode == "WallRun" then
+		rig.tuckUntil = now + 0.3
+		if math.abs(side) > 0.2 then
+			rig.tuckSide = math.sign(side)
+		end
+	elseif face and math.abs(face.Y) < 0.5 then
+		-- Walking or landing into a wall or its trim needs the same care as a run.
+		rig.tuckUntil = now + 0.15
+		rig.wallNormal = (face * Vector3.new(1, 0, 1)).Unit
+		local across = view:VectorToObjectSpace(face).X
+		if math.abs(across) > 0.2 then
+			rig.tuckSide = math.sign(across)
+		end
+	end
+	local want = if now < rig.tuckUntil then near else 0
+	rig.tuck += (want - rig.tuck) * (1 - math.exp(-18 * dt))
+	-- tuckSide is the way out from the wall on screen: -1 when the wall is on the right.
+	local pulled, out = rig.tuck, rig.tuck * (1 - rig.aim)
+	if rig.tuck > 0.001 then
+		pivot = view
+			* CFrame.new(0.25 * out * rig.tuckSide, 0, 0.55 * pulled)
+			* view:ToObjectSpace(pivot)
+			* CFrame.Angles(math.rad(8) * out, -math.rad(35) * out * rig.tuckSide, 0)
+	end
 	rig.model:PivotTo(pivot)
 	-- From the hip the scope is a dark lens; it clears as the eye comes up to it.
 	local glass = rig.model:FindFirstChild("ProjectionGlass")
@@ -680,6 +778,25 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 	for part, rest in rig.action do
 		part.CFrame = action * rest
 	end
+	-- Nothing of the gun or the arms goes into the wall being run on.
+	local wall: Arms.Wall? = nil
+	if mode == "WallRun" and typeof(normal) == "Vector3" and normal.Magnitude > 0.5 then
+		rig.wallNormal = normal.Unit
+	end
+	if now < rig.tuckUntil and rig.wallNormal then
+		wall = beside(rig, view, rig.wallNormal, dt)
+	else
+		rig.wallNormal, rig.wallReach = nil, 0
+	end
+	if wall then
+		local shift = wall.normal * sunk(rig, wall)
+		if shift.Magnitude > 0 then
+			pivot += shift
+			mag += shift
+			action += shift
+			rig.model:PivotTo(rig.model:GetPivot() + shift)
+		end
+	end
 	-- The hand leaves the gun only when nothing else needs it.
 	local free = not aiming
 		and reloadEnd <= now
@@ -713,7 +830,9 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 		math.clamp(rig.inspection, 0, 1),
 		if rig.touchPose then view * rig.touchPose else nil,
 		ease(0, 1, rig.touch),
-		rig.drawPhase
+		rig.drawPhase,
+		if rig.tuckSide < 0 then 0.45 * out else 0,
+		wall
 	)
 	WeaponFocus.update(camera, weapon.name, rig.aim, rig.inspection, reach, dt)
 	GadgetGesture.step(root, rig.arms, view, rig.model)
