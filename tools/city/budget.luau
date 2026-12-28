@@ -11,4 +11,5 @@ return {
 	Under = { parts = 22500, lights = 120, shadows = 6, moving = 300, emitters = 40 },
 	-- Delivery drones and pods, banners, and the moving things on the walls below (units/Motion/Alive).
 	Motion = { parts = 4800, lights = 8, shadows = 0, moving = 1050, emitters = 0 },
+	Lifts = { parts = 2200, lights = 16, shadows = 0, moving = 0, emitters = 0 },
 } :: { [string]: Limit }

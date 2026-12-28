@@ -24,8 +24,8 @@ return function(seed: number): (string, { [string]: any })
 	end
 	for _, part in tower:GetDescendants() do
 		if part:IsA("BasePart") then
-			local stump = part.Parent ~= nil and part.Parent.Name == "Stump"
-			set(part, "CanCollide", stump)
+			local parent = if part.Parent then part.Parent.Name else ""
+			set(part, "CanCollide", parent == "Stump" or parent == "Ramp")
 		end
 	end
 	set(workspace, "Gravity", GRAVITY)
@@ -59,7 +59,6 @@ return function(seed: number): (string, { [string]: any })
 	end
 
 	local moving: { any } = {}
-	local parts: { BasePart } = {}
 	local time = 0
 	local physical = PhysicalProperties.new(2.4, 0.8, 0)
 	while time < Config.recordEnd do
@@ -69,12 +68,28 @@ return function(seed: number): (string, { [string]: any })
 				table.remove(waiting, i)
 				local bandCFrame = TowerModel.bandCFrame(Config, w.band, w.start)
 				local vx, vy, spin = TowerFall.strikeSpeed(Config, w.band.fall)
-				local part = Instance.new("Part")
-				part.Name = w.shard.name
-				part.Size = (w.shard.size * Config.colliderShare):Max(Vector3.one)
-				part.CFrame = bandCFrame * w.shard.offset
-				part.CustomPhysicalProperties = physical
-				part.Parent = folder
+				-- the shard's real shape, welded: it rests on what is seen, with no air under it
+				local pose = bandCFrame * w.shard.offset
+				local part: BasePart? = nil
+				local from = CFrame.identity
+				for _, piece in TowerModel.solids(Config, w.band, w.shard) do
+					local own = Instance.new("Part")
+					own.Name = w.shard.name
+					own.Size = (piece.size - Vector3.one * 0.35):Max(Vector3.one * 0.2)
+					own.CFrame = pose * piece.at
+					own.CustomPhysicalProperties = physical
+					own.Parent = folder
+					if part then
+						local weld = Instance.new("WeldConstraint")
+						weld.Part0, weld.Part1 = part, own
+						weld.Parent = own
+					else
+						part, from = own, piece.at:Inverse()
+					end
+				end
+				if not part then
+					continue
+				end
 				local out = part.Position - bandCFrame.Position
 				-- the sinking blade bursts outwards, so its storeys do not stack up where they stood
 				local burst = if w.band.fall.side == "E"
@@ -83,30 +98,64 @@ return function(seed: number): (string, { [string]: any })
 				part.AssemblyLinearVelocity = Vector3.new(
 					vx * 0.3 + random:NextNumber(-9, 9) + out.X * 0.25 + burst,
 					math.max(vy * 0.1, -8) + random:NextNumber(0, 7),
-					out.Z * 0.4 + random:NextNumber(-8, 8)
+					out.Z * 0.25 + random:NextNumber(-6, 6)
 				)
 				part.AssemblyAngularVelocity = Vector3.new(
-					random:NextNumber(-1.2, 1.2),
-					random:NextNumber(-0.8, 0.8),
-					math.rad(spin) * 0.5 + random:NextNumber(-1.2, 1.2)
+					random:NextNumber(-0.6, 0.6),
+					random:NextNumber(-0.5, 0.5),
+					math.rad(spin) * 0.3 + random:NextNumber(-0.6, 0.6)
 				)
-				table.insert(moving, { part = part, start = w.start, samples = {}, still = 0 })
-				table.insert(parts, part)
+				local reach = math.min(math.max(w.shard.size.X, w.shard.size.Y, w.shard.size.Z) / 2, 11)
+				table.insert(moving, {
+					part = part,
+					from = from,
+					name = w.shard.name,
+					reach = reach,
+					start = w.start,
+					samples = {},
+					still = 0,
+				})
 			end
 		end
 		time += RunService.Heartbeat:Wait()
 		for _, m in moving do
 			local part = m.part
 			local due = m.start + #m.samples * Config.recordStep
+			local kept = false
+			if not m.done then
+				-- big pieces settle flat instead of tumbling on an edge
+				if time > m.start + 0.8 then
+					part.AssemblyAngularVelocity *= 0.975
+				end
+				-- nothing may come to rest in the way through or on the way over
+				local at = (part.CFrame * m.from).Position
+				for _, way in
+					{
+						{ x = Config.lane.x, half = Config.lane.half, high = Config.lane.high },
+						{ x = Config.ramp.x, half = Config.ramp.half, high = Config.ramp.height + 10 },
+					}
+				do
+					local off = at.X - way.x
+					if
+						math.abs(off) < way.half + m.reach * 0.7
+						and at.Y - m.reach * 0.5 < Config.ground + way.high
+					then
+						kept = true
+						local v = part.AssemblyLinearVelocity
+						local side = if off < 0 then -1 else 1
+						part.AssemblyLinearVelocity =
+							Vector3.new(side * math.max(side * v.X, 18), math.max(v.Y, 3), v.Z)
+					end
+				end
+			end
 			if not m.done and time + DT / 2 >= due then
-				table.insert(m.samples, part.CFrame)
+				table.insert(m.samples, part.CFrame * m.from)
 				local slow = part.AssemblyLinearVelocity.Magnitude < 1.2
 					and part.AssemblyAngularVelocity.Magnitude < 0.5
-				m.still = if slow then m.still + 1 else 0
+				m.still = if slow and not kept then m.still + 1 else 0
 				if m.still >= 6 or part.Position.Y < -20 or time > m.start + 9.5 then
 					m.done = true
 					part.Anchored = true
-					table.remove(parts, table.find(parts, part) :: number)
 				end
 			end
 		end
@@ -132,8 +181,8 @@ return function(seed: number): (string, { [string]: any })
 			end
 			last = now
 		end
-		table.insert(lines, string.format('\t\t["%s"] = "%s",', m.part.Name, table.concat(numbers, ",")))
-		local at = m.part.Position
+		table.insert(lines, string.format('\t\t["%s"] = "%s",', m.name, table.concat(numbers, ",")))
+		local at = (m.part.CFrame * m.from).Position
 		heap.count += 1
 		heap.high = math.max(heap.high, at.Y)
 		heap.west = math.min(heap.west, at.X)

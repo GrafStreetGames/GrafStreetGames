@@ -152,13 +152,15 @@ function Traversal.Gaps(
 	end
 	return gaps
 end
+type WayThrough = (hit: RaycastResult) -> boolean
 
 local function ledge(
 	root: BasePart,
 	sole: number,
 	wish: Vector3,
 	params: RaycastParams,
-	extra: number
+	extra: number,
+	isWayThrough: WayThrough?
 ): Vector3?
 	if wish.Magnitude < config.MantleApproach then
 		return nil
@@ -171,7 +173,7 @@ local function ledge(
 		dir * (radius + config.MantleReach + extra),
 		params
 	)
-	if not face or math.abs(face.Normal.Y) > config.WallMaxUpDot then
+	if not face or math.abs(face.Normal.Y) > config.WallMaxUpDot or (isWayThrough and isWayThrough(face)) then
 		return nil
 	end
 	local inward = -(face.Normal - up * face.Normal.Y).Unit
@@ -272,7 +274,8 @@ function Traversal.Probe(
 	runNormal: Vector3,
 	jumpPressed: boolean,
 	travel: Vector3?,
-	relief: RaycastParams?
+	relief: RaycastParams?,
+	isWayThrough: WayThrough? -- whether a hit is an open portal, which is no wall
 ): Found
 	local best: Vector3? = nil
 	local bestAlignment = math.huge
@@ -306,7 +309,7 @@ function Traversal.Probe(
 		if jumpPressed then
 			-- A run hovers off the wall, so its ledge is further away.
 			local extra = if relief and running and distance then math.max(0, distance - 1) else 0
-			target = ledge(root, sole, wish, params, extra)
+			target = ledge(root, sole, wish, params, extra, isWayThrough)
 		end
 		-- How far the run face is from where the run wants it, for a wall with no relief reading.
 		local gap: number? = nil
@@ -345,7 +348,11 @@ function Traversal.Probe(
 		end
 		if hit and upright(hit) then
 			local h = flat(hit.Normal)
-			if h:Dot(last) < config.SameWallDot and h:Dot(dir) < -0.5 then
+			if
+				h:Dot(last) < config.SameWallDot
+				and h:Dot(dir) < -0.5
+				and not (isWayThrough and isWayThrough(hit))
+			then
 				local outside = root.Position + runNormal * (halfWidth(runNormal) + config.WallRunSample)
 				local nextFace = workspace:Raycast(outside, dir * (hit.Distance + config.WallReach), params)
 				if nextFace and nextFace.Normal:Dot(h) >= config.SameWallDot then
@@ -380,7 +387,13 @@ function Traversal.Probe(
 				local first = Traversal.Gaps(root, sole, h, along.Unit, distance, 0, relief)[1]
 				within = first ~= nil and first.at == 0 and first.gap <= reach
 			end
-			if h:Dot(last) < config.SameWallDot and within then
+			-- A run carries on past a portal in its own wall, unless the runner steers in.
+			local isPassing = held and wish:Dot(h) > -config.PortalSteerIn
+			if
+				h:Dot(last) < config.SameWallDot
+				and within
+				and (isPassing or not (isWayThrough and isWayThrough(hit)))
+			then
 				-- Stay on the current face at corners, then favor travel along a wall over an end cap.
 				local current = held and wish:Dot(h) <= config.WallRunIntent
 				local alignment = if current then -1 else math.abs(h:Dot(wish))
@@ -404,6 +417,10 @@ function Traversal.Probe(
 					and upright(hit)
 					and flat(hit.Normal):Dot(runNormal) >= config.SameWallDot
 					and runNormal:Dot(last) < config.SameWallDot
+					-- A run carries on past a portal in its own wall, unless the runner steers in.
+					and not (wish:Dot(runNormal) <= -config.PortalSteerIn and isWayThrough and isWayThrough(
+						hit
+					))
 					and wish:Dot(runNormal) <= config.WallRunIntent
 				then
 					return result(flat(hit.Normal), hit.Distance)

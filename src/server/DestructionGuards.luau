@@ -57,7 +57,10 @@ function DestructionGuards.start()
 	end
 	-- The portal groups must exist before the guard is told what it stops: a group registered later collides
 	-- with everything, and an invisible guard would stop players at a gate.
-	for _, name in { Portals.WallGroup, Portals.BodyGroup, "WallRelief", "WallProbe" } do
+	local Lifts = require(ReplicatedStorage.Shared.Config.Lifts)
+	for _, name in
+		{ Portals.WallGroup, Portals.BodyGroup, Lifts.group, Lifts.shots, "WallRelief", "WallProbe" }
+	do
 		if not PhysicsService:IsCollisionGroupRegistered(name) then
 			PhysicsService:RegisterCollisionGroup(name)
 		end

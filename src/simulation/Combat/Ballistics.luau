@@ -84,6 +84,7 @@ local function bodyAt(
 		table.move(bodies, 1, #bodies, #skipped + 1, skipped)
 	end
 	local params = RaycastParams.new()
+	params.CollisionGroup = "Shots" -- past the lifts' glass
 	local alone = RaycastParams.new()
 	alone.FilterType = Enum.RaycastFilterType.Include
 	for _ = 1, PortalConfig.ExitProbeParts do
@@ -162,6 +163,7 @@ function Ballistics.launch(
 	local excluded: { Instance } = { character }
 	local params = RaycastParams.new()
 	params.ExcludeInstances = excluded
+	params.CollisionGroup = "Shots"
 
 	local random = Random.new(shot)
 	local baseSpread = if ads then weapon.adsSpread else weapon.spread

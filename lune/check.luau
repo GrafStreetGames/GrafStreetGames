@@ -24,6 +24,8 @@ local STEPS = {
 	{ "weapon art", "lune", { "run", "tests/WeaponArt.luau" } },
 	{ "portal placement", "lune", { "run", "tests/PortalPlacement.luau" } },
 	{ "flat portals", "lune", { "run", "tests/FlatPortals.luau" } },
+	{ "portal shots", "lune", { "run", "tests/PortalShots.luau" } },
+	{ "rewind shots", "lune", { "run", "tests/RewindShots.luau" } },
 	{ "destruction tests", "lune", { "run", "test-destruction" } },
 	{ "strength tests", "lune", { "run", "test-strength" } },
 	{ "rubble damage tests", "lune", { "run", "test-rubble-damage" } },

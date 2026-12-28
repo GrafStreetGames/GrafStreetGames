@@ -51,11 +51,8 @@ local ROOT_ATTRIBUTES: { [string]: any } = {
 	PortalTrips = 0,
 	PortalRefusedAt = 0,
 	PortalRefusedWhy = 0,
-	PortalExit = "", -- see Travel
-	PortalExitUntil = 0,
-	PortalExitVelocity = Vector3.zero,
+	PortalExitUntil = 0, -- see Travel
 	PortalFace = Vector3.zero,
-	PortalStaleMove = Vector3.zero,
 	PortalInside = CFrame.identity,
 	-- Held until seen released, so a key kept down through a respawn doesn't place a portal.
 	PortalAHeld = true,
