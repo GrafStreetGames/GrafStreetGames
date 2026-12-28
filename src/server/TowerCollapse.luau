@@ -205,6 +205,16 @@ function TowerCollapse.takeLifts()
 		if not floor or not within(floor.Position) then
 			continue
 		end
+		-- whoever rides the car, at whatever height, goes with it
+		local car = floor.CFrame
+		strike(function(point)
+			local at = car:PointToObjectSpace(point)
+			local half = LiftConfig.half + 0.5
+			return math.abs(at.X) < half
+				and math.abs(at.Z) < half
+				and at.Y > -1
+				and at.Y < LiftConfig.height + 1
+		end)
 		model:SetAttribute("Down", true)
 		table.insert(undo, function()
 			model:SetAttribute("Down", nil)
