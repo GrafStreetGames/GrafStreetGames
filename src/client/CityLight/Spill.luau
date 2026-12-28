@@ -11,7 +11,7 @@ local Config = require(Shared:WaitForChild("Config"):WaitForChild("CityLight"))
 
 local rule = Config.spill
 
-type Kind = "shop" | "glow"
+type Kind = "shop" | "glow" | "sign"
 type Slot = { part: Part, light: PointLight, source: BasePart?, strength: number }
 
 local Spill = {}
@@ -26,6 +26,10 @@ local function kindOf(item: Instance): Kind?
 	end
 	if item.Name == "shop lamp" then
 		return "shop"
+	end
+	-- The board of a sign stands for all its thin tubes, which are too small to be found by their size.
+	if item:HasTag("GlowSource") then
+		return if item.Position.Y <= rule.below then "sign" else nil
 	end
 	if item.Material ~= Enum.Material.Neon or item.Transparency > 0.5 or item.Position.Y > rule.below then
 		return nil
@@ -70,6 +74,19 @@ local function outsideViolet(color: Color3): Color3
 	return Color3.fromHSV(CityLightMath.noVioletHue(hue, saturation), saturation, value)
 end
 
+-- A sign that was shot out has no glowing tube left.
+local function lit(board: BasePart): boolean
+	local circuit = board.Parent
+	if circuit then
+		for _, item in circuit:GetChildren() do
+			if item:IsA("BasePart") and item.Material == Enum.Material.Neon and item.Transparency < 0.5 then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 local function choose(camera: Camera, most: number)
 	local eye = camera.CFrame.Position
 	local look = camera.CFrame.LookVector
@@ -78,6 +95,9 @@ local function choose(camera: Camera, most: number)
 	for part, kind in sources do
 		-- A sign that was shot out is no longer neon.
 		if kind == "glow" and part.Material ~= Enum.Material.Neon then
+			continue
+		end
+		if kind == "sign" and not lit(part) then
 			continue
 		end
 		local to = part.Position - eye
@@ -122,7 +142,18 @@ local function choose(camera: Camera, most: number)
 				local look_ = if shop then rule.shop else rule.glow
 				slot.source = part
 				slot.part.Position = part.Position - Vector3.new(0, look_.drop, 0)
-				slot.light.Color = if shop then rule.shop.color else outsideViolet(part.Color)
+				if sources[part] == "sign" then
+					local size = part.Size
+					local out = if size.X < size.Z then part.CFrame.RightVector else part.CFrame.LookVector
+					if out:Dot(eye - part.Position) < 0 then
+						out = -out
+					end
+					slot.part.Position += out * 2
+				end
+				local hue = part:GetAttribute("SpillColor")
+				slot.light.Color = if shop
+					then rule.shop.color
+					else outsideViolet(if typeof(hue) == "Color3" then hue else part.Color)
 				-- These lights have no shadows and pass through floors: under the city they stop short of the
 				-- streets above, and a shop lamp is kept to its room.
 				slot.light.Range = if shop
