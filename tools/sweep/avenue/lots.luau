@@ -209,7 +209,9 @@ local function headquarters(k: any, lot: any, tone: any, seed: number)
 		pad = 0,
 	})
 	-- The lift in the kit's core, its face a hair in front of the core's wall (depth - 15).
-	Lift.put(k, front * CF.new(0, 0, depth - 2 - Headquarters.SHAFT - 2 - 0.05), {
+	local face = front * CF.new(0, 0, depth - 2 - Headquarters.SHAFT - 2 - 0.05)
+	Lift.clear(k, face)
+	Lift.put(k, face, {
 		name = lot.id,
 		stops = {
 			{ y = 0, name = "Lobby", doors = { "front" } },

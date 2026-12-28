@@ -223,7 +223,9 @@ local function headquarters(k: any, b: any, lot: any)
 	Headquarters.floor(k, frame * CF.new(0, HIGH + 0.04, 0), options)
 	local coreFront = HALL_DEPTH - 2 - Headquarters.SHAFT - 2
 	-- The lift's face stands a hair in front of the core's wall, so that its call panels are seen beside the doors.
-	Lift.put(k, frame * CF.new(0, 0, coreFront - 0.05), {
+	local face = frame * CF.new(0, 0, coreFront - 0.05)
+	Lift.clear(k, face)
+	Lift.put(k, face, {
 		name = lot.id,
 		stops = {
 			{ y = LOW + 0.04, name = "Lobby", doors = { "front" } },
