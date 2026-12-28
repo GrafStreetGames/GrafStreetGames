@@ -7,6 +7,7 @@ local Attach = require("../src/shared/Destruction/Attach")
 local Breach = require("../src/shared/Destruction/Breach")
 local ChunkPlan = require("../src/shared/Destruction/ChunkPlan")
 local Config = require("../src/shared/Config/Destruction")
+local Debris = require("../src/shared/Destruction/Debris")
 local Hole = require("../src/shared/Destruction/Hole")
 local RubbleDamage = require("../src/shared/Destruction/RubbleDamage")
 local Rules = require("../src/shared/Config/Strength")
@@ -324,6 +325,85 @@ do
 	end
 	local fine = report("unit 2 budget check", one, 2, 2, middle, false)
 	check(fine <= 8, "steps of 2 keep a hole in one block at 8 extra parts")
+end
+
+-- Rubble thrown by a blast: how much, where it lands, how it flies and which of it goes.
+do
+	local rules = Config.debris
+	local random = 0
+	local function next01(): number
+		random = (random * 1103515245 + 12345) % 2147483648
+		return random / 2147483648
+	end
+	local low, high = math.huge, 0
+	local clearDoor, solidBig = true, true
+	for _ = 1, 500 do
+		-- A doorway takes 48 to 90 cubic studs out of a wall 2 thick.
+		local pieces = Debris.pieces(48 + next01() * 42, rules, next01)
+		local lying = 0
+		for _, piece in pieces do
+			local halves = if piece.big then Debris.halves(piece.size) else { piece.size }
+			lying += #halves
+			local spot = Debris.spot(piece.size, 2, rules, next01)
+			for _, size in halves do
+				if Debris.solid(size, rules) then
+					-- The halves move apart through the wall only, so `u` stays.
+					for _, v in { spot.v - rules.breakSpread / 2, spot.v, spot.v + rules.breakSpread / 2 } do
+						clearDoor = clearDoor and math.abs(spot.u) >= 2 + Debris.reach(size)
+						clearDoor = clearDoor
+							and not Debris.blocks({ u = spot.u, v = v }, Debris.reach(size), 2, 1.5)
+					end
+				else
+					solidBig = solidBig and Debris.volume(size) < rules.solidVolume
+				end
+			end
+			check(Debris.volume(piece.size) < 100, "no thrown piece is big enough to hurt")
+		end
+		low, high = math.min(low, lying), math.max(high, lying)
+	end
+	print(`rubble per doorway: {low} to {high} lying pieces`)
+	check(low >= 3 and high <= 7, "3 to 7 pieces a doorway")
+	check(clearDoor, "nothing solid lies in the doorway, after the break either")
+	check(solidBig, "only small pieces are walked through")
+	check(#Debris.pieces(2, rules, next01) == 0, "a scratch throws nothing")
+
+	local flight = Debris.flight(3, 1, rules.rise, Config.gravity)
+	check(
+		math.abs(Debris.height(3, flight, Config.gravity, flight.seconds) - 1) < 1e-6,
+		"lands where planned"
+	)
+	check(flight.speed >= rules.hardSpeed, "a piece out of a ground floor wall lands hard enough to break")
+
+	-- Ten doorways in ten seconds, all in one place and then spread out: the limits hold.
+	local list: { Debris.Lying } = {}
+	local born = 0
+	local function add(x: number, volume: number)
+		born += 1
+		table.insert(list, { volume = volume, born = born, x = x, y = 0, z = 0 })
+		local out = Debris.evict(list, rules)
+		table.sort(out, function(a: number, b: number)
+			return a > b
+		end)
+		for _, i in out do
+			table.remove(list, i)
+		end
+	end
+	for i = 1, 70 do
+		add(0, if i % 2 == 0 then 6 else 1)
+	end
+	check(#list == rules.maxPerPlace, "the limit for one place holds")
+	local small = 0
+	for _, one in list do
+		small += if one.volume < rules.solidVolume then 1 else 0
+	end
+	check(small == 0, "small pieces go before big ones")
+	check(list[1].born > 70 - rules.maxPerPlace * 2, "the oldest go first")
+	for i = 1, 500 do
+		add(i * 7, 6)
+	end
+	check(#list <= rules.maxLying, "the limit for the server holds")
+	table.clear(list)
+	check(#Debris.evict(list, rules) == 0, "nothing to take from nothing")
 end
 
 check(Config.cityStage == 0, "the city's buildings stay off until the map is ready")

@@ -22,6 +22,7 @@ type Bite = {
 	attacker: Player,
 	class: string,
 	door: DestructionService.Door?,
+	blasted: boolean?,
 }
 
 -- Wear is kept per class, so that shooting a wall never fills the glass next to it.
@@ -60,10 +61,13 @@ local function wearAt(
 	radius: number,
 	attacker: Player,
 	mat: string,
-	door: DestructionService.Door?
-)
+	door: DestructionService.Door?,
+	blasted: boolean?, -- a rocket or a grenade: what it takes out is thrown as rubble
+	spot: number? -- how far apart two hits may be and still add up
+): boolean
 	local forget = Rules.bites[class].forget
-	if Wear.add(wear[class], at.X, at.Y, at.Z, points, needed, time(), Config.spot, forget) then
+	local full = Wear.add(wear[class], at.X, at.Y, at.Z, points, needed, time(), spot or Config.spot, forget)
+	if full then
 		-- A power equal to the material's strength gives the hole exactly the bite's radius.
 		table.insert(bites, {
 			position = at,
@@ -72,8 +76,10 @@ local function wearAt(
 			attacker = attacker,
 			class = class,
 			door = door,
+			blasted = blasted,
 		})
 	end
+	return full
 end
 
 local function take(hit: StructureHits.Hit)
@@ -196,7 +202,8 @@ local function hole(
 		DestructionBody.material(mat).strength,
 		attacker,
 		class,
-		door
+		door,
+		true
 	)
 end
 
@@ -205,21 +212,29 @@ local function blast(attacker: Player, position: Vector3)
 	local burst = Rules.burst
 	local reach = { weak = burst.weakReach, normal = burst.normalReach, reinforced = burst.reinforcedReach }
 	local found = inReach(position, reach, { reinforced = true })
-	local weak, normal, strong = found.weak, found.normal, found.reinforced
+	-- A wall before the floor the grenade lies on.
+	local walls = inReach(position, reach, { reinforced = true }, "wall")
+	local weak, normal, strong = walls.weak or found.weak, walls.normal or found.normal, found.reinforced
 	if weak then
-		hole(attacker, weak, burst.weakRadius, "weak")
+		hole(attacker, weak, burst.weakRadius, "weak", DestructionService.DoorAt(weak.part, weak.at))
 	end
 	if normal then
 		local mat = DestructionBody.matOf(normal.part)
-		wearAt(
+		local opened = wearAt(
 			"normal",
 			normal.at,
 			burst.normalPoints,
 			Rules.bites.normal.points,
 			burst.normalRadius,
 			attacker,
-			mat
+			mat,
+			DestructionService.DoorAt(normal.part, normal.at),
+			true,
+			burst.spot
 		)
+		if not opened then
+			DestructionService.Scar(normal.part, normal.at, position)
+		end
 	end
 	if strong then
 		DestructionService.HitSupport(strong.part, burst.reinforcedPoints, attacker, strong.at)
@@ -244,7 +259,7 @@ local function rocket(attacker: Player, position: Vector3)
 		local needed = Rules.bites.normal.points
 		local door = DestructionService.DoorAt(normal.part, normal.at)
 		-- A whole bite's worth at once: it opens the spot, worn or not.
-		wearAt("normal", normal.at, needed, needed, rules.normalRadius, attacker, mat, door)
+		wearAt("normal", normal.at, needed, needed, rules.normalRadius, attacker, mat, door, true)
 	elseif weak then
 		hole(attacker, weak, rules.weakRadius, "weak", DestructionService.DoorAt(weak.part, weak.at))
 	end
@@ -297,7 +312,8 @@ RunService.PostSimulation:Connect(function(delta: number)
 			bite.strength,
 			bite.attacker,
 			bite.class,
-			bite.door
+			bite.door,
+			bite.blasted
 		)
 	end
 end)

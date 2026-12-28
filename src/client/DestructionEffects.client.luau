@@ -6,6 +6,7 @@ local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"):WaitForChild("Destruction"))
+local Flight = require(Shared:WaitForChild("Destruction"):WaitForChild("Debris"))
 local Remotes = require(Shared:WaitForChild("Destruction"):WaitForChild("Remotes"))
 
 type Debris = {
@@ -144,6 +145,72 @@ local function crumbs(position: Vector3, size: Vector3, mat: string, random: Ran
 	end
 end
 
+-- Rubble on its way to where the server lays it down: a local block on the same path, gone when it lands.
+type Toss = {
+	part: BasePart,
+	from: Vector3,
+	to: Vector3,
+	rise: number,
+	spin: Vector3,
+	yaw: number,
+	age: number,
+}
+local tosses: { Toss } = {}
+local function toss(piece: any, random: Random)
+	local part = Instance.new("Part")
+	part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch = true, false, false, false
+	part.Material, part.MaterialVariant, part.Color = piece.material, piece.variant, piece.color
+	part.Size = piece.size
+	part.CFrame = CFrame.new(piece.from)
+	part.Parent = folder
+	table.insert(tosses, {
+		part = part,
+		from = piece.from,
+		to = piece.to,
+		rise = piece.rise,
+		spin = random:NextUnitVector() * random:NextNumber(3, 7),
+		yaw = piece.yaw,
+		age = 0,
+	})
+end
+
+local function moveTosses(delta: number)
+	for i = #tosses, 1, -1 do
+		local t = tosses[i]
+		t.age += delta
+		local flight = Flight.flight(t.from.Y, t.to.Y, t.rise, Config.gravity)
+		local done = t.age / flight.seconds
+		if done >= 1 then
+			t.part:Destroy()
+			table.remove(tosses, i)
+			continue
+		end
+		local at = t.from:Lerp(t.to, done)
+		local y = Flight.height(t.from.Y, flight, Config.gravity, t.age)
+		-- Tumbles, and lands flat at the angle it will lie at.
+		local left = t.spin * (flight.seconds - t.age)
+		t.part.CFrame = CFrame.new(at.X, y, at.Z)
+			* CFrame.Angles(0, t.yaw, 0)
+			* CFrame.Angles(left.X, left.Y, left.Z)
+	end
+end
+
+-- A lying piece over the limit goes by fading, never popping.
+type Fade = { parts: { BasePart }, seconds: number, age: number }
+local fades: { Fade } = {}
+local function moveFades(delta: number)
+	for i = #fades, 1, -1 do
+		local f = fades[i]
+		f.age += delta
+		for _, part in f.parts do
+			part.LocalTransparencyModifier = math.clamp(f.age / f.seconds, 0, 1)
+		end
+		if f.age >= f.seconds + 1 then
+			table.remove(fades, i)
+		end
+	end
+end
+
 local event = ReplicatedStorage:WaitForChild(Remotes.folder):WaitForChild(Remotes.event) :: RemoteEvent
 event.OnClientEvent:Connect(function(kind: string, data: any)
 	if kind == "hit" then
@@ -178,7 +245,27 @@ event.OnClientEvent:Connect(function(kind: string, data: any)
 		if data.volume then
 			splinters(data.position, data.mat, data.speed, data.volume, Random.new(data.seed))
 		end
+	elseif kind == "toss" then
+		local random = Random.new(#tosses + 1)
+		for _, piece in data.pieces do
+			toss(piece, random)
+		end
+	elseif kind == "fade" then
+		local parts = {}
+		if data.model then -- nil when it has not streamed in
+			for _, part in data.model:GetDescendants() do
+				if part:IsA("BasePart") then
+					table.insert(parts, part)
+				end
+			end
+		end
+		table.insert(fades, { parts = parts, seconds = data.seconds, age = 0 })
 	elseif kind == "reset" then
+		for _, t in tosses do
+			t.part:Destroy()
+		end
+		table.clear(tosses)
+		table.clear(fades)
 		for i = #debris, 1, -1 do
 			retire(i)
 		end
@@ -235,6 +322,8 @@ RunService.PreRender:Connect(function(delta: number)
 		sincePrediction = 0
 		limitPrediction()
 	end
+	moveTosses(delta)
+	moveFades(delta)
 	for i = #debris, 1, -1 do
 		local d = debris[i]
 		d.age += delta
