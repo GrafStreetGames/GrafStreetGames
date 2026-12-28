@@ -19,6 +19,12 @@ return table.freeze({
 	CopyTimeWaiting = 0.005, -- the same while a view can't be shown yet
 	CheckedPerFrame = 150, -- parts looked at again per frame, to catch what has moved
 
+	-- A view whose exit is under a flying shuttle.
+	MaxRidingViews = 1,
+	RidingCopies = 1200,
+	RidingStep = 12, -- studs the exit flies before what to copy is chosen again
+	RidingPause = 0.4, -- and the least seconds between two such choices
+
 	-- ViewportFrames can't draw the sky, shadows or post effects. These bring the picture close to the scene:
 	-- sun and fill are measured at Lighting.Brightness 1 with the Soft lighting style. Check them on each map.
 	SkyColor = Color3.fromRGB(110, 175, 225),
