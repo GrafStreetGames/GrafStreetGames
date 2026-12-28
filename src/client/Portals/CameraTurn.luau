@@ -28,6 +28,8 @@ local CameraTurn = {}
 
 local turnedRoot: BasePart? = nil
 local turnedYaw = 0
+local turnedTrips = 0
+local before: CFrame? = nil -- the look before the last trip that set it, in case that trip is rolled back
 
 local own: CFrame? = nil -- the camera's real CFrame while another is being drawn
 
@@ -51,7 +53,18 @@ function CameraTurn.update()
 		return
 	end
 	local yaw = (portalState(root):GetAttribute("PortalYaw") :: number?) or 0
-	if root == turnedRoot and yaw ~= turnedYaw then
+	local trips = (portalState(root):GetAttribute("PortalTrips") :: number?) or 0
+	local face = (portalState(root):GetAttribute("PortalFace") :: Vector3?) or Vector3.zero
+	-- Out of a pair with an end facing down the look is set, not turned.
+	if root == turnedRoot and trips > turnedTrips and face ~= Vector3.zero then
+		local camera = workspace.CurrentCamera
+		before = camera.CFrame.Rotation
+		camera.CFrame = CFrame.lookAlong(camera.CFrame.Position, face)
+	elseif root == turnedRoot and trips < turnedTrips and before then
+		local camera = workspace.CurrentCamera
+		camera.CFrame = CFrame.new(camera.CFrame.Position) * before
+		before = nil
+	elseif root == turnedRoot and yaw ~= turnedYaw then
 		local camera = workspace.CurrentCamera
 		local position = camera.CFrame.Position
 		camera.CFrame = CFrame.new(position)
@@ -59,6 +72,7 @@ function CameraTurn.update()
 			* CFrame.new(-position)
 			* camera.CFrame
 	end
+	turnedTrips = trips
 	turnedRoot, turnedYaw = root, yaw -- a new root starts from its own value, so respawning doesn't turn
 end
 
@@ -75,7 +89,18 @@ function CameraTurn.carryEye()
 	end
 	local camera = workspace.CurrentCamera
 	local drawn = camera.CFrame
-	local portals = PortalRegistry.getPlaced()
+	-- Pairs with an end facing down are not seamless: nothing to carry across.
+	local portals = {}
+	for _, portal in PortalRegistry.getPlaced() do
+		local exit = portal.exit
+		if
+			exit
+			and math.abs(portal.cframe.LookVector.Y) < 0.9
+			and math.abs(exit.cframe.LookVector.Y) < 0.9
+		then
+			table.insert(portals, portal)
+		end
+	end
 
 	-- The body itself can rest slightly past the plane, see Travel.
 	for _, portal in portals do

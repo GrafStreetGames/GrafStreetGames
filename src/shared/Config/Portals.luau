@@ -9,6 +9,20 @@ return table.freeze({
 	-- Opening, in studs: an upright oval that fits this box. Characters are about 5 tall and 4 wide with arms.
 	Size = Vector2.new(6.5, 9),
 
+	-- Portals under the flying shuttles, which then ride along. Off until it has been played. To try it, set the
+	-- attribute "UndersidePortals" = true on Workspace before Play.
+	UndersidePortals = false,
+	-- The two places under a shuttle panel, this far left and right of its middle.
+	SlotOffset = 3.5,
+	-- From the root's centre to the top of the head, plus a little: a body trips this far below the portal.
+	HeadReach = 2.4,
+	-- How far below a shuttle's portal the root comes out.
+	ExitGap = 2.5,
+	-- The least speed out of a pair with an end that faces down.
+	MinFlatExit = 8,
+	-- The pitch the player looks with on coming out under a shuttle, in degrees.
+	ShuttleLook = -60,
+
 	-- Maps choose where portals go by tagging wall parts with this CollectionService tag.
 	WallTag = "PortalWall",
 	-- Portals go only on designed spots. Off, every upright anchored wall counts.
