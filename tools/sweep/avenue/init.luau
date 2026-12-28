@@ -2,6 +2,7 @@
 -- Team b: all ground from 264 to the edge, the avenue and streets, and its lots. The fronts along the avenue from the
 -- plaza to the bend (N4, V1, V2) are first art; everything in a group ending in `_greybox` is not finished.
 local Frame = require("./frame")
+local Lamps = require("./avenue/lamps")
 local Lots = require("./avenue/lots")
 local Pad = require("./parts/Pad")
 local RunWall = require("./parts/RunWall")
@@ -22,20 +23,6 @@ local SIGNS: { [string]: { any } } = {
 	S1 = { "in", 2, "PALUDE", "mint" },
 }
 
--- The side of each lot that faces the avenue.
-local AVENUE: { [string]: string } = { N4 = "out", V1 = "out", V2 = "in" }
-
-local function lamp(k: any, f: any, group: string)
-	local warm = { 255, 208, 150 }
-	Shape.box(k, f, group, "lamp hood", -2.2, 49, -1.4, 2.2, 49.6, 0, { 40, 40, 46 }, { material = "Metal" })
-	local face = Shape.box(k, f, group, "lamp", -1.8, 48.8, -1.2, 1.8, 49, -0.2, warm, {
-		material = "Neon",
-		solid = false,
-		shadow = false,
-	})
-	k.light(face, warm, 34, 1.6)
-end
-
 return function(k: any, lots: { any }, layout: any)
 	Streets(k)
 	for seed, lot in lots do
@@ -47,6 +34,7 @@ return function(k: any, lots: { any }, layout: any)
 			Lots.closed(k, lot, seed)
 		end
 	end
+	Lamps(k, layout)
 	for _, pad in layout.pads("b") do
 		Pad.build(k, pad)
 	end
@@ -62,15 +50,6 @@ return function(k: any, lots: { any }, layout: any)
 					or (base == "N4" and side == "out" and i == 4)
 				if not taken then
 					RunWall.mark(k, Frame.piece(lot, i, side, 0), Frame.chord(radius, lot.step) - 0.4, 28)
-				end
-			end
-		end
-		-- Lamps over the avenue's walls, above run height: warm pools along the way.
-		local lit = AVENUE[base]
-		if lit then
-			for _, face in Shape.faces(lot) do
-				if face.side == lit then
-					lamp(k, face.f, `{lot.id}/lamps`)
 				end
 			end
 		end
