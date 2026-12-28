@@ -49,7 +49,7 @@ local function panels(c: Wall.Ctx): { Wall.Paint }
 	local n = math.max(1, math.floor(c.width / 14))
 	for i = 0, n do
 		local x = math.clamp(-half + i * c.width / n, -half + 2, half - 2)
-		paint(x - 0.5, x + 0.5, Wall.FOOT, Wall.RUN_TOP, Wall.colours.coal)
+		paint(x - 0.5, x + 0.5, Wall.BAND, Wall.RUN_TOP, Wall.colours.coal)
 	end
 	paint(-half, half, 37.6, 38.1, Wall.colours.coal)
 	for _, y in { 51.5, 61, 65.6 } do
@@ -75,7 +75,7 @@ local function planBays(c: Wall.Ctx, holes: { Wall.Rect }, company: any): { Bay 
 		end
 		table.insert(list, { x = x, kind = kind })
 		if kind == 2 then
-			table.insert(holes, { x0 = x - 3.5, x1 = x + 3.5, y0 = 32, y1 = 40 })
+			table.insert(holes, { x0 = x - 3.5, x1 = x + 3.5, y0 = 36, y1 = 43 })
 		end
 		Wall.take(c, x - 6, x + 6, Wall.LOW, 44)
 	end
@@ -87,16 +87,16 @@ local function drawBays(c: Wall.Ctx, bays: { Bay }, company: any, accent: { numb
 	for _, bay in bays do
 		local x = bay.x
 		-- The dark surround that makes it read as a bay.
-		Wall.print(c, x - 6, x - 5.4, Wall.FOOT, 44, colours.deep, nil, 0.08)
-		Wall.print(c, x + 5.4, x + 6, Wall.FOOT, 44, colours.deep, nil, 0.08)
+		Wall.print(c, x - 6, x - 5.4, Wall.BAND, 44, colours.deep, nil, 0.08)
+		Wall.print(c, x + 5.4, x + 6, Wall.BAND, 44, colours.deep, nil, 0.08)
 		Wall.print(c, x - 6, x + 6, 43.4, 44, colours.deep, nil, 0.08)
 		if bay.kind == 0 then
-			Wall.print(c, x - 5.4, x + 5.4, Wall.FOOT, 41, colours.shutter)
-			for y = Wall.FOOT + 1.6, 40, 2 do
+			Wall.print(c, x - 5.4, x + 5.4, Wall.BAND, 43.4, colours.shutter)
+			for y = Wall.BAND + 1.4, 42.5, 1.6 do
 				Wall.print(c, x - 5.4, x + 5.4, y, y + 0.35, colours.deep, nil, 0.1)
 			end
 		elseif bay.kind == 1 then
-			Wall.print(c, x - 5.4, x + 5.4, 31, 42.8, colours.board)
+			Wall.print(c, x - 5.4, x + 5.4, Wall.BAND, 43.4, colours.board)
 			local rgb = {}
 			for i, v in company.tube do
 				rgb[i] = math.floor(v * 0.8)
@@ -105,14 +105,14 @@ local function drawBays(c: Wall.Ctx, bays: { Bay }, company: any, accent: { numb
 				for i = 1, 5 do
 					if line:sub(i, i) == "#" then
 						-- The viewer's right is -x.
-						local x1 = x + (3.5 - i) * 1.9
-						local top = 41.7 - (row - 1) * 1.9
-						Wall.print(c, x1 - 1.9, x1, top - 1.9, top, colours.board, rgb, 0.1)
+						local x1 = x + (3.5 - i) * 1.4
+						local top = 43 - (row - 1) * 1.4
+						Wall.print(c, x1 - 1.4, x1, top - 1.4, top, colours.board, rgb, 0.1)
 					end
 				end
 			end
 		else
-			local h = { x0 = x - 3.5, x1 = x + 3.5, y0 = 32, y1 = 40 }
+			local h = { x0 = x - 3.5, x1 = x + 3.5, y0 = 36, y1 = 43 }
 			Wall.reveal(c, h, 2)
 			Wall.box(c, "case back", h.x0, h.x1, h.y0, h.y1, -2.4, -2, colours.board)
 			Wall.box(c, "case sill", h.x0, h.x1, h.y0 - 0.4, h.y0, -2.4, -0.1, colours.deep)
@@ -121,7 +121,7 @@ local function drawBays(c: Wall.Ctx, bays: { Bay }, company: any, accent: { numb
 				if company then company.mark else Look.companies.PALUDE.mark,
 				accent,
 				x,
-				33,
+				36.5,
 				6,
 				-1.1
 			)
