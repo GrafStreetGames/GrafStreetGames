@@ -8,7 +8,7 @@ local V, CF = r.Vector3, r.CFrame
 
 local MARGIN = 3 -- plain wall round the pad
 local TRIM = 0.7 -- the frame's width, at the field's outer edge
-local DEEP, PROUD = 3, 6 -- the cut reaches this far behind and before the wall's front plane
+local DEEP, PROUD = 3, 9 -- the cut reaches this far behind and before the wall's front plane
 local SLIVER = 0.06
 
 local PadField = {}
@@ -98,12 +98,43 @@ local function cut(part: any, f: any): number
 	return area
 end
 
+-- A shop's sign hung just under a field goes whole, with its letters: a sign there makes the pad read as an advert.
+local function unhang(model: any, f: any)
+	local parts, signs = {}, {}
+	for _, part in model:GetDescendants() do
+		if not part:IsA("BasePart") then
+			continue
+		end
+		table.insert(parts, part)
+		local m = f.frame:PointToObjectSpace(part.CFrame.Position)
+		if part.Name == "sign box" and m.X > f.x0 and m.X < f.x1 and m.Y < f.y0 and m.Y > f.y0 - 12 then
+			if m.Z > -DEEP and m.Z < PROUD then
+				table.insert(signs, { box = part.CFrame, reach = part.Size / 2 + V.new(0.5, 0.5, 2) })
+			end
+		end
+	end
+	for _, part in parts do
+		for _, sign in signs do
+			local p = sign.box:PointToObjectSpace(part.CFrame.Position)
+			if
+				math.abs(p.X) < sign.reach.X
+				and math.abs(p.Y) < sign.reach.Y
+				and math.abs(p.Z) < sign.reach.Z
+			then
+				part:Destroy()
+				break
+			end
+		end
+	end
+end
+
 function PadField.clear(k: any, model: any, pads: { any })
 	for _, pad in pads do
 		if not pad.field then
 			continue
 		end
 		for _, f in fields(pad) do
+			unhang(model, f)
 			local removed = 0
 			local colours: { [string]: { any } } = {}
 			for _, part in model:GetDescendants() do
