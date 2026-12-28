@@ -7,6 +7,14 @@ local Layout = require("../../layout")
 
 local DARK, EDGE, PALE, FLOOR = { 42, 44, 50 }, { 68, 70, 76 }, { 150, 150, 154 }, { 164, 162, 156 }
 local GLASS = { 120, 150, 170 }
+local FRAME, WARM, WARMWALL = { 190, 192, 196 }, { 255, 206, 150 }, { 172, 128, 92 }
+-- The letters of the sign, as straight strokes in a box 0.6 wide and 1 high: from x, y to x, y.
+local LETTERS = {
+	L = { { 0, 0, 0, 1 }, { 0, 0, 0.6, 0 } },
+	I = { { 0.3, 0, 0.3, 1 }, { 0.1, 0, 0.5, 0 }, { 0.1, 1, 0.5, 1 } },
+	F = { { 0, 0, 0, 1 }, { 0, 1, 0.6, 1 }, { 0, 0.55, 0.45, 0.55 } },
+	T = { { 0.3, 0, 0.3, 1 }, { 0, 1, 0.6, 1 } },
+}
 local ACCENT: { [string]: { number } } = {
 	ORVANE = { 140, 205, 245 },
 	TESSUM = { 196, 112, 34 },
@@ -183,6 +191,50 @@ return function(k: Kit.Kit)
 			k.light(glow("lift lamp", x - 1.5, y, z - 1.5, x + 1.5, y + 0.3, z + 1.5, rgb), rgb, range, 1)
 		end
 
+		local function tube(name, x0, y0, z0, x1, y1, z1, rgb)
+			local made = box(name, x0, y0, z0, x1, y1, z1, rgb, "Neon", false)
+			made.CastShadow = false
+			return made
+		end
+		-- "LIFT" in thin tubes on a dark box. `at` is the middle of its face, `out` the way it faces.
+		local function sign(at, out, tall: number)
+			local face = CF.lookAt(at, at + out)
+			local wide = tall * 0.6
+			local step = wide + tall * 0.3
+			local long = 3 * step + wide
+			k.part(
+				"Lifts",
+				"lift sign",
+				{ long + 0.8, tall + 0.8, 0.5 },
+				face * CF.new(0, 0, 0.3),
+				DARK,
+				{ material = "Metal", solid = false, far = true }
+			)
+			for index, letter in { "L", "I", "F", "T" } do
+				for _, stroke in (LETTERS :: any)[letter] do
+					local u = -long / 2 + (index - 1) * step + (stroke[1] + stroke[3]) / 2 * tall
+					local v = -tall / 2 + (stroke[2] + stroke[4]) / 2 * tall
+					local made = k.part(
+						"Lifts",
+						"lift letter",
+						{
+							math.abs(stroke[3] - stroke[1]) * tall + 0.16,
+							math.abs(stroke[4] - stroke[2]) * tall + 0.16,
+							0.16,
+						},
+						face * CF.new(-u, v, -0.02),
+						accent,
+						{
+							material = "Neon",
+							solid = false,
+							far = true,
+						}
+					)
+					made.CastShadow = false
+				end
+			end
+		end
+
 		box("lift pit", mx - H, 0, cz - H, mx + H, 0.96, cz + H, DARK, "Concrete")
 
 		-- The hall: floor, a ramp at the mouth, two fins that break the view through it, two light lines.
@@ -203,13 +255,14 @@ return function(k: Kit.Kit)
 		for index, share in { 0.4, 0.7 } do
 			local z = cz + way * (long * share + 2)
 			local from = if index == 1 then hx0 + 0.04 else hx1 - 0.04
-			local to = from + (if index == 1 then 6 else -6)
+			local to = from + (if index == 1 then 4 else -4)
 			box("lift hall fin", from, 1, z - 0.6, to, 12, z + 0.6, DARK)
 		end
 		for _, x in { hx0 + 0.15, hx1 - 0.15 } do
 			glow("lift hall line", x - 0.15, 9, hz0 + 0.5, x + 0.15, 9.4, hz1 - 0.5)
 		end
 		lamp((hx0 + hx1) / 2, 11.6, cz, accent, 15)
+		sign(V.new((hx0 + hx1) / 2, 10.45, edge - way * 0.1), V.new(0, 0, way), 1.6)
 
 		-- The shaft: glass between frames, open for a door at each stop, and two light lines up its height.
 		local outer, innerX = mx + side * H, mx - side * H
@@ -226,7 +279,8 @@ return function(k: Kit.Kit)
 			for _, x in { mx - H + 0.3, mx + H - 0.3 } do
 				box("lift frame", x - 0.35, 0, z - e * 0.7, x + 0.35, top, z - e * 0.06, DARK, "Metal", false)
 			end
-			glow("lift line", mx - 0.2, 1, z - e * 0.45, mx + 0.2, top, z - e * 0.3)
+			local lx = mx - side * (H - 1.05)
+			glow("lift line", lx - 0.08, 1, z - e * 0.5, lx + 0.08, top, z - e * 0.34)
 		end
 		box("lift head", mx - H - 0.5, top, cz - H - 0.5, mx + H + 0.5, top + 1.2, cz + H + 0.5, DARK)
 		glow(
@@ -264,61 +318,143 @@ return function(k: Kit.Kit)
 				wall(x, cz - D, x + into * 0.3, cz + D, low, y - 1)
 				box("lift sill", x, y - 1, cz - D, x + into * 0.3, y, cz + D, DARK)
 				low = y + Config.height
-				local door = box(
-					"lift door",
-					x + into * 0.05,
-					y,
-					cz - D,
-					x + into * 0.25,
-					y + Config.height,
-					cz + D,
-					GLASS,
-					"Glass"
-				)
-				door.Transparency, door.CastShadow, door.CollisionGroup = 0.55, false, Config.group
-				door:SetAttribute("LiftStop", stop.index)
-				door:SetAttribute("Home", door.CFrame)
-				door.Parent = model
-				local out = x - into * 0.5
+				local H9 = Config.height
+				local doorway = CF.new(x + into * 0.15, y + H9 / 2, cz)
+				-- Two leaves of glass with a pale stile at their meeting edges; each draws back into its jamb.
 				for _, e in { -1, 1 } do
-					box(
-						"lift jamb",
-						x,
+					local leaf = box(
+						"lift door",
+						x + into * 0.05,
 						y,
+						cz,
+						x + into * 0.25,
+						y + H9,
 						cz + e * D,
-						out,
-						y + Config.height,
-						cz + e * (D + 0.7),
-						DARK,
+						GLASS,
+						"Glass"
+					)
+					leaf.Transparency, leaf.CastShadow, leaf.CollisionGroup = 0.55, false, Config.group
+					local stile = box(
+						"lift door stile",
+						x - into * 0.02,
+						y,
+						cz + e * 0.05,
+						x + into * 0.32,
+						y + H9,
+						cz + e * 0.4,
+						FRAME,
 						"Metal",
 						false
 					)
+					for _, piece in { leaf, stile } do
+						piece:SetAttribute("LiftStop", stop.index)
+						piece:SetAttribute("Home", piece.CFrame)
+						piece:SetAttribute("Slide", V.new(0, 0, e))
+						piece:SetAttribute("Wide", D)
+						piece.Parent = model
+					end
+					stile:SetAttribute("Stile", true)
+					if e == 1 then
+						leaf:SetAttribute("Doorway", doorway)
+					end
 				end
-				glow("lift door light", x, y + Config.height, cz - D, out, y + Config.height + 0.6, cz + D)
-				-- The call post beside the door, off the way in.
-				local post = box(
-					"lift call",
-					out - into * 0.3,
-					y + 2.6,
-					cz + D + 0.9,
+				-- The frame: thick and pale, lined with one thin tube.
+				local out = x - into * 0.7
+				for _, e in { -1, 1 } do
+					box("lift jamb", x, y, cz + e * D, out, y + H9, cz + e * (D + 0.9), FRAME, "Metal", false)
+					tube(
+						"lift door light",
+						out,
+						y,
+						cz + e * (D + 0.1),
+						out - into * 0.14,
+						y + H9,
+						cz + e * (D + 0.24),
+						accent
+					):SetAttribute("LiftFrame", stop.index)
+				end
+				box(
+					"lift header",
+					x,
+					y + H9,
+					cz - D - 0.9,
 					out,
-					y + 4.4,
-					cz + D + 1.9,
-					EDGE,
+					y + H9 + 1.4,
+					cz + D + 0.9,
+					FRAME,
 					"Metal",
 					false
 				)
+				tube(
+					"lift door light",
+					out,
+					y + H9 + 0.02,
+					cz - D,
+					out - into * 0.14,
+					y + H9 + 0.16,
+					cz + D,
+					accent
+				):SetAttribute("LiftFrame", stop.index)
+				local facing = if into < 0 then "Right" else "Left"
+				local show = box(
+					"lift display",
+					out,
+					y + H9 + 0.25,
+					cz - 2.4,
+					out - into * 0.08,
+					y + H9 + 1.3,
+					cz + 2.4,
+					DARK,
+					"SmoothPlastic",
+					false
+				)
+				show:SetAttribute("LiftDisplay", stop.index)
+				show:SetAttribute("Face", facing)
+				show.Parent = model
+				-- The under hall and the gallery have no room over the door.
+				if stop.index ~= 1 and stop.index ~= #stops - 1 then
+					sign(V.new(out - into * 0.1, y + H9 + 2.5, cz), V.new(-into, 0, 0), 1.4)
+				end
+				-- The call panel beside the door, off the way in: a large square button and what the car is doing.
+				local z0, z1 = cz + D + 1, cz + D + 2.8
+				box("lift call post", x, y, z0 + 0.6, x - into * 0.3, y + 2, z1 - 0.6, DARK, "Metal", false)
+				local post = box("lift call", x, y + 2, z0, x - into * 0.4, y + 5.6, z1, DARK, "Metal", false)
 				post:SetAttribute("LiftCall", stop.index)
 				post.Parent = model
-				glow(
-					"lift call light",
-					out - into * 0.42,
-					y + 3.6,
-					cz + D + 1.1,
-					out - into * 0.3,
-					y + 4.1,
-					cz + D + 1.7
+				local face = x - into * 0.4
+				for _, v in { 2.4, 3.8 } do
+					tube(
+						"lift call light",
+						face,
+						y + v,
+						z0 + 0.27,
+						face - into * 0.12,
+						y + v + 0.14,
+						z1 - 0.33,
+						accent
+					):SetAttribute("LiftFrame", stop.index)
+				end
+				for _, z in { z0 + 0.27, z1 - 0.47 } do
+					tube("lift call light", face, y + 2.54, z, face - into * 0.12, y + 3.8, z + 0.14, accent):SetAttribute(
+						"LiftFrame",
+						stop.index
+					)
+				end
+				local small = box(
+					"lift display",
+					face,
+					y + 4.3,
+					z0 + 0.1,
+					face - into * 0.08,
+					y + 5.3,
+					z1 - 0.1,
+					DARK,
+					"SmoothPlastic",
+					false
 				)
+				small:SetAttribute("LiftPanel", stop.index)
+				small:SetAttribute("Face", facing)
+				small.Parent = model
 			end
 			wall(x, cz - D, x + into * 0.3, cz + D, low, top)
 		end
@@ -347,12 +483,27 @@ return function(k: Kit.Kit)
 					mx + sx * (h - 0.8),
 					y + Config.height,
 					cz + sz * (h - 0.8),
-					EDGE
+					WARMWALL
 				)
 			end
 		end
+		-- One warm lamp in the ceiling, so that the cabin reads from outside.
+		local ceiling = car(
+			"lift lamp",
+			mx - 2,
+			y + Config.height - 0.15,
+			cz - 2,
+			mx + 2,
+			y + Config.height,
+			cz + 2,
+			{ 235, 190, 135 },
+			"Neon",
+			false
+		)
+		ceiling.CastShadow = false
+		k.light(ceiling, WARM, 14, 1.4)
 		for _, e in { -1, 1 } do
-			car("lift kick", mx - h + 0.8, y, cz + e * h, mx + h - 0.8, y + 1.5, cz + e * (h - 0.3), EDGE)
+			car("lift kick", mx - h + 0.8, y, cz + e * h, mx + h - 0.8, y + 1.5, cz + e * (h - 0.3), WARMWALL)
 			local pane = car(
 				"lift pane",
 				mx - h + 0.8,
@@ -365,36 +516,27 @@ return function(k: Kit.Kit)
 				"Glass"
 			)
 			pane.Transparency, pane.CastShadow, pane.CollisionGroup = 0.75, false, Config.group
-			local band = car(
-				"lift band",
-				mx - h + 0.8,
-				y + 8.2,
-				cz + e * (h - 0.4),
-				mx + h - 0.8,
-				y + 8.7,
-				cz + e * (h - 0.25),
-				dim(accent),
-				"Neon",
+			local show = car(
+				"lift display",
+				mx - 2.4,
+				y + 7.2,
+				cz + e * (h - 0.45),
+				mx + 2.4,
+				y + 8.4,
+				cz + e * (h - 0.3),
+				DARK,
+				"SmoothPlastic",
 				false
 			)
-			band.CastShadow = false
+			show:SetAttribute("LiftDisplay", 0)
+			show:SetAttribute("Face", if e > 0 then "Front" else "Back")
 		end
-		for _, b in { { "up", -1.6 }, { "down", 1.6 } } do
-			local u = b[2] :: number
-			local button = car(
-				"lift button",
-				mx + u - 0.35,
-				y + 3.2,
-				cz - h + 0.3,
-				mx + u + 0.35,
-				y + 3.9,
-				cz - h + 0.6,
-				dim(accent),
-				"Neon",
-				false
-			)
-			button.CastShadow = false
-			button:SetAttribute("LiftButton", b[1])
+		-- The car's two controls have no place of their own: each client shows them in front of its own eyes.
+		for _, b in { "up", "down" } do
+			local button =
+				car("lift button", mx - 0.2, y + 4, cz - 0.2, mx + 0.2, y + 4.4, cz + 0.2, DARK, nil, false)
+			button.Transparency, button.CastShadow = 1, false
+			button:SetAttribute("LiftButton", b)
 		end
 
 		-- The gallery, 12 clear: a floor, piers, a sill to crouch behind with wide gaps, and two stairs to the roof.
@@ -493,6 +635,17 @@ return function(k: Kit.Kit)
 			box("lift wing", innerX, roof, cz + e * H, innerX - side * 5, roof + 6, cz + e * (H + 1), DARK)
 		end
 		lamp(rcx, roof - 2.7, cz, { 255, 222, 182 }, 40)
+		-- The way out of the lift onto the roof is kept clear of the crown.
+		carve(
+			V.new(math.min(innerX, innerX - side * 11), roof, cz - D),
+			V.new(math.max(innerX, innerX - side * 11), roof + 9, cz + D),
+			"corner"
+		)
+		-- Two big blocks to fight from, one by each lookout.
+		for _, e in { -1, 1 } do
+			local z = if e < 0 then rz0 + 9 else rz1 - 9
+			box("roof cover", rcx - 3.5, roof, z - 1.2, rcx + 3.5, roof + 4.2, z + 1.2, EDGE, "Concrete")
+		end
 	end
 	-- A moving group that was cut away whole leaves nothing to move.
 	for _, item in moving:GetDescendants() do

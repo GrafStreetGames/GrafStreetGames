@@ -6,7 +6,9 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
-local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("Lifts"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"):WaitForChild("Lifts"))
+local LiftMotion = require(Shared:WaitForChild("LiftMotion"))
 
 local forced: { [Model]: boolean } = {}
 
@@ -43,6 +45,43 @@ local function predict(character: Model, on: boolean)
 	end
 end
 
+-- A moving car that I do not ride is left unpredicted: it is then drawn at the same late moment as the players in it,
+-- so they stand on its floor, and a shot at what is seen is judged the same way (src/simulation/Combat/Rewind).
+local loose: { [Instance]: boolean } = {}
+
+local function follow(mine: BasePart?)
+	for _, model in CollectionService:GetTagged(Config.tag) do
+		local floor: BasePart? = nil
+		for _, item in model:GetDescendants() do
+			if item:IsA("BasePart") and item:GetAttribute("LiftState") then
+				floor = item
+			end
+		end
+		local name = model:GetAttribute("Lift")
+		if not floor or type(name) ~= "string" then
+			continue
+		end
+		local pose = LiftMotion.pose(Config.stops(name), {
+			from = floor:GetAttribute("From") :: number? or Config.street,
+			to = floor:GetAttribute("To") :: number? or Config.street,
+			leaveAt = floor:GetAttribute("LeaveAt") :: number? or 0,
+		}, time(), Config)
+		local off = floor ~= mine and pose.stop == nil
+		if off == (loose[model] == true) then
+			continue
+		end
+		loose[model] = if off then true else nil
+		for _, item in model:GetDescendants() do
+			if item:IsA("BasePart") and item:GetAttribute("Home") then
+				RunService:SetPredictionMode(
+					item,
+					if off then Enum.PredictionMode.Off else Enum.PredictionMode.On
+				)
+			end
+		end
+	end
+end
+
 local since = 0
 RunService.PreSimulation:Connect(function(dt)
 	since += dt
@@ -52,6 +91,7 @@ RunService.PreSimulation:Connect(function(dt)
 	since = 0
 	local me = Players.LocalPlayer
 	local mine = floorOf(me.Character)
+	follow(mine)
 	for _, player in Players:GetPlayers() do
 		local character = player.Character
 		if player == me or not character then

@@ -12,10 +12,12 @@ Lifts.lead = 0.7 -- a departure is announced this long before the car moves, so 
 Lifts.dwell = 3
 Lifts.passDwell = 1.5 -- at the gallery on the way up
 Lifts.park = 8 -- empty this long: back to the street
+Lifts.holdCap = 4 -- the longest a body in the doorway holds a car back
 Lifts.patience = 20 -- a call older than this goes first
 Lifts.easeSpeed = 12 -- how fast a body is moved out of a closing door
 
 Lifts.key, Lifts.pad, Lifts.reach = Enum and Enum.KeyCode.T, Enum and Enum.KeyCode.DPadRight, 8
+Lifts.downKey, Lifts.downPad = Enum and Enum.KeyCode.Y, Enum and Enum.KeyCode.ButtonR3
 
 Lifts.half = 5 -- half the car, outside
 Lifts.hole = 5.5 -- half the shaft

@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Ballistics = require(script.Parent.Ballistics)
 local Config = require(ReplicatedStorage.Shared.Config.HitRewind)
+local Lifts = require(script.Parent.Parent.Lifts)
 local RewindMath = require(ReplicatedStorage.Shared.RewindMath)
 local portalState = require(ReplicatedStorage.Shared.PortalState)
 
@@ -155,9 +156,15 @@ function Rewind.view(shooter: Model, delay: number): Ballistics.Rewound
 				builtFor, builtCount, builtAt = params, #own, recorded
 				local skipped = table.clone(own)
 				table.move(tracked, 1, #tracked, #skipped + 1, skipped)
+				local cars = Lifts.cars()
+				table.move(cars, 1, #cars, #skipped + 1, skipped)
 				world.ExcludeInstances = skipped
 			end
 			local wall = workspace:Raycast(origin, displacement, world)
+			local car, shift = Lifts.cast(origin, displacement, delay)
+			if car and (not wall or car.Distance < wall.Distance) then
+				wall = found(car.Instance :: BasePart, car.Position - shift, car.Distance, displacement.Unit)
+			end
 			local part, share = meet(lookBack(past, delay), origin, displacement, shooter, launching)
 			local length = displacement.Magnitude
 			if part and share * length < (if wall then wall.Distance else length) then

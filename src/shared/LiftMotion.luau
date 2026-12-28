@@ -9,6 +9,25 @@ export type Pose = { y: number, stop: number?, open: number, arrived: boolean }
 
 local LiftMotion = {}
 
+-- Whether a body is in the car. `over` is its root in the frame of the car (only x and z count), `feet` the height of
+-- its soles above the car's floor.
+function LiftMotion.aboard(over: Vector3, feet: number, half: number, height: number): boolean
+	return math.abs(over.X) <= half and math.abs(over.Z) <= half and feet >= -2.5 and feet <= height
+end
+
+-- Where a body in the shaft but outside the car belongs: how far it must move up or down to stand on the car's
+-- floor, or nil if it is in the car, beside the shaft or on top of it. `head` is the height of the shaft's head above
+-- the car's floor.
+function LiftMotion.rescue(over: Vector3, feet: number, half: number, height: number, head: number): number?
+	if math.abs(over.X) > half or math.abs(over.Z) > half then
+		return nil
+	end
+	if feet < -2.5 or (feet > height and feet < head) then
+		return 0.05 - feet
+	end
+	return nil
+end
+
 function LiftMotion.travelTime(distance: number, rule: Rule): number
 	local d = math.abs(distance)
 	local ramp = rule.speed * rule.speed / rule.accel

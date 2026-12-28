@@ -19,7 +19,26 @@ return function(LiftMotion)
 		return sum, fastest, last
 	end
 
+	-- A stand-in for a Vector3: Lune has none, and only x and z are read.
+	local function at(x, z)
+		return { X = x, Z = z }
+	end
+
 	return {
+		["a body in the car keeps it from leaving, one beside it does not"] = function()
+			assert(LiftMotion.aboard(at(0, 0), 0, 5, 9))
+			assert(LiftMotion.aboard(at(4.9, -4.9), 3, 5, 9))
+			assert(not LiftMotion.aboard(at(5.5, 0), 0, 5, 9))
+			assert(not LiftMotion.aboard(at(0, 0), 20, 5, 9))
+			assert(not LiftMotion.aboard(at(0, 0), -20, 5, 9))
+		end,
+		["a body in the shaft outside the car is put on its floor"] = function()
+			assert(math.abs(LiftMotion.rescue(at(0, 0), -5, 5, 9, 300) + -5 - 0.05) < 1e-6)
+			assert(math.abs(LiftMotion.rescue(at(0, 0), 40, 5, 9, 300) + 40 - 0.05) < 1e-6)
+			assert(LiftMotion.rescue(at(0, 0), 2, 5, 9, 300) == nil)
+			assert(LiftMotion.rescue(at(8, 0), -5, 5, 9, 300) == nil)
+			assert(LiftMotion.rescue(at(0, 0), 301, 5, 9, 300) == nil)
+		end,
 		["every trip is continuous, no faster than allowed and ends on its stop"] = function()
 			for _, dt in { 1 / 30, 1 / 60, 1 / 120 } do
 				for from = 1, #stops do
