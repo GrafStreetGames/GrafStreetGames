@@ -37,6 +37,7 @@ type ActiveShot = {
 	weapon: Weapon,
 	shotId: number,
 	projectiles: { Ballistics.Projectile },
+	parried: { [BasePart]: boolean }?,
 }
 
 local actions: { Action } = {}
@@ -193,7 +194,14 @@ end
 -- Only the server queues damage and broadcasts resolved impacts. Presentation
 -- can predict flight but cannot request a detonation or supply its position.
 local blasts: { { attacker: Player, position: Vector3, normal: Vector3, shotId: number } } = {}
-type Swing = { character: Model, root: BasePart, direction: Vector3, contact: number, shotId: number }
+type Swing = {
+	character: Model,
+	root: BasePart,
+	direction: Vector3,
+	contact: number,
+	combo: number,
+	shotId: number,
+}
 local swings: { [Player]: Swing } = {}
 local function stepSwings(now: number)
 	for player, swing in swings do
@@ -230,7 +238,7 @@ local function stepSwings(now: number)
 			continue
 		end
 		if (head.Position - swing.root.Position).Magnitude <= Config.MaxDistanceFromHead then
-			SpecialHits.slash(player, swing.root, head.Position, swing.direction, now)
+			SpecialHits.slash(player, swing.root, head.Position, swing.direction, now, swing.combo)
 		end
 	end
 end
@@ -257,6 +265,23 @@ local function stepShots(now: number, dt: number)
 					shotId = shot.shotId,
 				})
 			elseif victim and hit then
+				-- A shotgun may have several pellets in flight. Test them independently,
+				-- but report the deflection once per victim and shot.
+				if
+					SpecialHits.parry(
+						shot.attacker,
+						victim,
+						hit.direction,
+						projectile.position,
+						now,
+						shot.parried ~= nil and shot.parried[victim] == true
+					)
+				then
+					local parried = shot.parried or {}
+					parried[victim] = true
+					shot.parried = parried
+					continue
+				end
 				local aggregate = hits[victim]
 				if aggregate then
 					aggregate.damage += hit.damage
@@ -341,11 +366,12 @@ local function simulatePlayer(
 		fired, rawShotADS = WeaponState.step(humanoid, Config.Weapons, {
 			fire = not quiet and direction ~= nil and read(context, "CombatShoot") == true,
 			ads = not quiet and read(context, "CombatZoom") == true,
+			sprinting = root:GetAttribute("MoveState") == "Sprint",
 			reload = not quiet and read(context, "CombatReload") == true,
 			slot = 0,
 			slotMask = if quiet then 0 else selectedSlotMask(context),
 			nextWeapon = not quiet and read(context, "CombatNext") == true,
-		}, now, character, carry)
+		}, now, character, carry, Specials.Katana)
 	end
 	-- Heat belongs to the weapon being fired. Switching to a precision
 	-- weapon must never inherit spread from the previous automatic.
@@ -423,6 +449,7 @@ local function simulatePlayer(
 			root = root,
 			direction = direction or ray,
 			contact = now + Specials.Katana.delay,
+			combo = (humanoid:GetAttribute("CombatCombo") :: number?) or 1,
 			shotId = shotId,
 		}
 		return
@@ -504,11 +531,23 @@ function Combat.Setup()
 		local fx = Instance.new("RemoteEvent")
 		fx.Name = "RocketBlast"
 		fx.Parent = ReplicatedStorage
+		local impact = Instance.new("RemoteEvent")
+		impact.Name = "KatanaImpact"
+		impact.Parent = ReplicatedStorage
 		RunService.PostSimulation:Connect(function()
 			for _, blast in blasts do
 				fx:FireAllClients(blast.position, blast.normal, blast.attacker, blast.shotId)
 			end
 			table.clear(blasts)
+			for _, contact in SpecialHits.drainContacts() do
+				impact:FireAllClients(
+					contact.kind,
+					contact.position,
+					contact.target,
+					contact.combo,
+					contact.attacker
+				)
+			end
 		end)
 		if HitRewind.Enabled then
 			local folder = Instance.new("Folder")
@@ -517,6 +556,7 @@ function Combat.Setup()
 			clock = folder
 		end
 		Gadgets.start()
+		require(script.PracticeBots).start()
 		if RunService:IsStudio() then
 			Range.Start()
 		end

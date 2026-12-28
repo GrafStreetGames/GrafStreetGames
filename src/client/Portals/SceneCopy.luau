@@ -10,6 +10,8 @@
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local PracticeView = require(script.Parent.Parent.PracticeView)
+local RemoteBody = require(script.Parent.Parent.RemoteBody)
 
 local PaintedFace = require(script.Parent.PaintedFace)
 local PortalLook = require(script.Parent.PortalLook)
@@ -73,7 +75,15 @@ type Data = {
 	find: { [BasePart]: Scenery },
 	lights: { [Light]: true },
 	checked: number, -- how far the round that catches slow changes has come
-	actors: { [Model]: { models: { Model }, pairs: { Pair }, connections: { RBXScriptConnection } } },
+	actors: {
+		[Model]: {
+			models: { Model },
+			pairs: { Pair },
+			connections: { RBXScriptConnection },
+			sample: ((Model) -> { [BasePart]: BasePart }?)?,
+			dispose: (() -> ())?,
+		},
+	},
 	staleActors: { [Model]: true },
 }
 export type SceneCopy = typeof(setmetatable({} :: Data, SceneCopy))
@@ -102,6 +112,9 @@ local KEPT_IN_ACTOR = {
 	"CharacterAppearance",
 	"Attachment",
 	"BaseWrap",
+	"SurfaceGui",
+	"GuiObject",
+	"UICorner",
 }
 
 -- A change to any of these on a character means copying it again.
@@ -159,12 +172,50 @@ end
 -- Keeps the copies looking like their source.
 local function mirror(pair: Pair): RBXScriptConnection
 	return pair.source.Changed:Connect(function(property)
-		if MIRRORED[property] then
+		if property ~= "CFrame" and MIRRORED[property] then
 			for _, copy in pair.copies do
 				(copy :: any)[property] = (pair.source :: any)[property]
 			end
 		end
 	end)
+end
+
+-- Layered garments retain their bind pose in a ViewportFrame. Use the
+-- animated body mesh as a fitted silhouette for those garments.
+local function fitClothes(model: Model)
+	local top, bottom, shoes = false, false, false
+	for _, item in model:GetChildren() do
+		if not item:IsA("Accessory") then
+			continue
+		end
+		local handle = item:FindFirstChild("Handle")
+		if not handle or not handle:IsA("BasePart") or not handle:FindFirstChildOfClass("WrapLayer") then
+			continue
+		end
+		local kind = item.AccessoryType.Name
+		if kind == "Jacket" or kind == "Sweater" or kind == "Shirt" or kind == "TShirt" then
+			top = true
+		elseif kind == "Pants" or kind == "Shorts" or kind == "DressSkirt" then
+			bottom = true
+		elseif kind == "LeftShoe" or kind == "RightShoe" then
+			shoes = true
+		else
+			continue
+		end
+		handle.LocalTransparencyModifier = 1
+	end
+	for _, part in model:GetChildren() do
+		if not part:IsA("BasePart") then
+			continue
+		end
+		if top and (part.Name:match("Torso$") or part.Name:match("Arm$")) then
+			part.Color = Color3.fromRGB(40, 48, 55)
+		elseif bottom and part.Name:match("Leg$") then
+			part.Color = Color3.fromRGB(30, 33, 39)
+		elseif shoes and part.Name:match("Foot$") then
+			part.Color = Color3.fromRGB(108, 115, 120)
+		end
+	end
 end
 
 local function cloneActor(actor: Model): Model?
@@ -392,6 +443,9 @@ end
 function SceneCopy._forgetActor(self: SceneCopy, actor: Model)
 	local entry = self.actors[actor]
 	if entry then
+		if entry.dispose then
+			entry.dispose()
+		end
 		for _, model in entry.models do
 			model:Destroy()
 		end
@@ -791,6 +845,7 @@ function SceneCopy._copyActor(self: SceneCopy, actor: Model)
 		end
 		for partIndex, copy in archivableParts(model) do
 			copy.Anchored = true
+			copy.LocalTransparencyModifier = 0
 			pairs[partIndex].copies[index] = copy
 		end
 		strip(model, KEPT_IN_ACTOR)
@@ -799,6 +854,7 @@ function SceneCopy._copyActor(self: SceneCopy, actor: Model)
 			humanoid.EvaluateStateMachine = false
 			humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 		end
+		fitClothes(model)
 		model.Parent = target
 		models[index] = model
 	end
@@ -821,7 +877,22 @@ function SceneCopy._copyActor(self: SceneCopy, actor: Model)
 	for _, pair in pairs do
 		table.insert(connections, mirror(pair))
 	end
-	self.actors[actor] = { models = models, pairs = pairs, connections = connections }
+	local player = Players:GetPlayerFromCharacter(actor)
+	local entry = {
+		models = models,
+		pairs = pairs,
+		connections = connections,
+		sample = nil :: ((Model) -> { [BasePart]: BasePart }?)?,
+		dispose = nil :: (() -> ())?,
+	}
+	if player then
+		entry.sample, entry.dispose = RemoteBody.portalSource(player, actor)
+	elseif actor:GetAttribute("PracticeIndex") then
+		entry.sample = function()
+			return PracticeView.parts(actor)
+		end
+	end
+	self.actors[actor] = entry
 end
 
 -- Moves the copies of everything that moves, in one view. Call it for views that are showing, after placing the camera.
@@ -845,10 +916,12 @@ function SceneCopy.follow(self: SceneCopy, index: number)
 				or Projection.canSee(camera, copy.Position, ACTOR_RADIUS)
 			)
 		then
+			local animated = if actor.sample then actor.sample(actor.models[index]) else nil
 			for _, pair in actor.pairs do
 				local part = pair.copies[index]
-				if part and part.CFrame ~= pair.source.CFrame then
-					part.CFrame = pair.source.CFrame
+				local source = (animated and animated[pair.source]) or pair.source
+				if part and part.CFrame ~= source.CFrame then
+					part.CFrame = source.CFrame
 				end
 			end
 		end

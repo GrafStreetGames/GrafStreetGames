@@ -9,15 +9,16 @@ local Ballistics = require(ReplicatedStorage.Simulation.Combat.Ballistics)
 local Combat = require(ReplicatedStorage.Shared.Config.Combat)
 local PortalRegistry = require(ReplicatedStorage.Shared.PortalRegistry)
 local PortalShots = require(ReplicatedStorage.Shared.PortalShots)
-local Pose = require(ReplicatedStorage.Shared.AvatarPose)
 local RemoteBody = require(script.Parent.Parent.RemoteBody)
 local SoloView = require(script.Parent.Parent.SoloView)
 local WeaponMotion = require(script.Parent.WeaponMotion)
-local avatar = require(ReplicatedStorage.Shared.Config.Avatar)
+local holdPose = require(script.Parent.HoldPose)
+
 local motionConfig = require(ReplicatedStorage.Shared.Config.WeaponMotion)
 local movement = require(ReplicatedStorage.Shared.Config.MovementConfig)
 type Weapon = Combat.Weapon
 type Projectile = Ballistics.Projectile
+local Motion = require(script.Parent.Motion)
 local Sculta = require(script.Parent.Sculta)
 local Special = require(script.Parent.SpecialEffects)
 local TracerPath = require(script.Parent.TracerPath)
@@ -44,6 +45,8 @@ type Shooter = {
 	flashLeft: number,
 	swingAge: number,
 	swingInterval: number,
+	combo: number,
+	guard: number,
 	round: { [BasePart]: CFrame },
 	seen: boolean,
 }
@@ -259,6 +262,8 @@ local function equip(root: BasePart, weapon: Weapon, device: AudioDeviceOutput, 
 		flashLeft = 0,
 		swingAge = math.huge,
 		swingInterval = math.huge,
+		combo = 1,
+		guard = 0,
 		round = round,
 		shot = (weaponAttribute(root, "CombatShot") :: number?) or 0,
 		seen = true,
@@ -685,14 +690,18 @@ local function observe(
 	local direction: Vector3 = (weaponAttribute(root, "CombatShotDirection") :: Vector3?)
 		or root.CFrame.LookVector
 	if weapon.name == "Katana" then
+		local guard = if weaponAttribute(root, "CombatGuard") == true then 1 else 0
+		state.guard += math.clamp(guard - state.guard, -dt / 0.14, dt / 0.085)
 		if shot > state.shot then
+			local combo = weaponAttribute(root, "CombatCombo")
+			state.combo = if type(combo) == "number" and combo >= 1 and combo <= 3 then combo else 1
 			state.swingInterval = state.swingAge + dt
 		end
 		state.swingAge = if shot > state.shot
 			then 0
 			elseif shot < state.shot then math.huge
 			else state.swingAge + dt
-		Special.cut(state.model or camera:FindFirstChild("CombatViewmodel"), state.swingAge)
+		Special.cut(state.model or camera:FindFirstChild("CombatViewmodel"), state.swingAge, state.combo)
 	end
 	if torso and state.model and state.muzzle then
 		-- Held at the chest and turned to where they look, whatever the body is doing.
@@ -700,15 +709,16 @@ local function observe(
 		local facing = if typeof(aim) == "Vector3" and aim.Magnitude > 0.5
 			then aim
 			else root.CFrame.LookVector
-		local clock = ReplicatedStorage:FindFirstChild("CombatClock")
-		local now: number = if clock then (clock:GetAttribute("Time") :: number?) or time() else time()
-		local reload = ((weaponAttribute(root, "CombatReloadUntil") or 0) - now) / weapon.reloadTime
-		local drawing = ((weaponAttribute(root, "CombatEquipUntil") or 0) - now) / weapon.equipTime
-		local firedAt = (weaponAttribute(root, "CombatNextFire") or 0) - 60 / weapon.rpm
-		local kick = if shot > 0 then 1 - (now - firedAt) / avatar.kickDuration else 0
-		local hold = Pose.hold(reload, drawing, kick, weaponAttribute(root, "CombatADS") == true)
-		local visible = torso.Parent and torso.Parent:FindFirstChild("VisibleAvatar")
+		local hold, free, intensity, reload, drawing = holdPose(root, weapon)
+		local kind, since, hitCombo = Special.reaction(root.Parent)
+		local visible = if player == Players.LocalPlayer
+			then camera:FindFirstChild("VisibleAvatar")
+			else torso.Parent and torso.Parent:FindFirstChild("VisibleAvatar")
 		local chest = visible and visible:FindFirstChild("UpperTorso")
+		if kind == "Slash" and chest and chest:IsA("BasePart") then
+			local rotation = Special.flinch(visible, chest, hitCombo, since)
+			facing = rotation:VectorToWorldSpace(facing)
+		end
 		local origin = if chest and chest:IsA("BasePart") then chest.Position else torso.Position
 		local frame = lookAlong(origin, facing)
 		local mode = (root:GetAttribute("MoveState") :: string?) or "Idle"
@@ -727,14 +737,24 @@ local function observe(
 			root.AssemblyLinearVelocity.Y,
 			normal:Dot(frame.RightVector),
 			if weaponAttribute(root, "CombatADS") then 1 else 0,
-			math.clamp(math.max(drawing, reload, kick), 0, 1),
+			math.max(intensity, state.guard),
 			1
 		)
 		local sway = CFrame.new(gait.x, gait.y, gait.z)
 			* CFrame.Angles(math.rad(gait.pitch), math.rad(gait.yaw), math.rad(gait.roll))
 		if weapon.name == "Katana" then
 			state.model:PivotTo(
-				frame * sway * Special.hold(state.swingAge, shot, drawing, state.swingInterval)
+				frame
+					* sway
+					* Special.hold(
+						state.swingAge,
+						state.combo,
+						drawing,
+						state.swingInterval,
+						Motion.ease(0, 1, state.guard),
+						kind,
+						since
+					)
 			)
 		else
 			state.model:PivotTo(frame * CFrame.new(tuning.hold.grip) * sway * hold)
@@ -757,11 +777,6 @@ local function observe(
 					(weaponAttribute(root, "CombatAmmo") or 0) > 0
 				)
 			end
-			local free = weapon.name ~= "Katana"
-				and not weaponAttribute(root, "CombatADS")
-				and reload <= 0
-				and drawing <= 0
-				and kick <= 0
 			if free and mode == "Slide" then
 				-- Brace the free arm behind the sliding hip until the weapon is needed.
 				RemoteBody.reach(
