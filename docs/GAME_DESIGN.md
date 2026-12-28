@@ -108,6 +108,15 @@ The code uses these. **Nobody has decided them.** Each is open.
 - Building interiors other than bases may have portal spots, where the map tags one.
 - Gates 7 and 8 stay where they are, though shots through them reach the base doorways.
 
+## Working assumptions: how hard buildings are to take down
+
+The owner asked for reinforced parts so that buildings are hard to take down. The numbers and these defaults are **not confirmed** (see [Architecture](ARCHITECTURE.md#strength-classes)); none of it is in the city yet, only in the destruction test place (`lune run destruction-place`).
+
+- A full team takes a building down in about three minutes; one player needs over half an hour.
+- At most one tower and two smaller buildings fall per match.
+- A building that holds an objective never falls whole.
+- Players cannot reinforce walls themselves.
+
 ## Working assumptions: loadouts
 
 Nobody has confirmed these. They are what the code does until the team decides; the numbers are in `src/shared/Config/Loadout.luau`.

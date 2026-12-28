@@ -730,7 +730,8 @@ function DestructionChunks.Cut(
 	end
 	local origin = frame(chunk)
 	local low, high = DestructionChunks.extentOf(chunk)
-	local cut = { centre = origin:PointToObjectSpace(position), radius = radius, power = power, seed = seed }
+	local cut: DestructionBody.Cut =
+		{ centre = origin:PointToObjectSpace(position), radius = radius, power = power, seed = seed }
 	if DestructionBody.cut(chunk.budget, chunk.items, origin, cut, {}) then
 		if chunk.phase == "resting" then
 			chunk.fall.cause = cause
