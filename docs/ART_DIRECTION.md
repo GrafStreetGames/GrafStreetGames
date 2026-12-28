@@ -196,9 +196,27 @@ Hundreds of small, flat, sharp windows carry the picture.
 - **Don't** scatter lit panes like noise, light them all, or blur them. A window is a crisp rectangle.
 - In the generator, `bright = 1` shows the exact colour without bloom, and 1.6 to 2.5 blooms.
 
+## Neon
+
+The city is rich in neon. It is drawn with thin glowing blocks, and each one has a job: a sign, a real edge, a door, a route, an objective, a landmark. `tools/city/glow.luau` gives every Neon part its class when the city is baked, and `lune run test-city` holds these rules (it limits thickness and colour, not the amount).
+
+| Class | What it is | Rule |
+|---|---|---|
+| Tube | Signs, edges, routes, door marks | About 0.15 square (0.22 high up or very long). A pale colour: it shows a white core, a coloured rim and a narrow halo |
+| Print | Panels, screens, billboards, pictures | Greyed and dim (brightest channel 72). Never blooms |
+| Window | Lit rooms | Warm, at most 130. On towers about one pane in seven; the rest is dark glass |
+| Lens | Lamps | Warm, at most 190, with a real light where it matters |
+| Objective, wall run, exit | Gameplay marks | Thin; wall-run strips without a halo |
+| Fill | Goods in shops | At most 120: colour, not light |
+
+- A tube colour is never pure. **Pink and violet (hue 245 to 330) belong to portals.**
+- No glow lines on floors, columns or kerbs without a route or an edge to mark. No floor arrows.
+- Bloom is small: size 12, strength 0.6 below and 0.4 above.
+- Mood comes from real light on walls and floor, not from more tubes. A sign's board carries the tag `GlowSource` and its colour, and `src/client/CityLight/Spill.luau` puts a soft light in front of it.
+
 ## Signs
 
-Few but strong. Four kinds: shop sign, blade, billboard, and signs on a lattice gantry over a street.
+Few kinds: shop sign, blade, billboard, and hung signs on a lattice gantry over a street.
 
 | Kind | Size (wide x high) | Lowest edge above ground |
 |---|---|---|
@@ -206,25 +224,10 @@ Few but strong. Four kinds: shop sign, blade, billboard, and signs on a lattice 
 | Blade | 3 to 4 x 12 to 18 | 12 |
 | Billboard | 16 x 12 and up | 18 |
 
-**Shape**
-
-- **Do** build it from a dark board, thin bright strokes in front, a rim and visible brackets. Strokes cover 25 to 40% of the face.
-- **Do** use original abstract patterns and simple pictures. No real words, brands or known symbols. Sector letters for finding your way are allowed.
-- **Do** let it colour the wall and ground near it.
-- **Don't** use plain glowing slabs, or give two neighbours the same colour.
-
-**Movement**
-
-- Signs move: strokes light up in sequence, light runs around a rim, a tube buzzes, a screen changes its picture. Each one is different and a few stay calm.
-- *Rule:* never a strobe. Stay below three flashes a second and respect the player's reduced motion setting.
-
-**One electrical unit**
-
-- *Rule:* when any part of a sign is broken, the **whole sign** goes dark: every tube, panel, real light, and the glow on the wall and ground.
-- It dies believably: sparks at the hit, a short stutter, then dead grey glass. Pieces may fall. It stays dead until the round resets.
-- The same goes for lamps, screens, shop fronts and lit windows. Nothing glows on a piece that fell off.
-- So group everything that belongs to one sign in one folder. The server decides what is broken, and clients play the show.
-- This behaviour is **not built yet**. In the example, signs only flicker.
+- A dark board with a **line picture in thin tubes** just in front of it, a rim and visible brackets. Never a whole glowing plate.
+- Original abstract patterns and simple pictures of our own. No real words, brands or known symbols. Sector letters for finding your way are allowed.
+- Signs move: strokes light up in sequence, light runs round, a tube buzzes, a screen changes its picture. A few stay calm. *Rule:* never a strobe: under three flashes a second, and reduced motion is respected.
+- *Rule:* when any part of a sign is broken, the **whole sign** goes dark, tubes, light on the wall and real light together, and stays dead until the round resets.
 
 ## Streets, lamps and light rails
 

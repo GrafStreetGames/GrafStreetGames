@@ -15,7 +15,7 @@ return function(k: Kit.Kit)
 			local a = rad(i * 7.5)
 			-- B lies in a groove of the plaza floor (units/Centre/Plaza): narrow, so it does not hide legs.
 			local sunk = name == "B"
-			part(
+			local ring = part(
 				"Objectives",
 				name,
 				if sunk then { 0.4, 0.14, o[3] * 0.1 } else { 0.8, 0.4, o[3] * 0.1 },
@@ -23,6 +23,10 @@ return function(k: Kit.Kit)
 				if sunk then { 150, 112, 30 } else MARK,
 				GLOW
 			)
+			-- The one warm place under the city: the ring of B lights the floor and whoever stands on it.
+			if sunk and i % 8 == 4 then
+				k.light(ring, Palette.WARM, 24, 1.6)
+			end
 		end
 		label(name, o[1], if name == "B" then 84 else UP + 40, 0, 18, { 255, 206, 70 }, 1400)
 	end

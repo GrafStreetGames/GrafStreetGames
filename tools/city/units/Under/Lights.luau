@@ -63,7 +63,7 @@ return function(k: Kit.Kit)
 			box("Lamps", "shade", x - 2, y + 0.1, z - 2, x + 2, y + 0.8, z + 2, Shared.STEEL, DECOR)
 			local lens =
 				box("Glow", "lens", x - 1.3, y - 0.3, z - 1.3, x + 1.3, y + 0.1, z + 1.3, colour[2], GLOW)
-			Shared.down(k, lens, colour[1], if warm then 56 else 46, if warm then 5.8 else 4.6, 164)
+			Shared.down(k, lens, colour[1], if warm then 46 else 40, if warm then 3.8 else 3, 164)
 			if i % 3 ~= 1 then
 				Shared.shaft(k, lens, V.new(x, y - 0.3, z), V.new(x, 0, z), 2.6, 14, colour[1], 0.88)
 			end
