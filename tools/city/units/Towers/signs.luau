@@ -199,6 +199,33 @@ local VIVID: { [string]: Rgb } = {
 	amber = { 222, 156, 62 },
 }
 
+-- One straight tube on a face, from point to point; `n` sets each a hair apart in depth, so that none share a face.
+local function stroke(
+	k: Kit.Kit,
+	frame: any,
+	u0: number,
+	v0: number,
+	u1: number,
+	v1: number,
+	thick: number,
+	n: number,
+	rgb: Rgb
+)
+	local du, dv = u1 - u0, v1 - v0
+	local d0, d1 = 1.5 + (n % 7) * 0.013, 2.3 + (n % 5) * 0.023
+	local slant = du ~= 0 and dv ~= 0
+	local long = math.sqrt(du * du + dv * dv) + thick
+	local size = if slant
+		then { long, thick, d1 - d0 }
+		else { math.abs(du) + thick, math.abs(dv) + thick, d1 - d0 }
+	local cf = frame * k.CF.new((u0 + u1) / 2, (v0 + v1) / 2, (d0 + d1) / 2)
+	if slant then
+		cf = cf * k.CF.Angles(0, 0, math.atan2(dv, du))
+	end
+	local p = k.part("Marks", "tube", size, cf, rgb, { material = "Neon", solid = false, shadow = false, far = true })
+	p:SetAttribute("GlowClass", "tube")
+end
+
 -- A tower's name one letter under the other, as tall as the tower's middle, in wide tubes that read from across the
 -- map. `at` is its middle along the wall, `y0` its foot.
 function Signs.name(k: Kit.Kit, frame: any, name: string, at: number, y0: number, colour: string)
@@ -223,45 +250,54 @@ function Signs.name(k: Kit.Kit, frame: any, name: string, at: number, y0: number
 		local rows = LETTERS[string.sub(name, i, i)]
 		local top = y0 + high - cell / 2 - (i - 1) * 6 * cell
 		local left = at - 2.5 * cell
-		-- One stroke along each run of cells, through their middles.
-		local n = 0
-		for row, text in rows do
-			for a, b in string.gmatch(text, "()#+()") do
-				local from, to = a :: any, (b :: any) - 1
-				if to > from then
-					n += 1
-					local v = top - (row - 0.5) * cell
-					local u0, u1 = left + (from - 0.5) * cell, left + (to - 0.5) * cell
-					tube(u0 - thick / 2, u1 + thick / 2, v - thick / 2, v + thick / 2, 2.4 + n % 4 * 0.02)
-				end
-			end
+		-- Joined strokes through the middles of the cells: runs across and down, and a slant where two cells only touch
+		-- at a corner.
+		local function on(c: number, r: number): boolean
+			return rows[r] ~= nil and string.sub(rows[r], c, c) == "#"
 		end
-		for column = 1, #rows[1] do
-			local row = 1
-			while row <= #rows do
-				local e = row
-				while e <= #rows and string.sub(rows[e], column, column) == "#" do
-					e += 1
+		local function at_(c: number, r: number): (number, number)
+			return left + (c - 0.5) * cell, top - (r - 0.5) * cell
+		end
+		local n = 0
+		local function join(c0: number, r0: number, c1: number, r1: number)
+			n += 1
+			local u0, v0 = at_(c0, r0)
+			local u1, v1 = at_(c1, r1)
+			stroke(k, frame, u0, v0, u1, v1, thick, n, rgb)
+		end
+		for r = 1, #rows do
+			for c = 1, #rows[r] do
+				if not on(c, r) then
+					continue
 				end
-				local alone = e - row == 1
-					and string.sub(rows[row], column - 1, column - 1) ~= "#"
-					and string.sub(rows[row], column + 1, column + 1) ~= "#"
-				if e - row > 1 or alone then
-					local u = left + (column - 0.5) * cell
-					local v0, v1 = top - (e - 1.5) * cell, top - (row - 0.5) * cell
-					tube(u - thick / 2 + 0.02, u + thick / 2 - 0.02, v0 - thick / 2, v1 + thick / 2, 2.5 + column * 0.02)
+				if on(c + 1, r) and not on(c - 1, r) then
+					local e = c
+					while on(e + 1, r) do
+						e += 1
+					end
+					join(c, r, e, r)
 				end
-				row = math.max(e, row + 1)
+				if on(c, r + 1) and not on(c, r - 1) then
+					local e = r
+					while on(c, e + 1) do
+						e += 1
+					end
+					join(c, r, c, e)
+				end
+				for _, side in { -1, 1 } do
+					if on(c + side, r + 1) and not on(c + side, r) and not on(c, r + 1) then
+						join(c, r, c + side, r + 1)
+					end
+				end
 			end
 		end
 	end
 end
 
 -- A vertical blade: a long narrow board with a line up each side and the tower's picture at three heights.
-function Signs.blade(k: Kit.Kit, frame: any, name: string, at: number, y0: number, high: number, colour: string)
+function Signs.blade(k: Kit.Kit, frame: any, at: number, y0: number, high: number, colour: string)
 	local put = Common.put(k, frame)
 	local rgb = VIVID[colour]
-	local picture = PICTURES[name]
 	local board: Kit.Options = { material = "Metal", solid = false, far = true }
 	local line: Kit.Options = { material = "Neon", solid = false, shadow = false, far = true }
 	local half = 4.6
@@ -273,17 +309,18 @@ function Signs.blade(k: Kit.Kit, frame: any, name: string, at: number, y0: numbe
 	for _, side in { -1, 1 } do
 		tube(at + side * half - 0.35, at + side * half + 0.35, y0 + 0.11, y0 + high - 0.11, rgb, 2.8)
 	end
-	local cell = 0.72
-	local rows = picture.rows
+	-- Our own mark, three times: a diamond inside a diamond, in unbroken strokes.
 	for i = 0, 2 do
-		local up = y0 + high - 4 - i * (high - 8 - #rows * cell) / 2
-		local left = at - #rows[1] * cell / 2
-		Common.blocks(rows, function(a, b, first, last)
-			local v0, v1 = up - last * cell, up - first * cell
-			-- The middle of each block as one bar: a mark, not a slab of light.
-			local mid = (v0 + v1) / 2
-			tube(left + a * cell, left + b * cell, mid - 0.3, mid + 0.3, rgb, 2.4 + first % 3 * 0.02)
-		end, "#")
+		local v = y0 + 16 + i * (high - 32) / 2
+		local n = i * 8
+		for _, reach in { 3.2, 1.4 } do
+			local points = { { 0, reach * 2 }, { reach, 0 }, { 0, -reach * 2 }, { -reach, 0 } }
+			for index, a in points do
+				local b = points[index % #points + 1]
+				n += 1
+				stroke(k, frame, at + a[1], v + a[2], at + b[1], v + b[2], 0.55, n, rgb)
+			end
+		end
 	end
 end
 
@@ -345,7 +382,7 @@ function Signs.front(k: Kit.Kit, rect: { number }, tower: string)
 	local frame, half = Common.face(k, rect, plan.side)
 	local within = half - 12
 	Signs.name(k, frame, tower, math.clamp(plan.name, -within, within), 90, plan.colour)
-	Signs.blade(k, frame, tower, math.clamp(plan.blade, -(half - 7), half - 7), 96, 110, plan.colour)
+	Signs.blade(k, frame, math.clamp(plan.blade, -(half - 7), half - 7), 96, 110, plan.colour)
 	for i = 1, #plan.rooms, 2 do
 		local u = math.clamp(plan.rooms[i], -(half - plan.wide / 2 - 3), half - plan.wide / 2 - 3)
 		Signs.lounge(k, frame, u, plan.rooms[i + 1], plan.wide)
