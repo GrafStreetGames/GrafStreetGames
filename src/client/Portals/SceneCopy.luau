@@ -34,6 +34,9 @@ type View = {
 	exit: CFrame?,
 	entry: Vector3, -- where the view is looked at, for its light
 	isSeen: boolean, -- is on the screen now, so it goes first
+	distance: number, -- from the player to the opening
+	copied: { Scenery }, -- everything with a copy in this view, and some that had one
+	fitted: number, -- how far the round over them has come
 	hidden: Instance?, -- the exit portal itself: the eye looks out of it, so it is not in the picture
 	lamps: { ViewLighting.Lamp },
 	pool: { BasePart }, -- the light on the ground in front of the exit
@@ -245,6 +248,9 @@ function SceneCopy.new(targets: { ViewportFrame }): SceneCopy
 			exit = nil,
 			entry = Vector3.zero,
 			isSeen = false,
+			distance = 0,
+			copied = {},
+			fitted = 0,
 			hidden = nil,
 			lamps = {},
 			pool = {},
@@ -367,6 +373,36 @@ function SceneCopy._bake(_self: SceneCopy, source: BasePart, view: View): Color3
 	return ViewLighting.bake(source, view.lamps, (view.exit :: CFrame).Position, view.entry)
 end
 
+-- Whether an item can be made out from where the player is. Every copy in a picture costs time to draw, so a portal
+-- across the street shows less than one the player stands in front of.
+function SceneCopy._isLarge(_self: SceneCopy, item: Scenery, view: View): boolean
+	local distance = (item.center - (view.exit :: CFrame).Position).Magnitude - item.width / 2
+	return math.max(0, distance) + view.distance < PortalView.Detail * item.width
+end
+
+-- Puts copies into the picture and takes them out, some of them each frame.
+function SceneCopy._fit(self: SceneCopy, index: number)
+	local view = self.views[index]
+	local copied = view.copied
+	for _ = 1, math.min(#copied, PortalView.FittedPerFrame) do
+		view.fitted = view.fitted % #copied + 1
+		local item = copied[view.fitted]
+		local copy = item.copies[index]
+		if copy then
+			local parent = if self:_isLarge(item, view) then view.target else nil
+			if copy.Parent ~= parent then
+				copy.Parent = parent
+			end
+		else
+			copied[view.fitted] = copied[#copied]
+			copied[#copied] = nil
+			if #copied == 0 then
+				break
+			end
+		end
+	end
+end
+
 function SceneCopy._put(self: SceneCopy, item: Scenery, index: number)
 	local view = self.views[index]
 	local source = item.source
@@ -382,8 +418,9 @@ function SceneCopy._put(self: SceneCopy, item: Scenery, index: number)
 	copy.Anchored = true
 	copy.Reflectance = 0 -- a view has no scene to reflect, only a grey sky
 	copy.Color = self:_bake(source, view)
-	copy.Parent = view.target
+	copy.Parent = if self:_isLarge(item, view) then view.target else nil
 	item.copies[index] = copy
+	table.insert(view.copied, item)
 	view.count += 1
 	view.added += 1
 	if not source.Anchored then
@@ -466,9 +503,11 @@ function SceneCopy._choose(self: SceneCopy, index: number)
 	end
 	view.enough = math.max(0, #queue - PortalView.ReadyChecks)
 	-- What is there already comes first: it gets the new light, or goes and makes room.
+	view.copied = {}
 	for _, item in self.scenery do
 		if item.copies[index] then
 			table.insert(queue, item)
+			table.insert(view.copied, item)
 		end
 	end
 	view.queue, view.added = queue, 0
@@ -479,8 +518,9 @@ function SceneCopy.isReady(self: SceneCopy, index: number): boolean
 	return self.views[index].ready
 end
 
-function SceneCopy.setSeen(self: SceneCopy, index: number, isSeen: boolean)
-	self.views[index].isSeen = isSeen
+function SceneCopy.setSeen(self: SceneCopy, index: number, isSeen: boolean, distance: number)
+	local view = self.views[index]
+	view.isSeen, view.distance = isSeen, distance
 end
 
 -- Does a few milliseconds of work per frame, so neither a new portal nor a loading map stalls the game.
@@ -586,6 +626,9 @@ function SceneCopy._build(self: SceneCopy, deltaTime: number)
 	end
 	for _, index in order do
 		work(index, 0)
+		if self.views[index].isSeen then
+			self:_fit(index)
+		end
 	end
 
 	-- A slow round over everything catches what no event reports: rubble that has rolled away, parts that were moved
