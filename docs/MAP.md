@@ -157,6 +157,10 @@ Portals under the shuttles ride along with them. **Off** (`UndersidePortals` in 
 
 Looking into the upright end of a pair shows the live view from under the shuttle (straight down when you look level). A portal under a shuttle shows only its disc. At most one view from a flying exit is live at a time.
 
+Seen in Studio with the switch on, one player, 100 ms: placed from the floor under all four shuttles with F and G, then 10 scripted trips each way on the loop and cross routes (the body is set below the portal with an upward speed; 40 trips on the client and on the server). Not tried: flying in by keys, two players, shooting through a shuttle pair, 200 ms, frame time.
+
+**Open decision before switching on:** coming out under a shuttle drops you to whatever is below, often a long way (from the loop, often the under streets). Either only carry a player where a floor is near below the exit (this would refuse many cross-route exits), or come out on the deck.
+
 Not built: the live view into a portal under a shuttle, the 0.15 s camera ease (the look changes at once), and upright side panels.
 
 ## Still unfinished
