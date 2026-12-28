@@ -144,13 +144,25 @@ local function piece(k: any, lot: any, i: number)
 			a = -13.5
 		end
 
+		-- A low building has one warm block above the course on each street, as the street kit paints it
+		-- (tools/sweep/cyber.luau, `block`).
+		local warm = not lot.up and i == (if side == lot.lobby then lot.n else 2)
+
 		-- A field's blocks, cut where the colour behind a figure changes.
 		local function wall(put: any, name: string, x0: number, x1: number, y0: number, y1: number)
 			if x1 - x0 < 0.01 or y1 - y0 < 0.01 then
 				return
 			end
 			local y = y0
-			for _, band in { { 35.5, colours.run }, { 46, colours.runHigh }, { TOP, colours.coal } } do
+			local high = if warm then colours.ochre else colours.coal
+			for _, band in
+				{
+					{ 35.5, colours.run },
+					{ 46, colours.runHigh },
+					{ if warm then 48 else 46, colours.coal },
+					{ TOP, high },
+				}
+			do
 				local top = math.min(y1, band[1] :: number)
 				if top > y then
 					put(name, x0, y, z(0), x1, top, z(THICK), Wall.sided(lit, band[2] :: Tone), "concrete")

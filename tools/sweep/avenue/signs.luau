@@ -1,8 +1,13 @@
 --!strict
 -- Signs of thin tubes in straight runs with square corners, on a dark box. Names are our own. Each sign is one group,
 -- ready to go dark as a whole when it is shot (not built yet).
+local r = require("@lune/roblox")
+
+local Frame = require("../frame")
 local Look = require("../look")
 local Shape = require("./shape")
+
+local SignUnit = require("../../city/parts/SignUnit")
 
 local Signs = {}
 
@@ -36,7 +41,8 @@ local FONT: { [string]: { { number } } } = {
 	P = { L, T, M, UR },
 	R = { L, T, M, UR, { 1.5, 0, 1.5, 2 } },
 	S = { T, UL, M, LR, B },
-	V = { UL, UR, M, { 1, 0, 1, 2 } },
+	-- Slanted arms: built with square strokes it reads as a Y.
+	V = { { 0, 4, 0.8, 0 }, { 2, 4, 1.2, 0 }, { 0.8, 0, 1.2, 0 } },
 	T = { T, { 1, 0, 1, 4 } },
 	U = { L, R, B },
 }
@@ -53,6 +59,18 @@ local function strokes(
 )
 	-- `left` is along the face as the viewer sees it (to the right is -x).
 	for _, s in FONT[ch] do
+		if s[1] ~= s[3] and s[2] ~= s[4] then
+			local ax, ay = -(left + s[1] * cell), foot + s[2] * cell
+			local bx, by = -(left + s[3] * cell), foot + s[4] * cell
+			local at = f
+				* r.CFrame.new((ax + bx) / 2, (ay + by) / 2, -1.32)
+				* r.CFrame.Angles(0, 0, math.atan2(by - ay, bx - ax))
+			local long = math.sqrt((bx - ax) ^ 2 + (by - ay) ^ 2)
+			local size = r.Vector3.new(long + TUBE, TUBE, 0.24)
+			local options = { material = "Neon", solid = false, shadow = false }
+			Frame.part(k, group, "tube", size, at, rgb, options, f)
+			continue
+		end
 		local u0, u1 = left + math.min(s[1], s[3]) * cell, left + math.max(s[1], s[3]) * cell
 		local v0, v1 = foot + math.min(s[2], s[4]) * cell, foot + math.max(s[2], s[4]) * cell
 		Shape.box(
@@ -78,7 +96,7 @@ local function board(k: any, f: any, group: string, x: number, y: number, wide: 
 end
 
 -- A name in a row (or one letter over the other), centred at (x, foot y) of the face. `cell` is half a letter wide.
-function Signs.name(
+local function drawName(
 	k: any,
 	f: any,
 	group: string,
@@ -117,6 +135,22 @@ function Signs.name(
 		PALE,
 		{ material = "Neon", solid = false, shadow = false }
 	)
+end
+
+function Signs.name(
+	k: any,
+	f: any,
+	group: string,
+	word: string,
+	x: number,
+	y: number,
+	cell: number,
+	rgb,
+	upright: boolean?
+)
+	SignUnit.draw(k, "name", function()
+		drawName(k, f, group, word, x, y, cell, rgb, upright)
+	end)
 end
 
 return Signs

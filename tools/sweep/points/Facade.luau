@@ -19,6 +19,8 @@ Facade.GLASS = { 86, 118, 136 } :: Rgb
 local DARK: Rgb = { 22, 24, 30 }
 local ROOM: { Rgb } = { { 150, 112, 76 }, { 132, 124, 112 }, { 146, 96, 70 } }
 
+local SignUnit = require("../../city/parts/SignUnit")
+
 local NEON = { material = "Neon", solid = false, shadow = false }
 
 -- Flush wall up to here: 18 above the street, the height one runs and jumps along.
@@ -77,7 +79,7 @@ local LETTERS: { [string]: { { number } } } = {
 }
 
 -- A letter on a dark board, `size` high, its middle at (x, y). The board's face stands at `z`.
-function Facade.letter(
+local function drawLetter(
 	k: any,
 	face: any,
 	group: string,
@@ -119,6 +121,22 @@ function Facade.letter(
 			)
 		end
 	end
+end
+
+function Facade.letter(
+	k: any,
+	face: any,
+	group: string,
+	letter: string,
+	x,
+	y,
+	size: number,
+	z: number,
+	rgb: Rgb?
+)
+	SignUnit.draw(k, "letter", function()
+		drawLetter(k, face, group, letter, x, y, size, z, rgb)
+	end)
 end
 
 -- A shallow real room in a recess 2 deep: its back wall, a small lamp under the head, one shape, glass in front.
