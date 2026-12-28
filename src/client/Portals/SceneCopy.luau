@@ -704,13 +704,16 @@ function SceneCopy._build(self: SceneCopy, deltaTime: number)
 			local item = table.remove(view.queue) :: Scenery
 			if self.find[item.source] == item then
 				local copy = item.copies[index]
+				if not copy and view.count >= view.limit - PortalView.SpareCopies then
+					continue -- no room, so what hides it doesn't matter
+				end
 				if view.chosen[item] and view.exit and isInSight(item, view.exit) then
 					if copy and copy:FindFirstChild("PaintedFace") then
 						self:_drop(item, index) -- its picture has the old light in it
 						self:_put(item, index)
 					elseif copy then
 						copy.Color = (self:_bake(item.source, view))
-					elseif view.count < view.limit - PortalView.SpareCopies then
+					else
 						self:_put(item, index)
 					end
 				else
