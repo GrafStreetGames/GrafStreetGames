@@ -121,9 +121,18 @@ end. It works from a frame or a lot alone. **Not joined into the map yet.** Try 
 the plan's openings are stand-ins there). When joining: give `keep` every door, window, bridge and pad of the plan (see
 `lune/sweep-trial.luau`), and leave `mark` out of `Headquarters.lobby`, whose word sign sits where the canopy goes.
 
+## Neon signs
+
+Every sign of the kits is one electrical unit (`src/shared/Signs/Names.luau`): break any part and it goes dark, light
+included. Draw a new sign inside `SignUnit.draw(k, kind, function() ... end)` (`tools/city/parts/SignUnit.luau`);
+`lune run sweep` turns the marked parts into circuits after all cutting, and `lune run sweep-check` checks them. Edge
+tubes on buildings are not signs. Grenades and rockets only reach structures, so they are not expected to darken a sign.
+
 ## Cyberpunk fronts
 
 `tools/sweep/cyber.luau` runs in the bake after each team's builder: it takes off their plain masses above y 70, stands
 `parts/towers` there, replaces the ring buildings' street walls with the kit in `street/`, adds three bridges, lightens
-the road and removes the plaza's two old name boards. Not touched: the point halls with floors above y 70, the round
+the road and removes the plaza's two old name boards. The two low ring buildings (type `DECK`) get the street kit with
+no blades or boxes, one warm block on each street, the company mark over the hall door and once more, and the open sign
+frame on a roof that ends at the wall line. Not touched: the point halls with floors above y 70, the round
 tower, and the street fronts of the avenue and points lots. `lune run sweep-trial` still bakes the trial scene.

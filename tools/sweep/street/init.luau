@@ -30,6 +30,12 @@ export type Spec = {
 	keep: { Keep }?,
 	canopy: boolean?,
 	mark: boolean?,
+	-- A low building: nothing stands out of the wall (no blade, box or canopy), and `block` paints the face above
+	-- the course as one warm block.
+	low: boolean?,
+	block: boolean?,
+	-- On a low building the company's mark hangs over the hall's door and at most once more: over this face's door.
+	niche: boolean?,
 	-- For the many closed fronts off the ring, where parts are short: "plain" is the flush wall with its joints and
 	-- little else, "quiet" adds a canopy or a blade, "shops" adds windows and a door too.
 	lean: string?,
@@ -65,7 +71,7 @@ type Bay = { x: number, kind: number, half: number }
 
 -- Up to three large bays on the free wall below run height: a shutter, the company's mark printed, or a small tube
 -- sign in a case behind glass. Everything stays in the wall's plane; the case is a hole with its glass flush.
-local function planBays(c: Wall.Ctx, holes: { Wall.Rect }, company: any): { Bay }
+local function planBays(c: Wall.Ctx, holes: { Wall.Rect }, company: any, low: boolean?): { Bay }
 	local list: { Bay } = {}
 	for n = 1, 3 do
 		local wide = 12
@@ -81,6 +87,9 @@ local function planBays(c: Wall.Ctx, holes: { Wall.Rect }, company: any): { Bay 
 		local kind = (c.seed + n) % 4
 		if kind == 1 and not company then
 			kind = 0
+		end
+		if low and (kind == 1 or kind == 2) then
+			kind = if n % 2 == 0 then 0 else 3
 		end
 		table.insert(list, { x = x, kind = kind, half = wide / 2 })
 		if kind == 1 or kind == 2 then
@@ -209,7 +218,13 @@ function Street.front(k: any, frame: any, spec: Spec): number
 		-- A niche over the planned door for the company's mark: depth goes inwards.
 		local niche: Wall.Rect? = nil
 		for _, keep in planned do
-			if keep.kind == "door" and company and spec.use == "plaza" and keep.y0 < Wall.LOW + 1 then
+			if
+				keep.kind == "door"
+				and company
+				and spec.use == "plaza"
+				and (not spec.low or spec.niche)
+				and keep.y0 < Wall.LOW + 1
+			then
 				local mid = (keep.x0 + keep.x1) / 2
 				niche = { x0 = mid - 3, x1 = mid + 3, y0 = keep.y1 + 0.8, y1 = keep.y1 + 6.8 }
 				table.insert(holes, niche :: Wall.Rect)
@@ -219,8 +234,18 @@ function Street.front(k: any, frame: any, spec: Spec): number
 				or spec.lean
 				or spec.floors == nil and #planned > 0
 			then {}
-			else planBays(c, holes, company)
+			else planBays(c, holes, company, spec.low)
 		local paints = if spec.lean then {} else panels(c)
+		if spec.block then
+			-- Over the dark slots, so the block reads as one shape.
+			table.insert(paints, {
+				x0 = -half + 1,
+				x1 = half - 1,
+				y0 = Wall.COURSE_TOP,
+				y1 = Wall.TOP,
+				tone = Wall.colours.ochre,
+			})
+		end
 		-- Last, so that the frame round a pad stays calm.
 		for _, paint in frames do
 			table.insert(paints, paint)
@@ -314,6 +339,10 @@ function Street.front(k: any, frame: any, spec: Spec): number
 			)
 			c.k.light(wash, { 214, 232, 255 }, 34, 2.4)
 		end
+	end
+
+	if spec.low then
+		return c.parts
 	end
 
 	local canopy = if spec.canopy ~= nil then spec.canopy else spec.seed % 2 == 1
