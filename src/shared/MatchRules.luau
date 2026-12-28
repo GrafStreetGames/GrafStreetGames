@@ -66,6 +66,34 @@ function MatchRules.stepObjective(
 	return nil
 end
 
+-- Which points are open, `elapsed` seconds into live play. Without a rotation every point is open for the whole match.
+-- `sets` take turns every `every` seconds, the first one first. `total` is the length of a match: a change that would
+-- fall on or after its end is not announced. `nextAt` is in live seconds.
+export type Rotation = { sets: { { string } }, every: number, warning: number }
+export type Turn = { open: { string }, upcoming: { string }?, nextAt: number? }
+
+function MatchRules.turn(rotation: Rotation, elapsed: number, total: number): Turn
+	-- The last tick of a match, at `total`, still belongs to the set before it.
+	local index = math.floor((math.min(elapsed, total - 0.001) + EPSILON) / rotation.every)
+	local nextAt = (index + 1) * rotation.every
+	local turn: Turn = { open = rotation.sets[index % #rotation.sets + 1] }
+	if nextAt < total - EPSILON and nextAt - elapsed <= rotation.warning + EPSILON then
+		turn.upcoming = rotation.sets[(index + 1) % #rotation.sets + 1]
+		turn.nextAt = nextAt
+	end
+	return turn
+end
+
+-- A closed point loses its owner and progress. `names` and `objectives` are in the same order. A point that stays
+-- open keeps both.
+function MatchRules.applyOpen(objectives: { Objective }, names: { string }, open: { string })
+	for index, name in names do
+		if not table.find(open, name) then
+			objectives[index] = MatchRules.newObjective()
+		end
+	end
+end
+
 function MatchRules.newScore(): Score
 	return { north = 0, south = 0, clock = 0 }
 end

@@ -94,7 +94,12 @@ function ZoneRing.new(state: Folder)
 			local team = if progress > 0 then Config.Teams.North else Config.Teams.South
 			local filled = math.abs(progress) * #ring
 			local live = state:GetAttribute("Phase") == "Live"
+			-- A closed point has no ring on the ground.
+			local hidden = if child and child:GetAttribute("Open") == false then 1 else 0
 			for index, part in ring do
+				if part.LocalTransparencyModifier ~= hidden then
+					part.LocalTransparencyModifier = hidden
+				end
 				local wanted = if index <= filled + 0.01
 					then team.ringColor
 					elseif live then Config.neutralRingColor
