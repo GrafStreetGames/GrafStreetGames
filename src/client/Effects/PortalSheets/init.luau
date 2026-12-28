@@ -79,6 +79,8 @@ type Panel = {
 	-- How far this panel's own clock has run ahead of the shared one.
 	ahead: number,
 	distance: number,
+	-- On screen. A sheet nobody sees is not moved.
+	seen: boolean,
 	slot: Slot?,
 }
 
@@ -445,6 +447,7 @@ local function makePanel(part: BasePart)
 		goal = 0,
 		ahead = 0,
 		distance = math.huge,
+		seen = true,
 		slot = nil,
 	}
 	panels[anchor] = panel
@@ -892,11 +895,26 @@ local function readSettings()
 	low = ok and level ~= Enum.SavedQualitySetting.Automatic and level.Value <= Config.LOW_QUALITY
 end
 
+-- Whether any of a panel can be on screen: inside a cone a little wider than the view.
+local function onScreen(panel: Panel, camera: Camera): boolean
+	local rel = panel.frame.Position - camera.CFrame.Position
+	local look = camera.CFrame.LookVector
+	local radius = math.sqrt(panel.width * panel.width + panel.height * panel.height) / 2
+	local ahead = rel:Dot(look)
+	if ahead < -radius then
+		return false
+	end
+	local view = camera.ViewportSize
+	local tangent = math.tan(math.rad(camera.FieldOfView) / 2)
+		* math.sqrt(1 + (view.X / math.max(view.Y, 1)) ^ 2)
+	return (rel - look * ahead).Magnitude <= math.max(ahead, 0) * tangent + radius * 1.5
+end
+
 local function nextSlot(turn: number, detailed: boolean): (Slot?, number)
 	for offset = 1, #slots do
 		local index = (turn + offset - 1) % #slots + 1
 		local slot = slots[index]
-		if slot.detailed == detailed and slot.panel then
+		if slot.detailed == detailed and slot.panel and slot.panel.seen then
 			return slot, index
 		end
 	end
@@ -924,6 +942,15 @@ local function step(dt: number)
 		findAim(camera)
 		if aimed ~= before then
 			pickTimer = math.huge
+		end
+	end
+	-- How near the nearest sheet on screen is, and whether any shared one is on screen.
+	local nearest, sharedSeen = math.huge, false
+	for _, panel in panels do
+		panel.seen = onScreen(panel, camera)
+		if panel.seen then
+			nearest = math.min(nearest, panel.distance)
+			sharedSeen = sharedSeen or panel.slot == nil
 		end
 	end
 	local blend = 1 - math.exp(-dt * Config.AIM_RESPONSE)
@@ -976,7 +1003,9 @@ local function step(dt: number)
 	end
 
 	local maps = textures
-	if maps and (not low or frameCount % 2 == 0) then
+	-- Redrawn half as often when none is near, and not at all when none is on screen.
+	local often = if nearest < Config.FULL_RATE_DISTANCE then 1 else 2
+	if maps and nearest < math.huge and frameCount % (if low then 2 else often) == 0 then
 		-- A quarter of one picture a frame; the aimed one takes turns with the calm one.
 		local lively = aimed ~= nil and aimed.aim > 0
 		local map = if drawingLive then maps.live else maps.calm
@@ -987,7 +1016,7 @@ local function step(dt: number)
 
 	-- Where a portal is opening or closing, every frame.
 	for _, slot in slots do
-		if slot.panel and slot.panel.busy then
+		if slot.panel and slot.panel.busy and slot.panel.seen then
 			draw(slot, slot.panel)
 		end
 	end
@@ -995,35 +1024,38 @@ local function step(dt: number)
 	-- other frame, and between them a sheet with portals or one of the shared ones.
 	if owed > 0 then
 		owed -= 1
-	else
-		if frameCount % 2 == 0 then
-			if not low or frameCount % 4 == 0 then
-				local slot, index = nextSlot(detailTurn, true)
-				detailTurn = index
-				if slot and slot.panel and not slot.panel.busy then
-					draw(slot, slot.panel)
-					owed = #slot.grid.vertices // Config.POINTS_PER_TURN
-				end
+	elseif frameCount % 2 == 0 then
+		if not low or frameCount % 4 == 0 then
+			local slot, index = nextSlot(detailTurn, true)
+			detailTurn = index
+			if
+				slot
+				and slot.panel
+				and not slot.panel.busy
+				and (slot.panel.distance < Config.FULL_RATE_DISTANCE or frameCount % 4 == 0)
+			then
+				draw(slot, slot.panel)
+				owed = #slot.grid.vertices // Config.POINTS_PER_TURN
 			end
-		else
-			local slot, index = nextSlot(occupiedTurn, false)
-			if frameCount % 4 == 1 and slot and slot.panel then
-				occupiedTurn = index
-				if not slot.panel.busy then
-					draw(slot, slot.panel)
-					owed = #slot.grid.vertices // Config.POINTS_PER_TURN
-				end
-			elseif #sizeList > 0 then
-				farTurn = (farTurn + 1) % (#sizeList * Config.VARIANTS)
-				local variants = sizeList[farTurn // Config.VARIANTS + 1]
-				local variant = farTurn % Config.VARIANTS
-				local grid = variants.grids[variant + 1]
-				-- A large size has fewer variants than that.
-				if grid then
-					local relief = Config.RELIEF_FAR * (if calm then Config.CALM_RELIEF else 1)
-					Grid.flow(grid, clock, relief, variant)
-					owed = #grid.vertices // Config.POINTS_PER_TURN
-				end
+		end
+	else
+		local slot, index = nextSlot(occupiedTurn, false)
+		if frameCount % 4 == 1 and slot and slot.panel then
+			occupiedTurn = index
+			if not slot.panel.busy then
+				draw(slot, slot.panel)
+				owed = #slot.grid.vertices // Config.POINTS_PER_TURN
+			end
+		elseif #sizeList > 0 and sharedSeen then
+			farTurn = (farTurn + 1) % (#sizeList * Config.VARIANTS)
+			local variants = sizeList[farTurn // Config.VARIANTS + 1]
+			local variant = farTurn % Config.VARIANTS
+			local grid = variants.grids[variant + 1]
+			-- A large size has fewer variants than that.
+			if grid then
+				local relief = Config.RELIEF_FAR * (if calm then Config.CALM_RELIEF else 1)
+				Grid.flow(grid, clock, relief, variant)
+				owed = #grid.vertices // Config.POINTS_PER_TURN
 			end
 		end
 	end
