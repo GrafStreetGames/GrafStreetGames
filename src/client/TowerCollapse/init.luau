@@ -12,12 +12,16 @@ local TowerFall = require(ReplicatedStorage.Shared.Destruction.TowerFall)
 local TowerModel = require(ReplicatedStorage.Shared.Destruction.TowerModel)
 local TowerPlayback = require(ReplicatedStorage.Shared.Destruction.TowerPlayback)
 
+-- what a falling wall turns to as it is caked in its own dust, so the slabs stay readable in the heap
+local CAKED = Color3.fromRGB(148, 138, 126)
+
 type Piece = {
 	original: BasePart,
 	copy: BasePart,
 	offset: CFrame,
 	dark: number?,
 	flicker: number?,
+	caked: number?, -- when it takes the dust colour
 	bit: boolean,
 }
 type Shard = { pieces: { Piece }, offset: CFrame, track: TowerPlayback.Track?, settled: boolean }
@@ -71,13 +75,18 @@ function TowerCollapse.start(tower: Model)
 					dark = tear + math.floor((1 - up) * 6) / 6 * 0.8
 				end
 				local flicker: number? = nil
-				if dark and not SIGN[part.Name] then
+				if part.Name == "window" then
 					lamps += 1
 					if lamps % Config.flickerEvery == 0 then
 						flicker = lamps
 					end
 				end
+				local caked: number? = nil
+				if not dark and not SIGN[part.Name] then
+					caked = tear
+				end
 				table.insert(entry.pieces, {
+					caked = caked,
 					flicker = flicker,
 					original = part,
 					copy = copy,
@@ -139,14 +148,23 @@ function TowerCollapse.start(tower: Model)
 		table.insert(datas, band.data)
 		strikes[band.data.name] = band.strike
 	end
-	-- where every shard will lie, for the rubble to rest on
+	-- where every visible piece will lie, for the rubble to rest on
 	local lying = {}
 	for _, band in bands do
+		local base = CFrame.new(band.data.fall.x, band.data.fall.y, band.data.z)
 		for _, shard in band.data.shards do
 			local text = recording.shards[shard.name]
 			if text and shard.size.Y > 0 then
 				local poses = TowerPlayback.decode(text, 0).poses
-				table.insert(lying, { cframe = poses[#poses], size = shard.size })
+				local from = poses[#poses] * shard.offset:Inverse()
+				for _, part in shard.model:GetDescendants() do
+					if part:IsA("BasePart") and part:GetAttribute("Bit") ~= true then
+						table.insert(
+							lying,
+							{ cframe = from * base:ToObjectSpace(part.CFrame), size = part.Size }
+						)
+					end
+				end
 			end
 		end
 	end
@@ -175,6 +193,11 @@ function TowerCollapse.start(tower: Model)
 			for _, shard in band.shards do
 				shard.settled = false
 				for _, piece in shard.pieces do
+					if piece.dark == nil and not SIGN[piece.original.Name] then
+						piece.caked = if band.data.fall.side == "W"
+							then Config.west[band.data.fall.index].tear
+							else band.strike - 0.9
+					end
 					piece.copy.Transparency = piece.original.Transparency
 					piece.copy.Material = piece.original.Material
 					piece.copy.Color = piece.original.Color
@@ -215,6 +238,11 @@ function TowerCollapse.start(tower: Model)
 				for _, piece in shard.pieces do
 					table.insert(parts, piece.copy)
 					table.insert(poses, (from or bandCFrame) * piece.offset)
+					local caked = piece.caked
+					if caked and clock >= caked then
+						piece.caked = nil
+						piece.copy.Color = piece.original.Color:Lerp(CAKED, 0.3)
+					end
 					local dark = piece.dark
 					if dark and clock >= dark then
 						-- a dead window stays readable against the wall; a few lamps flicker on
@@ -225,7 +253,7 @@ function TowerCollapse.start(tower: Model)
 							piece.copy.Material = material
 							piece.copy.Color = if lit
 								then piece.original.Color
-								else piece.original.Color:Lerp(Color3.fromRGB(66, 72, 88), 0.75)
+								else piece.original.Color:Lerp(Color3.fromRGB(118, 128, 146), 0.75)
 						end
 					end
 				end

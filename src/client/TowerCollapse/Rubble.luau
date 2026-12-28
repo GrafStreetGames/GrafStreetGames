@@ -11,7 +11,7 @@ type Bit =
 
 local Rubble = {}
 
--- `heap` holds stand-ins of the shards as they will lie, so lumps come to rest on top of them.
+-- `heap` holds the boxes of the shards' pieces as they will lie, so lumps come to rest on top of them.
 function Rubble.new(
 	bands: { TowerModel.Band },
 	strikes: { [string]: number },
@@ -53,6 +53,7 @@ function Rubble.new(
 				or (
 					city ~= nil
 					and part:IsDescendantOf(city)
+					and part.Transparency < 0.9
 					and math.min(math.max(size.X, size.Y), math.max(size.Z, size.Y)) >= 3
 				)
 			if fixed then

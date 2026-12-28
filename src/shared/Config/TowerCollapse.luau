@@ -75,7 +75,7 @@ return {
 	secondBladeDelay = 4.2,
 
 	-- Lamps left flickering on a falling blade: one window in this many
-	flickerEvery = 7,
+	flickerEvery = 5,
 
 	-- Sounds (placeholders from Roblox's licensed library, not final) and camera shake
 	sounds = {

@@ -29,6 +29,18 @@ return function(seed: number): (string, { [string]: any })
 		end
 	end
 	set(workspace, "Gravity", GRAVITY)
+	-- rails, posts and cables would hold slabs up in mid-air: the heap crushes them, so they do not collide here
+	for _, part in workspace.City:GetDescendants() do
+		if part:IsA("BasePart") and part.CanCollide and not part:IsDescendantOf(tower) then
+			local s = part.Size
+			local thin = (if s.X < 2.5 then 1 else 0)
+				+ (if s.Y < 2.5 then 1 else 0)
+				+ (if s.Z < 2.5 then 1 else 0)
+			if thin >= 2 then
+				set(part, "CanCollide", false)
+			end
+		end
+	end
 
 	local folder = Instance.new("Folder")
 	folder.Name = "TowerRecording_boxes"

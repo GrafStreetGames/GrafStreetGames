@@ -47,7 +47,7 @@ local function emitter(
 	})
 	e.Transparency = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 0.5),
-		NumberSequenceKeypoint.new(0.08, 0.15),
+		NumberSequenceKeypoint.new(0.08, 0.1),
 		NumberSequenceKeypoint.new(0.6, 0.6),
 		NumberSequenceKeypoint.new(1, 1),
 	})
@@ -73,7 +73,7 @@ function Dust.new(bands: { any })
 		local e =
 			emitter(folder, Vector3.new(x, 70, Config.middleZ), Vector3.new(36, 24, 84), size * 0.8, 45, -1)
 		-- already thick when the storeys and the stump are swapped
-		add(e, { 4.3, 4.8, 5.4, 6.2, 7.0 }, 18)
+		add(e, { 4.3, 4.8, 5.4, 6.2, 7.0 }, 24)
 	end
 	for _, band in bands do
 		if band.data.fall.side == "W" then
@@ -86,7 +86,7 @@ function Dust.new(bands: { any })
 				70,
 				-1
 			)
-			add(e, { band.strike, band.strike + 0.6 }, 18)
+			add(e, { band.strike, band.strike + 0.6 }, 30)
 			-- the break itself
 			local tear = emitter(
 				folder,
