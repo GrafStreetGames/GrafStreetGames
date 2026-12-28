@@ -24,6 +24,8 @@ Taken from Roblox's best practices (December 2026). Change one through a PR that
 | Audio | `AudioPlayer`, `AudioEmitter`, `Wire` | `Sound` |
 | Joints | `AnimationConstraint` | `Motor6D` |
 
+**Wall runs over relief.** The run reads non-solid wall relief through the `WallProbe` collision group on client and server alike; limits for what may stick out of a run face are in `docs/MAP.md` ("Relief on walls"). Hiding pieces at the camera is client-only and never touches anything solid.
+
 ## Portal sheets
 
 Every part tagged `PortalWall` shows a sheet, drawn only on the client (`src/client/Effects/PortalSheets`, numbers in `Config/PortalSurface.luau`). It follows a part that moves and works on any face, down included. It has no collision or queries.
