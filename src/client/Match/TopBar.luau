@@ -6,10 +6,11 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
+local Config = require(ReplicatedStorage.Shared.Config.Match).TopBar
 local Layout = require(ReplicatedStorage.Shared.Config.Maps.Current).Match
 local MatchRules = require(ReplicatedStorage.Shared.MatchRules)
 local Style = require(script.Parent.Style)
-local Config = require(ReplicatedStorage.Shared.Config.Match).TopBar
+local UiTheme = require(script.Parent.Parent.UiTheme)
 
 local player = Players.LocalPlayer
 
@@ -23,44 +24,53 @@ function TopBar.new(state: Folder, tapped: () -> ())
 	local bar = Style.box(gui, "Bar", 360, Config.height)
 	bar.AnchorPoint = Vector2.new(0.5, 0)
 	bar.Position = UDim2.new(0.5, 0, 0, 6)
-	Style.edge(bar)
+	bar.BackgroundTransparency = 1
+	local band = Style.box(bar, "Match", 360, 40, Style.ink)
+	local fade = Instance.new("UIGradient")
+	fade.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.18, 0.18),
+		NumberSequenceKeypoint.new(0.82, 0.18),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	fade.Parent = band
 	local scale = Style.scaled(bar)
 
-	local clock = Style.text(bar, "Clock", 13)
-	Style.at(clock, 0, 1)
+	local clock = Style.text(bar, "Clock", 14, true)
+	clock.TextColor3 = Style.white
+	Style.at(clock, 0, 11)
 	local function score(x: number, name: string): (TextLabel, TextLabel)
-		local value = Style.text(bar, name, 24)
+		local value = Style.text(bar, name, 25, true)
 		value.Size = UDim2.fromOffset(90, 26)
-		Style.at(value, x, 16)
+		Style.at(value, x, 6)
 		local who = Style.text(bar, name .. "Team", 10)
 		who.Size = UDim2.fromOffset(90, 12)
 		who.TextColor3 = Style.muted
-		Style.at(who, x, 42)
+		Style.at(who, x, 44)
 		return value, who
 	end
 	local mine, mineName = score(12, "Mine")
 	local theirs, theirsName = score(258, "Theirs")
 
 	local badges: { Badge } = {}
-	-- The badges sit round the middle of the bar; more than three stand closer, between the two scores.
-	local gap = if #Layout.Zones > 3 then 31 else 40
+	-- The badges sit in a row round the middle of the bar, however many zones the map has.
 	for index, zone in Layout.Zones do
-		local x = 180 + (index - (#Layout.Zones + 1) / 2) * gap
-		local box = Style.box(bar, zone.name, 28, 28)
-		Style.at(box, x, 34, 0.5, 0.5)
+		local x = 180 + (index - (#Layout.Zones + 1) / 2) * 32
+		local box = Style.box(bar, zone.name, 21, 21, Style.ink)
+		Style.at(box, x, 46, 0.5, 0.5)
 		box.ClipsDescendants = true
-		local half = Style.box(box, "Half", 14, 28, Style.white)
-		local letter = Style.text(box, "Letter", 16)
+		local half = Style.box(box, "Half", 11, 21, Style.white)
+		local letter = Style.text(box, "Letter", 13, true)
 		letter.Size = UDim2.fromScale(1, 1)
 		letter.Text = zone.name
 		letter.ZIndex = 2
-		local notch = Style.box(bar, zone.name .. "Notch", 12, 3, Style.white)
-		Style.at(notch, x, 52, 0.5, 0)
+		local notch = Style.box(bar, zone.name .. "Notch", 14, 3, Style.cyan)
+		Style.at(notch, x, 59, 0.5, 0)
 		table.insert(badges, {
 			name = zone.name,
 			box = box,
 			half = half,
-			stroke = Style.edge(box, Style.white, 2),
+			stroke = Style.edge(box, Style.cyan, 1.8),
 			letter = letter,
 			notch = notch,
 		})
@@ -77,15 +87,17 @@ function TopBar.new(state: Folder, tapped: () -> ())
 		tapped()
 	end)
 
-	local below = Style.box(gui, "Below", 260, 34)
+	local below = Style.box(gui, "Below", 268, 36)
 	below.AnchorPoint = Vector2.new(0.5, 0)
+	Style.edge(below, Style.cyan, 1.5)
 	local belowScale = Style.scaled(below)
-	local notice = Style.text(below, "Notice", 13)
-	Style.at(notice, 0, 2)
-	local track = Style.box(below, "Track", 240, 6, Style.muted)
-	track.BackgroundTransparency = 0.6
-	Style.at(track, 10, 23)
-	local fill = Style.box(track, "Fill", 0, 6, Style.white)
+	local notice = Style.text(below, "Notice", 12, true)
+	Style.at(notice, 0, 3)
+	local track = Style.box(below, "Track", 244, 7, UiTheme.Colors.Track)
+	UiTheme.corner(track, 3)
+	Style.at(track, 12, 23)
+	local fill = Style.box(track, "Fill", 0, 7, Style.cyan)
+	UiTheme.corner(fill, 3)
 
 	local moved, movedUntil = "", 0
 
@@ -115,7 +127,7 @@ function TopBar.new(state: Folder, tapped: () -> ())
 					elseif owner == "" then `{zone.name}  -  CLEARING`
 					else `{zone.name}  -  NEUTRALISING`
 				track.Visible = true
-				fill.Size = UDim2.fromOffset(240 * math.abs(progress), 6)
+				fill.Size = UDim2.fromOffset(244 * math.abs(progress), 7)
 				fill.BackgroundColor3 = Style.color(towards)
 				return true
 			end
@@ -143,7 +155,7 @@ function TopBar.new(state: Folder, tapped: () -> ())
 		theirs.Text = tostring(state:GetAttribute(`Score{enemy}`) or 0)
 		mine.TextColor3 = Style.color(ours)
 		theirs.TextColor3 = Style.color(enemy)
-		mineName.Text = if mySide == "" then "" else Style.teamName(ours) .. " (YOU)"
+		mineName.Text = if mySide == "" then "" else Style.teamName(ours) .. "  •"
 		theirsName.Text = Style.teamName(enemy)
 
 		local phase = state:GetAttribute("Phase")
@@ -163,14 +175,14 @@ function TopBar.new(state: Folder, tapped: () -> ())
 			local held = owner == "North" or owner == "South"
 			badge.box.BackgroundColor3 = if held then Style.color(owner) else Style.ink
 			badge.box.BackgroundTransparency = if held then 0 else Style.inkFade
-			badge.stroke.Color = if held then Style.color(owner) else Style.white
-			badge.stroke.Transparency = if contested then pulse * 0.7 else 0
+			badge.stroke.Color = if held then Style.color(owner) else Style.muted
+			badge.stroke.Transparency = if contested then pulse * 0.7 else 0.65
 			badge.letter.TextColor3 = Style.white
 			badge.half.Visible = contested
 			if contested then
 				badge.box.BackgroundColor3 = Style.color(ours)
 				badge.box.BackgroundTransparency = 0
-				badge.half.Position = UDim2.fromOffset(14, 0)
+				badge.half.Position = UDim2.fromOffset(11, 0)
 				badge.half.BackgroundColor3 = Style.color(enemy)
 				badge.half.BackgroundTransparency = pulse * 0.5
 			end
