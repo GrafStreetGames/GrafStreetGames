@@ -275,32 +275,44 @@ function DestructionRubble.Burst(burst: Burst)
 		if #flying >= rules.maxFlying then
 			break
 		end
-		-- The wall's own colour; now and then the paler face of a break.
-		local source = taken[if i % 3 == 0 then math.min(2, #taken) else 1]
+		-- The wall's own colour; now and then a second shade on a small one, or the face of a break.
+		local solid = Debris.solid(piece.size, rules)
+		local source = taken[if not solid and i % 3 == 0 then math.min(2, #taken) else 1]
 		local inner = DestructionBody.material(source.mat).inner
 		local color = source.color
 		if inner and i % 5 == 0 then
 			color = Color3.fromRGB(inner[1], inner[2], inner[3])
 		end
-		local size = Vector3.new(piece.size[1], piece.size[2], piece.size[3])
-		local solid = Debris.solid(piece.size, rules)
 		local height = math.max(centre.Y, burst.position.Y + 1)
-		local start, to
-		-- A solid one looks for a place with wall behind it, so that it does not lie before a door.
-		for _ = 1, if solid then 6 else 1 do
-			local spot = Debris.spot(piece.size, opening.halfWidth, rules, number)
-			if piece.big then -- one flies on, the other drops back: both sides of the wall see what happened
-				spot.v = if i == 1 then math.abs(spot.v) else -math.abs(spot.v)
+		local dims, big = piece.size, piece.big
+		local size, start, to
+		-- A solid one looks for a place with wall behind it, so that it does not lie before a door. Where
+		-- there is none, it comes down smaller.
+		while true do
+			size = Vector3.new(dims[1], dims[2], dims[3])
+			solid = Debris.solid(dims, rules)
+			local found = false
+			for _ = 1, if solid then 5 else 1 do
+				local spot = Debris.spot(dims, opening.halfWidth, rules, number)
+				if big then -- one flies on, the other drops back: both sides of the wall see what happened
+					spot.v = if i == 1 then math.abs(spot.v) else -math.abs(spot.v)
+				end
+				local side = math.sign(spot.v) * (opening.depth + 0.3)
+				start = Vector3.new(centre.X, height, centre.Z) + opening.through * side
+				local target = Vector3.new(opening.centre.X, height, opening.centre.Z)
+					+ opening.along * spot.u
+					+ opening.through * spot.v
+				to = landing(start, target, size, ray)
+				if to and (not solid or backed(to, size, opening, ray)) then
+					found = true
+					break
+				end
 			end
-			local side = math.sign(spot.v) * (opening.depth + 0.3)
-			start = Vector3.new(centre.X, height, centre.Z) + opening.through * side
-			local target = Vector3.new(opening.centre.X, height, opening.centre.Z)
-				+ opening.along * spot.u
-				+ opening.through * spot.v
-			to = landing(start, target, size, ray)
-			if to and (not solid or backed(to, size, opening, ray)) then
+			if found or not solid then
 				break
 			end
+			local sizes = if big then rules.mediumSizes else rules.smallSizes
+			dims, big = sizes[random:NextInteger(1, #sizes)], false
 		end
 		if to then
 			throw({
@@ -312,7 +324,7 @@ function DestructionRubble.Burst(burst: Burst)
 					variant = source.variant,
 					mat = source.mat,
 				},
-				big = piece.big,
+				big = big,
 				from = start,
 				to = to,
 				yaw = random:NextNumber(0, math.pi * 2),

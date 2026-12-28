@@ -236,7 +236,7 @@ local Destruction = {
 		margin = 0.75, -- a solid piece keeps this far from the opening's edge
 		rise = 2.5, -- studs a thrown piece climbs before it falls
 		hardSpeed = 24, -- a big piece landing faster than this breaks, once
-		breakSpread = 2, -- how far the two halves jump apart
+		breakSpread = 3.5, -- how far the two halves jump apart
 		maxFlying = 60,
 		-- Limits on lying pieces. Past them the small and old ones fade first.
 		maxLying = 60, -- whole server
