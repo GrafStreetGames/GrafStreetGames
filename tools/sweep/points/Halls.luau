@@ -313,6 +313,8 @@ local function straight(k: any, lot: any, name: string, seed: number)
 
 	-- The company's sign, hung over the entrance side: it faces the whole hall.
 	Lobby.sign(k, mid * CF.new(0, 0, -gz) * CF.Angles(0, math.pi, 0), group, name, 49.8)
+	-- Its back is the first thing seen from the front doors: the point's letter there.
+	Facade.letter(k, mid * CF.new(0, 0, -gz), group, name, 0, 49.8, 7, -1, accent)
 
 	-- The lift in the back aisle, from the hall to the gallery.
 	Lift.put(k, mid * CF.new(0, 0, gz), {
@@ -534,7 +536,8 @@ local function arc(k: any, lot: any, name: string, seed: number)
 				k,
 				frame,
 				name,
-				if i == 3 then 10 else 0,
+				-- Off the middle where a letter is on the gallery's edge behind.
+				if i == 3 then 10 elseif i == 2 then -10 elseif i == 4 then 10 else 0,
 				84,
 				z,
 				3,
