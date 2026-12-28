@@ -158,7 +158,11 @@ function TowerCollapse.start(tower: Model)
 				local poses = TowerPlayback.decode(text, 0).poses
 				local from = poses[#poses] * shard.offset:Inverse()
 				for _, part in shard.model:GetDescendants() do
-					if part:IsA("BasePart") and part:GetAttribute("Bit") ~= true then
+					if
+						part:IsA("BasePart")
+						and part:GetAttribute("Bit") ~= true
+						and part.Transparency < 0.9
+					then
 						table.insert(
 							lying,
 							{ cframe = from * base:ToObjectSpace(part.CFrame), size = part.Size }

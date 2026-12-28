@@ -131,7 +131,7 @@ function Rubble.new(
 				)
 			)
 			local speed =
-				Vector3.new(random:NextNumber(-26, 16), random:NextNumber(4, 30), random:NextNumber(-22, 22))
+				Vector3.new(random:NextNumber(-40, 30), random:NextNumber(4, 30), random:NextNumber(-42, 42))
 			throw(from, speed, at, i)
 		end
 	end
