@@ -175,6 +175,31 @@ function Glow.apply(p: any, unit: string, piece: string)
 		return
 	end
 
+	-- A flat lit pane at street height is no window: a closed shutter with slats instead.
+	if
+		unit == "Under"
+		and piece ~= "Inside"
+		and piece ~= "Rooms"
+		and name == "window"
+		and s[2] > 3.5
+		and y < 12
+	then
+		off(p, { 52, 55, 62 }, "shutter")
+		local size = p.Size
+		local thinX = size.X < size.Z
+		for v = -size.Y / 2 + 0.45, size.Y / 2 - 0.2, 0.85 do
+			local slat = p:Clone()
+			slat.Name = "slat"
+			slat.Size = if thinX
+				then r.Vector3.new(size.X + 0.12, 0.2, size.Z - 0.1)
+				else r.Vector3.new(size.X - 0.1, 0.2, size.Z + 0.12)
+			slat.CFrame = p.CFrame * r.CFrame.new(0, v, 0)
+			paint(slat, { 30, 32, 38 })
+			slat.Parent = p.Parent
+		end
+		return
+	end
+
 	local class: string
 	if piece == "Inside" or piece == "Rooms" then
 		if name == "light strip" or name == "marquee light" then
@@ -237,6 +262,9 @@ function Glow.apply(p: any, unit: string, piece: string)
 		paint(p, { 175, 140, 70 })
 	elseif class == "exit" then
 		slim(p, Glow.thin)
+	elseif p:GetAttribute("TubeWidth") then
+		-- A sign's tube keeps the width it was drawn with (some go right through their board).
+		paint(p, Glow.tubes[hueName(rgb)])
 	else
 		local lies = name == "pad line" or name == "light line"
 		local far = unit == "Towers" and y > 60

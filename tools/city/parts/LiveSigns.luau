@@ -1,6 +1,3 @@
---!strict
--- NEW ORDER from the owner, 2026-12-27 16:00: signs are drawn with thin neon tubes, straight runs and square corners, on dark
--- blocky boxes; clean and good looking. Read points 26 to 28 of GrafStreetGames-local/handoff/BRIEF.md. Delete this note when done.
 -- Animated neon signs in voxels for the city kit. One call places one sign: dark board, frame, brackets into the
 -- wall, glowing strokes and the colour it throws on the wall. Everything of it goes into one Folder <unit>/LiveSigns
 -- /<id>, outside the SLIM cells, so that it is one electrical unit (src/server/Signs/SignPower).
@@ -78,15 +75,81 @@ local PICTURES = {
 	},
 }
 
--- Marks of the hung panels, in a square from -1 to 1: none of them is a letter of any script we know of.
-local MARKS = {
-	{ { -1, 0.55, 1, 1 }, { -0.2, -1, 0.25, 0.55 }, { -1, -1, -0.2, -0.55 } },
-	{ { -1, -1, -0.55, 1 }, { -0.55, 0.55, 1, 1 }, { 0.1, -0.5, 1, -0.05 } },
-	{ { -1, 0.6, 1, 1 }, { -1, -0.2, 0.4, 0.2 }, { -0.4, -1, 1, -0.6 } },
-	{ { 0.55, -1, 1, 1 }, { -1, 0.1, 0.1, 0.55 }, { -1, -1, -0.55, -0.3 } },
-	{ { -1, -0.2, 1, 0.2 }, { -0.7, 0.2, -0.25, 1 }, { 0.25, -1, 0.7, -0.2 } },
-	{ { -1, -1, 1, -0.6 }, { -0.2, -0.6, 0.2, 1 }, { 0.5, 0.2, 1, 0.65 } },
+-- Pictures of the hung panels, our own: straight tubes from corner to corner in a square from -1 to 1. Each polyline
+-- is one stroke of the animation; a leading 2 gives it the second colour.
+local DRAWN: { { { number } } } = {
+	-- the fish
+	{
+		{ 1, -0.9, 0, -0.55, 0.5, 0.25, 0.5, 0.55, 0, 0.25, -0.5, -0.55, -0.5, -0.9, 0 },
+		{ 2, 0.55, 0, 1, 0.5, 1, -0.5, 0.55, 0 },
+		{ 2, -0.55, 0.12, -0.35, 0.12 },
+		{ 2, -0.15, -0.8, 0.45, -0.8 },
+	},
+	-- a key
+	{
+		{ 1, -1, 0.45, -0.3, 0.45, -0.3, -0.45, -1, -0.45, -1, 0.45 },
+		{ 1, -0.3, 0, 1, 0 },
+		{ 2, 0.55, 0, 0.55, -0.45 },
+		{ 2, 0.95, 0, 0.95, -0.35 },
+	},
+	-- a lantern
+	{
+		{ 2, -0.35, 1, 0.35, 1 },
+		{ 1, -0.65, 0.6, 0.65, 0.6, 0.65, -0.5, -0.65, -0.5, -0.65, 0.6 },
+		{ 1, -0.22, 0.6, -0.22, -0.5 },
+		{ 1, 0.22, 0.6, 0.22, -0.5 },
+		{ 2, -0.4, -0.75, 0.4, -0.75 },
+		{ 2, 0, -0.75, 0, -1 },
+	},
+	-- a bolt between two marks
+	{
+		{ 1, 0.3, 1, -0.45, 0, 0.05, 0, -0.3, -1, 0.5, 0.15, -0.02, 0.15, 0.3, 1 },
+		{ 2, -1, 0.5, -0.65, 0.5 },
+		{ 2, 0.65, -0.5, 1, -0.5 },
+	},
+	-- a bell
+	{
+		{
+			1,
+			-0.85,
+			-0.5,
+			-0.55,
+			-0.2,
+			-0.55,
+			0.4,
+			-0.25,
+			0.7,
+			0.25,
+			0.7,
+			0.55,
+			0.4,
+			0.55,
+			-0.2,
+			0.85,
+			-0.5,
+			-0.85,
+			-0.5,
+		},
+		{ 2, 0, 0.7, 0, 0.98 },
+		{ 2, -0.2, -0.82, 0.2, -0.82 },
+	},
+	-- a kite and its tail
+	{
+		{ 1, 0, 1, 0.65, 0.3, 0, -0.45, -0.65, 0.3, 0, 1 },
+		{ 1, 0, 1, 0, -0.45 },
+		{ 1, -0.65, 0.3, 0.65, 0.3 },
+		{ 2, 0, -0.45, 0.3, -0.65, -0.05, -0.82, 0.25, -1 },
+	},
+	-- sun over water
+	{
+		{ 2, -0.4, 0.15, -0.4, 0.6, -0.1, 0.9, 0.1, 0.9, 0.4, 0.6, 0.4, 0.15 },
+		{ 1, -1, -0.2, -0.6, 0.1, -0.2, -0.2, 0.2, 0.1, 0.6, -0.2, 1, 0.1 },
+		{ 1, -0.8, -0.75, -0.4, -0.45, 0, -0.75, 0.4, -0.45, 0.8, -0.75 },
+	},
 }
+
+-- The second colour of a picture.
+local PARTNER: { [string]: string } = { amber = "teal", pink = "amber", mint = "white", white = "orange" }
 
 local LiveSigns = {}
 
@@ -231,15 +294,19 @@ function LiveSigns.place(k: any, kind: Kind, at: Mount, options: Options?): any
 		d: number,
 		thick: number,
 		stroke: number,
-		rgb: any?
-	)
+		rgb: any?,
+		deep: number?
+	): any
+		local half = (deep or thick) / 2
 		local du, dv = u1 - u0, v1 - v0
 		local length = math.sqrt(du * du + dv * dv)
 		if dv == 0 or du == 0 then
 			local u, v = math.abs(du) / 2 + thick / 2, math.abs(dv) / 2 + thick / 2
 			local mu, mv = (u0 + u1) / 2, (v0 + v1) / 2
-			tube(mu - u, mv - v, d - thick / 2, mu + u, mv + v, d + thick / 2, stroke, rgb)
-			return
+			local p = tube(mu - u, mv - v, d - half, mu + u, mv + v, d + half, stroke, rgb)
+			p:SetAttribute("TubeWidth", thick)
+			p:SetAttribute("Through", deep ~= nil)
+			return p
 		end
 		local x0, y0, z0 = world(u0, v0, d)
 		local x1, y1, z1 = world(u1, v1, d)
@@ -251,7 +318,7 @@ function LiveSigns.place(k: any, kind: Kind, at: Mount, options: Options?): any
 		local p = k.part(
 			"LiveSigns",
 			"tube",
-			{ length + thick, thick, thick },
+			{ length + thick, thick, half * 2 },
 			k.CF.fromMatrix(middle, right, up),
 			rgb or colour,
 			{ material = "Neon", shadow = false }
@@ -262,6 +329,9 @@ function LiveSigns.place(k: any, kind: Kind, at: Mount, options: Options?): any
 		p.Parent = circuit
 		parts += 1
 		glow(p, stroke)
+		p:SetAttribute("TubeWidth", thick)
+		p:SetAttribute("Through", deep ~= nil)
+		return p
 	end
 	-- Rows of "#" as a line picture: tubes through the middles of the cells, not blocks. `top` is the upper edge.
 	local function drawn(
@@ -382,35 +452,35 @@ function LiveSigns.place(k: any, kind: Kind, at: Mount, options: Options?): any
 		local w, h = o.wide or 5, o.high or 3
 		wide, high = w, h
 		local seed = math.floor(math.abs(at.x * 13 + at.y * 7 + at.z * 3))
-		local upright = h > w
-		local long, short = if upright then h else w, if upright then w else h
-		strokes = math.max(1, math.floor(long / short + 0.3))
 		source(box("board", -w / 2, -h / 2, -0.25, w / 2, h / 2, 0.25, BOARD, "SmoothPlastic"))
 		for _, e in { -1, 1 } do
 			local v, u = e * h / 2, e * w / 2
 			box("frame", -w / 2 - 0.25, v - 0.15, -0.33, w / 2 + 0.25, v + 0.15, 0.33, STEEL, "Metal")
 			box("frame", u - 0.15, -h / 2 + 0.15, -0.35, u + 0.15, h / 2 - 0.15, 0.35, STEEL, "Metal")
 		end
-		local cell = long / strokes
-		local half = math.min(short, cell) * 0.34
-		for i = 1, strokes do
-			local mid = -long / 2 + (i - 0.5) * cell
-			local cu, cv = if upright then 0 else mid, if upright then -mid else 0
-			for n, bar in MARKS[(seed + i * 3) % #MARKS + 1] do
-				-- A hair deeper each, so that crossing bars share no face.
-				local d = 0.42 + n * 0.025
-				local u0, v0 = cu + bar[1] * half, cv + bar[2] * half
-				local u1, v1 = cu + bar[3] * half, cv + bar[4] * half
-				local cu0, cv0 = (u0 + u1) / 2, (v0 + v1) / 2
-				local across = u1 - u0 >= v1 - v0
-				for _, face in { -1, 1 } do
-					local far = face * (0.3 + n * 0.008)
-					if across then
-						line(u0 + 0.08, cv0, u1 - 0.08, cv0, far, 0.16, i)
-					else
-						line(cu0, v0 + 0.08, cu0, v1 - 0.08, far, 0.16, i)
-					end
-				end
+		-- One picture, through the board, so that one tube serves both faces.
+		local picture = DRAWN[seed % #DRAWN + 1]
+		local hv = h / 2 * 0.8
+		local hu = math.min(w / 2 * 0.82, hv * 1.5)
+		hv = math.min(hv, hu * 1.5)
+		local second = (Palette.neon :: any)[PARTNER[colourName] or "white"]
+		strokes = #picture
+		local n = 0
+		for i, run in picture do
+			for j = 2, #run - 3, 2 do
+				n += 1
+				-- A hair deeper each, so that joined tubes share no face.
+				line(
+					run[j] * hu,
+					run[j + 1] * hv,
+					run[j + 2] * hu,
+					run[j + 3] * hv,
+					0,
+					0.2,
+					i,
+					if run[1] == 2 then second else nil,
+					0.84 + (n % 6) * 0.012
+				)
 			end
 		end
 	elseif kind == "shop" then
@@ -556,6 +626,59 @@ function LiveSigns.place(k: any, kind: Kind, at: Mount, options: Options?): any
 			local lamp = k.light(sheet, { tint[1], tint[2], tint[3] }, 18, 1.2)
 			glow(lamp, 0)
 		end
+	end
+
+	-- The wet floor under the city shows each sign as a long, narrow, broken streak along the street. It goes out
+	-- with the sign.
+	if k.unit.Name == "Under" and at.y < 30 then
+		local x, _, z = world(0, 0, if kind == "panel" then 0 else OUT + 1)
+		-- A hung sign looks down the street; a sign on a wall runs along it.
+		local alongX = if kind == "panel" then not flat else flat
+		local seed = math.floor(math.abs(at.x) * 7 + math.abs(at.z) * 3)
+		local width = math.clamp(wide * 0.6, 1.6, 4.5)
+		local sheet = k.part(
+			"LiveSigns",
+			"streak",
+			{ width, 0.02, 34 },
+			k.CF.new(x, 0.07 + (seed % 9) * 0.004, z) * k.CF.Angles(0, if alongX then math.pi / 2 else 0, 0),
+			BOARD,
+			{ material = "SmoothPlastic", shadow = false, clear = 1 }
+		)
+		sheet.CanCollide, sheet.CanTouch, sheet.CanQuery = false, false, false
+		sheet.Parent = circuit
+		parts += 1
+		local gui = k.I.new("SurfaceGui")
+		gui.Face = k.r.Enum.NormalId.Top
+		gui.LightInfluence, gui.Brightness = 0, 2
+		gui.SizingMode, gui.PixelsPerStud = k.r.Enum.SurfaceGuiSizingMode.PixelsPerStud, PIXELS
+		gui.MaxDistance = 220
+		local shade = k.C.fromRGB(
+			math.min(255, colour[1] * 1.5),
+			math.min(255, colour[2] * 1.5),
+			math.min(255, colour[3] * 1.5)
+		)
+		-- Pieces between tile joints: brightest under the sign, fading both ways, never two alike.
+		local places = { -0.43, -0.32, -0.22, -0.11, -0.02, 0.08, 0.17, 0.27, 0.38 }
+		for i, place in places do
+			local jitter = (seed + i * 5) % 7
+			local piece = k.I.new("Frame")
+			piece.AnchorPoint = k.r.Vector2.new(0.5, 0.5)
+			piece.Position = k.r.UDim2.fromScale(0.5 + (jitter - 3) * 0.04, 0.5 + place)
+			piece.Size = k.r.UDim2.fromScale(0.35 + jitter * 0.07, 0.05 + (jitter % 3) * 0.012)
+			piece.BorderSizePixel = 0
+			piece.BackgroundColor3 = shade
+			piece.BackgroundTransparency = math.min(0.92, 0.45 + math.abs(place) * 1.1)
+			local soft = k.I.new("UIGradient")
+			soft.Transparency = k.r.NumberSequence.new({
+				k.r.NumberSequenceKeypoint.new(0, 1),
+				k.r.NumberSequenceKeypoint.new(0.5, 0),
+				k.r.NumberSequenceKeypoint.new(1, 1),
+			})
+			soft.Parent = piece
+			piece.Parent = gui
+		end
+		gui.Parent = sheet
+		glow(gui, 0)
 	end
 
 	circuit:SetAttribute(Names.id, id)

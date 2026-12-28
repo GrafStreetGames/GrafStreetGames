@@ -242,7 +242,7 @@ function Body.followers(config: any, path: Path.Path, t: number, calm: number, e
 	end
 end
 
--- The echo in the projector's light: a 9-stud copy, fourteen parts, circling over the iris.
+-- The echo in the projector's light: a 9-stud copy, fourteen parts, circling over the emitter.
 function Body.echo(config: any, t: number, emit: Emit)
 	local echo = config.echo
 	local a = 2 * math.pi * t / echo.turn

@@ -179,6 +179,25 @@ A flat box with windows on it is not a building. Depth below is measured from th
 - **Do** try the grey test: one grey material, all lights off. If the facade looks flat, add depth before light.
 - **Don't** spread detail evenly, or repeat one facade next door.
 
+## Walls stay flush where players move
+
+This wins over the depths above. It is the standard for every new building. In the present city, which is being
+replaced, only the walls listed in `tools/city/smooth.luau` follow it.
+
+Build with the kit, in the wall's own frame, so that a building may stand at any angle:
+
+- `Smooth.frame(k, x, z, outX, outZ)` is the frame of one straight stretch: u along it, y up, d out into the street.
+- `Smooth.put(k, frame)` builds boxes in that frame.
+- `parts/Frontage(k, frame, spec)` builds a whole flush front: `half`, `dado`, `body`, `shops`, `floor`, `turns`.
+- Where stretches meet at an angle, give `turns` (or use `Smooth.joint`): the outer faces then end on one line.
+
+- **Run height** is 18 studs above any floor a player uses: jumping, wall running and one wall jump stay under it.
+- **Do** keep a wall one plane up to run height. Courses and bands change colour, not depth.
+- **Do** put depth inward: recessed windows, doors and signs. Glaze a wide shop window level with the wall, so that a wall run crosses it.
+- **Do** put what must stick out above run height, or make it big enough to stand on (4 studs deep or more).
+- **Do** level floors with each other or join them by a ramp.
+- **Don't** add lips, sills, ledges, pipes, awnings or thin bands below run height, even ones that players pass through: the camera still runs into them.
+
 ## Windows
 
 Hundreds of small, flat, sharp windows carry the picture.

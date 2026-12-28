@@ -396,6 +396,10 @@ for _, item in model:GetDescendants() do
 		if most and class == "tube" and item.CFrame.Position.Y > 60 then
 			most = 0.5
 		end
+		-- A tube that goes through a sign's board is as wide as its smallest size.
+		if item:GetAttribute("Through") then
+			s[2] = s[1]
+		end
 		if most and s[2] > most then
 			fault = `thick {class} {s[2]}`
 		elseif DIM[class] and top > DIM[class] then

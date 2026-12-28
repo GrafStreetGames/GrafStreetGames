@@ -8,6 +8,7 @@ local Layout = require("../../layout")
 local LiveSigns = require("../../parts/LiveSigns")
 local Settle = require("./settle")
 local Shared = require("./shared")
+local Smooth = require("../../smooth")
 
 local SPACING = 42 -- between two gantries along a street
 -- The street lines. The first pair are the long streets, hung full; on the others every second place is taken.
@@ -149,17 +150,18 @@ return function(k: Kit.Kit)
 			beam("shoe", e, e + 0.7, TOP - 0.7, 22.4, 0.5, Shared.TRIM)
 		end
 		-- Signs side by side, spread over the span.
-		local count = math.clamp(math.floor(wide / 8), 2, 5)
+		-- Few and large: each a picture that reads from far down the street.
+		local count = math.clamp(math.floor(wide / 11), 1, 3)
 		local slot = (wide - 2) / count
 		for i = 1, count do
 			local h = hash(seed + i * 7, z)
 			local upright = h > 0.62
-			local w = if upright then 3 + (i % 2) * 0.5 else 5 + math.floor(h * 8) * 0.5
+			local w = if upright then 4.5 + (i % 2) * 0.5 else 7.5 + math.floor(h * 6) * 0.5
 			w = math.min(w, slot - 0.8)
 			if w < 2.6 then
 				continue
 			end
-			local high = if upright then 5 else 3 + math.floor(hash(i, seed) * 3) * 0.5
+			local high = if upright then 6.5 else 4.5 + math.floor(hash(i, seed) * 3) * 0.5
 			local x = x0 + 1 + (i - 0.5) * slot + (hash(seed, i) - 0.5) * (slot - w - 0.6)
 			LiveSigns.place(k, "panel", {
 				face = if (seed + i) % 2 == 0 then "+z" else "-z",
@@ -272,7 +274,7 @@ return function(k: Kit.Kit)
 	end
 	local _, runs = Shared.walls()
 	for index, run in runs do
-		if not (run.z < 0 or (run.z == 0 and run.x < 0)) then
+		if not (run.z < 0 or (run.z == 0 and run.x < 0)) or Smooth.front(run) then
 			continue
 		end
 		local main = long(run)
