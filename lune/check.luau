@@ -19,6 +19,7 @@ local STEPS = {
 	{ "unit tests", "lune", { "run", "test" } },
 	{ "weapon art", "lune", { "run", "tests/WeaponArt.luau" } },
 	{ "portal placement", "lune", { "run", "tests/PortalPlacement.luau" } },
+	{ "portal pads", "lune", { "run", "tests/PadPlacement.luau" } },
 	{ "flat portals", "lune", { "run", "tests/FlatPortals.luau" } },
 	{ "destruction tests", "lune", { "run", "test-destruction" } },
 	{ "rubble damage tests", "lune", { "run", "test-rubble-damage" } },

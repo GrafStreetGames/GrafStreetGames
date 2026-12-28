@@ -26,16 +26,15 @@ end
 for _, panel in city:GetDescendants() do
 	if panel:IsA("BasePart") and panel:HasTag("PortalSurface") and panel:GetAttribute("Moving") == false then
 		local front = panel:GetAttribute("Front") :: Vector3
-		local across = front:Cross(Vector3.yAxis)
-		local wide = math.abs(across:Dot(panel.Size))
+		-- A pad may be turned or lean over, so the box is laid along its own face.
+		local thin = math.abs(panel.CFrame:VectorToObjectSpace(front):Dot(panel.Size))
+		local width = panel:GetAttribute("Width") :: number
+		local height = panel:GetAttribute("Height") :: number
+		local lean = if panel:GetAttribute("Pad") ~= nil then panel.CFrame.UpVector else Vector3.yAxis
+		local facing = CFrame.lookAlong(panel.Position, front, lean)
 		-- Starts behind the panel's back face, and stays above the floor the gate stands on.
-		local back = panel.Position - front * (math.abs(front:Dot(panel.Size)) / 2 + BEHIND / 2 + 0.05)
-		local size = Vector3.new(
-			math.abs(front.X) * BEHIND + math.abs(across.X) * wide,
-			panel.Size.Y - 1,
-			math.abs(front.Z) * BEHIND + math.abs(across.Z) * wide
-		)
-		for _, part in Workspace:GetPartBoundsInBox(CFrame.new(back + Vector3.yAxis * 0.25), size) do
+		local back = facing * CFrame.new(0, 0.25, thin / 2 + BEHIND / 2 + 0.05)
+		for _, part in Workspace:GetPartBoundsInBox(back, Vector3.new(width, height - 1, BEHIND)) do
 			if part.CanCollide and part.Anchored and part:IsDescendantOf(city) then
 				part.CollisionGroup = Portals.WallGroup
 			end
