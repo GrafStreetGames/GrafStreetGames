@@ -372,6 +372,67 @@ check(
 	if badNames == 0 then "all plain" else `{badNames} bad, first {firstBad}`
 )
 
+-- Neon (docs/ART_DIRECTION.md, "Neon"). The amount is free; thickness, colour and purpose are not. Every Neon part
+-- has a class from tools/city/glow.luau, so that nothing glows without a job. Lines are thin, plates are dim.
+local classes: { [string]: number } = {}
+local neonFaults: { string } = {}
+local THIN = { tube = 0.26, exit = 0.17, wallrun = 0.15, objective = 0.26 } :: { [string]: number }
+local DIM = { print = 73, window = 130, fill = 121 } :: { [string]: number }
+for _, item in model:GetDescendants() do
+	if not item:IsA("BasePart") or item.Material ~= roblox.Enum.Material.Neon then
+		continue
+	end
+	local class = item:GetAttribute("GlowClass") :: string?
+	local fault: string? = nil
+	if not class then
+		fault = "no class"
+	elseif class ~= "other team" then
+		local s = { item.Size.X, item.Size.Y, item.Size.Z }
+		table.sort(s)
+		local hue, saturation = item.Color:ToHSV()
+		local top = math.max(item.Color.R, item.Color.G, item.Color.B) * 255
+		-- A tower's outline is seen from across the map and may be wider.
+		local most = THIN[class]
+		if most and class == "tube" and item.CFrame.Position.Y > 60 then
+			-- A tower's name is read from across the map.
+			most = 1
+		end
+		-- A band round a column is thin in height only.
+		if class == "band" then
+			most, s[2] = 0.26, s[1]
+		end
+		-- A tube that goes through a sign's board is as wide as its smallest size.
+		if item:GetAttribute("Through") then
+			s[2] = s[1]
+		end
+		if most and s[2] > most then
+			fault = `thick {class} {s[2]}`
+		elseif DIM[class] and top > DIM[class] then
+			fault = `bright {class} {top}`
+		elseif class ~= "fill" and saturation > 0.25 and hue * 360 >= 245 and hue * 360 <= 330 then
+			fault = "violet or pink"
+		elseif class == "tube" and saturation > 0.85 then
+			fault = "pure tube colour"
+		end
+	end
+	classes[class or "none"] = (classes[class or "none"] or 0) + 1
+	if fault then
+		table.insert(neonFaults, `{item.Name} ({fault})`)
+	end
+end
+local counted: { string } = {}
+for class, n in classes do
+	table.insert(counted, `{class} {n}`)
+end
+table.sort(counted)
+check(
+	"neon",
+	#neonFaults == 0,
+	if #neonFaults == 0
+		then table.concat(counted, ", ")
+		else `{#neonFaults} faults: {table.concat(neonFaults, "; ", 1, math.min(#neonFaults, 12))}`
+)
+
 for _, result in Bleed(model) do
 	check(result.name, result.ok, result.detail)
 end

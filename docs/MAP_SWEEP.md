@@ -60,6 +60,23 @@ into nothing.
   that each round edge is drawn by the part on top.
 - **Clip report:** `lune run clip-check sweep` checks the three files as one map and leaves out the proven false alarms.
 
+## Portal pads
+
+14 a half, 28 in all, mirrored (`padData` in `tools/sweep/layout.luau`). P1 to P8 are the plan's (design: street level,
+one high on R2, one under). P9 to P14 are high on building sides, each on a flat stretch with nothing over it:
+
+| Pad (twin adds "t") | Where | Foot above the street | Size | What it is for |
+|---|---|---|---|---|
+| P9 | R3 tower, plaza face, curved, 3 pieces | 64 | 75 x 24 | A long drop onto the open promenade |
+| P10 | C's tower (twin: A), side towards the middle, beside the letter | 38 | 28 x 28 | From the street onto the point's roof ledge and hatch |
+| P11 | D (twin: E), inner front, curved, 2 pieces | 18 | 49 x 30 | Come into the point's street from above, at gallery height |
+| P12 | V1 tower, avenue face, curved, 2 pieces, over P3 | 46 | 67 x 36 | Fly out over the avenue with speed |
+| P13 | N4, avenue face, tall, over the run wall | 18 | 34 x 40 | Up off the wall run, towards the high road |
+| P14 | N2, outer face, curved, 2 pieces | 28 | 49 x 32 | A short cut across the inner street towards the round tower |
+
+The front and tower kits (`parts/towers`, `street`) are not in the bake yet. Whoever wires them in keeps these
+rectangles, and the air in front of them, free.
+
 ## Lifts
 
 `tools/sweep/parts/Lift.luau` places a working lift in a building turned by any angle. The six ring halls' cores, the four avenue halls (V1, S3)

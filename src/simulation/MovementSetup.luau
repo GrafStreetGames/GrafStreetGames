@@ -203,7 +203,10 @@ local function initializeRootAttributes(root: BasePart)
 	root:SetAttribute("MoveInputLatched", false)
 end
 
-local function smooth(part: BasePart)
+local function smooth(part: BasePart, root: BasePart)
+	-- Keep the controller's centre of mass on its axis. Animated limbs
+	-- otherwise move the root sideways even with zero lateral velocity.
+	part.Massless = part ~= root
 	local now = part.CurrentPhysicalProperties
 	part.CustomPhysicalProperties =
 		PhysicalProperties.new(now.Density, 0, now.Elasticity, 100, now.ElasticityWeight)
@@ -377,14 +380,14 @@ local function setupCharacter(player: Player, character: Model)
 		if RunService:IsServer() then
 			for _, part in character:GetDescendants() do
 				if part:IsA("BasePart") then
-					smooth(part)
+					smooth(part, root)
 				end
 			end
 			table.insert(
 				connections,
 				character.DescendantAdded:Connect(function(part)
 					if part:IsA("BasePart") then
-						smooth(part)
+						smooth(part, root)
 					end
 				end)
 			)

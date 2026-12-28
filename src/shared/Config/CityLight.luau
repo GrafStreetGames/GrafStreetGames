@@ -50,7 +50,7 @@ CityLight.day = {
 		Color = rgb(0.88, 0.77, 0.67),
 		Decay = rgb(0.36, 0.42, 0.52),
 	},
-	BloomEffect = { Intensity = 0.5, Size = 24, Threshold = 1.3 },
+	BloomEffect = { Intensity = 0.4, Size = 12, Threshold = 1.3 },
 	ColorCorrectionEffect = {
 		Brightness = 0,
 		Contrast = 0.16,
@@ -68,6 +68,15 @@ CityLight.day = {
 		shade = rgb(0.75, 1.05, 1.4),
 		haze = rgb(0.5, 0.56, 0.6),
 		air = 700,
+		-- The sky without its clouds, at 0, 6, 12, 25 and 60 degrees up, and the glow under the sun. Views can't draw the
+		-- real one. Measured from pictures of it: change the Atmosphere, and these have to be measured again.
+		sky0 = rgb(0.51, 0.63, 0.68),
+		sky6 = rgb(0.52, 0.7, 0.75),
+		sky12 = rgb(0.49, 0.75, 0.82),
+		sky25 = rgb(0.43, 0.73, 0.85),
+		sky60 = rgb(0.39, 0.63, 0.8),
+		glow = rgb(0.93, 0.93, 0.88),
+		glowing = 1,
 	},
 } :: Look
 
@@ -100,7 +109,7 @@ CityLight.under = {
 		Color = rgb(0.48, 0.52, 0.64),
 		Decay = rgb(0.4, 0.46, 0.62),
 	},
-	BloomEffect = { Intensity = 0.5, Size = 24, Threshold = 1.15 },
+	BloomEffect = { Intensity = 0.6, Size = 12, Threshold = 1.15 },
 	ColorCorrectionEffect = {
 		Brightness = 0.02,
 		Contrast = 0.05,
@@ -115,6 +124,13 @@ CityLight.under = {
 		shade = rgb(1, 1, 1),
 		haze = rgb(0.24, 0.35, 0.46),
 		air = 140,
+		sky0 = rgb(0.22, 0.38, 0.57),
+		sky6 = rgb(0.22, 0.38, 0.57),
+		sky12 = rgb(0.22, 0.38, 0.57),
+		sky25 = rgb(0.22, 0.38, 0.57),
+		sky60 = rgb(0.24, 0.4, 0.58),
+		glow = rgb(0.93, 0.93, 0.88),
+		glowing = 0,
 	},
 } :: Look
 
@@ -167,7 +183,7 @@ CityLight.spill = {
 	ceiling = 25, -- a glow light under the city reaches no higher than this
 	least = 8,
 	shop = { color = rgb(1, 196 / 255, 130 / 255), range = 14, brightness = 1.3, drop = 1.2 },
-	glow = { range = 18, brightness = 1.2, drop = 0 },
+	glow = { range = 18, brightness = 1.4, drop = 0 },
 }
 CityLight.ripples = { count = 40, calm = 10, radius = 38, rays = 6, splash = 3 }
 -- Water dripping off the edges of the great opening: the two rims, without the bridges.
