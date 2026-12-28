@@ -23,6 +23,7 @@ type Lift = {
 	stood: number?,
 	flashed: number,
 	items: { Instance }, -- its prompts, screens and frames, gathered as they arrive
+	model: Instance,
 }
 
 local lifts: { [Instance]: Lift } = {}
@@ -96,6 +97,22 @@ end
 local function update(lift: Lift, root: BasePart?, sole: number)
 	local floor = lift.floor
 	if not floor then
+		return
+	end
+	-- Gone with its building: no screens over nothing and no prompts.
+	local down = lift.model:GetAttribute("Down") == true
+	for _, text in lift.displays do
+		local gui = text.Parent
+		if gui and gui:IsA("SurfaceGui") then
+			gui.Enabled = not down
+		end
+	end
+	if down then
+		for _, item in lift.items do
+			if item:IsA("ProximityPrompt") then
+				item.Enabled = false
+			end
+		end
 		return
 	end
 	local from = floor:GetAttribute("From") :: number?
@@ -205,6 +222,7 @@ local function add(model: Instance)
 		stood = home :: number?,
 		flashed = -10,
 		items = {},
+		model = model,
 	}
 	lifts[model] = made
 	local function take(item: Instance)

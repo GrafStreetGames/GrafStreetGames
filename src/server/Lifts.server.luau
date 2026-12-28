@@ -78,7 +78,19 @@ local function aboard(lift: Lift, root: BasePart, sole: number, y: number): bool
 	return LiftMotion.aboard(over, root.Position.Y - sole - y, Config.half, Config.height)
 end
 
+-- A lift whose building is coming down (src/server/TowerCollapse) is out of service until it stands again.
+local function down(lift: Lift): boolean
+	local model = lift.floor:FindFirstAncestorWhichIsA("Model")
+	while model and not model:GetAttribute("Lift") do
+		model = model:FindFirstAncestorWhichIsA("Model")
+	end
+	return model ~= nil and model:GetAttribute("Down") == true
+end
+
 local function call(lift: Lift, stop: number)
+	if down(lift) then
+		return
+	end
 	local now = time()
 	local pose = LiftMotion.pose(lift.stops, state(lift), now, Config)
 	-- Already there, with the doors open.
@@ -205,6 +217,15 @@ CollectionService:GetInstanceAddedSignal(Config.tag):Connect(add)
 RunService.PostSimulation:Connect(function()
 	local now = time()
 	for _, lift in lifts do
+		if down(lift) then
+			-- Back at the street with no calls, so the rebuilt tower has it there.
+			table.clear(lift.calls)
+			table.clear(lift.pass)
+			lift.floor:SetAttribute("From", Config.street)
+			lift.floor:SetAttribute("To", Config.street)
+			lift.floor:SetAttribute("LeaveAt", 0)
+			continue
+		end
 		local current = state(lift)
 		local pose = LiftMotion.pose(lift.stops, current, now, Config)
 		local arrive = if current.from == current.to

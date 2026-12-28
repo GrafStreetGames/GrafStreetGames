@@ -10,7 +10,7 @@ local Dust = {}
 
 local function emitter(
 	folder: Folder,
-	position: Vector3,
+	position: CFrame,
 	size: Vector3,
 	sprite: number,
 	speed: number,
@@ -23,7 +23,7 @@ local function emitter(
 	part.CanTouch = false
 	part.Transparency = 1
 	part.Size = size
-	part.Position = position
+	part.CFrame = position
 	part.Parent = folder
 	local e = Instance.new("ParticleEmitter")
 	e.Texture = "rbxasset://textures/particles/smoke_main.dds"
@@ -69,23 +69,20 @@ function Dust.new(bands: { any })
 		end
 	end
 	local size = Config.dustSpriteSize
+	local frame: CFrame = bands[1].data.frame
+	local function at(x: number, y: number, z: number): CFrame
+		return frame * CFrame.new(x, y, z)
+	end
 	-- the crushed storeys under both blades, and along the ground at the foot
 	for _, x in { 142, 194 } do
-		local e =
-			emitter(folder, Vector3.new(x, 70, Config.middleZ), Vector3.new(36, 24, 84), size * 0.8, 45, -1)
+		local e = emitter(folder, at(x, 70, Config.middleZ), Vector3.new(36, 24, 84), size * 0.8, 45, -1)
 		-- already thick when the storeys and the stump are swapped
 		add(e, { 4.3, 4.8, 5.4, 6.2, 7.0 }, 24)
 	end
 	-- the blow: one wave along the ground at the first strike, fast, then gone
 	for _, x in { -50, -14, 22, 58, 94 } do
-		local e = emitter(
-			folder,
-			Vector3.new(x, Config.ground + 5, Config.middleZ),
-			Vector3.new(36, 6, 60),
-			24,
-			110,
-			1
-		)
+		local e =
+			emitter(folder, at(x, Config.ground + 5, Config.middleZ), Vector3.new(36, 6, 60), 24, 110, 1)
 		e.Lifetime = NumberRange.new(1.8, 3)
 		e.Speed = NumberRange.new(60, 110)
 		e.Drag = 2.4
@@ -93,12 +90,31 @@ function Dust.new(bands: { any })
 		e.Color = ColorSequence.new(Color3.fromRGB(196, 196, 200), Color3.fromRGB(140, 142, 152))
 		add(e, { Config.west[1].strike }, 34)
 	end
+	-- what hangs at the foot afterwards: low, slow, rolling along the street for some seconds
+	for _, x in { -50, -14, 22, 58, 94, 130 } do
+		local e = emitter(folder, at(x, Config.ground + 3, Config.middleZ), Vector3.new(36, 4, 80), 22, 20, 0)
+		e.Lifetime = NumberRange.new(9, 12)
+		e.Speed = NumberRange.new(5, 22)
+		e.Drag = 0.6
+		e.SpreadAngle = Vector2.new(180, 6)
+		e.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.6),
+			NumberSequenceKeypoint.new(0.1, 0.3),
+			NumberSequenceKeypoint.new(0.7, 0.55),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		add(e, {
+			Config.west[1].strike + 0.3,
+			Config.west[2].strike + 0.5,
+			Config.west[#Config.west].strike + 0.8,
+		}, 11)
+	end
 	for _, band in bands do
 		if band.data.fall.side == "W" then
 			local plan = Config.west[band.data.fall.index]
 			local e = emitter(
 				folder,
-				Vector3.new(plan.x, plan.floor + 3, Config.middleZ),
+				at(plan.x, plan.floor + 3, Config.middleZ),
 				Vector3.new(band.data.fall.halfY * 1.4, 4, 90),
 				size,
 				70,
@@ -106,14 +122,8 @@ function Dust.new(bands: { any })
 			)
 			add(e, { band.strike, band.strike + 0.6 }, 30)
 			-- the break itself
-			local tear = emitter(
-				folder,
-				Vector3.new(120, plan.low, Config.middleZ),
-				Vector3.new(30, 6, 80),
-				size * 0.3,
-				22,
-				-6
-			)
+			local tear =
+				emitter(folder, at(120, plan.low, Config.middleZ), Vector3.new(30, 6, 80), size * 0.3, 22, -6)
 			add(tear, { plan.tear }, 18)
 		end
 	end
