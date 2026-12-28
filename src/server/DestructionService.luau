@@ -893,9 +893,9 @@ function DestructionService.Scar(part: BasePart, at: Vector3, from: Vector3)
 		local flat = math.abs(du) > math.abs(dy)
 		local su, sy = math.sign(du), math.sign(dy)
 		-- From the rim of the patch: along the longer way, stepping aside between blocks.
-		local pu, py = half(u + du * 1.2), half(cy + dy * 1.2)
+		local pu, py = half(u + du * 1.5), half(cy + dy * 1.5)
 		for _, wide in { 0.75, 0.5, 0.25 } do
-			local long = if random:NextNumber() < 0.5 then 0.5 else 1
+			local long = if random:NextNumber() < 0.5 then 0.5 else 0.75
 			local aside = if random:NextNumber() < 0.6 then 0.25 else 0
 			if flat then
 				chip(
