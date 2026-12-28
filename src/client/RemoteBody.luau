@@ -8,6 +8,7 @@ local SoloView = require(script.Parent.SoloView)
 local RemoteBody = {}
 type Link = { parent: BasePart, child: BasePart, from: CFrame, into: CFrame }
 type Body = {
+	parts: { [BasePart]: BasePart },
 	model: Model,
 	root: BasePart,
 	links: { [string]: Link },
@@ -53,12 +54,20 @@ local function release(player: Player)
 end
 Players.PlayerRemoving:Connect(release)
 
-local function create(character: Model, root: BasePart): Body?
+local function create(character: Model, root: BasePart, detached: boolean?): Body?
 	local model = Instance.new("Model")
 	model.Name = "VisibleAvatar"
-	local body: Body =
-		{ model = model, root = root, links = {}, hidden = {}, dirty = false, connections = {}, gear = {} }
 	local parts: { [BasePart]: BasePart } = {}
+	local body: Body = {
+		parts = parts,
+		model = model,
+		root = root,
+		links = {},
+		hidden = {},
+		dirty = false,
+		connections = {},
+		gear = {},
+	}
 	local function copyPart(part: BasePart)
 		local copy = part:Clone()
 		for _, child in copy:GetChildren() do
@@ -171,6 +180,11 @@ local function create(character: Model, root: BasePart): Body?
 	human.RequiresNeck = false
 	human.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 	human.Parent = model
+	if detached then
+		return body
+	end
+	-- Portal views already clone the outer character and sample our poses.
+	model.Archivable = false
 	for part in body.hidden do
 		part.LocalTransparencyModifier = 1
 	end
@@ -307,6 +321,60 @@ local function contact(body: Body, character: Model, root: BasePart)
 	plant(body, "Right", normal, wall.Position, forward)
 end
 
+local function animate(
+	body: Body,
+	character: Model,
+	root: BasePart,
+	pose: { [string]: CFrame },
+	rotation: CFrame
+)
+	body.links.Root.parent.CFrame = CFrame.new(root.Position) * rotation
+	for _, name in chain do
+		local link = body.links[name]
+		link.child.CFrame = link.parent.CFrame * link.from * (pose[name] or CFrame.identity) * link.into
+	end
+	contact(body, character, root)
+	for _, link in body.gear do
+		link.child.CFrame = link.parent.CFrame * link.from * link.into
+	end
+end
+
+-- A first-person player has no world display rig. Keep one off-scene
+-- for visible portal views, without changing the real character's visibility.
+function RemoteBody.portalSource(player: Player, character: Model)
+	local localRig: Body? = nil
+	local function sample(): { [BasePart]: BasePart }?
+		local displayed = bodies[player]
+		if displayed and displayed.root.Parent == character then
+			return displayed.parts
+		end
+		if player ~= Players.LocalPlayer then
+			return nil
+		end
+		local root = character:FindFirstChild("HumanoidRootPart")
+		if not root or not root:IsA("BasePart") or root:GetAttribute("CombatHealth") == 0 then
+			return nil
+		end
+		local pose, rotation = Avatars.current(player, root, 0)
+		if not pose or not rotation then
+			return nil
+		end
+		local rig = localRig or create(character, root, true)
+		if not rig then
+			return nil
+		end
+		localRig = rig
+		animate(rig, character, root, pose, rotation)
+		return rig.parts
+	end
+	return sample, function()
+		if localRig then
+			localRig.model:Destroy()
+		end
+		localRig = nil
+	end
+end
+
 function RemoteBody.update(dt: number)
 	for _, player in Players:GetPlayers() do
 		if player == Players.LocalPlayer and not SoloView.active() then
@@ -347,15 +415,7 @@ function RemoteBody.update(dt: number)
 			bodies[player] = body
 		end
 		-- Physics may have turned the root since the pose was sampled.
-		body.links.Root.parent.CFrame = CFrame.new(root.Position) * rotation
-		for _, name in chain do
-			local link = body.links[name]
-			link.child.CFrame = link.parent.CFrame * link.from * (pose[name] or CFrame.identity) * link.into
-		end
-		contact(body, character, root)
-		for _, link in body.gear do
-			link.child.CFrame = link.parent.CFrame * link.from * link.into
-		end
+		animate(body, character, root, pose, rotation)
 	end
 end
 

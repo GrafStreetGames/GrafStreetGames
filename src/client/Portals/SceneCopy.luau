@@ -7,7 +7,9 @@
 -- and further away only what is large enough. The most noticeable parts come first, a few milliseconds' worth per frame.
 -- Characters are always copied, whole, into every view.
 
+local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local RemoteBody = require(script.Parent.Parent.RemoteBody)
 
 local PortalLook = require(script.Parent.PortalLook)
 local PortalView = require(game:GetService("ReplicatedStorage").Shared.Config.PortalView)
@@ -55,7 +57,15 @@ type Data = {
 	find: { [BasePart]: Scenery },
 	lights: { [Light]: true },
 	checked: number, -- how far the round that catches slow changes has come
-	actors: { [Model]: { models: { Model }, pairs: { Pair }, connections: { RBXScriptConnection } } },
+	actors: {
+		[Model]: {
+			models: { Model },
+			pairs: { Pair },
+			connections: { RBXScriptConnection },
+			sample: (() -> { [BasePart]: BasePart }?)?,
+			dispose: (() -> ())?,
+		},
+	},
 	staleActors: { [Model]: true },
 }
 export type SceneCopy = typeof(setmetatable({} :: Data, SceneCopy))
@@ -278,6 +288,9 @@ end
 function SceneCopy._forgetActor(self: SceneCopy, actor: Model)
 	local entry = self.actors[actor]
 	if entry then
+		if entry.dispose then
+			entry.dispose()
+		end
 		for _, model in entry.models do
 			model:Destroy()
 		end
@@ -550,6 +563,7 @@ function SceneCopy._copyActor(self: SceneCopy, actor: Model)
 		end
 		for partIndex, copy in archivableParts(model) do
 			copy.Anchored = true
+			copy.LocalTransparencyModifier = 0
 			pairs[partIndex].copies[index] = copy
 		end
 		strip(model, KEPT_IN_ACTOR)
@@ -580,7 +594,18 @@ function SceneCopy._copyActor(self: SceneCopy, actor: Model)
 	for _, pair in pairs do
 		table.insert(connections, mirror(pair))
 	end
-	self.actors[actor] = { models = models, pairs = pairs, connections = connections }
+	local player = Players:GetPlayerFromCharacter(actor)
+	local entry = {
+		models = models,
+		pairs = pairs,
+		connections = connections,
+		sample = nil :: (() -> { [BasePart]: BasePart }?)?,
+		dispose = nil :: (() -> ())?,
+	}
+	if player then
+		entry.sample, entry.dispose = RemoteBody.portalSource(player, actor)
+	end
+	self.actors[actor] = entry
 end
 
 -- Moves the copies of everything that moves, in one view. Call it for views that are showing, after placing the camera.
@@ -604,10 +629,12 @@ function SceneCopy.follow(self: SceneCopy, index: number)
 				or Projection.canSee(camera, copy.Position, ACTOR_RADIUS)
 			)
 		then
+			local animated = if actor.sample then actor.sample() else nil
 			for _, pair in actor.pairs do
 				local part = pair.copies[index]
-				if part and part.CFrame ~= pair.source.CFrame then
-					part.CFrame = pair.source.CFrame
+				local source = (animated and animated[pair.source]) or pair.source
+				if part and part.CFrame ~= source.CFrame then
+					part.CFrame = source.CFrame
 				end
 			end
 		end
