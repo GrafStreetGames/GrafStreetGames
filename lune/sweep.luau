@@ -5,6 +5,7 @@ local fs = require("@lune/fs")
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
 
+local Breakable = require("../tools/sweep/breakable")
 local Budget = require("../tools/sweep/budget")
 local Cyber = require("../tools/sweep/cyber")
 local Geometry = require("../tools/city/geometry")
@@ -33,6 +34,7 @@ for _, team in TEAMS do
 		local kit = Kit.new(`{team.name}_greybox`, model)
 		team.build(kit, Layout.lots(team.own), Layout)
 		Cyber.join(Kit.new(`{team.name}_cyber`, model), model, Layout, team.own)
+		Breakable.join(model, Layout, team.own)
 		table.insert(built, { name = team.name, model = model, path = path })
 	end
 	if model then
