@@ -8,7 +8,7 @@ local Headquarters = require("../../tools/city/parts/Headquarters")
 local Kit = require("../../tools/city/kit")
 local Marks = require("../../tools/city/units/Towers/marks")
 
-local V, CF = roblox.Vector3, roblox.CFrame
+local CF = roblox.CFrame
 
 export type Built =
 	{ name: string, frame: any, lobby: Headquarters.Room, floor: Headquarters.Room, unit: any }
@@ -34,9 +34,9 @@ local function ground(k: Kit.Kit, frame: any, hw: number, front: number)
 			}
 		)
 	end
-	slab("paving", -hw - 30, hw + 30, -70, front, { 122, 118, 112 }, "Slate")
-	slab("paving side", -hw - 30, -hw, front, 100, { 112, 108, 104 }, "Slate")
-	slab("paving side", hw, hw + 30, front, 100, { 112, 108, 104 }, "Slate")
+	slab("paving", -hw - 30, hw + 30, -70, front, { 126, 128, 132 }, "Concrete")
+	slab("paving side", -hw - 30, -hw, front, 100, { 112, 114, 118 }, "Concrete")
+	slab("paving side", hw, hw + 30, front, 100, { 112, 114, 118 }, "Concrete")
 end
 
 return function(): (any, { Built })
@@ -76,6 +76,5 @@ return function(): (any, { Built })
 			end
 		end
 	end
-	assert(V, "no Vector3")
 	return stage, builds
 end

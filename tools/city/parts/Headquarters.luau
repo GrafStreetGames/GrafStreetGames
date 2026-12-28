@@ -21,6 +21,9 @@ export type Style = {
 	wood: Rgb,
 	accent: Rgb, -- thin neon lines only
 	light: Rgb,
+	bright: number, -- how strong the lamps are: dark stone takes more
+	ceiling: Rgb,
+	ceilingMaterial: string,
 	wallMaterial: string,
 	upperMaterial: string,
 	floorMaterial: string,
@@ -62,22 +65,28 @@ Headquarters.styles = {
 		metal = { 92, 108, 122 },
 		wood = { 190, 160, 122 },
 		accent = { 120, 206, 226 },
-		light = { 222, 238, 255 },
+		light = { 255, 238, 216 },
+		bright = 1,
+		ceiling = { 196, 170, 138 },
+		ceilingMaterial = "WoodPlanks",
 		wallMaterial = "Limestone",
 		upperMaterial = "SmoothPlastic",
 		floorMaterial = "Marble",
 		stoneMaterial = "Marble",
 	},
 	TESSUM = {
-		wall = { 112, 102, 94 },
-		upper = { 130, 92, 64 },
-		floor = { 92, 84, 80 },
+		wall = { 148, 136, 124 },
+		upper = { 164, 118, 82 },
+		floor = { 128, 116, 108 },
 		inlay = { 160, 116, 62 },
-		stone = { 66, 62, 64 },
+		stone = { 88, 82, 82 },
 		metal = { 164, 118, 62 },
 		wood = { 128, 86, 56 },
 		accent = { 226, 160, 60 },
-		light = { 255, 200, 138 },
+		light = { 255, 206, 148 },
+		bright = 1.8,
+		ceiling = { 150, 102, 68 },
+		ceilingMaterial = "WoodPlanks",
 		wallMaterial = "Slate",
 		upperMaterial = "WoodPlanks",
 		floorMaterial = "Granite",
@@ -168,8 +177,13 @@ local function tools(k: Kit.Kit, frame: any, s: Style)
 		size: number,
 		range: number,
 		bright: number,
-		cast: boolean?
+		cast: boolean?,
+		drop: number?
 	)
+		if drop then
+			box("Lamps", "lamp rod", x - 0.15, x + 0.15, y - drop, y, z - 0.15, z + 0.15, s.metal, nil, decor)
+			y -= drop
+		end
 		box(
 			"Lamps",
 			"lamp tray",
@@ -196,7 +210,7 @@ local function tools(k: Kit.Kit, frame: any, s: Style)
 			nil,
 			neon
 		)
-		k.light(face, s.light, range, bright, cast)
+		k.light(face, s.light, range, bright * s.bright, cast)
 	end
 
 	-- A stair from height y0 at `low` going `way` (a unit step in x or z): a smooth unseen slope carries players.
@@ -564,9 +578,9 @@ function Headquarters.lobby(k: Kit.Kit, frame: any, options: Options): Room
 			{ -hw, math.min(0, -bow), hw, depth },
 			height,
 			{ well, hole },
-			s.upper,
+			s.ceiling,
 			"normal",
-			{ material = "Concrete" }
+			{ material = s.ceilingMaterial }
 		)
 		-- Great timber beams across the hall.
 		for i = 1, 3 do
@@ -902,7 +916,16 @@ function Headquarters.lobby(k: Kit.Kit, frame: any, options: Options): Room
 				"normal",
 				o.stone
 			)
-			inlay(t, options.mark, 0, height + 2, -0.4 - math.max(bow, 0), 0.6, s.metal, "Front")
+			inlay(
+				t,
+				options.mark,
+				0,
+				height + 2,
+				-0.4 - math.max(bow, 0),
+				5.2 / #options.mark,
+				s.metal,
+				"Front"
+			)
 		end
 
 		centrepiece(k, t, s, options.centrepiece or "ring", math.max(22, balcony - 24))
@@ -915,12 +938,12 @@ function Headquarters.lobby(k: Kit.Kit, frame: any, options: Options): Room
 
 		-- Lamps: high ones over the front, which light the street too, low ones under the gallery.
 		for i, x in { -hw / 2, hw / 2 } do
-			t.lamp(x, height - 1, 12, 5, 56, 1.1, i == 1)
-			t.lamp(x, height - 1, balcony - 8, 5, 48, 0.9)
+			t.lamp(x, height - 1, 12, 5, 56, 1.1, i == 1, 4)
+			t.lamp(x, height - 1, balcony - 8, 5, 48, 0.9, false, 4)
 		end
 		t.lamp(0, STOREY - 1, coreFront - 4.5, 3, 26, 1)
 		t.lamp(-inner + 6, STOREY - 1, balcony - 14, 3, 24, 0.9)
-		t.lamp(0, height - 1, math.max(22, balcony - 24), 3, 34, 0.9)
+		t.lamp(0, height - 1, math.max(22, balcony - 24), 3, 34, 0.9, false, 3)
 		return ways
 	end)
 end
