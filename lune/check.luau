@@ -28,6 +28,7 @@ local STEPS = {
 	{ "portal shots", "lune", { "run", "tests/PortalShots.luau" } },
 	{ "rewind shots", "lune", { "run", "tests/RewindShots.luau" } },
 	{ "turned lifts", "lune", { "run", "tests/LiftTurned.luau" } },
+	{ "three points", "lune", { "run", "tests/ThreePoints.luau" } },
 	{ "destruction tests", "lune", { "run", "test-destruction" } },
 	{ "strength tests", "lune", { "run", "test-strength" } },
 	{ "rubble damage tests", "lune", { "run", "test-rubble-damage" } },

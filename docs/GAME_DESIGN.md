@@ -36,7 +36,8 @@ Use these to settle arguments. If a feature doesn't serve one, cut it.
 | Loadouts | Players have loadouts, modelled on the structure of Voxel Wars (its structure only: our own names, models, sounds and UI) | 2026-12-27 |
 | Are enemies outlined? | By default, enemies you can see have a thin outline. Never through walls, floors or rubble dust. Switch: `EnemyOutline` in `src/shared/Config/Match.luau` | 2026-12-27 |
 | Do portals close when their owner dies? | By default, yes, and when the owner leaves. A pair someone is passing through waits for them, at most 1 s. Switch: `CloseOnOwnerDeath` in `src/shared/Config/Portals.luau` | 2026-12-27 |
-| How does a team score? | By holding objectives A, B and C. The first to 600 wins | 2026-12-27 |
+| How does a team score? | By holding the open objectives. The first to 600 wins | 2026-12-27 |
+| How many objectives are open at once on the curved city? | Three of its five (15 v 15: five spread people too thin) | 2026-12-27 |
 | Is there spawn protection? | Yes, short, and it ends when you shoot | 2026-12-27 |
 
 These are decisions, not working features. `main` has an [example scene](CITY_EXAMPLE.md) that shows the style. It is not the game's map. The map exists only as a [greybox](MAP.md).
@@ -54,7 +55,8 @@ The [greybox map](MAP.md) uses these. **Nobody has decided them.**
 `src/server/Match` runs a conquest-style match so the map can be played. Apart from what [Decided](#decided) lists (A, B and C, 600 points, short spawn protection, the enemy outline), **nobody has decided any of this**, and every number is in `src/shared/Config/Match.luau`.
 
 - Two teams, North and South, up to 15 each, assigned automatically. No team damage.
-- Stand in A, B or C to capture it. Both teams inside: contested, nothing moves. More players capture faster, up to four (10 s alone, 5 s with four). An enemy objective goes neutral first.
+- **Which three, and when (assumption; only the number is decided):** the sets are {A, B, C} and {D, B, E}, so that the twin points open together and B, in the middle, is always open. A match starts with {A, B, C} and changes set every 5 minutes of play, announced 30 s before. A point that closes loses its owner and progress and gives no score; B keeps both. Sets, interval and warning are `Rotation` in `src/shared/Config/Maps/SweepMatch.luau`. The old city has no rotation: A, B and C stay open.
+- Stand in an open objective to capture it. Both teams inside: contested, nothing moves. More players capture faster, up to four (10 s alone, 5 s with four). An enemy objective goes neutral first.
 - One point per held objective every 2 s, up to 600, with a 15 minute limit. Kills give no points. If both teams pass 600 at once, more points win (both show 600). Draws are possible: equal points when time runs out or at 600.
 - When the match starts, portals close and everyone respawns at their base (`ReloadAtLive`).
 - 30 s warm-up, 15 s end screen, then a clean reset: scores, objectives, numbers, portals and characters.

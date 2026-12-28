@@ -1,7 +1,8 @@
 --!strict
 -- The slim bar: your score, A, B and C, their score, the clock. Also the capture bar while you stand in a zone.
 -- An objective is never told apart by colour alone: held is filled, neutral is an outline, contested is split
--- and pulses, and your team's objectives carry a notch underneath.
+-- and pulses, and your team's objectives carry a notch underneath. A closed one is small, faint and unframed.
+-- Shortly before the open points change, a quiet line under the bar names the next ones.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -99,6 +100,15 @@ function TopBar.new(state: Folder, tapped: () -> ())
 	local fill = Style.box(track, "Fill", 0, 7, Style.cyan)
 	UiTheme.corner(fill, 3)
 
+	local nextBox = Style.box(gui, "Next", 196, 20, Style.ink)
+	nextBox.AnchorPoint = Vector2.new(0.5, 0)
+	nextBox.BackgroundTransparency = Style.inkFade
+	nextBox.Visible = false
+	local nextScale = Style.scaled(nextBox)
+	local nextText = Style.text(nextBox, "Text", 12, true)
+	nextText.Size = UDim2.fromScale(1, 1)
+	nextText.TextColor3 = Style.white
+
 	local moved, movedUntil = "", 0
 
 	local function objectiveLine(mySide: string): boolean
@@ -111,6 +121,11 @@ function TopBar.new(state: Folder, tapped: () -> ())
 		for _, zone in Layout.Zones do
 			local child = state:FindFirstChild(zone.name)
 			if child and MatchRules.inZone(root.Position, zone) then
+				if child:GetAttribute("Open") == false then
+					notice.Text = `{zone.name}  -  CLOSED`
+					track.Visible = false
+					return true
+				end
 				local owner = child:GetAttribute("Owner")
 				local progress = (child:GetAttribute("Progress") :: number?) or 0
 				local towards = if progress > 0 then "North" else "South"
@@ -171,6 +186,7 @@ function TopBar.new(state: Folder, tapped: () -> ())
 		for _, badge in badges do
 			local child = state:FindFirstChild(badge.name)
 			local owner = child and child:GetAttribute("Owner")
+			local closed = child ~= nil and child:GetAttribute("Open") == false
 			local contested = child ~= nil and child:GetAttribute("Contested") == true
 			local held = owner == "North" or owner == "South"
 			badge.box.BackgroundColor3 = if held then Style.color(owner) else Style.ink
@@ -187,6 +203,14 @@ function TopBar.new(state: Folder, tapped: () -> ())
 				badge.half.BackgroundTransparency = pulse * 0.5
 			end
 			badge.notch.Visible = owner == mySide and mySide ~= ""
+			badge.box.Size = if closed then UDim2.fromOffset(15, 15) else UDim2.fromOffset(21, 21)
+			badge.stroke.Enabled = not closed
+			badge.letter.TextColor3 = if closed then Style.muted else Style.white
+			badge.letter.TextTransparency = if closed then 0.45 else 0
+			badge.letter.TextStrokeTransparency = if closed then 1 else 0.5
+			if closed then
+				badge.box.BackgroundTransparency = 0.7
+			end
 		end
 
 		if os.clock() < movedUntil then
@@ -195,6 +219,16 @@ function TopBar.new(state: Folder, tapped: () -> ())
 			below.Visible = true
 		else
 			below.Visible = phase ~= "End" and objectiveLine(mySide)
+		end
+
+		local upcoming = state:GetAttribute("NextOpen")
+		nextBox.Visible = phase == "Live" and type(upcoming) == "string" and upcoming ~= ""
+		if nextBox.Visible then
+			local seconds = (state:GetAttribute("NextIn") :: number?) or 0
+			nextText.Text = `NEXT  {(upcoming :: string):gsub(" ", "  ")}  IN {seconds}`
+			nextScale.Scale = size
+			nextBox.Position =
+				UDim2.new(0.5, 0, 0, top + 4 + (Config.height + if below.Visible then 40 else 0) * size)
 		end
 	end
 
