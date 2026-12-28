@@ -327,14 +327,17 @@ function LiveSigns.place(k: any, kind: Kind, at: Mount, options: Options?): any
 	local strokes = 1
 	local wide, high = 8, 4
 	local front = OUT + DEEP
+	-- The light the sign throws (src/client/CityLight/Spill), in the full colour, not the pale one of its tubes.
+	local function source(plate: any)
+		local hue = k.C.fromRGB(colour[1], colour[2], colour[3]):ToHSV()
+		plate:SetAttribute("SpillColor", k.C.fromHSV(hue, 0.65, 1))
+		plate:AddTag("GlowSource")
+	end
 	-- Board, rim frame and two brackets with wall plates.
 	local function board(w: number, h: number)
 		wide, high = w, h
 		local plate = box("board", -w / 2, -h / 2, OUT, w / 2, h / 2, front, BOARD, "SmoothPlastic")
-		-- The light the sign throws (src/client/CityLight/Spill), in the full colour, not the pale one of its tubes.
-		local hue = k.C.fromRGB(colour[1], colour[2], colour[3]):ToHSV()
-		plate:SetAttribute("SpillColor", k.C.fromHSV(hue, 0.65, 1))
-		plate:AddTag("GlowSource")
+		source(plate)
 		for _, e in { -1, 1 } do
 			local v = e * h / 2
 			box(
@@ -382,7 +385,7 @@ function LiveSigns.place(k: any, kind: Kind, at: Mount, options: Options?): any
 		local upright = h > w
 		local long, short = if upright then h else w, if upright then w else h
 		strokes = math.max(1, math.floor(long / short + 0.3))
-		box("board", -w / 2, -h / 2, -0.25, w / 2, h / 2, 0.25, BOARD, "SmoothPlastic")
+		source(box("board", -w / 2, -h / 2, -0.25, w / 2, h / 2, 0.25, BOARD, "SmoothPlastic"))
 		for _, e in { -1, 1 } do
 			local v, u = e * h / 2, e * w / 2
 			box("frame", -w / 2 - 0.25, v - 0.15, -0.33, w / 2 + 0.25, v + 0.15, 0.33, STEEL, "Metal")
@@ -428,7 +431,7 @@ function LiveSigns.place(k: any, kind: Kind, at: Mount, options: Options?): any
 		local h = #word * 6 * size + 0.8
 		local d0, d1 = 1, 4.4
 		wide, high = 1.4, h
-		box("board", -0.3, -h / 2, d0, 0.3, h / 2, d1, BOARD, "SmoothPlastic")
+		source(box("board", -0.3, -h / 2, d0, 0.3, h / 2, d1, BOARD, "SmoothPlastic"))
 		for _, v in { -h / 2, h / 2 } do
 			box("frame", -0.45, v - 0.2, d0 - 0.1, 0.45, v + 0.2, d1 + 0.1, STEEL, "Metal")
 			local arm = v - math.sign(v) * 1.2
