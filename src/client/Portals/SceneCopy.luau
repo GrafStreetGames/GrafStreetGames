@@ -57,7 +57,8 @@ type View = {
 	moving: { [Scenery]: true },
 	ready: boolean, -- has enough to be shown
 	enough: number, -- it is ready once the queue is this short, or enough parts are in
-	mustChoose: boolean,
+	mustChoose: boolean, -- stays until it is done, some frames later
+	choosing: thread?,
 	isStale: boolean, -- something new found no room, or something in sight is gone
 	chosenAt: number,
 	chosenFrom: Vector3, -- where the exit was then
@@ -77,7 +78,8 @@ type Data = {
 	checked: number, -- how far the round that catches slow changes has come
 	actors: {
 		[Model]: {
-			models: { Model },
+			models: { [number]: Model }, -- by view
+			done: { [number]: true }, -- views whose model is up to date
 			pairs: { Pair },
 			connections: { RBXScriptConnection },
 			sample: ((Model) -> { [BasePart]: BasePart }?)?,
@@ -85,6 +87,7 @@ type Data = {
 		},
 	},
 	staleActors: { [Model]: true },
+	chooseUntil: number, -- os.clock()
 }
 export type SceneCopy = typeof(setmetatable({} :: Data, SceneCopy))
 
@@ -342,6 +345,7 @@ function SceneCopy.new(targets: { ViewportFrame }): SceneCopy
 			checked = 0,
 			actors = {},
 			staleActors = {},
+			chooseUntil = 0,
 		} :: Data,
 		SceneCopy
 	)
@@ -369,6 +373,7 @@ function SceneCopy.new(targets: { ViewportFrame }): SceneCopy
 			ready = false,
 			enough = 0,
 			mustChoose = false,
+			choosing = nil,
 			isStale = false,
 			chosenAt = 0,
 			chosenFrom = Vector3.zero,
@@ -386,7 +391,7 @@ function SceneCopy.new(targets: { ViewportFrame }): SceneCopy
 		self:_removing(descendant)
 	end)
 	RunService.Heartbeat:Connect(function(deltaTime: number)
-		self:_build(math.min(deltaTime, 1 / 20))
+		self:_build(math.min(deltaTime, 1 / 60)) -- or a slow frame would get more work and make the next one slow
 	end)
 	return self
 end
@@ -593,7 +598,8 @@ function SceneCopy.look(
 	if isRiding and view.exit and view.hidden == hidden then
 		view.exit, view.entry = exit, entry
 		if
-			(exit.Position - view.chosenFrom).Magnitude > PortalView.RidingStep
+			not view.mustChoose
+			and (exit.Position - view.chosenFrom).Magnitude > PortalView.RidingStep
 			and os.clock() - view.chosenAt > PortalView.RidingPause
 		then
 			view.lamps = ViewLighting.lampsNear(self.lights, exit)
@@ -608,11 +614,19 @@ function SceneCopy.look(
 		self:_added(descendant) -- a portal placed on this frame hasn't been reported yet
 	end
 	view.lamps = ViewLighting.lampsNear(self.lights, exit)
-	view.mustChoose = true
+	view.mustChoose, view.choosing = true, nil
 end
 
 -- Queues up the most noticeable parts for a view, and what has to go.
+-- Goes through the whole map, so it runs as a coroutine and goes on in the next frame at `chooseUntil`.
 function SceneCopy._choose(self: SceneCopy, index: number)
+	local looked = 0
+	local function pause()
+		looked += 1
+		if looked % 256 == 0 and os.clock() > self.chooseUntil then
+			coroutine.yield()
+		end
+	end
 	local view = self.views[index]
 	local exit = view.exit :: CFrame
 	for _, disc in view.pool do
@@ -622,12 +636,12 @@ function SceneCopy._choose(self: SceneCopy, index: number)
 	for _, disc in view.pool do
 		disc.Parent = view.target
 	end
-	view.mustChoose, view.isStale, view.chosenAt = false, false, os.clock()
-	view.chosenFrom = exit.Position
+	view.isStale = false
 
 	-- Sorted by whole widths of distance, which is close enough and takes one pass.
 	local buckets: { { Scenery } } = {}
-	for _, item in self.scenery do
+	for _, item in table.clone(self.scenery) do
+		pause()
 		local value = remoteness(item, exit)
 		if value then
 			local bucket = math.floor(value)
@@ -643,9 +657,9 @@ function SceneCopy._choose(self: SceneCopy, index: number)
 	local first: { Scenery } = {} -- what shows through the opening now
 	local cone = coneOf(view)
 	local chosen: { [Scenery]: true } = {}
-	view.chosen = chosen
 	for bucket = PortalView.Detail, 0, -1 do
 		for _, item in buckets[bucket] or {} do
+			pause()
 			chosen[item] = true
 			if not item.copies[index] then
 				table.insert(if shows(item, cone) then first else queue, item)
@@ -655,14 +669,18 @@ function SceneCopy._choose(self: SceneCopy, index: number)
 	table.move(first, 1, #first, #queue + 1, queue)
 	view.enough = math.max(0, #queue - PortalView.ReadyChecks)
 	-- What is there already comes first: it gets the new light, or goes and makes room.
-	view.copied = {}
-	for _, item in self.scenery do
-		if item.copies[index] then
+	local copied: { Scenery } = {}
+	local isCounted: { [Scenery]: true } = {}
+	for _, item in view.copied do
+		if item.copies[index] and not isCounted[item] then
+			isCounted[item] = true
 			table.insert(queue, item)
-			table.insert(view.copied, item)
+			table.insert(copied, item)
 		end
 	end
+	view.chosen, view.copied = chosen, copied
 	view.queue, view.added, view.isFitted = queue, 0, false
+	view.mustChoose, view.chosenAt, view.chosenFrom = false, os.clock(), exit.Position
 end
 
 -- Whether a view has enough to be shown: what is close and what is large. Small things keep arriving for a moment.
@@ -702,9 +720,10 @@ function SceneCopy._build(self: SceneCopy, deltaTime: number)
 	end
 	for actor in self.staleActors do
 		self.staleActors[actor] = nil
-		self:_forgetActor(actor)
 		if actor:IsDescendantOf(workspace) then
-			self:_copyActor(actor)
+			self:_watchActor(actor)
+		else
+			self:_forgetActor(actor)
 		end
 	end
 
@@ -742,13 +761,21 @@ function SceneCopy._build(self: SceneCopy, deltaTime: number)
 		end
 	end
 
-	-- Choosing goes through every part of the map, so only one view does it per frame.
+	-- One view at a time.
 	for index, view in self.views do
-		if
-			view.mustChoose
-			or (view.isStale and #view.queue == 0 and os.clock() - view.chosenAt > PortalView.LookAgainTime)
-		then
-			self:_choose(index)
+		if view.isStale and #view.queue == 0 and os.clock() - view.chosenAt > PortalView.LookAgainTime then
+			view.mustChoose = true
+		end
+		if view.mustChoose then
+			budget = PortalView.CopyTimeWaiting * deltaTime
+			self.chooseUntil = start + budget
+			local thread = view.choosing or coroutine.create(SceneCopy._choose)
+			local isFine, message = coroutine.resume(thread, self, index)
+			if not isFine then
+				view.mustChoose = false
+				warn(message)
+			end
+			view.choosing = if coroutine.status(thread) == "suspended" then thread else nil
 			break
 		end
 	end
@@ -781,6 +808,7 @@ function SceneCopy._build(self: SceneCopy, deltaTime: number)
 	for index, view in self.views do
 		table.insert(order, if view.isSeen then 1 else #order + 1, index)
 	end
+	self:_copyNextActor(order)
 	for _, index in order do
 		local view = self.views[index]
 		if view.exit and not view.ready and not view.mustChoose then
@@ -831,32 +859,56 @@ function SceneCopy._build(self: SceneCopy, deltaTime: number)
 	end
 end
 
-function SceneCopy._copyActor(self: SceneCopy, actor: Model)
-	local sources = archivableParts(actor)
-	local pairs: { Pair } = {}
-	for index, source in sources do
-		pairs[index] = { source = source, copies = {} }
+-- Copying a character takes some milliseconds, so it is done for one view per frame, and only where a portal is.
+function SceneCopy._copyNextActor(self: SceneCopy, order: { number })
+	for _, index in order do
+		if not self.views[index].exit then
+			continue
+		end
+		for actor, entry in self.actors do
+			if entry.done[index] then
+				continue
+			end
+			entry.done[index] = true
+			local model = cloneActor(actor)
+			if not model then
+				return
+			end
+			for partIndex, copy in archivableParts(model) do
+				copy.Anchored = true
+				copy.LocalTransparencyModifier = 0
+				if entry.pairs[partIndex] then
+					entry.pairs[partIndex].copies[index] = copy
+				end
+			end
+			strip(model, KEPT_IN_ACTOR)
+			local humanoid = model:FindFirstChildOfClass("Humanoid")
+			if humanoid then
+				humanoid.EvaluateStateMachine = false
+				humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+			end
+			fitClothes(model)
+			if entry.models[index] then
+				entry.models[index]:Destroy()
+			end
+			model.Parent = self.targets[index]
+			entry.models[index] = model
+			return
+		end
 	end
-	local models: { Model } = {}
-	for index, target in self.targets do
-		local model = cloneActor(actor)
-		if not model then
-			break
-		end
-		for partIndex, copy in archivableParts(model) do
-			copy.Anchored = true
-			copy.LocalTransparencyModifier = 0
-			pairs[partIndex].copies[index] = copy
-		end
-		strip(model, KEPT_IN_ACTOR)
-		local humanoid = model:FindFirstChildOfClass("Humanoid")
-		if humanoid then
-			humanoid.EvaluateStateMachine = false
-			humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
-		end
-		fitClothes(model)
-		model.Parent = target
-		models[index] = model
+end
+
+-- Starts over with a character that is new or has other parts. What views show of it stays until its new copy is there.
+function SceneCopy._watchActor(self: SceneCopy, actor: Model)
+	local old = self.actors[actor]
+	local models: { [number]: Model } = if old then old.models else {}
+	if old then
+		old.models = {}
+		self:_forgetActor(actor)
+	end
+	local pairs: { Pair } = {}
+	for index, source in archivableParts(actor) do
+		pairs[index] = { source = source, copies = {} }
 	end
 
 	-- Listening on the character itself still says whose part it was once a weapon has been put away.
@@ -880,6 +932,7 @@ function SceneCopy._copyActor(self: SceneCopy, actor: Model)
 	local player = Players:GetPlayerFromCharacter(actor)
 	local entry = {
 		models = models,
+		done = {} :: { [number]: true },
 		pairs = pairs,
 		connections = connections,
 		sample = nil :: ((Model) -> { [BasePart]: BasePart }?)?,
