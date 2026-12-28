@@ -26,7 +26,8 @@ return function(k: Kit.Kit)
 	local r, V, CF, C = k.r, k.V, k.CF, k.C
 
 	-- Takes the box lo..hi out of every axis-aligned part built before. `keep` spares a part by name.
-	local function carve(lo: any, hi: any, keep: string?)
+	-- `stagger` draws the box in a little for parts of a name, so that parts which overlap are not cut in one plane.
+	local function carve(lo: any, hi: any, keep: string?, stagger: { [string]: number }?)
 		local found = {}
 		for _, item in k.unit.Parent:GetDescendants() do
 			if item:IsA("BasePart") and not item:IsDescendantOf(k.unit) and item.Name ~= keep then
@@ -43,7 +44,9 @@ return function(k: Kit.Kit)
 			) / 2
 			local a = { cf.Position.X - half.X, cf.Position.Y - half.Y, cf.Position.Z - half.Z }
 			local b = { cf.Position.X + half.X, cf.Position.Y + half.Y, cf.Position.Z + half.Z }
-			local from, to = { lo.X, lo.Y, lo.Z }, { hi.X, hi.Y, hi.Z }
+			local inset = stagger and stagger[item.Name] or 0
+			local from = { lo.X + inset, lo.Y + inset, lo.Z + inset }
+			local to = { hi.X - inset, hi.Y - inset, hi.Z - inset }
 			local over = true
 			for i = 1, 3 do
 				if a[i] >= to[i] - 0.02 or b[i] <= from[i] + 0.02 then
@@ -416,6 +419,15 @@ return function(k: Kit.Kit)
 				-- On the side towards the mouth of the hall below: the other side of the door is solid there.
 				local z0 = if way > 0 then cz + D + 1 else cz - D - 2.8
 				local z1 = z0 + 1.8
+				-- Where a core wall stands right behind a door, it is opened for the door and the panel.
+				if face == "i" and stop.index ~= #stops then
+					carve(
+						V.new(math.min(innerX, innerX - side * 4), y + 0.02, math.min(cz - D - 0.9, z0 - 0.3)),
+						V.new(math.max(innerX, innerX - side * 4), y + 12, math.max(cz + D + 0.9, z1 + 0.3)),
+						"corner",
+						{ skirting = 0.06, ["floor zone"] = 0.12 }
+					)
+				end
 				box("lift call post", x, y, z0 + 0.6, x - into * 0.3, y + 2, z1 - 0.6, DARK, "Metal", false)
 				local post = box("lift call", x, y + 2, z0, x - into * 0.4, y + 5.6, z1, DARK, "Metal", false)
 				post:SetAttribute("LiftCall", stop.index)
@@ -631,7 +643,8 @@ return function(k: Kit.Kit)
 		rim("roof parapet", roof, roof + 3.4, 3, true)
 		-- Two wing walls, so that whoever arrives is not seen from the whole roof.
 		for _, e in { -1, 1 } do
-			box("lift wing", innerX, roof, cz + e * H, innerX - side * 5, roof + 6, cz + e * (H + 1), DARK)
+			-- Outside the call panel.
+			box("lift wing", innerX, roof, cz + e * 7.2, innerX - side * 5, roof + 6, cz + e * 8.2, DARK)
 		end
 		lamp(rcx, roof - 2.7, cz, { 255, 222, 182 }, 40)
 		-- The way out of the lift onto the roof is kept clear of the crown.
