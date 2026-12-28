@@ -7,6 +7,7 @@ local Draw = require("../parts/SketchDraw")
 local Facade = require("./facade")
 local Frame = require("../frame")
 local Headquarters = require("../../city/parts/Headquarters")
+local Lift = require("../parts/Lift")
 local Shape = require("./shape")
 local Signs = require("./signs")
 
@@ -206,6 +207,15 @@ local function headquarters(k: any, lot: any, tone: any, seed: number)
 		mark = MARKS[company],
 		centrepiece = if company == "TESSUM" then "stack" else "ring",
 		pad = 0,
+	})
+	-- The lift in the kit's core, its face a hair in front of the core's wall (depth - 15).
+	Lift.put(k, front * CF.new(0, 0, depth - 2 - Headquarters.SHAFT - 2 - 0.05), {
+		name = lot.id,
+		stops = {
+			{ y = 0, name = "Lobby", doors = { "front" } },
+			{ y = 14, name = "Gallery", doors = { "front" } },
+		},
+		accent = style.accent,
 	})
 
 	-- The half angle that the lobby's front takes of the arc.
