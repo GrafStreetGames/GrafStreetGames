@@ -84,14 +84,18 @@ function Rubble.new(
 		Color3.fromRGB(196, 118, 52), -- the company's orange
 	}
 	-- nothing is left lying in the way through or on the way over
-	local function clear(x: number): number
+	local frame = bands[1].frame
+	local function clear(point: Vector3): Vector3
+		local at = frame:PointToObjectSpace(point)
+		local x = at.X
 		for _, way in { Config.lane, Config.ramp } do
 			local off = x - way.x
 			if math.abs(off) < way.half + 2 then
-				return way.x + (if off < 0 then -1 else 1) * (way.half + 2)
+				x = way.x + (if off < 0 then -1 else 1) * (way.half + 2)
 			end
 		end
-		return x
+		local out: Vector3 = frame:PointToWorldSpace(Vector3.new(x, at.Y, at.Z))
+		return out
 	end
 	local function throw(from: Vector3, speed: Vector3, at: number, i: number, given: Vector3?)
 		-- chunky lumps, and every seventh a slab
@@ -130,7 +134,7 @@ function Rubble.new(
 		end
 		local down = cast(point + Vector3.yAxis, Vector3.new(0, -600, 0))
 		local floor = if down then down.Position.Y else 0
-		local land = Vector3.new(clear(point.X), floor, point.Z)
+		local land = clear(Vector3.new(point.X, floor, point.Z))
 		local rest = CFrame.new(land.X, floor + size.Y * 0.42, land.Z)
 			* CFrame.Angles(
 				random:NextNumber(-0.1, 0.1),
@@ -227,14 +231,16 @@ function Rubble.new(
 	end
 	-- the storeys crushed under the blades
 	for i = 1, Config.rubbleAtCrush do
-		local from = Vector3.new(
+		local at = Vector3.new(
 			random:NextNumber(130, 206),
 			random:NextNumber(Config.stumpTop, Config.bandFoot),
 			Config.middleZ + random:NextNumber(-42, 42)
 		)
-		local side = if from.X < 168 then -1 else 1
-		local speed =
+		local from = frame:PointToWorldSpace(at)
+		local side = if at.X < 168 then -1 else 1
+		local speed = frame:VectorToWorldSpace(
 			Vector3.new(side * random:NextNumber(6, 30), random:NextNumber(0, 14), random:NextNumber(-28, 28))
+		)
 		throw(from, speed, Config.crushAt + random:NextNumber(0, 1.6), i)
 	end
 	standIns:Destroy()

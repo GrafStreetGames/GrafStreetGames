@@ -297,7 +297,7 @@ Our own hover vehicles, in 0.5 blocks: a dark body with a broken outline, a colo
 
 A portal spot is a **place on a wall where a player may put a portal**. Every spot shows a living pink pad (hue 310 to 325), used or not, so it can be found at a glance and from 150 studs.
 
-- Leave a clear flat wall, about 14 wide and 12 high, and 12 studs of free ground in front. No pipes, ledges, signs or cables.
+- A pad is a piece of architecture, not a poster: a wall bay, an end wall, a bent front, a pillar's side, a ceiling. Usual size 24 to 48 wide and 16 to 28 high, landmarks up to 80, at the least a clear wall about 14 wide and 12 high (bent pads: see docs/MAP.md). Place fewer large ones, on purpose. Leave a clear flat wall, about 14 wide and 12 high, and 12 studs of free ground in front. No pipes, ledges, signs or cables.
 - **Flat on the wall**, like a large panel mounted flush: a few tenths of a stud proud at most, one thin pale line round it, small corner marks, its number on the wall above. No recess, no stepped frame, no pillars or lintel, no white tubes. A wall run carries straight over its edge.
 - **Liquid:** round, flowing bands of light rolling across the whole pad, with relief from the waves, never from depth of a frame. No square cells that can be seen, no swirl to a middle. Calm when unused, faster and brighter when aimed at with a portal ready, dim where no portal fits.
 - **A portal opens in the pad**, never on it. A wave runs from the hit to the pad's edges (half a second), the liquid parts to the oval, and while it stands the pad's waves bend round the rim and take on the portal's colour within 2 to 3 studs. Two portals on one pad blend between them. On closing the liquid runs back.
