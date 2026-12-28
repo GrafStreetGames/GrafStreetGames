@@ -38,7 +38,7 @@ local arcs = {
 		top = 70,
 		lobby = "in",
 		head0 = { w = 26, wide = "out" },
-		head1 = { w = 10, wide = "in" },
+		head1 = { w = 10, wide = "in", gap = 16 },
 		up = { style = "step", tone = "rust", top = 380 },
 		twin = { style = "slab", tone = "coal", top = 330 },
 	}, -- 125, 160
@@ -54,7 +54,8 @@ local arcs = {
 		top = 70,
 		lobby = "out",
 		head0 = { w = 26, wide = "out" },
-		head1 = { w = 12, wide = "in" },
+		-- `gap`: how far a block on this head's face reaches out at the outer end, to cut the long view through the gap.
+		head1 = { w = 12, wide = "in", gap = 36 },
 		up = { style = "slab", tone = "slate", top = 250 },
 		twin = { style = "frame", tone = "teal", top = 420 },
 	}, -- -64, 193

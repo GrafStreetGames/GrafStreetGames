@@ -200,7 +200,58 @@ function Arms.new(model: Model, weapon: string): Pair
 	}
 end
 
-local function pose(l: Limb, hand: CFrame, view: CFrame, elbow: Vector3, shift: number, behind: number)
+-- What the hands and the gun keep off: everything with position:Dot(normal) under `plane`.
+export type Wall = { normal: Vector3, plane: number }
+-- Half the thickness of a sleeve and its cuff, corner to middle.
+local ARM_THICK = 0.28
+
+-- The lowest corner of a box, measured along the wall's normal.
+function Arms.lowest(cf: CFrame, size: Vector3, normal: Vector3): number
+	return cf.Position:Dot(normal)
+		- (
+				math.abs(cf.RightVector:Dot(normal)) * size.X
+				+ math.abs(cf.UpVector:Dot(normal)) * size.Y
+				+ math.abs(cf.LookVector:Dot(normal)) * size.Z
+			)
+			/ 2
+end
+
+local function outOf(point: Vector3, wall: Wall): Vector3
+	return point + wall.normal * math.max(0, wall.plane + ARM_THICK - point:Dot(wall.normal))
+end
+
+-- The hand, moved out until neither palm nor finger (at `fingers`, in the palm's space) is in the wall.
+local function unstick(l: Limb, hand: CFrame, fingers: { CFrame }, wall: Wall?): CFrame
+	if not wall then
+		return hand
+	end
+	local palm = l.hand.PrimaryPart :: BasePart
+	local low = Arms.lowest(hand, palm.Size, wall.normal)
+	for i, finger in l.fingers do
+		low = math.min(low, Arms.lowest(hand * fingers[i], finger.Size, wall.normal))
+	end
+	return hand + wall.normal * math.max(0, wall.plane - low)
+end
+
+-- Where the free hand's palm centre belongs for it to rest on the wall, turned as `turn`.
+function Arms.rest(pair: Pair, turn: CFrame, at: Vector3, normal: Vector3): CFrame
+	local fingers: { CFrame } = {}
+	for i in pair.left.fingers do
+		fingers[i] = fingerPose(-1, supportFingers[i], math.pi / 2)
+	end
+	local flat = turn.Rotation + at
+	return unstick(pair.left, flat - normal * 2, fingers, { normal = normal, plane = at:Dot(normal) })
+end
+
+local function pose(
+	l: Limb,
+	hand: CFrame,
+	view: CFrame,
+	elbow: Vector3,
+	shift: number,
+	behind: number,
+	wall: Wall?
+)
 	l.elbow = elbow
 	l.hand:PivotTo(hand)
 	local wrist = hand:PointToWorldSpace(V(shift, -0.05, 0.18))
@@ -210,6 +261,11 @@ local function pose(l: Limb, hand: CFrame, view: CFrame, elbow: Vector3, shift: 
 	local anchor = view:PointToWorldSpace(
 		V(elbow.X, math.min(elbow.Y, localWrist.Y - 0.32), math.max(elbow.Z, localWrist.Z + behind))
 	)
+	-- Both ends off the wall keeps the whole straight sleeve off it.
+	if wall then
+		wrist = outOf(wrist, wall)
+		anchor = outOf(anchor, wall)
+	end
 	local span = (anchor - wrist).Magnitude
 	-- Carry part of the palm's roll into the fabric. Both pieces share
 	-- one axis and the cuff overlaps the back of the palm.
@@ -245,7 +301,11 @@ function Arms.update(
 	inspection: number,
 	touch: CFrame?,
 	touching: number,
-	drawPhase: number
+	drawPhase: number,
+	-- Studs the right elbow comes in, away from a wall on that side.
+	inward: number?,
+	-- A wall beside the runner that hands and sleeves stay out of.
+	wall: Wall?
 )
 	local m = poseMotion
 	-- A rig equipped before the meshes were ready takes them now.
@@ -311,8 +371,8 @@ function Arms.update(
 		support = support:Lerp(touch, contact)
 		elbow += V(-0.85, 0.56, -0.12) * contact
 	end
-	pose(left, support, view, elbow, 0, 0.4)
-	for index, finger in left.fingers do
+	local fingers: { CFrame } = {}
+	for index in left.fingers do
 		-- Index catches first. During a reload, uncurl in reverse order
 		-- as the palm leaves either grip and close before the next pull.
 		local lag = (index - 1) * 0.04
@@ -326,7 +386,12 @@ function Arms.update(
 		if touch and contact > 0 then
 			angle += (math.pi / 2 - angle) * contact
 		end
-		finger.CFrame = support * fingerPose(-1, supportFingers[index], angle)
+		fingers[index] = fingerPose(-1, supportFingers[index], angle)
+	end
+	support = unstick(left, support, fingers, wall)
+	pose(left, support, view, elbow, 0, 0.4, wall)
+	for index, finger in left.fingers do
+		finger.CFrame = support * fingers[index]
 	end
 	-- The fist sits on the grip and leans with it (the handles rake about 13 degrees).
 	local trigger = pivot
@@ -337,7 +402,12 @@ function Arms.update(
 			0.1 * m.slide - 0.4 * lean - 0.08 * m.sprint
 		)
 	local wrist = arm.wrist + (arm.inspectWrist - arm.wrist) * inspection
-	pose(pair.right, trigger, view, rightElbow, wrist, arm.behind)
+	local held: { CFrame } = {}
+	for index in pair.right.fingers do
+		held[index] = fingerPose(1, triggerFingers[index], 0)
+	end
+	trigger = unstick(pair.right, trigger, held, wall)
+	pose(pair.right, trigger, view, rightElbow - V(inward or 0, 0, 0), wrist, arm.behind, wall)
 end
 
 return Arms

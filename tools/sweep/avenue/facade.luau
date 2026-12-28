@@ -43,7 +43,8 @@ function Facade.street(
 		box("wall", -h + 3, 40, 0, h - 3, top - 2, 3, base)
 		Shape.glass(k, f, group, -h + 3, h - 3, 30.5, 40)
 		-- The room behind: floor level with the sill, a back wall, a desk and one lamp.
-		box("room floor", -h + 3, 30, 0.4, h - 3, 30.5, 7, DARK)
+		-- Behind the wall under the window, whose top is in the same plane.
+		box("room floor", -h + 3, 30, 3, h - 3, 30.5, 7, DARK)
 		box("room ceiling", -h + 3, 40, 3, h - 3, 40.5, 7, DARK)
 		box("room wall", -h + 3, 30.5, 6.4, h - 3, 40, 7, mix(ROOM, tone.trim, hash(seed)))
 		local desk = (hash(seed + 3) - 0.5) * (w - 14)
@@ -112,7 +113,8 @@ function Facade.upper(
 			"band",
 			-h + pier,
 			y,
-			0,
+			-- A hair behind the fins, which cross it.
+			0.05,
 			h - pier,
 			y + thick,
 			2.4,

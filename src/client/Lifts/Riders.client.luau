@@ -20,7 +20,8 @@ local function floorOf(character: Model?): BasePart?
 	for _, model in CollectionService:GetTagged(Config.tag) do
 		for _, item in model:GetDescendants() do
 			if item:IsA("BasePart") and item:GetAttribute("LiftState") then
-				local over = root.Position - item.Position
+				-- In the frame of the floor, which stands turned with its shaft.
+				local over = item.CFrame:PointToObjectSpace(root.Position)
 				if
 					math.abs(over.X) <= Config.half
 					and math.abs(over.Z) <= Config.half
@@ -57,13 +58,13 @@ local function follow(mine: BasePart?)
 				floor = item
 			end
 		end
-		local name = model:GetAttribute("Lift")
-		if not floor or type(name) ~= "string" then
+		if not floor or type(model:GetAttribute("Lift")) ~= "string" then
 			continue
 		end
-		local pose = LiftMotion.pose(Config.stops(name), {
-			from = floor:GetAttribute("From") :: number? or Config.street,
-			to = floor:GetAttribute("To") :: number? or Config.street,
+		local stops, _, home = Config.read(model)
+		local pose = LiftMotion.pose(stops, {
+			from = floor:GetAttribute("From") :: number? or home,
+			to = floor:GetAttribute("To") :: number? or home,
 			leaveAt = floor:GetAttribute("LeaveAt") :: number? or 0,
 		}, time(), Config)
 		local off = floor ~= mine and pose.stop == nil

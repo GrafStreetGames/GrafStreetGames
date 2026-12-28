@@ -1,7 +1,8 @@
 --!strict
 -- Both bases: a team's house, 144 by 80. In front an entrance hall two storeys high with a gallery behind its upper
--- windows; behind a solid lobby wall the 15 spawn pads, which nobody outside sees. Three ways out: the forecourt, the
--- avenue side and the west side. The south base is the north one turned by 180 degrees.
+-- windows; behind the lobby wall the garage of the 15 spawn pads: rack walls, benches, high windows to the city. From the pads one sees three lit doorways, one for each way out:
+-- the west side, the forecourt and the avenue side. A screen behind each doorway keeps the pads out of sight from
+-- outside. The south base is the north one turned by 180 degrees.
 local r = require("@lune/roblox")
 
 local Facade = require("./Facade")
@@ -16,7 +17,13 @@ type Rgb = { number }
 local TEAM: { Rgb } = { { 62, 118, 180 }, { 190, 104, 58 } }
 local LIGHT: { Rgb } = { { 90, 180, 255 }, { 255, 160, 70 } }
 local TONE = { "slate", "rust" }
-local FLOOR: Rgb, STONE: Rgb, METAL: Rgb = { 120, 118, 112 }, { 60, 62, 72 }, { 150, 156, 166 }
+local WALL: Rgb, DEEP: Rgb, BOARD: Rgb, STEEL: Rgb =
+	{ 84, 88, 100 }, { 40, 44, 54 }, { 16, 18, 24 }, { 120, 126, 136 }
+local COOL: Rgb, PALE: Rgb = { 224, 234, 255 }, { 160, 190, 235 }
+local FLOOR: Rgb, STONE: Rgb, METAL: Rgb = { 92, 98, 108 }, { 98, 106, 118 }, { 150, 156, 166 }
+-- The doorways through the lobby wall, in the base's own x, and the points each way out leads to (from +x to -x).
+local DOORS = { 34, 0, -34 }
+local SIGNS: { { { string } } } = { { { "D", "C" }, { "B" }, { "A" } }, { { "E", "A" }, { "B" }, { "C" } } }
 local SMOOTH = { material = "SmoothPlastic" }
 local NEON = { material = "Neon", solid = false, shadow = false }
 
@@ -59,20 +66,34 @@ return function(k: any)
 		local t = Facade.TONES[tone]
 
 		put("floor", -72, 27.9, -630, 72, 28.03, -550, FLOOR, SMOOTH)
-		-- The way from the pads to the doors, in the team's colour.
-		for _, x in { -62, 62 } do
-			put("floor line", x - 0.6, 28.03, -600, x + 0.6, 28.05, -556, team, SMOOTH)
-		end
-		put("floor line", -30, 28.03, -556.6, 30, 28.05, -555.4, team, SMOOTH)
-
 		put("wall", -72, 28, -630, 72, 56, -627, t.wall)
-		for _, x in { -72, 69 } do
-			-- A way out at each side, 10 wide, in front of the lobby wall.
-			put("wall", x, 28, -627, x + 3, 56, -570, t.wall)
-			put("wall", x, 39, -570, x + 3, 56, -560, t.wall)
-			put("wall", x, 28, -560, x + 3, 56, -550, t.wall)
-			local out = if x < 0 then x else x + 3
-			put("light", out - 0.15, 38.4, -569.6, out + 0.15, 38.65, -560.4, light, NEON)
+		put("lining", -69, 28, -627, 69, 56, -626.8, WALL, SMOOTH)
+		for _, side in { -1, 1 } do
+			-- A way out at each side, 10 wide, right at the front of the entrance hall.
+			local x = if side < 0 then -72 else 69
+			put("wall", x, 28, -627, x + 3, 44, -563, t.wall)
+			put("wall", x, 52, -627, x + 3, 56, -563, t.wall)
+			put("wall", x, 44, -584, x + 3, 52, -563, t.wall)
+			put("wall", x, 39, -563, x + 3, 56, -553, t.wall)
+			put("wall", x, 28, -553, x + 3, 56, -550, t.wall)
+			-- A band of window over head height, towards the towers: nobody outside sees a pad through it.
+			local mid = frame * CF.new(x + 1.5, 0, 0) * CF.Angles(0, math.pi / 2, 0)
+			for i = 0, 2 do
+				local a = 584 + i * 14.4
+				Glass.pane(k, mid, a, 44, a + 13.2, 52)
+				put("mullion", x, 44, -a - 14.4, x + 3, 52, -a - 13.2, BOARD, SMOOTH)
+			end
+			put("mullion", x, 44, -584 - 0.01, x + 3, 52, -583, BOARD, SMOOTH)
+			local face = if side < 0 then x + 3 else x
+			put("lining", face, 28, -626.8, face - side * 0.2, 44, -584, WALL, SMOOTH)
+			-- The doorway: a dark recess, a thin tube in it on the inner face.
+			local inner = face - side * 0.25
+			for _, z in { -563.4, -552.9 } do
+				put("recess", face, 28, z - 0.4, inner, 39.5, z + 0.4, BOARD, SMOOTH)
+				put("light", inner - side * 0.08, 28, z - 0.09, inner, 39, z + 0.09, PALE, NEON)
+			end
+			put("recess", face, 39, -563.8, inner, 40, -552.5, BOARD, SMOOTH)
+			put("light", inner - side * 0.08, 39.3, -563.4, inner, 39.48, -552.9, PALE, NEON)
 		end
 
 		-- The front: a great door to the forecourt, the mark over it, windows of the gallery at both sides.
@@ -101,88 +122,142 @@ return function(k: any)
 		put("team panel", -8, 45.5, -550.05, 8, 53, -549.95, team, SMOOTH)
 		put("cap", -72, 56, -550, 72, 59.2, -549.7, t.trim)
 
-		-- The lobby wall in front of the pads, and a second one behind each way through it.
-		put("lobby wall", -56, 28, -581, 56, 56, -579, t.trim)
-		put("lobby panel", -20, 30, -579.05, 20, 40, -578.8, t.deep, SMOOTH)
-		local hall = frame * CF.new(0, 0, -578.8) * CF.Angles(0, math.pi, 0)
-		mark(k, hall, group, half, 35, 6, -0.3)
-		for _, side in { -1, 1 } do
-			put(
-				"lobby wall",
-				side * 44 - (if side < 0 then 25 else 0),
-				28,
-				-588.5,
-				side * 44 + (if side > 0 then 25 else 0),
-				56,
-				-586.5,
-				t.trim
-			)
-			-- Great columns in the entrance hall.
-			put("column", side * 6 - 2.5, 28, -572, side * 6 + 2.5, 56, -567, STONE, SMOOTH, "reinforced")
+		-- The lobby wall in front of the pads: three lit doorways in dark surrounds, each with its way's points on one
+		-- board over it, and behind each a lit screen to walk round.
+		put("lobby wall", -69, 40, -584, 69, 56, -582, WALL, SMOOTH)
+		put("lobby wall", -69, 39, -584, 69, 40, -582, WALL, SMOOTH)
+		for _, run in { { -69, -39 }, { -29, -5 }, { 5, 29 }, { 39, 69 } } do
+			put("lobby wall", run[1], 28, -584, run[2], 39, -582, WALL, SMOOTH)
+		end
+		-- The team's one band, round the pad room.
+		put("team band", -69, 41, -626.8, 69, 42.2, -626.6, team, SMOOTH)
+		put("team band", -69, 46.4, -584.2, 69, 47.6, -584, team, SMOOTH)
+		for _, x in { -69, 68.8 } do
+			put("team band", x, 41, -626.6, x + 0.2, 42.2, -584, team, SMOOTH)
+		end
+		local pads = frame * CF.new(0, 0, -584)
+		for i, x in DOORS do
+			put("recess", x - 6.4, 28, -584.25, x - 5, 46, -584, BOARD, SMOOTH)
+			put("recess", x + 5, 28, -584.25, x + 6.4, 46, -584, BOARD, SMOOTH)
+			put("recess", x - 5, 39, -584.25, x + 5, 46, -584, BOARD, SMOOTH)
+			Facade.neon(k, pads, group, x - 5.6, 28, x - 5.42, 39.6, -0.25, PALE)
+			Facade.neon(k, pads, group, x + 5.42, 28, x + 5.6, 39.6, -0.25, PALE)
+			Facade.neon(k, pads, group, x - 5.6, 39.42, x + 5.6, 39.6, -0.25, PALE)
+			-- The route sign: the points this way leads to, on the door's own surround.
+			local letters = SIGNS[half][i]
+			for j, letter in letters do
+				-- From the pads +x is on the reader's left.
+				local at = x + (#letters - 1) * 2.4 - (j - 1) * 4.8
+				Facade.letter(k, pads, group, letter, at, 43, 5, -0.6)
+			end
+			-- Light on the way beyond.
+			local glow = put("lamp", x - 4, 39.6, -578, x + 4, 40, -577, COOL, NEON)
+			put("lamp tray", x - 4.4, 40, -578.4, x + 4.4, 40.4, -576.6, STEEL, SMOOTH)
+			k.light(glow, COOL, 22, 2)
+		end
+		for _, run in { { -57, -22 }, { -14, 14 }, { 22, 57 } } do
+			local mid = (run[1] + run[2]) / 2
+			put("screen", run[1], 28, -575, run[2], 46, -573, STONE)
+			-- The team's mark on the screen's far side, towards the forecourt.
+			local hall = frame * CF.new(mid, 0, -573) * CF.Angles(0, math.pi, 0)
+			mark(k, hall, group, half, 40, 6, -0.3)
 		end
 
-		-- The gallery behind the windows, and a stair up to it at each side.
+		-- Behind each doorway a pale lit panel on the screen, with chevrons pointing the way round it.
+		local face = frame * CF.new(0, 0, -575.2)
+		for _, x in DOORS do
+			put("way panel", x - 7, 29, -575.2, x + 7, 40, -575, { 132, 142, 160 }, SMOOTH)
+			for _, way in if x == 0 then { -1, 1 } else { math.sign(x) } do
+				for _, up in { -1, 1 } do
+					local turn = CF.Angles(0, 0, way * up * math.rad(45))
+					local arm = frame * CF.new(x + way * 3, 33.5 + up, -575.3) * turn
+					Frame.part(k, group, "light", r.Vector3.new(0.2, 2.8, 0.1), arm, PALE, NEON, face)
+				end
+			end
+		end
+
+		-- The garage: a wall of lockers at the back, long benches at the sides, great beams with white lamps.
+		for _, x in { -55, -33, -11, 11, 33, 55 } do
+			put("rack", x - 10, 28, -626.8, x + 10, 39, -624, DEEP, SMOOTH, "normal")
+			put("rack top", x - 10.2, 39, -626.8, x + 10.2, 39.6, -623.8, STEEL, { material = "Metal" })
+			for i = -2, 2 do
+				put("rack groove", x + i * 4 - 0.1, 28.4, -624, x + i * 4 + 0.1, 38.6, -623.95, BOARD, SMOOTH)
+			end
+			put("light", x - 9, 39.62, -624.1, x + 9, 39.72, -623.95, PALE, NEON)
+		end
+		for _, x in { -58, 58 } do
+			for _, z in { -614, -596 } do
+				put("bench", x - 2.5, 28, z - 6, x + 2.5, 29.6, z + 6, DEEP, SMOOTH, "normal")
+				put(
+					"bench seat",
+					x - 2.8,
+					29.6,
+					z - 6.3,
+					x + 2.8,
+					30.2,
+					z + 6.3,
+					{ 112, 88, 72 },
+					{ material = "Wood" }
+				)
+			end
+			put("locker block", x - 3, 28, -590, x + 3, 37, -585, STEEL, { material = "Metal" }, "normal")
+		end
+		for _, x in { -48, -16, 16, 48 } do
+			put("beam", x - 2, 50, -626.8, x + 2, 56, -584, DEEP, SMOOTH)
+		end
+
+		-- The gallery behind the windows, and a stair up to it from the middle towards each side.
 		put("gallery", -69, 40, -564, 69, 42, -553, STONE, SMOOTH, "normal")
 		for _, side in { -1, 1 } do
-			local x0, x1 = math.min(side * 8, side * 42), math.max(side * 8, side * 42)
-			put("parapet", x0, 42, -564, x1, 45.4, -563, STONE, SMOOTH, "normal")
-			local foot = frame * CF.new(side * 14, 28, -569) * CF.Angles(0, side * math.pi / 2, 0)
+			local function span(a: number, b: number): (number, number)
+				return math.min(side * a, side * b), math.max(side * a, side * b)
+			end
+			local foot = frame * CF.new(side * 22, 28, -568) * CF.Angles(0, side * math.pi / 2, 0)
 			Frame.stair(k, foot, group, 14, 28, 10, STONE)
-			put(
-				"gallery",
-				math.min(side * 42, side * 52),
-				40,
-				-574,
-				math.max(side * 42, side * 52),
-				42,
-				-564,
-				STONE,
-				SMOOTH,
-				"normal"
-			)
-			put(
-				"parapet",
-				math.min(side * 52, side * 69),
-				42,
-				-564,
-				math.max(side * 52, side * 69),
-				45.4,
-				-563,
-				STONE,
-				SMOOTH,
-				"normal"
-			)
+			local x0, x1 = span(50, 58)
+			put("gallery", x0, 40, -573, x1, 42, -564, STONE, SMOOTH, "normal")
+			x0, x1 = span(8, 50)
+			put("parapet", x0, 42, -564, x1, 45.4, -563, STONE, SMOOTH, "normal")
+			x0, x1 = span(58, 69)
+			put("parapet", x0, 42, -564, x1, 45.4, -563, STONE, SMOOTH, "normal")
 		end
 		put("parapet", -8, 42, -564, 8, 45.4, -563, STONE, SMOOTH, "normal")
 
 		put("roof", -72, 56, -630, 72, 59, -550, t.wall)
-		for _, x in { -40, 0, 40 } do
-			for _, z in { -610, -568 } do
+		for _, x in { -32, 0, 32 } do
+			for _, z in { -612, -594, -560 } do
 				put(
 					"lamp tray",
-					x - 3.6,
+					x - 5,
 					55.6,
-					z - 1.6,
-					x + 3.6,
+					z - 1.2,
+					x + 5,
 					56,
-					z + 1.6,
-					METAL,
+					z + 1.2,
+					STEEL,
 					{ material = "Metal", solid = false }
 				)
-				local lamp = put("lamp", x - 3, 55.4, z - 1, x + 3, 55.6, z + 1, Facade.WARM, NEON)
-				k.light(lamp, Facade.WARM, 44, 1.3)
+				local lamp = put("lamp", x - 4.6, 55.4, z - 0.8, x + 4.6, 55.6, z + 0.8, COOL, NEON)
+				k.light(lamp, COOL, 44, 0.9)
 			end
 		end
-		-- Each pad's place is marked on the back wall in the team's colour.
+		-- The pads, in the team's colour.
 		for _, x in { -40, -20, 0, 20, 40 } do
-			put("team stripe", x - 0.4, 30, -627, x + 0.4, 46, -626.7, light, NEON)
+			-- A pad faces the doorway nearest to it.
+			local door = 0
+			for _, at in DOORS do
+				if math.abs(at - x) < math.abs(door - x) then
+					door = at
+				end
+			end
 			for _, z in { -618, -606, -594 } do
-				local at = frame * V.new(x, 28.5, z)
-				local towards = frame * V.new(x, 28.5, z + 1)
+				-- Flush with the floor.
+				local at = frame * V.new(x, 27.96, z)
+				local towards = frame * V.new(door, 27.96, -583)
 				local pad = k.part(
 					group:gsub("/", ""),
 					"spawn",
-					{ 6, 1, 6 },
+					{ 6, 0.2, 6 },
 					CF.lookAt(at, towards),
 					team,
 					{ class = "SpawnLocation", material = "SmoothPlastic", solid = false }

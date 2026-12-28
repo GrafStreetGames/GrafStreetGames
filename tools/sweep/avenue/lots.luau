@@ -7,6 +7,8 @@ local Draw = require("../parts/SketchDraw")
 local Facade = require("./facade")
 local Frame = require("../frame")
 local Headquarters = require("../../city/parts/Headquarters")
+local Lift = require("../parts/Lift")
+local Look = require("../look")
 local Shape = require("./shape")
 local Signs = require("./signs")
 
@@ -52,8 +54,21 @@ local function split(face: any): { any }
 	return list
 end
 
+-- The pieces of a lot with the two ends drawn in by 0.1, so that a slab never shares the plane of an end wall.
+local function within(lot: any): { any }
+	local list = Shape.pieces(lot)
+	for i, p in list do
+		local less = table.clone(p)
+		if i == 1 or i == #list then
+			less.w0, less.w1 = p.w0 - 0.1, p.w1 - 0.1
+		end
+		list[i] = less
+	end
+	return list
+end
+
 local function roof(k: any, lot: any, group: string, za: number?, zb: number?, y: number)
-	for _, p in Shape.pieces(lot) do
+	for _, p in within(lot) do
 		Shape.slab(k, p, group, "roof", (za or p.z0) + 0.1, (zb or p.z1) - 0.1, y - 1.5, y - 0.05, ROOF)
 	end
 end
@@ -207,6 +222,17 @@ local function headquarters(k: any, lot: any, tone: any, seed: number)
 		centrepiece = if company == "TESSUM" then "stack" else "ring",
 		pad = 0,
 	})
+	-- The lift in the kit's core, its face a hair in front of the core's wall (depth - 15).
+	local face = front * CF.new(0, 0, depth - 2 - Headquarters.SHAFT - 2 - 0.05)
+	Lift.clear(k, face)
+	Lift.put(k, face, {
+		name = lot.id,
+		stops = {
+			{ y = 0, name = "Lobby", doors = { "front" } },
+			{ y = 14, name = "Gallery", doors = { "front" } },
+		},
+		accent = style.accent,
+	})
 
 	-- The half angle that the lobby's front takes of the arc.
 	local half = math.deg(math.atan((width / 2) / radius))
@@ -299,7 +325,7 @@ local function headquarters(k: any, lot: any, tone: any, seed: number)
 	local signed = if outward then "in" else "out"
 	for _, face in Shape.faces(lot) do
 		if face.side == signed and face.i == 2 then
-			local rgb = if company == "TESSUM" then Signs.colours.amber else Signs.colours.cyan
+			local rgb = Look.companies[company].tube
 			Signs.name(k, face.f, group, company, 0, 57, 1.2, rgb)
 		end
 	end
@@ -431,7 +457,7 @@ local function hall(k: any, lot: any, tone: any, seed: number)
 			Frame.stair(k, Shape.facing(foot, out), group, 14, run, 9, FLOOR)
 		end
 	end
-	for i, p in pieces do
+	for _, p in within(lot) do
 		Shape.slab(k, p, group, "roof", p.z0 + 0.1, p.z1 - 0.1, 71, 72.9, ROOF)
 	end
 
@@ -499,14 +525,15 @@ local function hall(k: any, lot: any, tone: any, seed: number)
 				{ material = "Wood" }
 			)
 			Shape.box(k, inside, group, "desk top", -8.6, 31.4, -9.4, 8.6, 32, -6, STONE)
-			local name = if v2 then "OPAL" else "PLEO"
-			Signs.name(k, inside, group, name, 0, 33, 1.1, Signs.colours.mint)
+			local name, rgb = Signs.company(lot.id)
+			Signs.name(k, inside, group, name, 0, 33, 1.1, rgb)
 		end
 	end
 	if v2 then
 		for _, face in Shape.faces(lot) do
 			if face.side == "in" and face.i == 3 then
-				Signs.name(k, face.f, group, "OPAL", 0, 58, 1.1, Signs.colours.mint)
+				local name, rgb = Signs.company(lot.id)
+				Signs.name(k, face.f, group, name, 0, 58, 1.1, rgb)
 			end
 		end
 	end

@@ -9,12 +9,14 @@
 -- frame is drawn from where the eye comes out. Only the drawing: the camera is put back right after, before the
 -- simulation samples it for GetCameraState, so aiming still starts from the body's side.
 
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local PortalMath = require(ReplicatedStorage.Shared.PortalMath)
 local PortalRegistry = require(ReplicatedStorage.Shared.PortalRegistry)
+local PortalView = require(ReplicatedStorage.Shared.Config.PortalView)
 local portalState = require(game:GetService("ReplicatedStorage").Shared.PortalState)
 
 local PAST_PLANE = 0.2
@@ -32,6 +34,8 @@ local turnedTrips = 0
 -- The look before the last trip that set it, and that trip's number, in case that very trip is rolled back.
 local before: CFrame? = nil
 local beforeTrips = 0
+-- What the camera still has to turn to the look a trip set, in radians. Added bit by bit, so the mouse keeps working.
+local yawLeft, pitchLeft, timeLeft = 0, 0, 0
 
 local own: CFrame? = nil -- the camera's real CFrame while another is being drawn
 local hidden: { BasePart } = {} -- parts out of the way of the drawn eye
@@ -52,7 +56,7 @@ end
 local function restore()
 	if own then
 		workspace.CurrentCamera.CFrame = own
-		tellYaw(turnedYaw)
+		tellYaw(turnedYaw - yawLeft)
 		own = nil
 	end
 	for _, part in hidden do
@@ -86,9 +90,30 @@ local function clearWay(exit: PortalMath.Portal, eye: Vector3)
 	end
 end
 
+local function easeLook(face: Vector3)
+	local pitch, yaw = workspace.CurrentCamera.CFrame:ToOrientation()
+	local wantPitch, wantYaw = CFrame.lookAlong(Vector3.zero, face):ToOrientation()
+	yawLeft = (wantYaw - yaw + math.pi) % (2 * math.pi) - math.pi
+	pitchLeft = wantPitch - pitch
+	timeLeft = if GuiService.ReducedMotionEnabled then 0 else PortalView.LookEaseTime
+end
+
+local function stepEase(deltaTime: number)
+	if yawLeft == 0 and pitchLeft == 0 then
+		return
+	end
+	local part = if timeLeft > deltaTime then deltaTime / timeLeft else 1
+	local camera = workspace.CurrentCamera
+	local pitch, yaw = camera.CFrame:ToOrientation()
+	camera.CFrame = CFrame.new(camera.CFrame.Position)
+		* CFrame.fromOrientation(pitch + pitchLeft * part, yaw + yawLeft * part, 0)
+	yawLeft, pitchLeft = yawLeft * (1 - part), pitchLeft * (1 - part)
+	timeLeft -= deltaTime
+end
+
 -- Call every frame just before the camera script. Roblox's camera scripts work out each frame's direction from the
 -- current Camera.CFrame, so turning it here lasts, keeps the pitch and doesn't fight the mouse.
-function CameraTurn.update()
+function CameraTurn.update(deltaTime: number)
 	local root = getRoot()
 	if not root then
 		return
@@ -98,16 +123,18 @@ function CameraTurn.update()
 	local face = (portalState(root):GetAttribute("PortalFace") :: Vector3?) or Vector3.zero
 	if root ~= turnedRoot then
 		before = nil -- a look from an earlier life is never restored
+		yawLeft, pitchLeft = 0, 0
 	end
 	-- Out of a pair with an end facing down the look is set, not turned.
 	if root == turnedRoot and trips > turnedTrips and face ~= Vector3.zero then
 		local camera = workspace.CurrentCamera
 		before, beforeTrips = camera.CFrame.Rotation, trips
-		camera.CFrame = CFrame.lookAlong(camera.CFrame.Position, face)
+		easeLook(face)
 	elseif root == turnedRoot and trips < turnedTrips and before and trips < beforeTrips then
 		local camera = workspace.CurrentCamera
 		camera.CFrame = CFrame.new(camera.CFrame.Position) * before
 		before = nil
+		yawLeft, pitchLeft = 0, 0
 	elseif root == turnedRoot and yaw ~= turnedYaw then
 		local camera = workspace.CurrentCamera
 		local position = camera.CFrame.Position
@@ -118,7 +145,8 @@ function CameraTurn.update()
 	end
 	turnedTrips = trips
 	turnedRoot, turnedYaw = root, yaw -- a new root starts from its own value, so respawning doesn't turn
-	tellYaw(yaw)
+	stepEase(deltaTime)
+	tellYaw(yaw - yawLeft) -- the camera is still this far short of the trip
 end
 
 local function isInOpening(portal: PortalMath.Portal, eye: Vector3): boolean
@@ -190,7 +218,7 @@ function CameraTurn.carryEye()
 		-- First-person models are posed against the camera every frame, so they come along and need no putting back.
 		local carry = drawn * (own :: CFrame):Inverse()
 		local ahead = carry:VectorToWorldSpace(-Vector3.zAxis)
-		tellYaw(turnedYaw + math.atan2(-ahead.X, -ahead.Z))
+		tellYaw(turnedYaw - yawLeft + math.atan2(-ahead.X, -ahead.Z))
 		for _, child in camera:GetChildren() do
 			if child:IsA("PVInstance") then
 				child:PivotTo(carry * child:GetPivot())

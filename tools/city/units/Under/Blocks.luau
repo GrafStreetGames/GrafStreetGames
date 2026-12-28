@@ -297,7 +297,7 @@ return function(k: Kit.Kit)
 			end
 			if look == 1 then
 				local cloth = Shared.CLOTH[seed % 4 + 1]
-				on("awning", at - half - 0.6, at + half + 0.6, 8.9, 9.3, 0, 3.2, cloth, metal("Fabric"))
+				on("awning", at - half - 0.6, at + half + 0.6, 8.9, 9.3, 0, 3, cloth, metal("Fabric"))
 			end
 		end
 
