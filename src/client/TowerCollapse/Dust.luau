@@ -28,7 +28,7 @@ local function emitter(
 	local e = Instance.new("ParticleEmitter")
 	e.Texture = "rbxasset://textures/particles/smoke_main.dds"
 	e.Enabled = false
-	e.Lifetime = NumberRange.new(5, 9)
+	e.Lifetime = NumberRange.new(4, 7)
 	e.Speed = NumberRange.new(speed * 0.4, speed)
 	e.Drag = 1.3
 	-- mostly sideways: dust rolls along the ground
@@ -38,8 +38,9 @@ local function emitter(
 	e.Acceleration = Vector3.new(0, up, 0)
 	e.Rotation = NumberRange.new(0, 360)
 	e.RotSpeed = NumberRange.new(-12, 12)
-	e.LightInfluence = 0.75
-	e.Color = ColorSequence.new(Color3.fromRGB(150, 146, 142), Color3.fromRGB(96, 98, 106))
+	-- grey whatever the sun is: low light influence
+	e.LightInfluence = 0.3
+	e.Color = ColorSequence.new(Color3.fromRGB(168, 170, 176), Color3.fromRGB(112, 116, 128))
 	e.Size = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, sprite * 0.3),
 		NumberSequenceKeypoint.new(0.25, sprite * 0.8),
@@ -74,6 +75,23 @@ function Dust.new(bands: { any })
 			emitter(folder, Vector3.new(x, 70, Config.middleZ), Vector3.new(36, 24, 84), size * 0.8, 45, -1)
 		-- already thick when the storeys and the stump are swapped
 		add(e, { 4.3, 4.8, 5.4, 6.2, 7.0 }, 24)
+	end
+	-- the blow: one wave along the ground at the first strike, fast, then gone
+	for _, x in { -50, -14, 22, 58, 94 } do
+		local e = emitter(
+			folder,
+			Vector3.new(x, Config.ground + 5, Config.middleZ),
+			Vector3.new(36, 6, 60),
+			24,
+			110,
+			1
+		)
+		e.Lifetime = NumberRange.new(1.8, 3)
+		e.Speed = NumberRange.new(60, 110)
+		e.Drag = 2.4
+		e.SpreadAngle = Vector2.new(180, 10)
+		e.Color = ColorSequence.new(Color3.fromRGB(196, 196, 200), Color3.fromRGB(140, 142, 152))
+		add(e, { Config.west[1].strike }, 34)
 	end
 	for _, band in bands do
 		if band.data.fall.side == "W" then

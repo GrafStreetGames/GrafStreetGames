@@ -13,7 +13,8 @@ local TowerModel = require(ReplicatedStorage.Shared.Destruction.TowerModel)
 local TowerPlayback = require(ReplicatedStorage.Shared.Destruction.TowerPlayback)
 
 -- what a falling wall turns to as it is caked in its own dust, so the slabs stay readable in the heap
-local CAKED = Color3.fromRGB(148, 138, 126)
+local CAKED = Color3.fromRGB(172, 166, 160)
+local DEAD_GLASS = Color3.fromRGB(150, 164, 188)
 
 type Piece = {
 	original: BasePart,
@@ -22,9 +23,11 @@ type Piece = {
 	dark: number?,
 	flicker: number?,
 	caked: number?, -- when it takes the dust colour
+	light: PointLight?,
 	bit: boolean,
 }
-type Shard = { pieces: { Piece }, offset: CFrame, track: TowerPlayback.Track?, settled: boolean }
+type Shard =
+	{ pieces: { Piece }, offset: CFrame, track: TowerPlayback.Track?, settled: boolean, cut: boolean }
 type Band = { data: TowerModel.Band, strike: number, shards: { Shard }, struck: boolean }
 
 local TowerCollapse = {}
@@ -39,7 +42,8 @@ function TowerCollapse.start(tower: Model)
 	copies.Name = "TowerCopies"
 
 	local bands: { Band } = {}
-	local made, lamps = 0, 0
+	local made, lamps, lights = 0, 0, 0
+	local strikeOfLights = Config.west[#Config.west].strike + 5
 	for _, data in TowerModel.read(tower) do
 		local strike = TowerFall.strikeTime(Config, data.fall)
 		local base = CFrame.new(data.fall.x, data.fall.y, data.z)
@@ -52,6 +56,7 @@ function TowerCollapse.start(tower: Model)
 				offset = shard.offset,
 				track = if text then TowerPlayback.decode(text, strike) else nil,
 				settled = false,
+				cut = false,
 			}
 			for _, part in shard.model:GetDescendants() do
 				if not part:IsA("BasePart") then
@@ -61,6 +66,10 @@ function TowerCollapse.start(tower: Model)
 				copy.CanCollide = false
 				copy.CanQuery = false
 				copy.CanTouch = false
+				-- only the big pieces cast: the heap stays light underneath and costs less
+				if part.Size.X * part.Size.Y * part.Size.Z < 120 then
+					copy.CastShadow = false
+				end
 				copy.Parent = copies
 				local dark: number? = nil
 				if SIGN[part.Name] then
@@ -85,7 +94,19 @@ function TowerCollapse.start(tower: Model)
 				if not dark and not SIGN[part.Name] then
 					caked = tear
 				end
+				local light: PointLight? = nil
+				if flicker and lights < Config.lampLights then
+					lights += 1
+					local lamp = Instance.new("PointLight")
+					lamp.Color = part.Color
+					lamp.Range = 26
+					lamp.Brightness = 2.5
+					lamp.Enabled = false
+					lamp.Parent = copy
+					light = lamp
+				end
 				table.insert(entry.pieces, {
+					light = light,
 					caked = caked,
 					flicker = flicker,
 					original = part,
@@ -140,7 +161,8 @@ function TowerCollapse.start(tower: Model)
 		end
 		return out
 	end
-	local crush, stump = copyFamily("Crush"), copyFamily("Stump")
+	local crush, stump, ramp = copyFamily("Crush"), copyFamily("Stump"), copyFamily("Ramp")
+	local ramped = false
 
 	local dust = Dust.new(bands)
 	local datas, strikes: { [string]: number } = {}, {}
@@ -172,6 +194,9 @@ function TowerCollapse.start(tower: Model)
 			end
 		end
 	end
+	for _, part in ramp do
+		table.insert(lying, { cframe = part.CFrame, size = part.Size })
+	end
 	local ignore: { Instance } = { tower, copies }
 	local serverHeap = workspace:FindFirstChild("TowerHeap")
 	if serverHeap then
@@ -196,6 +221,7 @@ function TowerCollapse.start(tower: Model)
 			band.struck = false
 			for _, shard in band.shards do
 				shard.settled = false
+				shard.cut = false
 				for _, piece in shard.pieces do
 					if piece.dark == nil and not SIGN[piece.original.Name] then
 						piece.caked = if band.data.fall.side == "W"
@@ -205,10 +231,13 @@ function TowerCollapse.start(tower: Model)
 					piece.copy.Transparency = piece.original.Transparency
 					piece.copy.Material = piece.original.Material
 					piece.copy.Color = piece.original.Color
+					if piece.light then
+						piece.light.Enabled = false
+					end
 				end
 			end
 		end
-		crushed = false
+		crushed, ramped = false, false
 	end
 
 	local parts: { BasePart } = {}
@@ -233,6 +262,10 @@ function TowerCollapse.start(tower: Model)
 				if struck and shard.settled then
 					continue
 				end
+				local first = struck and not shard.cut
+				if first then
+					shard.cut = true
+				end
 				local track = shard.track
 				local from: CFrame? = nil
 				if struck and track then
@@ -240,12 +273,14 @@ function TowerCollapse.start(tower: Model)
 					shard.settled = clock > track.start + recording.step * #track.poses
 				end
 				for _, piece in shard.pieces do
-					table.insert(parts, piece.copy)
-					table.insert(poses, (from or bandCFrame) * piece.offset)
+					if not (struck and (piece.bit or not shard.track)) then
+						table.insert(parts, piece.copy)
+						table.insert(poses, (from or bandCFrame) * piece.offset)
+					end
 					local caked = piece.caked
 					if caked and clock >= caked then
 						piece.caked = nil
-						piece.copy.Color = piece.original.Color:Lerp(CAKED, 0.3)
+						piece.copy.Color = piece.original.Color:Lerp(CAKED, 0.45)
 					end
 					local dark = piece.dark
 					if dark and clock >= dark then
@@ -255,9 +290,17 @@ function TowerCollapse.start(tower: Model)
 						local material = if lit then Enum.Material.Neon else Enum.Material.SmoothPlastic
 						if piece.copy.Material ~= material then
 							piece.copy.Material = material
-							piece.copy.Color = if lit
+							-- the company colour stays on its bands, unlit
+							piece.copy.Color = if lit or piece.original.Name == "amber band"
 								then piece.original.Color
-								else piece.original.Color:Lerp(Color3.fromRGB(118, 128, 146), 0.75)
+								else piece.original.Color:Lerp(DEAD_GLASS, 0.75)
+							local light = piece.light
+							if light then
+								light.Enabled = lit
+							end
+						end
+						if piece.light and clock > strikeOfLights then
+							piece.light.Enabled = false
 						end
 					end
 				end
@@ -302,6 +345,12 @@ function TowerCollapse.start(tower: Model)
 				hide(part)
 			end
 			for _, part in stump do
+				set(part, "Transparency", 0)
+			end
+		end
+		if clock >= Config.west[1].strike and not ramped then
+			ramped = true
+			for _, part in ramp do
 				set(part, "Transparency", 0)
 			end
 		end
