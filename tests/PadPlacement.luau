@@ -310,4 +310,34 @@ for index, piece in PortalPad.pieces(parts[1]) do
 	end
 end
 
+-- The map check of a pad's form: a good bend passes; a sharp turn, a narrow piece and a gap do not.
+local Pads = require("../tools/city/pads")
+local checkPads = require("../tools/city/check/Pads")
+local function faults(points, shift)
+	local model = roblox.Instance.new("Model")
+	for _, blank in Pads.layout(points, 20) do
+		local made = roblox.Instance.new("Part")
+		made.Size, made.CFrame = blank.size, blank.cframe
+		if shift and blank.index == 2 then
+			made.CFrame += shift
+		end
+		made:SetAttribute("Pad", "p")
+		made:SetAttribute("Piece", blank.index)
+		made:SetAttribute("Width", blank.width)
+		made:SetAttribute("Height", blank.height)
+		made:SetAttribute("Front", blank.front)
+		made.Parent = model
+	end
+	local count = 0
+	checkPads(model, function()
+		count += 1
+	end)
+	return count
+end
+assert(faults(arc(4, 16, 10)) == 0, "a good outward pad was refused")
+assert(faults(arc(4, 16, -10)) == 0, "a good inward pad was refused")
+assert(faults(arc(3, 16, 15)) > 0, "a 15 degree turn passed")
+assert(faults(arc(3, 12, 5)) > 0, "a 12 wide piece passed")
+assert(faults(arc(3, 16, 5), Vector3.new(0, 0, 0.5)) > 0, "a gap passed")
+
 print("Pad placement checks passed")

@@ -116,9 +116,19 @@ function PortalPad.shape(pieces: { Piece }): Shape
 		local flat = math.sqrt(right.X * right.X + right.Z * right.Z)
 		local tx, tz = right.X / flat, right.Z / flat
 		table.insert(segments, { s = s, width = piece.width, x = x, z = z, tx = tx, tz = tz })
-		x, z, s = x + tx * piece.width, z + tz * piece.width, s + piece.width
-		lowX, highX = math.min(lowX, x), math.max(highX, x)
-		lowZ, highZ = math.min(lowZ, z), math.max(highZ, z)
+		x += tx * piece.width
+		z += tz * piece.width
+		s += piece.width
+		if x < lowX then
+			lowX = x
+		elseif x > highX then
+			highX = x
+		end
+		if z < lowZ then
+			lowZ = z
+		elseif z > highZ then
+			highZ = z
+		end
 	end
 	local midX, midZ = (lowX + highX) / 2, (lowZ + highZ) / 2
 	local key = { `{math.round(s * 10)}x{math.round(pieces[1].height * 10)}` }
