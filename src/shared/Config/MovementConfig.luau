@@ -3,12 +3,12 @@ return table.freeze({
 	WalkSpeed = 27,
 	SprintSpeed = 41,
 	MoveDeadzone = 0.10,
-	GroundAccel = 400,
-	GroundDecel = 450,
+	GroundAccel = 480,
+	GroundDecel = 600,
 	-- When the wished direction jumps by the trigger angle, the ground velocity turns toward it at
 	-- this rate and keeps its speed, for at most the turn time. Sharper than the max angle is a
 	-- reversal, which brakes through zero instead.
-	GroundTurnDegPerSec = 660,
+	GroundTurnDegPerSec = 790,
 	GroundTurnTriggerDeg = 20,
 	GroundTurnTime = 0.2,
 	GroundTurnMaxDeg = 135,
@@ -18,8 +18,8 @@ return table.freeze({
 	-- Sideways studs/s2 for steering earned speed. It turns the heading and never adds speed.
 	AirTurnAccel = 125,
 	-- Ordinary airtime (a plain jump or a ledge) turns and stops firmly. Earned speed keeps the two above.
-	AirControlAccel = 220,
-	AirControlBrake = 220,
+	AirControlAccel = 250,
+	AirControlBrake = 275,
 	JumpSpeed = 50,
 	CoyoteTime = 0.10,
 	JumpBuffer = 0.12,
@@ -120,5 +120,5 @@ return table.freeze({
 	SprintFovDelta = 5,
 	SlideFovDelta = 8,
 	SlideCameraDrop = 0.65,
-	CameraEase = 0.12,
+	CameraEase = 0.085,
 })
