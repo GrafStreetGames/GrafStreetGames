@@ -9,7 +9,7 @@ local CELL = 24
 local NEAR = 0.02
 local LEAST = 0.05 -- shared width that counts
 
-return function(parts: { Space.Part }): { Result }
+return function(parts: { Space.Part }, pair: ((Space.Part, Space.Part, number, number) -> ())?): { Result }
 	local boxes: { Box } = {}
 	local grid: { [string]: { Box } } = {}
 	local faces: { [string]: { Box } } = {}
@@ -94,6 +94,9 @@ return function(parts: { Space.Part }): { Result }
 					done[p] = done[p] or {}
 					done[p][q] = true
 					count += 1
+					if pair then
+						pair(p.part, q.part, axis, side)
+					end
 					local key = `{p.part.name} / {q.part.name}`
 					found[key] = found[key]
 						or string.format(

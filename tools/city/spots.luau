@@ -4,8 +4,10 @@
 local process = require("@lune/process")
 local r = require("@lune/roblox")
 
+local Flicker = require("./check/Flicker")
 local Geometry = require("./geometry")
 local Layout = require("./layout")
+local Space = require("./check/Space")
 
 local V, CF = r.Vector3, r.CFrame
 local abs, max, min = math.abs, math.max, math.min
@@ -242,6 +244,35 @@ function Spots.finish(root: any)
 	if process.env.SPOT_LOG then
 		for key, count in seen do
 			print(`  spot {key} x{count}`)
+		end
+	end
+end
+
+-- Cutting, and the room the spots take from other generators, can leave two faces in one plane: one of the two is
+-- pulled back a little until none is left.
+function Spots.settle(root: any)
+	for _ = 1, 4 do
+		local moved = 0
+		Flicker(Space.read(root), function(p, q, axis, side)
+			local part = if q.item:GetAttribute("Spot") then p.item else q.item
+			local name = if axis == 1 then "X" elseif axis == 2 then "Y" else "Z"
+			local out =
+				V.new(if axis == 1 then 1 else 0, if axis == 2 then 1 else 0, if axis == 3 then 1 else 0)
+			local way = if side == 1 then -1 else 1
+			local own = (part.CFrame - part.CFrame.Position):Inverse() * out
+			local size = part.Size - V.new(abs(own.X), abs(own.Y), abs(own.Z)) * 0.03
+			if min(size.X, size.Y, size.Z) < 0.05 then
+				return
+			end
+			part.Size = size
+			part.CFrame = part.CFrame - out * (way * 0.015)
+			moved += 1
+			if process.env.SPOT_LOG then
+				print(`  settle {part.Name} {name}`)
+			end
+		end)
+		if moved == 0 then
+			break
 		end
 	end
 end

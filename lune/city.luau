@@ -64,6 +64,7 @@ for _, unit in Units do
 	kit.unit:SetAttribute("Greybox", #rough > 0)
 end
 Spots.finish(root)
+Spots.settle(root)
 -- Free space in front of every portal surface, measured on the finished map.
 local solids = Geometry.collect(root, function(p)
 	return p.CanCollide
