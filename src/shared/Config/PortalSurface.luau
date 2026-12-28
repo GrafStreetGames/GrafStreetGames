@@ -36,9 +36,21 @@ return table.freeze({
 	-- The sheet reaches this far past the wall part on every side.
 	LAP = 0,
 
-	-- Grids: columns x rows. The nearest few panels get their own detailed mesh.
-	NEAR_GRID = Vector2.new(22, 20),
-	FAR_GRID = Vector2.new(14, 12),
+	-- Grids, by the pad's size: studs between points, and the most points a mesh may have, past which the points
+	-- spread out. The nearest few panels get their own detailed mesh.
+	NEAR_CELL = 0.64,
+	NEAR_POINTS = 1600,
+	FAR_CELL = 1,
+	FAR_POINTS = 640,
+	-- A mesh with more points than this is drawn less often: one turn is skipped for each such step.
+	POINTS_PER_TURN = 700,
+	-- Pads larger than this (square studs) share their far mesh between fewer variants.
+	LARGE_AREA = 600,
+	-- Past one repeat of the texture, the flow is slowly pushed about so that a large pad never shows the same patch
+	-- twice. Studs of push, in full from twice the texture's span.
+	WARP = 1.9,
+	-- On a pad longer than this, the light and the spill stand by the part of it nearest the player.
+	FOCUS_LENGTH = 24,
 	DETAIL_PANELS = 3,
 	DETAIL_DISTANCE = 75,
 	-- Further panels with portals on them need a mesh of their own too. This many at most; any more keep the shared
@@ -61,6 +73,8 @@ return table.freeze({
 	RIM_RIPPLE = 0.09,
 	-- The wave from the hit reaches the farthest corner in this many seconds. Its half width in studs and its height.
 	WAVE_TIME = 0.5,
+	-- On a large pad it takes longer, never running faster than this, in studs a second.
+	WAVE_SPEED = 45,
 	WAVE_WIDTH = 1.5,
 	WAVE_HEIGHT = 0.5,
 
@@ -69,6 +83,31 @@ return table.freeze({
 	SHADE_CREST = Color3.fromRGB(255, 255, 255),
 	-- How strongly the shade follows each wave, in the order of WAVES.
 	SHADE_WAVES = { 1, 0.3, 0.3, 0 },
+
+	-- A pad no taller than this keeps the pattern above. A taller one is "broad": its shapes grow with its height,
+	-- this much of their size again for each NORMAL_HEIGHT more, up to BROAD_MOST times.
+	NORMAL_HEIGHT = 14.5,
+	BROAD_GROWTH = 1.5,
+	BROAD_MOST = 2.5,
+	-- A broad pad flows this much slower, in closer and softer tones, and glows less.
+	BROAD_SPEED = 0.45,
+	BROAD_TONES = {
+		Color3.fromRGB(148, 28, 118),
+		Color3.fromRGB(166, 34, 132),
+		Color3.fromRGB(186, 42, 145),
+		Color3.fromRGB(204, 56, 160),
+	},
+	BROAD_LINE = Color3.fromRGB(214, 74, 170),
+	-- Wider than on a normal pad: a thin line drawn large shows the texture's steps.
+	BROAD_LINE_WIDTH = 0.36,
+	BROAD_TONE_SOFTNESS = 0.6,
+	BROAD_GLOW = 0.45,
+	-- Its spill light, as a share of a normal pad's: stronger, it lights a hot spot in the middle of the sheet.
+	BROAD_SPILL = 0.25,
+	-- Its colours are full only within this many studs of the outline or round an open portal; the middle is dimmed.
+	BROAD_EDGE = 5,
+	BROAD_MIDDLE = Color3.fromRGB(178, 160, 180),
+	BROAD_TROUGH = Color3.fromRGB(226, 208, 224),
 
 	-- Studs covered by one repeat of the texture. It is redrawn a quarter a frame, so 15 times a second at 60.
 	TEXTURE_SPAN = 16,
