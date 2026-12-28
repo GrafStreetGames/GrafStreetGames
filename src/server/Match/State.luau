@@ -1,7 +1,8 @@
 --!strict
 -- The only writer of what clients read about the match:
 --   ReplicatedStorage.MatchState   Phase, PhaseEndsAt (server time), MatchId, ScoreNorth, ScoreSouth, Target, Winner
---     children A, B, C             Owner, Progress (-1 to 1), Contested, North, South (players inside)
+--     NextOpen, NextIn             the points that open next ("D B E") and in how many seconds, "" and 0 if none
+--     children A, B, C ...         Open, Owner, Progress (-1 to 1), Contested, North, South (players inside)
 --   ReplicatedStorage.MatchFeed    server to clients, one message per death and per team move
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 

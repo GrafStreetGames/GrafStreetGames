@@ -167,6 +167,7 @@ RunService.PostSimulation:Connect(function(dt: number)
 		local step = Config.Capture.tick
 		remaining = math.max(0, remaining - step)
 		if phase == "Live" then
+			Objectives.turn(Config.Live - remaining, Config.Live)
 			Objectives.step(step)
 			MatchRules.stepScore(score, Objectives.owners(), step, Config.Score)
 			publishScore()

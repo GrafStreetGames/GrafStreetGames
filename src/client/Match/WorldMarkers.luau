@@ -71,7 +71,10 @@ function WorldMarkers.new(state: Folder)
 				)
 				at = centre + direction * reach
 			end
+			local child = state:FindFirstChild(zone.name)
+			-- A closed point has no marker in the world.
 			marker.box.Visible = not MatchRules.inZone(from, zone)
+				and not (child and child:GetAttribute("Open") == false)
 			if not marker.box.Visible then
 				continue
 			end
@@ -103,7 +106,6 @@ function WorldMarkers.new(state: Folder)
 			table.insert(placed, at)
 			marker.box.Position = UDim2.fromOffset(at.X, at.Y)
 
-			local child = state:FindFirstChild(zone.name)
 			local owner = child and child:GetAttribute("Owner")
 			local held = owner == "North" or owner == "South"
 			-- Fade out of the way of the crosshair.
