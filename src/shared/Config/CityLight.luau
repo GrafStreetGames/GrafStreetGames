@@ -1,7 +1,7 @@
 --!strict
 -- The light of the city (src/client/CityLight). Two looks on one fixed sun: late afternoon on the upper level, a wet
 -- neon night below. The sun never moves; low Brightness, a blue Atmosphere and blue Clouds turn its sky into night.
--- DAY is also what default.project.json holds, so that the editor shows it.
+-- DAY is also what old-city.project.json holds, so that the editor shows it.
 
 local function rgb(r: number, g: number, b: number): Color3
 	return Color3.new(r, g, b)
@@ -13,7 +13,7 @@ local CityLight = {}
 CityLight.sun = { clock = 16.6, latitude = 23.5 }
 
 -- The curved city's streets run between high fronts, where little sky reaches the ground: a cool, neutral fill, so
--- that an enemy is seen in the shade. sweep.project.json holds the same values for the editor.
+-- that an enemy is seen in the shade. default.project.json and sweep.project.json hold the same values for the editor.
 local sweep = game:GetService("Workspace"):GetAttribute("Map") == "Sweep"
 
 -- The camera's height decides: standing eyes are about y 5.5 below and 33 above, so the stairs do the whole change.

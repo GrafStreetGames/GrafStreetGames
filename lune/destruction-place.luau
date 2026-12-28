@@ -11,7 +11,7 @@ local OUTPUT = "build/destruction-city.rbxl"
 if not fs.isDir("build") then
 	fs.writeDir("build")
 end
-assert(process.exec("rojo", { "build", "--output", OUTPUT }, { stdio = "forward" }).ok, "rojo build failed")
+assert(process.exec("rojo", { "build", "old-city.project.json", "--output", OUTPUT }, { stdio = "forward" }).ok, "rojo build failed")
 local game = roblox.deserializePlace(fs.readFile(OUTPUT))
 local city = game:GetService("Workspace"):FindFirstChild("City")
 

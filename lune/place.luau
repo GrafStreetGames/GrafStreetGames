@@ -1,11 +1,14 @@
 -- Builds this worktree's own place file, named after the worktree so Studio windows are easy to tell apart.
--- Usage: lune run place [project file]
--- With another project file, such as example.project.json, its name is added: build/<worktree>-example.rbxl
+-- Usage: lune run place [project]
+-- With another project, such as old-city (or example.project.json), its name is added: build/<worktree>-old-city.rbxl
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 
 local name = tostring(process.cwd):gsub("\\", "/"):gsub("/+$", ""):match("([^/]+)$") :: string
 local project = process.args[1]
+if project and fs.isFile(`{project}.project.json`) then
+	project ..= ".project.json"
+end
 if project then
 	name ..= "-" .. ((project:match("([^/\\]+)%.project%.json$") or project) :: string)
 end

@@ -1,6 +1,6 @@
 # Architecture
 
-Folders sync into Studio through Rojo (`default.project.json`):
+Folders sync into Studio through Rojo (`default.project.json`; `old-city.project.json` holds the same folders with the old map):
 
 | Folder | In Studio | Rule |
 |---|---|---|

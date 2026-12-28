@@ -1,5 +1,6 @@
 -- Live-syncs this worktree into Studio on its own port, so several worktrees can run at once.
--- Usage: lune run serve [project file] [port]
+-- Usage: lune run serve [project] [port]. The project is a file, or its name without ".project.json" (old-city).
+local fs = require("@lune/fs")
 local process = require("@lune/process")
 
 local name = tostring(process.cwd):gsub("\\", "/"):gsub("/+$", ""):match("([^/]+)$") :: string
@@ -12,6 +13,8 @@ local arguments = { "serve" }
 for _, argument in process.args do
 	if argument:match("%.project%.json$") then
 		table.insert(arguments, argument)
+	elseif fs.isFile(`{argument}.project.json`) then
+		table.insert(arguments, `{argument}.project.json`)
 	else
 		port = argument
 	end
