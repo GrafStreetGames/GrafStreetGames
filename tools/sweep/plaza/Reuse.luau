@@ -90,10 +90,14 @@ return function(k: any)
 		end
 	end
 	-- The four tower lifts went with their towers: what stayed of them under the ground has no car to run.
+	local lifts = {}
 	for _, item in city:GetDescendants() do
 		if item:HasTag("Lift") then
-			item:Destroy()
+			table.insert(lifts, item)
 		end
+	end
+	for _, model in lifts do
+		model:Destroy()
 	end
 	strip(city, function(part: any): boolean
 		if part:IsA("SpawnLocation") or part:HasTag("PortalWall") or part:HasTag("WallRun") then
