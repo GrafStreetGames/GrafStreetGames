@@ -19,7 +19,14 @@ local FONT: { [string]: { { number } } } = {
 	A = { L, R, T, M },
 	C = { L, T, B },
 	-- One plain bowl with its right corners cut, so that it does not read as a B.
-	D = { L, { 0, 2, 1.5, 2 }, { 0, 0, 1.5, 0 }, { 2, 0.35, 2, 1.65 } },
+	D = {
+		L,
+		{ 0, 2, 1.2, 2 },
+		{ 0, 0, 1.2, 0 },
+		{ 1.6, 1.6, 1.6, 1.6 },
+		{ 1.6, 0.4, 1.6, 0.4 },
+		{ 2, 0.65, 2, 1.35 },
+	},
 	E = { L, T, { 0, 1, 1.5, 1 }, B },
 	K = {
 		L,
