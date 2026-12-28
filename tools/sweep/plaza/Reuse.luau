@@ -60,7 +60,7 @@ return function(k: any)
 		end
 		if far <= 108 then
 			-- Nothing that stands on the old rim path.
-			return at.Y - half < 27.9
+			return at.Y - half < 27.9 and at.Y + half <= 28.02
 		end
 		return far <= 300 and at.Y < 26 and at.Y + half <= 28.5
 	end)
