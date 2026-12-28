@@ -71,8 +71,12 @@ local MIXES, HOTS = 8, 8
 local tints: { Color3 } = {}
 for mix = 0, MIXES do
 	for hot = 0, HOTS do
-		local a = PortalView.EndA.Body:Lerp(PortalView.EndA.Hot, hot / HOTS)
-		local b = PortalView.EndB.Body:Lerp(PortalView.EndB.Hot, hot / HOTS)
+		-- Darker than the outline: the sheet takes the colour on, it does not glare.
+		local function tone(look: typeof(PortalView.EndA)): Color3
+			local low, high = look.Deep:Lerp(look.Body, 0.25), look.Body:Lerp(look.Hot, 0.5)
+			return low:Lerp(high, hot / HOTS)
+		end
+		local a, b = tone(PortalView.EndA), tone(PortalView.EndB)
 		tints[mix * (HOTS + 1) + hot + 1] = a:Lerp(b, mix / MIXES)
 	end
 end
@@ -304,9 +308,11 @@ function Grid.flow(
 					local stream = sin(3 * angle - 2.6 * t * turn + 2.2 * distance)
 					local eddy = sin(5 * angle + 1.7 * t * turn - 3.1 * distance)
 
-					local amount = pull * (0.62 + 0.3 * stream + 0.16 * eddy)
-						+ max(0, 0.5 - abs(distance)) * 1.2
-					amount = min(max(amount, 0), 0.95) * hole.strength
+					-- Streaks of the colour that run along the oval and reach out into the pink.
+					local amount = near * (0.95 + 0.65 * stream + 0.35 * eddy)
+						- 0.18
+						+ max(0, 0.5 - abs(distance))
+					amount = min(max(amount, 0), 0.92) * hole.strength
 					clear *= 1 - amount
 					local weight = amount * amount
 					if hole.slot == 1 then
@@ -314,7 +320,7 @@ function Grid.flow(
 					else
 						weightB += weight
 					end
-					pale = max(pale, pull * max(0, stream * eddy) * 0.9)
+					pale = max(pale, near * max(0, stream * eddy) * 0.7)
 
 					-- The bands bend round the opening and run along it.
 					local length = sqrt(dx * dx + dy * dy)

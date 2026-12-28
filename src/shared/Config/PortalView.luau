@@ -30,7 +30,7 @@ return table.freeze({
 
 	-- A portal opens where the shot lands: the shot flies first, then the liquid parts to the oval.
 	ShotTime = 0.1,
-	ShotWidth = 0.3,
+	ShotWidth = 0.14,
 	OpenTime = 0.35,
 	CloseTime = 0.35,
 	CoverTime = 0.12, -- for the disc to clear once the view is ready

@@ -15,9 +15,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
-local Cells = require(script.Cells)
 local Config = require(ReplicatedStorage.Shared.Config.PortalSurface)
 local Grid = require(script.Grid)
+local Liquid = require(script.Liquid)
 local Placement = require(ReplicatedStorage.Simulation.Portals.Placement)
 local Plain = require(script.Plain)
 local PortalHosts = require(ReplicatedStorage.Shared.PortalHosts)
@@ -93,7 +93,7 @@ local BASE = CFrame.new(0, 0, Config.BASE)
 
 local folder: Folder
 -- One moving texture for every sheet at rest and one for the sheet aimed at.
-local textures: { calm: Cells.Cells, live: Cells.Cells }? = nil
+local textures: { calm: Liquid.Liquid, live: Liquid.Liquid }? = nil
 local drawingLive = false
 -- Single-colour images for roughness and metalness.
 local finish: { roughness: EditableImage, metalness: EditableImage }? = nil
@@ -148,11 +148,11 @@ local function solidImage(level: number): EditableImage
 end
 
 -- Yields.
-local function sheetLook(cells: Cells.Cells): SurfaceAppearance
+local function sheetLook(liquid: Liquid.Liquid): SurfaceAppearance
 	local surface = assert(finish, "the finish is made first")
 	local look = AssetService:CreateSurfaceAppearanceAsync({
-		ColorMap = Content.fromObject(cells.image),
-		EmissiveMask = Content.fromObject(cells.image),
+		ColorMap = Content.fromObject(liquid.image),
+		EmissiveMask = Content.fromObject(liquid.image),
 		RoughnessMap = Content.fromObject(surface.roughness),
 		MetalnessMap = Content.fromObject(surface.metalness),
 	})
@@ -490,10 +490,10 @@ local function fire(part: BasePart, to: Vector3)
 	streak.Material = Enum.Material.Neon
 	streak.Color = look.Body
 	local start, way = from, to - from
-	local began = os.clock()
+	local began = now
 	local connection: RBXScriptConnection
 	local function move()
-		local along = (os.clock() - began) / PortalView.ShotTime
+		local along = (now - began) / PortalView.ShotTime
 		local head, tail = math.min(along, 1), math.clamp(along - 0.6, 0, 1)
 		if tail >= 1 then
 			connection:Disconnect()
@@ -860,26 +860,30 @@ local function step(dt: number)
 			draw(slot, slot.panel)
 		end
 	end
-	-- A few other meshes a frame at most, in turn, so the cost does not grow with the number of panels.
-	if not low or frameCount % 2 == 0 then
-		local slot, index = nextSlot(detailTurn, true)
-		detailTurn = index
-		if slot and slot.panel then
-			draw(slot, slot.panel)
-		end
-	end
+	-- One other mesh a frame, in turn, so the cost does not grow with the number of panels: the near sheets every
+	-- other frame, and between them a sheet with portals or one of the shared ones.
 	if frameCount % 2 == 0 then
-		local slot, index = nextSlot(occupiedTurn, false)
-		occupiedTurn = index
-		if slot and slot.panel then
-			draw(slot, slot.panel)
+		if not low or frameCount % 4 == 0 then
+			local slot, index = nextSlot(detailTurn, true)
+			detailTurn = index
+			if slot and slot.panel and not slot.panel.busy then
+				draw(slot, slot.panel)
+			end
 		end
-	elseif #sizeList > 0 then
-		farTurn = (farTurn + 1) % (#sizeList * Config.VARIANTS)
-		local variants = sizeList[farTurn // Config.VARIANTS + 1]
-		local variant = farTurn % Config.VARIANTS
-		local relief = Config.RELIEF_FAR * (if calm then Config.CALM_RELIEF else 1)
-		Grid.flow(variants.grids[variant + 1], clock, relief, variant)
+	else
+		local slot, index = nextSlot(occupiedTurn, false)
+		if frameCount % 4 == 1 and slot and slot.panel then
+			occupiedTurn = index
+			if not slot.panel.busy then
+				draw(slot, slot.panel)
+			end
+		elseif #sizeList > 0 then
+			farTurn = (farTurn + 1) % (#sizeList * Config.VARIANTS)
+			local variants = sizeList[farTurn // Config.VARIANTS + 1]
+			local variant = farTurn % Config.VARIANTS
+			local relief = Config.RELIEF_FAR * (if calm then Config.CALM_RELIEF else 1)
+			Grid.flow(variants.grids[variant + 1], clock, relief, variant)
+		end
 	end
 	build()
 end
@@ -911,8 +915,7 @@ function PortalSheets.start()
 		local try = AssetService:CreateEditableMesh()
 		assert(try, "no memory left for a portal mesh")
 		try:Destroy()
-		local style = assert(Config.STYLES[Config.STYLE], "no such portal sheet style")
-		textures = { calm = Cells.new(style), live = Cells.new(style) }
+		textures = { calm = Liquid.new(), live = Liquid.new() }
 		for _, map in { textures.calm, textures.live } do
 			repeat
 				local whole = map.step(0)

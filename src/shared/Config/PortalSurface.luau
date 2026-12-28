@@ -13,24 +13,9 @@ local waves: { Wave } = {
 	{ across = 1.8, up = 0.7, speed = 1.9, height = 0.035 },
 }
 
--- One way of drawing the sheet. `cells` is how many voxels of light fit across TEXTURE_SPAN, `line` how many pixels
--- wide the neon edge of a band is, `spark` which share of the cells just behind a front light up.
-export type Style = { cells: number, line: number, spark: number }
-
-local styles: { [string]: Style } = {
-	-- Voxels half a stud across: stair-stepped wave fronts.
-	Blocks = { cells = 32, line = 2, spark = 0.3 },
-	-- Small cells and thin lines: the same bands, nearly smooth.
-	Smooth = { cells = 64, line = 1, spark = 0 },
-}
-
 return table.freeze({
 	-- Skip the meshes and show the plain look, to check it. A player sees it when the meshes can't be made.
 	FORCE_FALLBACK = false,
-
-	-- Which of STYLES the sheets are drawn in.
-	STYLE = "Smooth", -- chosen by the owner on 2026-12-27
-	STYLES = styles,
 
 	WAVES = waves,
 	-- Bends the wave fronts so they are never straight. `up` keeps the bend in step with the texture's repeat.
@@ -66,7 +51,7 @@ return table.freeze({
 	HOLE_MARGIN = 0.05,
 	HOLE_OFF_WALL = 0.07,
 	-- Studs round the rim where the sheet takes the portal's colour and its waves bend.
-	RIM_REACH = 2.8,
+	RIM_REACH = 3,
 	-- Studs round the rim over which the sheet lies down against the wall.
 	RIM_FLAT = 1.1,
 	-- How far the bands are bent round the opening and how far they swing along it, in studs, and the height of the
@@ -89,8 +74,7 @@ return table.freeze({
 	TEXTURE_SPAN = 16,
 	TEXTURE_PIXELS = 128,
 
-	-- The flat tones from trough to crest, the neon edge in front of each band and the few brightest cells. The red of
-	-- each also says how much it glows.
+	-- The tones from trough to crest and the pale line between them. The red of each also says how much it glows.
 	-- Owner, 2026-12-27: pink, hue 310 to 325, not dark purple.
 	TONES = {
 		Color3.fromRGB(100, 16, 88),
@@ -98,8 +82,10 @@ return table.freeze({
 		Color3.fromRGB(214, 50, 158),
 		Color3.fromRGB(242, 98, 188),
 	},
+	-- How much of a band it takes to melt into the next, and half the width of the pale line, both 0 to 1.
+	TONE_SOFTNESS = 0.22,
+	LINE_WIDTH = 0.13,
 	LINE = Color3.fromRGB(255, 172, 226),
-	SPARK = Color3.fromRGB(255, 214, 240),
 
 	EMISSIVE = Color3.fromRGB(255, 214, 240),
 	GLOW_IDLE = 1.0,
