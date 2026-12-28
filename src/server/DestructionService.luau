@@ -772,6 +772,9 @@ function DestructionService.HitSupport(part: BasePart, points: number, attacker:
 	local held = pieceModel:GetAttribute("Held") == true
 	spark(pieceModel, part, position, held)
 	if not outcome then
+		if held then
+			seize(piece)
+		end
 		return
 	end
 	local cause = if outcome.killer then DestructionPlayers.causeOf(outcome.killer) else nil
