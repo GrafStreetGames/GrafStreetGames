@@ -35,6 +35,7 @@ type Look = {
 	fogColor: Color3,
 	hazeAt: ((distance: number) -> number)?, -- how much of it lies over something this far away
 	grade: Grade,
+	sky: { [string]: any }?, -- the city's, see Config/CityLight
 }
 
 local function lookAt(position: Vector3): Look
@@ -68,6 +69,7 @@ local function lookAt(position: Vector3): Look
 				tint = city.ColorCorrectionEffect.TintColor,
 			}
 			else PLAIN,
+		sky = if city then city.portal else nil,
 	}
 end
 
@@ -131,7 +133,7 @@ local function sunShare(viewport: ViewportFrame, exit: CFrame, toSun: Vector3): 
 	return lit
 end
 
-function ViewLighting.apply(viewport: ViewportFrame, exit: CFrame, entry: Vector3)
+function ViewLighting.apply(viewport: ViewportFrame, exit: CFrame)
 	local look = lookAt(exit.Position)
 	local sun = Lighting:GetSunDirection()
 	local toSun = if sun.Y > 0 then sun else Lighting:GetMoonDirection()
@@ -141,8 +143,44 @@ function ViewLighting.apply(viewport: ViewportFrame, exit: CFrame, entry: Vector
 	viewport.LightColor =
 		Color3.new(strength.R * look.sun.R, strength.G * look.sun.G, strength.B * look.sun.B)
 	viewport.Ambient = toColor(Vector3.one * level(look))
-	local back = if look.hazeAt then look.fogColor else PortalView.SkyColor
-	viewport.BackgroundColor3 = toColor(regrade(linear(back), lookAt(entry).grade, look.grade))
+end
+
+-- The sky in one direction.
+local SKY_STEPS = { 0, 6, 12, 25, 60 } -- degrees up
+local function skyAt(look: Look, direction: Vector3, toSun: Vector3): Color3
+	local sky = look.sky
+	if not sky then
+		return if look.hazeAt then look.fogColor else PortalView.SkyColor
+	end
+	local up = math.deg(math.asin(math.clamp(direction.Y, -1, 1)))
+	local color: Color3 = sky.sky0
+	for index = 2, #SKY_STEPS do
+		local low, high = SKY_STEPS[index - 1], SKY_STEPS[index]
+		color = color:Lerp(sky[`sky{high}`], math.clamp((up - low) / (high - low), 0, 1))
+	end
+	-- Warmer along the horizon on the sun's side. Its disc is left out: one colour goes right across the window.
+	local along = math.max(0, (direction * Vector3.new(1, 0, 1)):Dot((toSun * Vector3.new(1, 0, 1)).Unit)) ^ 3
+	return color:Lerp(sky.glow, sky.glowing * 0.5 * along * math.exp(-math.max(0, up) / 8))
+end
+
+-- What lies behind everything in a view, from the top of its window to the bottom. `directionAt` tells where the eye
+-- looks through the window that far down.
+local SKY_POINTS = 10
+function ViewLighting.sky(
+	exit: CFrame,
+	entry: Vector3,
+	directionAt: (share: number) -> Vector3
+): ColorSequence
+	local look, seenBy = lookAt(exit.Position), lookAt(entry).grade
+	local toSun = Lighting:GetSunDirection()
+	local points: { ColorSequenceKeypoint } = {}
+	for index = 0, SKY_POINTS do
+		local share = index / SKY_POINTS
+		local color = skyAt(look, directionAt(share), toSun)
+		points[index + 1] =
+			ColorSequenceKeypoint.new(share, toColor(regrade(linear(color), seenBy, look.grade)))
+	end
+	return ColorSequence.new(points)
 end
 
 -- The haze between the eye and the opening, which lies over the whole view. It is the viewer's own.

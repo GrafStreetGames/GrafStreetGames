@@ -64,6 +64,15 @@ CityLight.day = {
 		shade = rgb(0.75, 1.05, 1.4),
 		haze = rgb(0.5, 0.56, 0.6),
 		air = 700,
+		-- The sky without its clouds, at 0, 6, 12, 25 and 60 degrees up, and the glow under the sun. Views can't draw the
+		-- real one. Measured from pictures of it: change the Atmosphere, and these have to be measured again.
+		sky0 = rgb(0.51, 0.63, 0.68),
+		sky6 = rgb(0.52, 0.7, 0.75),
+		sky12 = rgb(0.49, 0.75, 0.82),
+		sky25 = rgb(0.43, 0.73, 0.85),
+		sky60 = rgb(0.39, 0.63, 0.8),
+		glow = rgb(0.93, 0.93, 0.88),
+		glowing = 1,
 	},
 } :: Look
 
@@ -104,6 +113,13 @@ CityLight.under = {
 		shade = rgb(1, 1, 1),
 		haze = rgb(0.24, 0.35, 0.46),
 		air = 140,
+		sky0 = rgb(0.22, 0.38, 0.57),
+		sky6 = rgb(0.22, 0.38, 0.57),
+		sky12 = rgb(0.22, 0.38, 0.57),
+		sky25 = rgb(0.22, 0.38, 0.57),
+		sky60 = rgb(0.24, 0.4, 0.58),
+		glow = rgb(0.93, 0.93, 0.88),
+		glowing = 0,
 	},
 } :: Look
 
