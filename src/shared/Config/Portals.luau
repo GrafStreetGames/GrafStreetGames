@@ -9,9 +9,8 @@ return table.freeze({
 	-- Opening, in studs: an upright oval that fits this box. Characters are about 5 tall and 4 wide with arms.
 	Size = Vector2.new(6.5, 9),
 
-	-- Portals under the flying shuttles, which then ride along. Off until it has been played. To try it, set the
-	-- attribute "UndersidePortals" = true on Workspace before Play.
-	UndersidePortals = false,
+	-- Portals under the flying shuttles, which then ride along. Coming out of one you fall (owner's decision).
+	UndersidePortals = true,
 	-- The two places under a shuttle panel, this far left and right of its middle.
 	SlotOffset = 3.5,
 	-- From the root's centre to the top of the head, plus a little: a body trips this far below the portal.
@@ -36,6 +35,8 @@ return table.freeze({
 	-- How far a portal may slide from the aim point to find room. It has to reach a corner
 	-- of the box: 5.6 for 6.5 by 9.
 	MaxSlide = 6,
+	-- The same on a pad, measured from the aim point: enough to go round a portal or over a joint to the next piece.
+	PadSlide = 10,
 	-- On marked walls, an opening this close above the floor is lowered onto it, so it can be walked into. A gate
 	-- panel aimed at its middle would otherwise leave a step of about 2 studs. 0 turns it off. Open for the team.
 	FloorSnap = 2.5,

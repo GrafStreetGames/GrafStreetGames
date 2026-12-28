@@ -33,10 +33,12 @@ end
 
 -- The colour for every height of the liquid: the tones from trough to crest melting into each other over a short
 -- step, with a pale line where they do.
-local function makeRamp(): { number }
-	local tones = Config.TONES
+local function makeRamp(broad: boolean): { number }
+	local tones = if broad then Config.BROAD_TONES else Config.TONES
+	local pale = if broad then Config.BROAD_LINE else Config.LINE
 	local levels = #tones
-	local soft, line = Config.TONE_SOFTNESS, Config.LINE_WIDTH
+	local soft = if broad then Config.BROAD_TONE_SOFTNESS else Config.TONE_SOFTNESS
+	local line = if broad then Config.BROAD_LINE_WIDTH else Config.LINE_WIDTH
 	local ramp = table.create(STEPS, 0)
 	for index = 1, STEPS do
 		local at = (index - 1) / (STEPS - 1) * levels
@@ -47,20 +49,21 @@ local function makeRamp(): { number }
 		local nearest = math.clamp(math.floor(at + 0.5), 1, levels - 1)
 		-- Stronger on the higher bands.
 		local strength = smooth(1 - math.abs(at - nearest) / line) * (0.35 + 0.65 * nearest / (levels - 1))
-		ramp[index] = pack(color:Lerp(Config.LINE, strength))
+		ramp[index] = pack(color:Lerp(pale, strength))
 	end
 	return ramp
 end
 
 local Liquid = {}
 
-function Liquid.new(): Liquid
+-- `broad`: the soft tones of a tall pad.
+function Liquid.new(broad: boolean?): Liquid
 	local pixels = Config.TEXTURE_PIXELS
 	local span = Config.TEXTURE_SPAN
 	local image = AssetService:CreateEditableImage({ Size = Vector2.new(pixels, pixels) })
 	assert(image, "no memory left for the portal texture")
 
-	local ramp = makeRamp()
+	local ramp = makeRamp(broad == true)
 	local canvas = buffer.create(pixels * pixels * 4)
 	local bend, first = Config.BEND, Config.WAVES[1]
 	-- The sines that depend on the column alone, so a pixel costs a few multiplications and no sine.

@@ -89,6 +89,26 @@ function Geometry.front(part, near: number, far: number, shrink: number?): Solid
 	local front = part:GetAttribute("Front")
 	local size = part.Size
 	local s = shrink or 0.2
+	-- A pad may be turned or lean over, so its box is laid along its own face.
+	if part:GetAttribute("Pad") ~= nil then
+		local up = part.CFrame.UpVector
+		local across = up:Cross(front)
+		local thin = math.abs(front:Dot(part.CFrame.LookVector)) * size.Z
+		local axes = { across, up, front }
+		local half = {
+			part:GetAttribute("Width") / 2 - s,
+			part:GetAttribute("Height") / 2 - s,
+			(far - near) / 2,
+		}
+		local x, y, z = 0, 0, 0
+		for i, axis in axes do
+			x += math.abs(axis.X) * half[i]
+			y += math.abs(axis.Y) * half[i]
+			z += math.abs(axis.Z) * half[i]
+		end
+		local at = part.CFrame.Position + front * (thin / 2 + (near + far) / 2)
+		return { part = nil, at = at, half = half, axes = axes, reach = V.new(x, y, z) }
+	end
 	local thin = math.abs(front.X) * size.X + math.abs(front.Y) * size.Y + math.abs(front.Z) * size.Z
 	local function side(axis: string): number
 		if math.abs((front :: any)[axis]) > 0.5 then

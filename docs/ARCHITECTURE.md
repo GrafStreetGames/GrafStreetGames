@@ -24,6 +24,8 @@ Taken from Roblox's best practices (December 2026). Change one through a PR that
 | Audio | `AudioPlayer`, `AudioEmitter`, `Wire` | `Sound` |
 | Joints | `AnimationConstraint` | `Motor6D` |
 
+**Wall runs over relief.** The run reads non-solid wall relief through the `WallProbe` collision group on client and server alike; limits for what may stick out of a run face are in `docs/MAP.md` ("Relief on walls"). Hiding pieces at the camera is client-only and never touches anything solid.
+
 ## Portal sheets
 
 Every part tagged `PortalWall` shows a sheet, drawn only on the client (`src/client/Effects/PortalSheets`, numbers in `Config/PortalSurface.luau`). It follows a part that moves and works on any face, down included. It has no collision or queries.
@@ -32,6 +34,26 @@ Every part tagged `PortalWall` shows a sheet, drawn only on the client (`src/cli
 - **Relief:** far sheets of one size share a few moving `EditableMesh`es; the nearest few, the one aimed at and those with portals get their own.
 - **A portal opens in the sheet** (`Grid.flow`): a wave from the hit, the points parted to the oval, the bands bent round the rim, and a second see-through mesh with a colour per point that takes on the portal's blue or orange. The portal's own outline and fill are in `src/client/Portals/PortalEnergy.luau`.
 - **A published game needs "Allow Mesh / Image APIs"** (Game Settings, Security). Without it, or when memory runs out, the wall is painted pink with drifting bands.
+## Strength classes
+
+A breakable piece has a `Strength` attribute. The numbers are in `Config/Strength`, the pure rules in `Destruction/Strength`.
+
+| Class | For | Takes | Wear forgotten |
+|---|---|---|---|
+| `weak` | shop fronts, thin panels | 120 a bite (glass and signs 30), hole radius 3 | 30 s |
+| `normal` | walls, plain floors | 300 a bite, hole radius 2 | 60 s |
+| `reinforced` | pillar, core panel 20,000; reinforced floor bay 15,000 | one pool per piece, never voxel-cut; `Toughness` overrides it | until reset |
+| `unbreakable` | ground, deck, foundations | nothing | |
+
+- Without `Strength`: `foundation` or `Unbreakable` is unbreakable, roles `pier`, `core` and `ring` are reinforced, everything else is normal. Glass and sign parts are always weak.
+- A reinforced piece drops two `Cladding` blocks at 67 %, all of them at 33 %, and falls at 0. A floor tile with `SagsWith = <PieceId>` drops half a stud when that support goes.
+- Supports are `pier` and `core` pieces. A storey, and all above, falls when under 40 % of its supports stand. The `ring` girder is a dark frame resting on the core and pillars of its storey; it holds the supports above, takes no damage and only falls with its storey. So a support above falls only in a storey fall, and a local fall stays local. Outer walls rest on the frame below them.
+- Whole storeys fall only from 3:00 of a round, 120 s apart, one `tower` and two `building` structures a match. A hit that would bring a storey down too early, or over the quota, leaves the support at a tenth of its pool instead (over the quota the structure also gets `Held`, which changes nothing else). `CanFall = false` never falls. `workspace.DestructionNoFallLimits` turns the timing and quota off (test places).
+- A Burst grenade cuts a radius 5 hole in weak parts, puts 150 wear on normal ones (two on a spot open them) and takes 600 from one reinforced piece in line of sight. It only touches `MapStructure` pieces.
+- `DestructionService.HitSupport` and `OnSupportLost` are the way in for anything else that hurts or watches supports.
+- A map opts into the layout rules of `tools/destruction/check.luau` with `Reinforced = true` on the structure. It asserts that taking supports above costs 120,000 points or more, that nothing is left hanging after any two supports, and that every storey can be got into (open air only, climbing not checked). Control rooms are tagged `ControlRoom` and `RoomEntry` with a shared `RoomId`.
+
+**Reading strength.** Reinforced: dark steel corners the full height, a 2-high steel foot and head, dark block faces; all flush. Normal: pale flat blocks. Weak: the palest panels and glass. The frame is the dark stone of the ground: nothing to shoot. Map layouts follow this.
 
 ## Strength classes
 

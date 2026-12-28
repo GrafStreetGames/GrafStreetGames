@@ -1,20 +1,21 @@
 --!strict
 -- Signs of thin tubes in straight runs with square corners, on a dark box. Names are our own. Each sign is one group,
 -- ready to go dark as a whole when it is shot (not built yet).
+local Look = require("../look")
 local Shape = require("./shape")
 
 local Signs = {}
 
+-- The company of a lot (a twin's is its own where the look names one) and its tube colour.
+function Signs.company(id: string): (string, { number })
+	local lot = Look.lots[id] or Look.lots[(id:gsub("t$", ""))]
+	local name = (lot and lot.company) or "ORVANE"
+	return name, Look.companies[name].tube
+end
+
 local BOARD = { 16, 18, 24 }
 local TUBE = 0.24
 local PALE = { 226, 238, 244 }
-
-Signs.colours = {
-	cyan = { 40, 200, 240 },
-	amber = { 255, 154, 36 },
-	mint = { 80, 232, 164 },
-	red = { 255, 84, 62 },
-}
 
 -- Strokes on a grid 2 wide and 4 high: { x0, y0, x1, y1 }, all straight.
 local T, M, B = { 0, 4, 2, 4 }, { 0, 2, 2, 2 }, { 0, 0, 2, 0 }
@@ -27,6 +28,7 @@ local FONT: { [string]: { { number } } } = {
 	E = { L, T, M, B },
 	H = { L, R, M },
 	I = { { 1, 0, 1, 4 }, T, B },
+	K = { L, { 0, 2, 1.2, 2 }, { 1.2, 2, 1.2, 4 }, { 1.2, 4, 2, 4 }, { 1.2, 0, 1.2, 2 }, { 1.2, 0, 2, 0 } },
 	L = { L, B },
 	M = { L, R, T, { 1, 2, 1, 4 } },
 	N = { L, R, T },

@@ -54,7 +54,7 @@ Two voxel fish with long soft fins swim over the plaza, at the height of the tow
 
 `lune run map-check` tests these on the baked file.
 
-**Portals today.** Only parts tagged `PortalWall` take them (`RequireMarkedWalls` in `src/shared/Config/Portals.luau`), and in the city those are the 24 gate panels. `lune run map-check` checks that nothing else carries the tag, and none inside a base; `tests/portals/GateChecks.luau` tries the placement code on all panels, base walls, gate frames, ordinary walls and the map walls. An opening aimed low drops onto the floor in front, by up to `FloorSnap` studs. The server puts the wall behind each panel into the portals' collision group. Floor and ceiling surfaces take no portals, except the shuttle undersides when switched on (see Portals on shuttles). The portal code's note on streaming maps (arrival areas must be loaded) is not handled: two players were only tried as simulated clients, up to about 100 ms of lag, also shooting each other through a pair (`tests/portals/ShotChecks`). Where the floor ends at a gate panel, `MapRules` carries it on under the panel, or whoever comes out has nothing to stand on for a step.
+**Portals today.** Only parts tagged `PortalWall` take them (`RequireMarkedWalls` in `src/shared/Config/Portals.luau`), and in the city those are the 24 gate panels. `lune run map-check` checks that nothing else carries the tag, and none inside a base; `tests/portals/GateChecks.luau` tries the placement code on all panels, base walls, gate frames, ordinary walls and the map walls. An opening aimed low drops onto the floor in front, by up to `FloorSnap` studs. The server puts the wall behind each panel into the portals' collision group. Floors take no portals; ceilings only where a pad was built on them (see Portal pads) and under the shuttles (see Portals on shuttles). The portal code's note on streaming maps (arrival areas must be loaded) is not handled: two players were only tried as simulated clients, up to about 100 ms of lag, also shooting each other through a pair (`tests/portals/ShotChecks`). Where the floor ends at a gate panel, `MapRules` carries it on under the panel, or whoever comes out has nothing to stand on for a step.
 
 **What a new bake needs on each gate panel:** tags `PortalSurface` and `PortalWall`, collision and queries on, anchored, and the attributes `Front`, `Width`, `Height` (12.5), `Pair`, `Moving = false` and `ClearDepth`. Without them that city has no working gates. Room walls tagged `PortalWall` will take portals too; the count of 24 in `map-check` then has to change on purpose.
 
@@ -63,12 +63,44 @@ Two voxel fish with long soft fins swim over the plaza, at the height of the tow
 | Tag | On | Attributes |
 |---|---|---|
 | `PortalSurface` | One flat part per gate panel (12 gates on two levels) and under each of 4 shuttles. Gate panels also carry `PortalWall`, the tag the portal code reads | `Front` (unit vector out of the face), `Width`, `Height`, `ClearDepth` (free studs in front, measured at bake, at most 60), `Pair`, `Moving` |
+| `WallRelief` | Non-solid parts a wall run has to ride clear of, see below | none |
 | `WallRun` | One flat, invisible marker flush on each run face, 12 high, from 1 above its floor. It does not collide and cannot be queried | `Front` (unit vector out of the wall), `Level` (`under` or `upper`) |
 
 - `Pair`: 1 to 12 are the gate numbers; a gate's upper and under panel share one, and the sign over it shows the way to the other. 13 and 14 are the two shuttle routes. What a pair *means* is for the portals lane: nothing here assumes it limits where portals go.
 - `Moving = true` is set under the shuttles, which fly (see below). Nothing in the air marks their routes (owner's decision): the shuttles and their boarding places show where they go.
 - Gate panels collide. Shuttle panels do not collide but can be queried: bullets hit them, rays that respect collision (the portal code's) pass through.
 - `WallRun` markers and the two yellow strips on each run are only markers: the building behind is what stops bodies, shots and portals. Probe for that face.
+
+## Portal pads
+
+A pad is one surface that takes portals: a single flat part, or flat pieces joined along a bent front. The sheet, placing, travel and `map-check` treat the pieces as one.
+
+**Data.** One thin part per flat piece, with the usual gate panel tags and attributes (`PortalSurface`, `PortalWall`, `Front`, `Width`, `Height`, `Pair`, `Moving = false`, `ClearDepth`) plus:
+
+- `Pad`: the pad's name, unique under its parent. All its pieces share that parent.
+- `Piece`: 1, 2, 3... from left to right, seen from the front.
+
+A flat pad is one part; it needs `Pad` and `Piece = 1` only if it leans over (a ceiling or an underside). Build pads with `tools/city/pads.luau`, which takes the bottom corners of the face at its ends and joints, left to right:
+
+```lua
+local Pads = require("../../pads")
+Pads.build(k, "PortalGates", "north arc", { p1, p2, p3, p4 }, 22, nil, { Pair = 3, Facing = "south" })
+```
+
+The fourth argument is the height, the fifth the direction up the surface (nil for a wall; a slanted vector for a ceiling).
+
+**Rules** (`map-check` checks the first three):
+
+- Pieces of a bent pad are at least 14 wide, turn at most 10 degrees from one to the next (outward or inward), and meet edge to edge with one height and one up direction.
+- A straight stretch is one part, not several.
+- Every piece needs something solid behind it, in the portals' collision group at run time (`MapRules` does this for a map's panels), and 6 free studs in front.
+- Sizes from about 14 x 12 to 80 x 28. Flush with the wall, never on breakable walls.
+- A pad taller than 14.5 gets a larger, slower, softer pattern (`NORMAL_HEIGHT` and `BROAD_*` in `src/shared/Config/PortalSurface.luau`).
+- Ceilings and ramp undersides take portals only as pads. Reaching one is a single step, as under a shuttle. Surfaces facing up more than 15 degrees take none.
+
+**Placing.** A portal lies flat on one piece. Near a joint or an edge it slides to the nearest place that fits, on the piece aimed at, else a neighbour, at most `PadSlide` studs from the aim. Two fit side by side on a 14 wide piece only when the first is near an edge.
+
+`lune run place pads-test.project.json` builds a test range with every size and shape.
 
 ## Shots and players
 
@@ -133,11 +165,21 @@ These are nominal values from the configured speeds on straight, level paths, no
 - A wall jump carries about 11.7 studs before falling back to its start height, not counting speed kept from the run or air steering. The wall-run faces have no facing wall within 20 studs, and some none within 40, so **chaining wall runs between two walls probably needs the jetpack or a layout change**. Not tried in play.
 - One wall run covers about 66 studs at the configured run speed. A run entered faster than 44 keeps its speed and goes further. The runs of 82 to 148 are longer than 66.
 
-**Wall running and the tags.** The merged movement code does not read `WallRun`: it runs on any solid upright surface, so on these routes it runs on the building behind the marker. The tag marks the routes the map intends. The invisible map walls are solid too, so they can be run on from the roofs at the edge of the map.
+**Wall running and the tags.** The movement code does not read `WallRun`: it runs on any solid upright surface, so on these routes it runs on the building behind the marker. The tag marks the routes the map intends. The invisible map walls are solid too, so they can be run on from the roofs at the edge of the map.
+
+**Relief on walls.** Frames, ribs, ledges and signs stay non-solid, and a wall run rides clear of them. `tools/city/relief.luau` (run at the end of the bake) tags `WallRelief` on every still, visible, non-solid part sticking 0.2 to 3.2 out of a wall face at least 8 wide, at a height a runner reaches, and puts an invisible tagged box over what each moving piece sweeps. `src/server/WallRelief.server.luau` makes the tagged parts readable to rays of the `WallProbe` collision group. A part that rays could not hit before stays out of reach of shots, portals and floor probes; a living sign keeps its group, so bullets still break it.
+
+- The runner's middle stays `WallClear` (1.4) off the outermost relief, reading 40 studs ahead, and crosses openings up to `WallGapBridge` (5) long. Sideways it moves gently. Trim needing 1.1 studs or less of movement never moves the run faster than 4 studs/s (the camera brushes past what is left). Only something deeper, closer than 12 studs and out of reach of the gentle easing moves it faster, at most 18 studs/s. A new run is not caught in front of something that cannot be cleared in time (a 3 deep frame within about 9 studs) when the wall is clear again behind it: it catches once past. A rib, frame side or post no deeper than relief never ends a run or refuses one; what sticks out further is a face of its own. Where no relief is read the run keeps `WallRunClearance` off the solid face.
+- The side of a frame that sticks out no further than 3.2 is not an inner corner.
+- Living signs keep within 3.2 of their wall.
+- What is deeper than 3.2 and does not collide (beams, fins, awnings, banners and shop fittings) is tagged `WallDeep`. The run goes through it, and `src/client/WallRunLens.client.luau` hides the piece on that player's screen while the camera or the gun would be inside it, in any movement state (walking, sliding and jumping too). It tests the camera and the bounds of every drawn gun and arm part, keeps a piece hidden for 0.2 s after it was last in the way, and never hides anything solid. The gun tucks back and stays out of walls and their trim outside a run as well. It does the same for the parts of hung signs, which stand off every wall and carry no tag.
+- On a marked run face, relief deeper than 1 fails `map-check`.
+- **Limits for relief on run faces:** marked faces at most 1 out; any wall a runner passes out of doors at most 3.2 (`Relief.max`) unless it is solid. A thing that hangs on a wall, is deeper than that, is not level with the wall beside it and sits at run height (3 to 12 over a floor) fails `map-check`: pull it in or make it solid. Painted panels, lintels and shutters level with the wall beside them do not count; turned pieces are not judged.
+- Relief or deep trim that is not tagged fails `map-check`. After changing walls, bake again.
 
 ## Known issues
 
-- **Shuttle undersides take a portal only with the switch on**, and nothing else follows a moving wall. The upright panels on the shuttle sides are untagged.
+- **Shuttle undersides take portals** (see Portals on shuttles), and nothing else follows a moving wall. The upright panels on the shuttle sides are untagged.
 - **A portal on an ordinary wall** can no longer happen with marked walls on. It opens only the part its rays hit, so a tagged wall with another solid part just behind it needs that part in the portals' collision group, as `MapRules` does for the gate panels.
 - Shuttles fly and carry riders (`src/simulation/Shuttles.luau`). With the merged movement code, a solo player stood on the `loop east` deck for 30 s and drifted at most 0.74 studs. Jumping on a deck, the two crossing shuttles and two players are untested.
 - **Gates run short.** There are 24 panels for up to 60 portals, and one in the middle of a 14-wide panel leaves no room for a second (6.5 each). A few living players can hold the gates; portals close when their owner dies or leaves (`CloseOnOwnerDeath`). Open for the team: replace the portal in the way.
@@ -146,22 +188,20 @@ These are nominal values from the configured speeds on straight, level paths, no
 - Enemies can walk or portal into a base. Spawns only have short protection and a pad choice away from them.
 - No destruction tags yet. Frame rate and streaming in a published place are untested.
 
-## Portals on shuttles (built, switched off)
+## Portals on shuttles
 
-Portals under the shuttles ride along with them. **Off** (`UndersidePortals` in `src/shared/Config/Portals.luau`) until it has been played. To try it, set the attribute `UndersidePortals` = true on Workspace in Studio before Play.
+Portals under the shuttles ride along with them. On (`UndersidePortals` in `src/shared/Config/Portals.luau`). Each underside panel is 16 by 14.5 (a normal pad's look, not the broad one) and shows the same pink surface as the wall pads.
 
-- A shuttle's underside holds two portals, at fixed places left and right of the middle. Aim from anywhere at the bottom face: the nearer place, else the other. With the switch on, the panels are solid.
+- A shuttle's underside holds two portals, at fixed places left and right of the middle. Aim from anywhere at the bottom face: the nearer place, else the other. The panels are solid.
 - Reaching one from below is one step: the body never enters the hull. You come out of the other portal straight, as fast as you went in and at least 8 studs a second, without the shuttle's speed. Out of another shuttle you drop; out of a gate you walk out level. A held jump does not light the jetpack again.
 - You face out of the exit: level at a gate, along the nose and 60 degrees down under a shuttle. Upright pairs behave as before.
 - The portal part gets `Rides` (the panel's name) and `RideOffset`; `PortalRegistry` puts it where the panel is now.
 
-Looking into the upright end of a pair shows the live view from under the shuttle (straight down when you look level). A portal under a shuttle shows only its disc. At most one view from a flying exit is live at a time.
+Both ends show the live view. Out of a pair with an end under a shuttle the look eases to its new direction in 0.15 s (at once with reduced motion). At most one view from a flying exit is live at a time.
 
-Seen in Studio with the switch on, one player, 100 ms: placed from the floor under all four shuttles with F and G, then 10 scripted trips each way on the loop and cross routes (the body is set below the portal with an upward speed; 40 trips on the client and on the server). Not tried: flying in by keys, two players, shooting through a shuttle pair, 200 ms, frame time.
+Seen in Studio with the switch on, one player, on the city: the panel, its sheet and a placed portal stay fixed to the hull in flight; F/G onto all four shuttles and onto one while it flies; walking and jetpack keys into parked loop shuttles and between gate and shuttle, at 0 and about 100 ms (moving and crossing shuttles only by scripted upward throws); shots through a shuttle pair both ways (the projectile code against a test body, not two players); death closes both. Median frame time stayed at 60 a second, with no portals (switch off and on) and with a shuttle-gate pair in view; with that pair one frame in a hundred took about 39 ms (20 without). The sheets cost about 0.3 ms more with a shuttle overhead. Not tried: two players, 200 ms, reduced motion.
 
-**Open decision before switching on:** coming out under a shuttle drops you to whatever is below, often a long way (from the loop, often the under streets). Either only carry a player where a floor is near below the exit (this would refuse many cross-route exits), or come out on the deck.
-
-Not built: the live view into a portal under a shuttle, the 0.15 s camera ease (the look changes at once), and upright side panels.
+Coming out under a shuttle, you fall (owner's decision: it's a portal). No landing check, refusal or exit on the deck.
 
 ## Still unfinished
 

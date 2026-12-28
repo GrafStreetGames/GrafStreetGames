@@ -12,7 +12,14 @@ local Config = require(Shared:WaitForChild("Config"):WaitForChild("Lifts"))
 local LiftMotion = require(Shared:WaitForChild("LiftMotion"))
 
 type Piece = { part: BasePart, home: CFrame, stop: number? }
-type Lift = { stops: { number }, state: BasePart?, frame: CFrame, car: { Piece }, doors: { Piece } }
+type Lift = {
+	stops: { number },
+	home: number,
+	state: BasePart?,
+	frame: CFrame, -- the car's floor at home: its rotation is the shaft's
+	car: { Piece },
+	doors: { Piece },
+}
 
 local lifts: { [Instance]: Lift } = {}
 
@@ -40,12 +47,12 @@ local function take(lift: Lift, item: Instance)
 end
 
 local function add(model: Instance)
-	local name = model:GetAttribute("Lift")
-	if type(name) ~= "string" or lifts[model] then
+	if type(model:GetAttribute("Lift")) ~= "string" or lifts[model] then
 		return
 	end
+	local stops, _, home = Config.read(model)
 	local lift: Lift =
-		{ stops = Config.stops(name), state = nil, frame = CFrame.identity, car = {}, doors = {} }
+		{ stops = stops, home = home, state = nil, frame = CFrame.identity, car = {}, doors = {} }
 	lifts[model] = lift
 	model.DescendantAdded:Connect(function(item)
 		take(lift, item)
@@ -65,10 +72,10 @@ function Group.Setup()
 	end
 end
 
-local function stateOf(part: BasePart): LiftMotion.State
+local function stateOf(part: BasePart, home: number): LiftMotion.State
 	return {
-		from = part:GetAttribute("From") :: number? or Config.street,
-		to = part:GetAttribute("To") :: number? or Config.street,
+		from = part:GetAttribute("From") :: number? or home,
+		to = part:GetAttribute("To") :: number? or home,
 		leaveAt = part:GetAttribute("LeaveAt") :: number? or 0,
 	}
 end
@@ -150,11 +157,11 @@ function Group.Step(dt: number)
 		if not part or not predicted(part) then
 			continue
 		end
-		local state = stateOf(part)
+		local state = stateOf(part, lift.home)
 		local pose = LiftMotion.pose(lift.stops, state, now, Config)
 		local before = LiftMotion.pose(lift.stops, state, now - dt, Config)
 		carry(lift, before.y, pose.y)
-		local shift = Vector3.yAxis * (pose.y - lift.stops[Config.street])
+		local shift = Vector3.yAxis * (pose.y - lift.stops[lift.home])
 		for _, piece in lift.car do
 			piece.part.CFrame = piece.home + shift
 		end
@@ -192,7 +199,7 @@ function Group.cast(origin: Vector3, displacement: Vector3, delay: number): (Ray
 		if not part then
 			continue
 		end
-		local state = stateOf(part)
+		local state = stateOf(part, lift.home)
 		local then_ = LiftMotion.pose(lift.stops, state, now - delay, Config).y
 		local shift = Vector3.yAxis * (LiftMotion.pose(lift.stops, state, now, Config).y - then_)
 		local parts = {}

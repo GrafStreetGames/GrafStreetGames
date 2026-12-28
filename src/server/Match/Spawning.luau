@@ -56,7 +56,19 @@ function Spawning.createPads(city: Instance)
 				pad.Transparency = 1
 				pad.Size = Vector3.new(6, 1, 6)
 				local at = Vector3.new(x * turn, Layout.Spawns.floor + 0.5, z * turn)
-				pad.CFrame = CFrame.lookAt(at, at + Vector3.new(0, 0, turn))
+				-- Towards the enemy, or where the map names doorways, towards the nearest of them.
+				local towards = at + Vector3.new(0, 0, turn)
+				local doors = (Layout.Spawns :: any).doors :: { number }?
+				if doors then
+					local door = doors[1]
+					for _, other in doors do
+						if math.abs(other - x) < math.abs(door - x) then
+							door = other
+						end
+					end
+					towards = Vector3.new(door * turn, at.Y, (Layout.Spawns :: any).doorZ * turn)
+				end
+				pad.CFrame = CFrame.lookAt(at, towards)
 				pad.Neutral = false
 				pad.TeamColor = info.brick
 				pad.AllowTeamChangeOnTouch = false

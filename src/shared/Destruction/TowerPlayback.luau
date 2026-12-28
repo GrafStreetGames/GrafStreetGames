@@ -5,7 +5,10 @@ local TowerPlayback = {}
 
 export type Track = { start: number, poses: { CFrame } }
 
-local function cframe(v: { number }): CFrame
+-- `lib` stands in for the engine's CFrame and Vector3 under Lune.
+local function cframe(v: { number }, lib: any): CFrame
+	local CFrame: any = if lib then lib.CFrame else CFrame
+	local Vector3: any = if lib then lib.Vector3 else Vector3
 	local turn = Vector3.new(v[4], v[5], v[6]) / 100
 	local angle = turn.Magnitude
 	local at = Vector3.new(v[1], v[2], v[3]) / 10
@@ -15,14 +18,14 @@ local function cframe(v: { number }): CFrame
 	return CFrame.new(at) * CFrame.fromAxisAngle(turn / angle, angle)
 end
 
-function TowerPlayback.decode(text: string, start: number): Track
+function TowerPlayback.decode(text: string, start: number, lib: any?): Track
 	local poses, v, i = {}, { 0, 0, 0, 0, 0, 0 }, 0
 	for number in string.gmatch(text, "-?%d+") do
 		local k = i % 6 + 1
 		v[k] += tonumber(number) :: number
 		i += 1
 		if k == 6 then
-			table.insert(poses, cframe(v))
+			table.insert(poses, cframe(v, lib))
 		end
 	end
 	return { start = start, poses = poses }

@@ -537,6 +537,7 @@ function SceneCopy._put(self: SceneCopy, item: Scenery, index: number)
 end
 
 -- Points a view at an exit. Copies the old exit had in common stay; the rest go once the new ones are in.
+-- `isCarried` is for an entry under a flying shuttle: the place it is looked at from changes all the time.
 -- `hidden` is the exit portal's own look, and `entry` where the view is looked at from. `isRiding` is for an exit under
 -- a shuttle, which moves every frame: the view stays up, and what to copy is chosen again only now and then.
 function SceneCopy.look(
@@ -545,10 +546,12 @@ function SceneCopy.look(
 	exit: CFrame,
 	entry: Vector3,
 	hidden: Instance?,
-	isRiding: boolean?
+	isRiding: boolean?,
+	isCarried: boolean?
 )
 	local view = self.views[index]
-	if view.exit == exit and view.hidden == hidden and view.entry == entry then
+	if view.exit == exit and view.hidden == hidden and (isCarried or view.entry == entry) then
+		view.entry = entry
 		return
 	end
 	if isRiding and view.exit and view.hidden == hidden then

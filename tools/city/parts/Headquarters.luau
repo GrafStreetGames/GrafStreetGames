@@ -626,6 +626,11 @@ local function doorFrame(t: any, s: Style, y: number, z: number)
 	)
 end
 
+-- For other halls built from this kit's pieces (the curved city's points).
+Headquarters.tools = tools
+Headquarters.centrepiece = centrepiece
+Headquarters.tubes = tubes
+
 local function counted(k: Kit.Kit, build: () -> { Way }): Room
 	local parts, lights = k.count.parts, k.count.lights
 	local ways = build()

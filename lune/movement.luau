@@ -7,6 +7,7 @@ local gravity = V(0, -196.2, 0)
 local function near(a: number, b: number)
 	return math.abs(a - b) <= 0.001
 end
+local distances: { [number]: number } = {}
 for _, hz in { 30, 60, 120 } do
 	local function run(o, previous)
 		local isSlide = o.slideAge ~= nil
@@ -52,6 +53,7 @@ for _, hz in { 30, 60, 120 } do
 			look = o.look,
 			height = o.height,
 			brush = o.brush,
+			gaps = o.gaps,
 		}, config)
 	end
 	local takeoff = run({ buttons = 1 })
@@ -735,6 +737,189 @@ for _, hz in { 30, 60, 120 } do
 	end
 	assert(near(ledger.Fuel, 40), "ground recovery is forty per second")
 	assert(run({ Fuel = 99.99 }).next.Fuel == 100, "regen caps at capacity")
+	-- Wall relief. The body is driven along +Z past a face with outward normal -X, using the run's
+	-- own force: velocity and distance are integrated from it and the gaps come from a profile.
+	do
+		local h = V(-1, 0, 0)
+		local onward = V(0, 0, 1)
+		-- profile(z) is how far the relief sticks out at z, with nil gaps when there is no layer.
+		local function gapsAt(profile, z: number, out: number)
+			local gaps = {}
+			local ends = { -1.5, 3, 6, 9, 12, 16, 20, 24, 28, 32, 36, 40 }
+			for n = 1, #ends - 1 do
+				local most = 0
+				for i = 0, math.round((ends[n + 1] - ends[n]) * 4) do
+					most = math.max(most, profile(z + ends[n] + i / 4))
+				end
+				table.insert(gaps, { at = math.max(ends[n], 0), gap = out - most })
+			end
+			return gaps
+		end
+		local function sim(profile, o)
+			local out, z, t = o.out or 1.4, 0, 0
+			local velocity = V(-(o.inward or 0), 0, o.speed or 48)
+			local s = {
+				State = "WallRun",
+				StateAt = 9,
+				PrevButtons = 0,
+				WasGrounded = false,
+				JumpAvailable = false,
+				CoyoteUntil = -1,
+				BufferUntil = -1,
+				SlideReadyAt = 0,
+				Fuel = 100,
+				JetReadyAt = 0,
+				JetArmed = true,
+				WallCount = 0,
+				WallReadyAt = 0,
+				LastWallNormal = zero,
+				RunNormal = h,
+				RunUntil = 11.5,
+				WallSeenUntil = 10.1,
+				RunDir = onward,
+				MantleTarget = zero,
+				MantleReadyAt = 0,
+			}
+			if o.fresh then
+				s.State, s.RunNormal, s.RunDir = "Airborne", zero, zero
+				s.RunUntil, s.WallSeenUntil = 0, -1
+			end
+			local first, least, most, sideways, always = math.huge, math.huge, -math.huge, 0, true
+			local quick, furthest = 0, 0
+			local untils = s.RunUntil
+			for _ = 1, math.floor((o.time or 1.2) * hz + 0.5) do
+				local result = Rules.Step(s, {
+					now = 10 + t,
+					dt = 1 / hz,
+					velocity = velocity,
+					normal = V(0, 1, 0),
+					up = V(0, 1, 0),
+					wish = onward,
+					grounded = false,
+					buttons = 0,
+					sprint = true,
+					gravity = gravity,
+					passiveTangentAccel = zero,
+					wallNormal = h,
+					position = zero,
+					gaps = gapsAt(profile, z, out),
+				}, config)
+				s = result.next
+				always = always and s.State == "WallRun"
+				velocity += result.kick + (result.accel + gravity) / hz
+				out += velocity:Dot(h) / hz
+				z += velocity.Z / hz
+				t += 1 / hz
+				local clearance = out - profile(z)
+				first = math.min(first, clearance)
+				most = math.max(most, clearance)
+				-- `quick` counts from the first step, `side` and clearance once the start is past.
+				quick = math.max(quick, math.abs(velocity.X))
+				furthest = math.max(furthest, out)
+				if t > 0.5 then
+					least = math.min(least, clearance)
+					sideways = math.max(sideways, math.abs(velocity.X))
+				end
+				assert(o.fresh or s.RunUntil == untils, "hover changed the run's timer")
+			end
+			return {
+				out = out,
+				z = z,
+				speed = velocity.Z,
+				first = first,
+				least = least,
+				most = most,
+				side = sideways,
+				quick = quick,
+				furthest = furthest,
+				run = always,
+			}
+		end
+		local function flat(_): number
+			return 0
+		end
+		local function ribs(deep: number, every: number)
+			return function(z: number): number
+				return if z % every > every - 0.5 then deep else 0
+			end
+		end
+		local function front(deep: number, long: number)
+			return function(z: number): number
+				return if z > 25 and z < 25 + long then deep else 0
+			end
+		end
+		local level = sim(flat, {})
+		assert(level.run and math.abs(level.out - 1.4) < 0.05, `flat wall settles at {level.out}`)
+		assert(level.most < 1.45 and level.first > 1.35, "no oscillation on a flat wall")
+		for _, profile in { ribs(1, 8), ribs(0.5, 4) } do
+			local over = sim(profile, {})
+			assert(over.run, "a rib ended the run")
+			assert(over.least >= 1.3, `rib clearance {over.least}`)
+			assert(math.abs(over.speed - level.speed) <= 0.1, "a rib cost speed")
+			assert(over.side <= 4, `rib sideways {over.side}`)
+			-- From the very first rib, not only once settled.
+			assert(over.quick <= 4.1, `rib entry sideways {over.quick}`)
+			assert(over.first >= 0.7, `first rib clearance {over.first}`)
+		end
+		for _, speed in { 48, 64 } do
+			for _, case in { { front(1.35, 200), 1.25 }, { front(2, 30), 1.25 }, { front(3, 3), 1.1 } } do
+				local over = sim(case[1], { speed = speed, time = 1 })
+				assert(over.run, "relief ended the run")
+				assert(over.least >= case[2], `clearance {over.least} under {case[2]} at {speed}`)
+				assert(over.speed >= speed - 0.1, "relief cost speed")
+			end
+		end
+		local beside = sim(ribs(1, 8), { out = 2.4 })
+		assert(beside.run and beside.least >= 1.3, `entry beside a rib {beside.least}`)
+		local fast = sim(flat, { out = 2.25, inward = 20 })
+		assert(fast.run and fast.first >= 1.2, `fast entry {fast.first}`)
+		local long = sim(front(1.35, 200), { time = 1.5, speed = 48 })
+		distances[hz] = long.z
+		local again = sim(front(1.35, 200), { time = 1.5, speed = 48 })
+		assert(again.z == long.z and again.out == long.out, "replay gives the same result")
+		assert(Rules.Hover({}, 48, config) == 0, "nothing read asks for nothing")
+		assert(Rules.Hover({ { at = 20, gap = 1.4 - 80 } }, 48, config) == config.WallHoverOut, "capped")
+		assert(Rules.Hover({ { at = 3, gap = 1.4 - 8 } }, 48, config) == config.WallHoverUrgent, "close")
+		-- Relief that comes into sight from far off is stepped round gently, from the first step on.
+		for _, case in { { 1.35, 4 }, { 3, 6 } } do
+			local far = sim(function(z: number): number
+				return if z > 45 then case[1] else 0
+			end, { time = 1.3 })
+			assert(far.quick <= case[2], `{case[1]} deep from afar moved {far.quick} sideways`)
+			assert(far.speed >= 47.9 and far.least >= 1.25, `{case[1]} deep from afar: {far.least}`)
+		end
+		-- A run that starts close to a 3 deep frame moves out no faster than WallHoverUrgent. From 8 studs
+		-- that is enough; closer than that the camera and the lens hiding have to cover the rest.
+		for _, ahead in { 4, 6, 8, 10 } do
+			local at = sim(function(z: number): number
+				return if z >= ahead then 3 else 0
+			end, { fresh = true, time = (ahead - 0.5) / 48 })
+			assert(
+				at.run and at.quick <= config.WallHoverUrgent + 0.1,
+				`close entry moved {at.quick} sideways`
+			)
+			assert(at.out >= (if ahead >= 8 then 3.5 else 2.5), `only {at.out} out after {ahead} studs`)
+			-- And does not overshoot off the wall past a narrow one.
+			local post = sim(function(z: number): number
+				return if z >= ahead and z < ahead + 1.5 then 3 else 0
+			end, { fresh = true, time = 0.8 })
+			assert(post.furthest <= config.WallHoldDistance - 0.1, `thrown {post.furthest} off the wall`)
+		end
+		-- A kick leaves at the same speed from a flat wall and from over deep relief.
+		local function kickFrom(gap: number)
+			return run({
+				air = true,
+				wallNormal = h,
+				buttons = 1,
+				velocity = onward * 48,
+				RunNormal = h,
+				RunUntil = 11,
+				WallSeenUntil = 10.1,
+				gaps = { { at = 0, gap = gap } },
+			}).kick
+		end
+		assert(kickFrom(1.4) == kickFrom(4.4), "a kick is the same from any distance")
+	end
 	-- M4: vertical walls, one launch per press, and two different faces per airtime.
 	local h = V(1, 0, 0)
 	local along = V(0, 0, 1)
@@ -747,6 +932,22 @@ for _, hz in { 30, 60, 120 } do
 	assert(
 		wallRun.accel.Z > 0 and wallRun.accel.Y > 0 and wallRun.accel.Y < -gravity.Y,
 		"run accelerates along the wall under reduced gravity"
+	)
+	-- A 3 deep frame just ahead: the run waits until it is past. Trim, a far frame, or relief that goes
+	-- on for good does not hold a run up.
+	local function meets(gaps)
+		return run({ air = true, wallNormal = h, wish = along, velocity = along * 48, gaps = gaps }).next.State
+	end
+	local clear, frame = { at = 16, gap = 1.4 }, -1.6
+	assert(meets({ { at = 4, gap = frame }, clear }) ~= "WallRun", "caught in front of a deep frame")
+	assert(meets({ { at = 4, gap = 0.6 }, clear }) == "WallRun", "trim holds nothing up")
+	assert(
+		meets({ { at = 24, gap = frame }, { at = 32, gap = 1.4 } }) == "WallRun",
+		"a far frame is eased round"
+	)
+	assert(
+		meets({ { at = 0, gap = frame }, { at = 16, gap = frame } }) == "WallRun",
+		"a long ledge still runs"
 	)
 	assert(
 		run({ air = true, wallNormal = h, wish = along, velocity = along * 7.99 }).next.State ~= "WallRun",
@@ -1468,6 +1669,28 @@ for _, hz in { 30, 60, 120 } do
 	assert(ground(base, floor, zero, 10, floor).accel.Magnitude < 1e-3, "standing on a moving floor")
 	assert(ground(base, floor + forth * sprint, forth, 10, floor).accel.Magnitude < 1e-3, "running on it")
 end
+for _, hz in { 30, 120 } do
+	assert(math.abs(distances[hz] - distances[60]) < 0.1, `run distance differs at {hz} Hz`)
+end
+-- As in a simulation callback: no GetService once Traversal has loaded.
+local function serviceStub(): (any, () -> ())
+	local loaded = false
+	return {
+		GetService = function(_, name)
+			assert(not loaded, `GetService("{name}") after the module loaded`)
+			if name == "PhysicsService" then
+				return {
+					IsCollisionGroupRegistered = function()
+						return true
+					end,
+				}
+			end
+			return { Shared = { Config = { MovementConfig = "config" } } }
+		end,
+	}, function()
+		loaded = true
+	end
+end
 -- The wall probe itself, against one flat wall at x = distance: a face caught with the body at one
 -- angle is still held at any other, and a face not being run on gets no extra reach.
 do
@@ -1480,28 +1703,33 @@ do
 			return if t <= ray.Magnitude then { Distance = t, Normal = V(-1, 0, 0) } else nil
 		end,
 	}
+	local services, loadedNow = serviceStub()
 	local Traversal = luau.load(fs.readFile("src/simulation/Traversal.luau"), {
 		injectGlobals = true,
 		environment = {
 			Vector3 = roblox.Vector3,
 			workspace = world,
-			game = {
-				GetService = function()
-					return { Shared = { Config = { MovementConfig = "config" } } }
+			RaycastParams = {
+				new = function()
+					return {}
 				end,
 			},
+			Enum = roblox.Enum,
+			game = services,
 			require = function()
 				return config
 			end,
 		},
 	})()
+	loadedNow()
+	assert(Traversal.ProbeParams({}), "the probe params, inside a step")
 	local function probe(degrees: number, runNormal)
 		local root = {
 			Position = zero,
 			Size = V(2, 2, 1),
 			CFrame = roblox.CFrame.Angles(0, math.rad(degrees), 0),
 		}
-		return (Traversal.Probe(root, 3, V(0, 0, -1), nil, zero, runNormal, false, nil))
+		return Traversal.Probe(root, 3, V(0, 0, -1), nil, zero, runNormal, false, nil).normal
 	end
 	for caught = 0, 90, 5 do
 		-- The furthest a first catch reaches with the body at this angle.
@@ -1545,13 +1773,281 @@ do
 		end
 		return Traversal.Probe(root, 3, forward, nil, zero, normal, false, forward)
 	end
-	assert(surface("seam") == normal and surface("chip") == normal, "short seam and bevel retain wall")
-	assert(surface("end") == nil, "a real end drops the run")
-	assert(surface("corner") == -forward, "a full corner turns")
-	local face, _, _, barrier = surface("barrier")
-	assert(face == nil and barrier == -forward, "a blocking post is not a turn")
+	assert(
+		surface("seam").normal == normal and surface("chip").normal == normal,
+		"short seam and bevel retain wall"
+	)
+	assert(surface("end").normal == nil, "a real end drops the run")
+	assert(surface("corner").normal == -forward, "a full corner turns")
+	local found = surface("barrier")
+	assert(found.normal == nil and found.barrier == -forward, "a blocking post is not a turn")
 	assert(Traversal.Brush(root, forward, normal, nil), "cannot re-grab through a post")
 	surface("seam")
 	assert(not Traversal.Brush(root, forward, normal, nil), "an unobstructed lane remains usable")
+end
+-- The relief helpers of the real probe: a short opening in the run wall is bridged, a long one is not.
+do
+	local roblox = require("@lune/roblox")
+	local fs, luau = require("@lune/fs"), require("@lune/luau")
+	local hole = 0
+	-- One wall at x = 1.4 whose opening starts at z = 0 and runs `hole` studs toward -z.
+	local world = {
+		Raycast = function(_, from, ray)
+			local t = if ray.X > 1e-6 then (1.4 - from.X) / ray.Unit.X else math.huge
+			local z = from.Z + ray.Unit.Z * t
+			if t > ray.Magnitude or (z < 0 and z > -hole) then
+				return nil
+			end
+			return { Distance = t, Normal = V(-1, 0, 0) }
+		end,
+	}
+	local services, loadedNow = serviceStub()
+	local Traversal = luau.load(fs.readFile("src/simulation/Traversal.luau"), {
+		injectGlobals = true,
+		environment = {
+			Vector3 = roblox.Vector3,
+			CFrame = roblox.CFrame,
+			workspace = world,
+			RaycastParams = {
+				new = function()
+					return {}
+				end,
+			},
+			Enum = roblox.Enum,
+			game = services,
+			require = function()
+				return config
+			end,
+		},
+	})()
+	loadedNow()
+	assert(Traversal.ProbeParams({}), "the probe params, inside a step")
+	local runNormal = V(-1, 0, 0)
+	local function held(z: number): boolean
+		local root = { Position = V(0, 0, z), Size = V(2, 2, 1), CFrame = roblox.CFrame.identity }
+		local normal =
+			Traversal.Probe(root, 3, V(0, 0, -1), nil, zero, runNormal, false, V(0, 0, -1), {}).normal
+		return normal ~= nil
+	end
+	local function crosses(long: number): boolean
+		hole = long
+		for z = 1, -long - 1, -0.1 do
+			if not held(z) then
+				return false
+			end
+		end
+		return true
+	end
+	assert(crosses(4), "a 4 stud opening is run across")
+	assert(not crosses(7), "a 7 stud opening ends the run")
+	hole = 7
+	assert(not held(-0.5), "a real end ends the run at once")
+	-- Something ahead that sticks out of the run wall: relief deep is stepped round, deeper is a corner.
+	local ahead = 0
+	function world.Raycast(_, from, ray)
+		if ray.X > 1e-6 then
+			local t = (1.4 - from.X) / ray.Unit.X
+			return if t <= ray.Magnitude then { Distance = t, Normal = V(-1, 0, 0) } else nil
+		end
+		local t = from.Z + 1.5
+		if ray.Z < -1e-6 and from.X > 1.4 - ahead and t <= ray.Magnitude then
+			return { Distance = t, Normal = V(0, 0, 1) }
+		end
+		return nil
+	end
+	function world.Blockcast()
+		return nil
+	end
+	local function faces(deep: number): Vector3?
+		ahead = deep
+		local root = { Position = zero, Size = V(2, 2, 1), CFrame = roblox.CFrame.identity }
+		return Traversal.Probe(root, 3, V(0, 0, -1), nil, zero, runNormal, false, V(0, 0, -1), {}).normal
+	end
+	assert(faces(3) == runNormal, "the side of a 3 deep frame took the run")
+	assert(faces(20) == V(0, 0, 1), "a real inner corner must still turn the run")
+	-- A narrow solid rib on the run wall, at z = -1.5: never a barrier, mid-run or on entry.
+	local deep = 0
+	function world.Raycast(_, from, ray)
+		local best: any = nil
+		if ray.X > 1e-6 then
+			local t = (1.4 - from.X) / ray.Unit.X
+			best = if t <= ray.Magnitude then { Distance = t, Normal = V(-1, 0, 0) } else nil
+		end
+		if ray.Z < -1e-6 and from.Z > -1.5 then
+			local t = (-1.5 - from.Z) / ray.Unit.Z
+			local x = from.X + ray.Unit.X * t
+			if t <= ray.Magnitude and x > 1.4 - deep and x < 1.4 and (not best or t < best.Distance) then
+				best = { Distance = t, Normal = V(0, 0, 1) }
+			end
+		end
+		return best
+	end
+	local function meets(depth: number, running: boolean)
+		deep = depth
+		local root = { Position = zero, Size = V(2, 2, 1), CFrame = roblox.CFrame.identity }
+		local travel = if running then V(0, 0, -1) else nil
+		local run = if running then runNormal else zero
+		return Traversal.Probe(root, 3, V(0, 0, -1), nil, zero, run, false, travel, {})
+	end
+	local function brushes(depth: number): boolean
+		deep = depth
+		local root = { Position = zero, Size = V(2, 2, 1), CFrame = roblox.CFrame.identity }
+		return Traversal.Brush(root, V(0, 0, -1), runNormal, nil, 0, true)
+	end
+	for _, depth in { 0.6, 1.5, 3 } do
+		local found = meets(depth, true)
+		assert(found.normal == runNormal and found.barrier == nil, `a {depth} deep rib stopped the run`)
+		assert(meets(depth, false).normal == runNormal, `a {depth} deep rib refused the catch`)
+		assert(not brushes(depth), `a {depth} deep rib read as a post`)
+	end
+	assert(meets(4, true).normal == V(0, 0, 1), "what sticks out further than relief is a face of its own")
+	assert(brushes(4), "and is not caught just before")
+	-- A wall bent 10 degrees a joint (a curved pad) is followed round, with and without a relief
+	-- reading, and a portal in it is passed unless the runner steers in.
+	local bent = V(-1, 0, 0)
+	function world.Raycast(_, from, ray)
+		local t = (1.4 - from.X) / ray.Unit.X
+		return if ray.X > 0.5 and t <= ray.Magnitude then { Distance = t, Normal = bent } else nil
+	end
+	for _, relief in { false, {} } do
+		local run = runNormal
+		for degrees = 10, 60, 10 do
+			bent = V(-math.cos(math.rad(degrees)), 0, math.sin(math.rad(degrees)))
+			local travel = bent:Cross(V(0, 1, 0))
+			travel = if travel.Z > 0 then -travel else travel
+			local root = { Position = zero, Size = V(2, 2, 1), CFrame = roblox.CFrame.identity }
+			local found = Traversal.Probe(root, 3, travel, nil, zero, run, false, travel, relief or nil, nil)
+			assert(
+				found.normal ~= nil and found.normal:Dot(bent) > 0.9999,
+				`the bend at {degrees} degrees dropped the run`
+			)
+			run = found.normal
+		end
+	end
+	-- A run that rose just over the top of the band it runs on still holds it.
+	local top = -0.1
+	function world.Raycast(_, from, ray)
+		local t = (1.4 - from.X) / ray.Unit.X
+		local under = from.Y <= top
+		return if under
+				and ray.X > 0.5
+				and t <= ray.Magnitude
+			then { Distance = t, Normal = V(-1, 0, 0) }
+			else nil
+	end
+	local function atTop(): Vector3?
+		local root = { Position = zero, Size = V(2, 2, 1), CFrame = roblox.CFrame.identity }
+		return Traversal.Probe(root, 3, V(0, 0, -1), nil, zero, runNormal, false, V(0, 0, -1), {}).normal
+	end
+	assert(atTop() == runNormal, "a band just under the root dropped the run")
+	top = -1.5
+	assert(atTop() == nil, "a wall well under the body still holds the run")
+	function world.Raycast(_, from, ray)
+		local t = (1.4 - from.X) / ray.Unit.X
+		return if ray.X > 0.5 and t <= ray.Magnitude then { Distance = t, Normal = bent } else nil
+	end
+	bent = V(-1, 0, 0)
+	local function open(wish): Vector3?
+		local root = { Position = zero, Size = V(2, 2, 1), CFrame = roblox.CFrame.identity }
+		return Traversal.Probe(root, 3, wish, nil, zero, runNormal, false, V(0, 0, -1), {}, function()
+			return true
+		end).normal
+	end
+	assert(open(V(0, 0, -1)) == runNormal, "a portal in the run wall ended a passing run")
+	assert(open((V(1, 0, -0.5)).Unit) == nil, "steering into the portal holds on to the wall")
+end
+-- The relief reading: how far the first solid or tagged surface sticks out of the run wall.
+do
+	local roblox = require("@lune/roblox")
+	local fs, luau = require("@lune/fs"), require("@lune/luau")
+	local surfaces: { any } = {}
+	local world = {
+		Blockcast = function(_, _, _, _, params)
+			local best = nil
+			for _, surface in surfaces do
+				-- The cast starts 3.6 out from the wall face with a box 0.1 thick.
+				local distance = 3.6 - 0.05 - surface.out
+				if not params.excluded[surface] and (not best or distance < best.Distance) then
+					best = { Distance = distance, Instance = surface }
+				end
+			end
+			return best
+		end,
+	}
+	local services, loadedNow = serviceStub()
+	local Traversal = luau.load(fs.readFile("src/simulation/Traversal.luau"), {
+		injectGlobals = true,
+		environment = {
+			Vector3 = roblox.Vector3,
+			CFrame = roblox.CFrame,
+			workspace = world,
+			RaycastParams = {
+				new = function()
+					return {}
+				end,
+			},
+			Enum = roblox.Enum,
+			game = services,
+			require = function()
+				return config
+			end,
+		},
+	})()
+	loadedNow()
+	assert(Traversal.ProbeParams({}), "the probe params, inside a step")
+	local function surface(out: number, solid: boolean, tagged: boolean)
+		return {
+			out = out,
+			CanCollide = solid,
+			CFrame = roblox.CFrame.identity,
+			Size = V(1, 1, 1),
+			HasTag = function()
+				return tagged
+			end,
+		}
+	end
+	local function near(list: { any }): number?
+		surfaces = list
+		local params = {
+			excluded = {},
+			AddToFilter = function(self, part)
+				self.excluded[part] = true
+			end,
+		}
+		local root = { Position = zero }
+		local first = Traversal.Gaps(root, 3, V(-1, 0, 0), V(0, 0, -1), 1.4, 0, params)[1]
+		return if first then first.gap else nil
+	end
+	local function is(value: number?, want: number): boolean
+		return value ~= nil and math.abs(value - want) < 1e-6
+	end
+	local wall = surface(0, true, false)
+	assert(is(near({ wall }), 1.4), "a flat wall")
+	assert(is(near({ wall, surface(1, false, true) }), 0.4), "tagged relief is read")
+	assert(is(near({ wall, surface(3, true, false) }), -1.6), "a solid frame is read")
+	assert(is(near({ wall, surface(1, false, false) }), 1.4), "other non-solid things are not")
+	assert(is(near({ wall, surface(3.4, true, false) }), 1.4), "deeper than relief is an obstacle")
+	assert(near({}) == nil, "nothing there")
+	local passed = {}
+	for i = 1, 10 do
+		passed[i] = surface(2 + i / 100, false, false)
+	end
+	table.insert(passed, surface(1, false, true))
+	assert(is(near(passed), 0.4), "ten parts that do not count in front of a tagged board")
+	-- A ledge 3 studs over the head is stepped round over the climb, not the moment it is seen.
+	local ledge = surface(1, true, false)
+	ledge.CFrame = roblox.CFrame.new(0, 5.3, 0)
+	surfaces = { ledge }
+	loadedNow()
+	assert(Traversal.ProbeParams({}), "the probe params, inside a step")
+	local root = { Position = zero }
+	local first = Traversal.Gaps(root, 3, V(-1, 0, 0), V(0, 0, -1), 1.4, 0, {
+		excluded = {},
+		AddToFilter = function() end,
+	})[1]
+	assert(
+		first and is(first.at, 3 / config.WallRunLift * config.WallRunSpeed),
+		"an overhead ledge is met later"
+	)
 end
 print("Movement rules passed at 30/60/120 Hz")

@@ -144,7 +144,7 @@ return function(k: any, lot: any, tone: any)
 			radius - 2.4,
 			0.8,
 			top - 24,
-			radius,
+			radius + 0.15,
 			GOLD,
 			{ material = "Metal" }
 		)
