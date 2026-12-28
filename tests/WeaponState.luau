@@ -4,6 +4,8 @@ local WeaponState = require("../src/simulation/Combat/WeaponState")
 
 local function weapon(automatic: boolean, burst: number)
 	return {
+		name = "Test",
+		regen = nil :: number?,
 		automatic = automatic,
 		triggerBuffer = 0.05,
 		burst = burst,
@@ -18,7 +20,7 @@ end
 
 local weapons = { weapon(true, 1), weapon(false, 1), weapon(false, 3) }
 
-local function fixture(loadout: { typeof(weapons[1]) }?)
+local function fixture(loadout: { typeof(weapons[1]) }?, carry: WeaponState.Carry?)
 	local attrs: { [string]: any } = {}
 	local root = {}
 	function root:GetAttribute(key: string)
@@ -35,26 +37,30 @@ local function fixture(loadout: { typeof(weapons[1]) }?)
 	function inventory:SetAttribute(key: string, value: any)
 		saved[key] = value
 	end
-	local input = { fire = false, reload = false, ads = false, slot = 0, nextWeapon = false }
+	local input =
+		{ fire = false, reload = false, ads = false, slot = 0, slotMask = nil :: number?, nextWeapon = false }
 	local function step(now: number)
-		return WeaponState.step(root, loadout or weapons, input, now, inventory)
+		return WeaponState.step(root, loadout or weapons, input, now, inventory, carry)
 	end
 	return attrs, input, step, saved
 end
 
 do
-	local active, input, step, saved = fixture(table.create(6, weapon(true, 1)))
+	local active, input, step, saved = fixture(table.create(8, weapon(true, 1)))
 	input.fire = true
-	assert(step(0))
+	assert(step(0) == true)
 	input.fire = false
-	for slot = 2, 7 do
-		input.slot = if slot == 7 then 1 else slot
+	for slot = 2, 9 do
+		input.slot = if slot == 9 then 1 else slot
 		step(slot)
 		assert(active.CombatWeapon == input.slot)
 		assert(active[`CombatAmmo{slot - 1}`] == nil, "inactive ammo must not fill the Humanoid")
 		assert(saved[`CombatReserve{slot - 1}`] == 10)
 	end
-	assert(active.CombatAmmo == 59 and saved.CombatReady1 > 0, "preserve ammo and cooldown across six swaps")
+	assert(
+		active.CombatAmmo == 59 and saved.CombatReady1 > 0,
+		"preserve ammo and cooldown across eight swaps"
+	)
 end
 
 do
@@ -194,7 +200,7 @@ do
 	input.slot = 3
 	step(0)
 	input.fire = true
-	assert(step(0.25))
+	assert(step(0.25) == true)
 	assert(step(0.48), "overdue second burst round")
 	assert(not step(0.50), "do not bank the third round through a hitch")
 	assert(step(0.57), "next round respects burst interval")
@@ -222,7 +228,7 @@ for _, mode in { "early", "ready", "reload", "switch", "stall" } do
 	input.slot = 2
 	step(0)
 	input.fire = true
-	assert(step(0.25))
+	assert(step(0.25) == true)
 	input.fire = false
 	step(0.26)
 	input.fire = true
@@ -253,8 +259,8 @@ do
 		return object
 	end
 	local root, inventory = store(attrs), store(saved)
-	local carry = { slots = { 3, 1 }, infiniteReserve = true }
-	local input = { fire = false, reload = false, ads = false, slotMask = 0, nextWeapon = false }
+	local carry: WeaponState.Carry = { slots = { 3, 1 }, infiniteReserve = true, replacement = nil }
+	local input = { fire = false, reload = false, ads = false, slot = 0, slotMask = 0, nextWeapon = false }
 	local now = 0
 	local function step()
 		now += 1
@@ -309,6 +315,148 @@ do
 	step()
 	for key, value in after do
 		assert(attrs[key] == value, `replay changed {key}`)
+	end
+end
+
+-- The third key selects the carried special, not the third primary in the catalog.
+local catalog = table.create(8, weapon(true, 1))
+catalog[7] = require("../src/shared/Config/Weapons/Katana") :: typeof(weapons[1])
+catalog[8] = require("../src/shared/Config/Weapons/RPG") :: typeof(weapons[1])
+
+do
+	local a, input, step = fixture(catalog)
+	for _, index in { 7, 8 } do
+		input.slotMask = bit32.lshift(1, index - 1)
+		step(index)
+		assert(a.CombatWeapon == index, "all-weapons debug keys")
+	end
+end
+
+for special = 7, 8 do
+	local carry = { slots = { 1, 6, special }, infiniteReserve = true, replacement = nil :: number? }
+	local a, input, step, saved = fixture(catalog, carry)
+	for tick, expected in { 6, special, 1 } do
+		input.nextWeapon = true
+		step(tick)
+		assert(a.CombatWeapon == expected, "cycling includes the selected special")
+		input.nextWeapon = false
+		step(tick + 0.1)
+	end
+	input.slotMask = 4
+	step(4)
+	assert(a.CombatWeapon == special)
+	input.slotMask = if special == 7 then 128 else 64
+	step(4.1)
+	assert(a.CombatWeapon == special, "unselected special is not directly accessible")
+	input.slotMask = 0
+	input.ads = true
+	step(5)
+	assert(a.CombatADS == (special == 8), "only the launcher has sights")
+	input.fire = true
+	local fired, aimed = step(5.1)
+	assert(fired and aimed == (special == 8))
+	input.fire = false
+	input.reload = true
+	step(5.11)
+	if special == 7 then
+		assert(
+			a.CombatAmmo == 1 and a.CombatReloadUntil == 0,
+			"swinging and pressing R never consume or reload the blade"
+		)
+		input.fire = true
+		assert(not step(5.12), "swings respect cadence")
+		input.fire = false
+		step(5.13)
+		input.fire = true
+		assert(step(6) and a.CombatShot == 2 and a.CombatReloadUntil == 0, "blade can swing repeatedly")
+	else
+		assert(
+			a.CombatAmmo == 0 and a.CombatReloadUntil == 5.1 + catalog[8].reloadTime,
+			"one rocket triggers automatic reload"
+		)
+		assert(not a.CombatADS, "lower sights during reload")
+		input.reload = false
+		input.slotMask = 1
+		step(5.2)
+		input.slotMask = 4
+		step(6)
+		local equipped = 6 + catalog[8].equipTime
+		input.slotMask = 0
+		assert(not step(equipped) and a.CombatAmmo == 0, "switching cannot refill the launcher")
+		local ready = equipped + catalog[8].reloadTime
+		assert(a.CombatReloadUntil == ready)
+		assert(not step(ready - 0.01) and a.CombatAmmo == 0)
+		assert(not step(ready) and a.CombatAmmo == 1 and a.CombatADS, "full reload restores one rocket")
+		input.fire = true
+		assert(step(ready + 1) == true)
+		local third = ready + 1 + catalog[8].reloadTime
+		assert(not step(third), "holding fire cannot launch another rocket")
+		assert(a.CombatAmmo == 1 and a.CombatReserve == 1, "two shots leave two rockets")
+		input.fire = false
+		step(third + 0.1)
+		input.fire = true
+		assert(step(third + 0.2) == true)
+		local fourth = third + 0.2 + catalog[8].reloadTime
+		input.fire = false
+		assert(not step(fourth) and a.CombatReserve == 0 and a.CombatAmmo == 1)
+		input.fire = true
+		assert(
+			step(fourth + 0.1) and a.CombatAmmo == 0 and a.CombatReloadUntil == 0,
+			"four shots exhaust the launcher"
+		)
+		input.fire = false
+		input.slotMask = 2
+		step(fourth + 0.2)
+		input.slotMask = 4
+		step(fourth + 1)
+		input.slotMask = 0
+		input.reload = true
+		step(fourth + 2)
+		input.fire = true
+		assert(
+			not step(20.09) and a.CombatAmmo == 0 and a.CombatReserve == 0 and a.CombatReloadUntil == 0,
+			"switches and manual reload cannot restore spent rockets"
+		)
+		input.fire = false
+		input.reload = false
+		assert(saved.CombatRocketAt == 20.1, "subsequent shots never postpone the first rocket")
+		step(20.1)
+		assert(
+			a.CombatReserve == 1 and a.CombatAmmo == 0 and a.CombatReloadUntil == 20.1 + catalog[8].reloadTime,
+			"empty launcher starts reloading at regeneration"
+		)
+		step(23)
+		assert(a.CombatAmmo == 1 and a.CombatReserve == 0)
+		carry.slots[3], carry.replacement = 7, 7
+		step(24)
+		assert(
+			a.CombatWeapon == 7 and saved.CombatAmmo8 == 1,
+			"same-slot replacement holsters without losing the rocket"
+		)
+		step(51)
+		assert(
+			saved.CombatReserve8 == 2 and math.abs(saved.CombatRocketAt - 65.1) < 0.0001,
+			"regeneration catches up even when a katana replaces the launcher"
+		)
+		carry.slots[3], carry.replacement = 8, 8
+		step(52)
+		assert(
+			a.CombatWeapon == 8 and a.CombatReserve == 2 and a.CombatAmmo == 1,
+			"replacement restores the same launcher"
+		)
+		input.slotMask = 1
+		step(53)
+		step(110)
+		assert(
+			saved.CombatRocketAt == nil and saved.CombatReserve8 == 3 and saved.CombatAmmo8 == 1,
+			"combined count caps at four while holstered"
+		)
+		a.CombatAmmo, a.CombatReserve = 0, 0
+		step(111)
+		assert(
+			(a.CombatReloadUntil :: number) > 111,
+			"switching from the launcher restores normal infinite reserves"
+		)
 	end
 end
 

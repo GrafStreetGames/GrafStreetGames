@@ -130,17 +130,9 @@ function LoadoutInfo.isChoice(list: { string }, value: any): boolean
 	return table.find(list, value) ~= nil
 end
 
--- Whether the free swap after spawning is over. Once true it stays true for that life.
-function LoadoutInfo.swapClosed(
-	now: number,
-	deadline: number,
-	walked: number,
-	limit: number,
-	shots: number,
-	hurts: number
-): boolean
-	-- A deadline of 0 means the clock has not started.
-	return (deadline > 0 and now > deadline) or walked > limit or shots > 0 or hurts > 0
+-- Both the HUD and server read deadlines from the same server clock.
+function LoadoutInfo.cooldownRemaining(now: number, readyAt: any): number
+	return if type(readyAt) == "number" then math.max(0, readyAt - now) else 0
 end
 
 -- The menu's design sizes. `short` is the compact one without the big preview.

@@ -8,11 +8,11 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Combat = require(ReplicatedStorage.Shared.Config.Combat)
-local CombatLoadout = require(ReplicatedStorage.Simulation.Combat.Loadout)
 local Config = require(ReplicatedStorage.Shared.Config.Loadout)
 local DeathCard = require(script.Parent.Parent.Match.DeathCard)
 local LoadoutInfo = require(ReplicatedStorage.Shared.LoadoutInfo)
 local Preview = require(script.Parent.Preview)
+local Specials = require(ReplicatedStorage.Shared.Config.Specials)
 local UiTheme = require(script.Parent.Parent.UiTheme)
 
 local player = Players.LocalPlayer
@@ -31,15 +31,21 @@ local SWING_SPEED = 0.7
 local RESEND_AFTER = 0.5
 local SEND_GAP = 0.3
 
-type SlotName = "Primary" | "Sidearm" | "Gadget"
+type SlotName = Config.Slot
 type Kit = { [SlotName]: string }
 type Card = { name: string, button: TextButton, edge: UIStroke, tag: TextLabel }
 
-local ALL_SLOTS: { SlotName } = { "Primary", "Sidearm", "Gadget" }
+local ALL_SLOTS: { SlotName } = { "Primary", "Sidearm", "Special", "Gadget" }
+local KEYS: { [SlotName]: string } = { Primary = "1", Sidearm = "2", Special = "3", Gadget = "C" }
 
 local weapons: { [string]: Combat.Weapon } = {}
+-- Keep the gun comparison scale independent of melee reach and explosive damage.
+local guns: { LoadoutInfo.Weapon } = {}
 for _, weapon in Combat.Weapons do
 	weapons[weapon.name] = weapon
+	if not table.find(Config.Slots.Special, weapon.name) then
+		table.insert(guns, weapon)
+	end
 end
 
 -- A slot with one item is not a choice: it is named, never opened.
@@ -176,8 +182,13 @@ for _, slot in slots do
 	tabs[slot] = button(panel)
 	tabEdges[slot] = edge(tabs[slot])
 end
-local standard = text(panel, 14)
-standard.TextColor3 = muted
+local standard: { [SlotName]: TextLabel } = {}
+for _, slot in fixed do
+	local label = text(panel, 13)
+	label.TextColor3 = muted
+	label.TextXAlignment = Enum.TextXAlignment.Center
+	standard[slot] = label
+end
 
 local viewport: ViewportFrame = make("ViewportFrame", panel, {
 	BackgroundColor3 = Colors.Track,
@@ -201,7 +212,7 @@ status.TextColor3 = muted
 
 local barKeys = { "speed", "rate", "range", "handling" }
 local barNames = { "KILL SPEED", "FIRE RATE", "RANGE", "HANDLING" }
-local bars: { [string]: { name: TextLabel, track: Frame, fill: Frame } } = {}
+local bars: { [string]: { name: TextLabel, track: Frame, fill: Frame, value: TextLabel } } = {}
 for index, key in barKeys do
 	local name = text(panel, 13, true)
 	name.Text = barNames[index]
@@ -210,7 +221,9 @@ for index, key in barKeys do
 	UiTheme.corner(track, 3)
 	local fill: Frame = make("Frame", track, { BackgroundColor3 = mint, BorderSizePixel = 0 })
 	UiTheme.corner(fill, 3)
-	bars[key] = { name = name, track = track, fill = fill }
+	local value = text(panel, 16, true)
+	value.TextColor3 = mint
+	bars[key] = { name = name, track = track, fill = fill, value = value }
 end
 
 local grid: Frame = make("Frame", panel, { BackgroundTransparency = 1 })
@@ -227,13 +240,13 @@ local compact = false
 local shortened = false
 local connections: { RBXScriptConnection } = {}
 
--- What the server has for the next spawn.
+-- The kit the server accepted, including changes made between lives.
 local function confirmed(slot: SlotName): string
 	local value = player:GetAttribute("LoadoutNext" .. slot)
 	return if LoadoutInfo.isChoice(Config.Slots[slot], value) then value :: string else Config.Default[slot]
 end
 
--- A request still on its way, so quick picks add up instead of undoing each other.
+-- Preview the request while the server confirms it.
 local pending: Kit? = nil
 local sentAt = -math.huge
 local tries = 0
@@ -246,7 +259,14 @@ local function living(): (Model?, Humanoid?, BasePart?)
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local root = character and character:FindFirstChild("HumanoidRootPart")
-	if not character or not humanoid or not root or not root:IsA("BasePart") or humanoid.Health <= 0 then
+	if
+		not character
+		or not humanoid
+		or not root
+		or not root:IsA("BasePart")
+		or humanoid.Health <= 0
+		or root:GetAttribute("CombatHealth") == 0
+	then
 		return nil, nil, nil
 	end
 	return character, humanoid, root
@@ -263,12 +283,14 @@ function Menu.carried(slot: SlotName): string?
 	return if type(value) == "string" then value else nil
 end
 
-function Menu.appliesNow(): boolean
-	local character, humanoid, root = living()
-	if not character or not humanoid or not root or Config.AllWeapons then
-		return false
+-- This deadline applies to editing the kit, never switching held weapons.
+function Menu.cooldown(): number
+	local readyAt = player:GetAttribute("LoadoutReadyAt")
+	if not readyAt then
+		return 0
 	end
-	return CombatLoadout.swapOpen(character, humanoid, root, time())
+	local remaining = LoadoutInfo.cooldownRemaining(Workspace:GetServerTimeNow(), readyAt)
+	return if remaining > 0 and living() then math.ceil(remaining) else 0
 end
 
 -- Sends the newest choice only, never faster than the server listens.
@@ -281,7 +303,7 @@ function Menu.pump(now: number)
 	for _, slot in ALL_SLOTS do
 		done = done and confirmed(slot) == wanted[slot]
 	end
-	if done or tries >= 6 then
+	if done or tries >= 6 or Menu.cooldown() > 0 then
 		pending = nil
 		return
 	end
@@ -292,7 +314,7 @@ function Menu.pump(now: number)
 	if remote and remote:IsA("RemoteEvent") then
 		sentAt = now
 		tries += 1
-		remote:FireServer(wanted.Primary, wanted.Sidearm, wanted.Gadget)
+		remote:FireServer(wanted.Primary, wanted.Sidearm, wanted.Special, wanted.Gadget)
 	end
 end
 
@@ -301,40 +323,70 @@ local said = ""
 
 -- Whether pressing the button would change anything, and what it says.
 local function action(): (boolean, string)
-	local nextName = Menu.next(current)
-	local held = Menu.carried(current)
-	if Menu.appliesNow() then
-		if viewed == held and viewed == nextName then
+	local remaining = Menu.cooldown()
+	if remaining > 0 then
+		return false, `CHANGE IN {remaining}s`
+	end
+	if living() then
+		if Config.AllWeapons then
+			return false, "ALL WEAPONS ACTIVE"
+		end
+		if pending then
+			return false, "EQUIPPING..."
+		end
+		if viewed == Menu.carried(current) and viewed == Menu.next(current) then
 			return false, "EQUIPPED"
 		end
 		return true, "EQUIP NOW"
 	end
-	if viewed ~= nextName then
+	if viewed ~= Menu.next(current) then
 		return true, "USE NEXT SPAWN"
 	end
-	return false, if viewed == held then "EQUIPPED" else "READY FOR NEXT SPAWN"
+	return false, "READY FOR NEXT SPAWN"
+end
+
+-- Keep the fixed sidearm in its physical second slot, but skip it on gamepad.
+local function layoutTabs()
+	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+	local count = #slots + #fixed
+	if touch and #Config.Slots.Gadget > 0 then
+		count -= 1
+	end
+	local x = if compact then 12 else 168
+	local right = if compact then 548 else 836
+	local stride = math.floor((right - x) / math.max(1, count))
+	for _, slot in ALL_SLOTS do
+		local tab = tabs[slot] or standard[slot]
+		if tab then
+			tab.Visible = slot ~= "Gadget" or not touch
+			if tab.Visible then
+				place(tab, x, if compact then 4 else 12, stride - 8, if compact then 48 else 44)
+				tab.TextSize = if compact then 13 else 15
+				x += stride
+			end
+		end
+	end
 end
 
 local function refresh()
-	-- Touch has no button for a gadget yet, so it is not offered there.
-	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
-	if tabs.Gadget then
-		tabs.Gadget.Visible = not touch
-	end
 	-- "Set for your next spawn" is over once it is in their hands.
-	if said ~= "" and Menu.carried(current) == Menu.next(current) then
+	if said ~= "" and living() then
 		said = ""
 	end
-	for slot, tab in tabs do
-		tab.Text = `{string.upper(slot)}   {string.upper(Menu.next(slot))}`
-		tabEdges[slot].Enabled = slot == current
-		paint(tab, if slot == current then panelColor else ink)
+	local keyboard = UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse
+	for _, slot in ALL_SLOTS do
+		local tab = tabs[slot]
+		local label = tab or standard[slot]
+		if label then
+			local key = if keyboard and not Config.AllWeapons then `[{KEYS[slot]}]  ` else ""
+			label.Text = `{key}{string.upper(slot)}\n{string.upper(Menu.next(slot))}`
+		end
+		if tab then
+			tabEdges[slot].Enabled = slot == current
+			tab.TextColor3 = if slot == current then mint else white
+			paint(tab, if slot == current then panelColor else ink)
+		end
 	end
-	local names = {}
-	for _, slot in fixed do
-		table.insert(names, `{string.upper(slot)}  {string.upper(Config.Slots[slot][1])}`)
-	end
-	standard.Text = if #names > 0 then table.concat(names, "   ") .. "\nSTANDARD" else ""
 
 	local nextName = Menu.next(current)
 	local held = Menu.carried(current)
@@ -345,6 +397,7 @@ local function refresh()
 		card.tag.Text = if isHeld and isNext
 			then "✓ IN HAND"
 			elseif isHeld then "IN HAND"
+			elseif isNext and living() then "EQUIPPING"
 			elseif isNext then "✓ NEXT SPAWN"
 			else ""
 		card.tag.TextColor3 = if isHeld then lime elseif isNext then orange else white
@@ -355,7 +408,7 @@ local function refresh()
 
 	local enabled, label = action()
 	commit.Text = label
-	commit.TextColor3 = if enabled then Colors.Ink else muted
+	commit.TextColor3 = if enabled then Colors.Ink elseif Menu.cooldown() > 0 then orange else muted
 	paint(commit, if enabled then lime else grey)
 
 	status.Text = if said ~= ""
@@ -376,46 +429,73 @@ local function view(name: string)
 	local info = Config.Text[name]
 	tags.Text = if info then table.concat(info.tags, "   ") else ""
 	local weapon = weapons[name]
-	-- A gun leads with how many hits it takes; a gadget with what it does.
-	headline.Text = if weapon
-		then LoadoutInfo.sentence(weapon, Combat.MaxHealth)
-		elseif info then info.line
-		else ""
+	-- Keep the special's defining trade-off visible even in the one-line phone layout.
 	line.Text = if weapon and info then info.line else ""
-	stats.Text = if weapon
-		then `DAMAGE {weapon.damage}{if weapon.pellets > 1 then ` x{weapon.pellets}` else ""}    `
+	local details: { { string } }? = nil
+	local values: LoadoutInfo.Bars? = nil
+	if weapon and name == "Katana" then
+		local blade = Specials.Katana
+		headline.Text =
+			`{math.ceil(Combat.MaxHealth / weapon.damage)} strikes to defeat a player within {blade.reach} studs`
+		stats.Text = "NO AMMO NEEDED"
+		details = {
+			{ "DAMAGE", tostring(weapon.damage) },
+			{ "SWING ARC", `{blade.arc}\u{00B0}` },
+			{ "BETWEEN STRIKES", string.format("%.2f s", 60 / weapon.rpm) },
+			{ "DRAW TIME", `{weapon.equipTime} s` },
+		}
+	elseif weapon and name == "RPG" then
+		local rocket = Specials.RPG
+		headline.Text = `{rocket.radius}-stud blast radius. Breaks cover on impact.`
+		if weapon.regen and weapon.regen > 0 then
+			headline.Text = `{rocket.radius}-stud blast radius. Regain 1 rocket every {weapon.regen}s.`
+		end
+		stats.Text = `MAX {weapon.magazine + weapon.reserve} ROCKETS`
+		details = {
+			{ "MAX DAMAGE", tostring(weapon.damage) },
+			{ "BLAST RADIUS", `{rocket.radius} studs` },
+			{ "ROCKET SPEED", `{rocket.speed} studs/s` },
+			{ "RELOAD TIME", `{weapon.reloadTime} s` },
+		}
+	elseif weapon then
+		headline.Text = LoadoutInfo.sentence(weapon, Combat.MaxHealth)
+		stats.Text = `DAMAGE {weapon.damage}{if weapon.pellets > 1 then ` x{weapon.pellets}` else ""}    `
 			.. `RPM {weapon.rpm}    MAG {weapon.magazine}`
-		else ""
-	local values = if weapon
-		then LoadoutInfo.bars(weapon, Combat.Weapons :: { any }, Combat.MaxHealth)
-		else nil
-	for key, bar in bars do
+		values = LoadoutInfo.bars(weapon, guns, Combat.MaxHealth)
+	else
+		headline.Text = if info then info.line else ""
+		stats.Text = ""
+	end
+	for index, key in barKeys do
+		local bar = bars[key]
+		local detail = if details then details[index] else nil
+		bar.name.Text = if detail then detail[1] else barNames[index]
+		bar.value.Text = if detail then detail[2] else ""
+		bar.value.Visible = detail ~= nil and not compact
+		bar.track.Visible = values ~= nil and not compact
+		bar.name.Visible = bar.value.Visible or bar.track.Visible
 		bar.fill.Size = UDim2.fromScale(if values then (values :: any)[key] else 0, 1)
-		bar.name.Visible = values ~= nil and not compact
-		bar.track.Visible = bar.name.Visible
 	end
 	refresh()
 end
 
 local function press()
-	local enabled, label = action()
+	local enabled = action()
 	if not enabled or viewed == "" then
 		return
 	end
-	local wanted: Kit =
-		{ Primary = Menu.next("Primary"), Sidearm = Menu.next("Sidearm"), Gadget = Menu.next("Gadget") }
+	local wanted: Kit = {}
+	for _, slot in ALL_SLOTS do
+		wanted[slot] = Menu.next(slot)
+	end
 	wanted[current] = viewed
 	pending, tries = wanted, 0
-	if label == "EQUIP NOW" then
+	if living() then
 		-- Close once it is really in their hands.
 		closeOn = { slot = current, name = viewed, untilTime = os.clock() + 2 }
 		said = ""
 	else
 		said = `{string.upper(viewed)} IS SET FOR YOUR NEXT SPAWN`
-		if not living() then
-			-- Chosen while dead: get out of the way once the new life holds it.
-			closeOn = { slot = current, name = viewed, untilTime = math.huge }
-		end
 	end
 	Menu.pump(os.clock())
 	refresh()
@@ -445,7 +525,7 @@ local function layoutCards()
 		local picture = card.button:FindFirstChildOfClass("ViewportFrame")
 		if picture then
 			place(picture, 4, 2, each - 8, height - 44)
-			Preview.mount(picture, card.name)
+			Preview.mount(picture, card.name, true)
 		end
 		local name = card.button:FindFirstChild("Name") :: TextLabel
 		place(name, 8, height - 40, each - 12, 20)
@@ -503,13 +583,9 @@ local function layout(small: boolean, short: boolean)
 	line.Visible = not small
 	stats.Visible = not small
 	tags.Visible = not small
-	standard.Visible = not small
+	layoutTabs()
 	viewport.Visible = not short
 	if small then
-		for index, slot in slots do
-			place(tabs[slot], 12 + (index - 1) * 224, 4, 216, 48)
-			tabs[slot].TextSize = 14
-		end
 		place(close, 548, 4, 100, 48)
 		place(viewport, 408, 56, 240, 82)
 		place(title, 12, 56, 388, 24)
@@ -531,11 +607,6 @@ local function layout(small: boolean, short: boolean)
 		end
 	else
 		place(heading, 24, 12, 140, 44)
-		for index, slot in slots do
-			place(tabs[slot], 168 + (index - 1) * 232, 12, 224, 44)
-			tabs[slot].TextSize = 16
-		end
-		place(standard, 168 + #slots * 232 + 8, 12, 180, 44)
 		place(close, 836, 12, 100, 44)
 		place(viewport, 24, 68, 912, 206)
 		place(title, 40, 76, 300, 36)
@@ -549,6 +620,7 @@ local function layout(small: boolean, short: boolean)
 			local x = 24 + (index - 1) * 232
 			place(bars[key].name, x, 340, 216, 18)
 			place(bars[key].track, x, 362, 216, 6)
+			place(bars[key].value, x, 357, 216, 21)
 		end
 		place(grid, 24, 380, 912, 100)
 		place(status, 24, 488, 596, 44)
@@ -612,6 +684,7 @@ function Menu.open()
 	for _, slot in ALL_SLOTS do
 		table.insert(connections, player:GetAttributeChangedSignal("LoadoutNext" .. slot):Connect(refresh))
 	end
+	table.insert(connections, player:GetAttributeChangedSignal("LoadoutReadyAt"):Connect(refresh))
 	table.insert(
 		connections,
 		UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(function()
@@ -623,12 +696,17 @@ function Menu.open()
 			then
 				GuiService.SelectedObject = nil
 			end
+			layoutTabs()
+			if not tabs[current].Visible then
+				showSlot(slots[1])
+			end
 			focus()
 			refresh()
 		end)
 	)
-	showSlot(slots[1])
 	fit()
+	layoutTabs()
+	showSlot(slots[1])
 end
 
 function Menu.close()
@@ -647,10 +725,14 @@ end
 -- Moves to the next or previous slot, for the shoulder buttons.
 function Menu.turn(step: number)
 	local at = table.find(slots, current) or 1
-	showSlot(slots[(at - 1 + step) % #slots + 1])
+	repeat
+		at = (at - 1 + step) % #slots + 1
+	until tabs[slots[at]].Visible or slots[at] == current
+	showSlot(slots[at])
 end
 
 local untilRefresh = 0
+local lastSeconds = 0
 function Menu.step(dt: number)
 	-- A new life starts with a clear view, whatever was left open.
 	local life = living()
@@ -672,9 +754,11 @@ function Menu.step(dt: number)
 	elseif wait and os.clock() > wait.untilTime then
 		closeOn = nil
 	end
-	-- The free swap runs out on its own, so the button has to keep up.
+	-- Refresh the countdown and re-enable the button as soon as the deadline passes.
 	untilRefresh -= dt
-	if untilRefresh <= 0 then
+	local seconds = Menu.cooldown()
+	if untilRefresh <= 0 or seconds ~= lastSeconds then
+		lastSeconds = seconds
 		untilRefresh = 0.2
 		refresh()
 	end

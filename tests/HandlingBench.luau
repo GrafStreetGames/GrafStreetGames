@@ -7,6 +7,9 @@ local rates = { 30, 60, 120, 144 }
 local function evaluate(aim, gain, old)
 	local peak, total, worst, count, heavy = 0, 0, 0, 0, 0
 	for name, p in config.profiles do
+		if name == "Katana" then
+			continue
+		end
 		local freq = if aim
 			then Motion.raiseFrequency(p.raiseSpeed, gain, p.weight)
 			else Motion.bankFrequency(p.weight, gain)
@@ -34,7 +37,7 @@ local function evaluate(aim, gain, old)
 			end
 		end
 	end
-	assert(count == 24)
+	assert(count == 28)
 	return total / count, worst, peak, peak <= 0.4 and heavy >= (if aim then 0.18 else 0.14)
 end
 for _, aim in { true, false } do

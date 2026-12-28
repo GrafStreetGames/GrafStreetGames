@@ -33,6 +33,9 @@ local function trial(mode)
 	local onTarget, recovered, peakAim, ticks = 0, 0, 0, 0
 	local sum, wide, peak, worst, inside, total, settle = 0, 0, 0, 0, 0, 0, 0
 	for name, p in cfg.profiles do
+		if name == "Katana" then
+			continue
+		end
 		local w = require("../src/shared/Config/Weapons/" .. name)
 		local sight =
 			r.deserializeModel(fs.readFile("assets/weapons/" .. name .. ".rbxm"))[1].Grip.Sight.CFrame

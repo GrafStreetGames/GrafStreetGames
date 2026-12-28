@@ -214,6 +214,11 @@ RunService.PostSimulation:Connect(function(delta: number)
 		take(hit)
 	end
 	for _, one in blasts do
+		-- City storefronts use individual panes outside MapStructure. Respect
+		-- the same match enable/reset rules as direct glass hits.
+		if one.glassRadius then
+			DestructionPanes.blast(one.position, one.glassRadius, one.attacker)
+		end
 		blast(one.attacker, one.position)
 	end
 	budget = math.min(budget + delta * Config.bitesPerSecond, 1)
