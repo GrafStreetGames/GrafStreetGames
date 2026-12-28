@@ -220,6 +220,27 @@ local function piece(k: any, lot: any, i: number)
 			k.light(lintel, LAMP, 20, 1.2)
 		end
 
+		-- A plaza-facing field while such walls are closed: the same blocks, outside the structure.
+		local fixed: Put? = nil
+		if side == "in" and not Plan.plazaBreaks then
+			function fixed(name, x0, y0, z0, x1, y1, z1, look, mat, detail)
+				local pane = mat == "glass"
+				local clear = look.clear or 0
+				local part =
+					static(if pane then "breakable glass" else name, x0, y0, z0, x1, y1, z1, look.rgb, {
+						material = look.material,
+						clear = clear,
+						solid = clear < 1 and not (detail and look.material == "Neon"),
+						shadow = clear == 0 and look.material ~= "Neon",
+					})
+				if pane then
+					part:AddTag("BreakablePane")
+					part:SetAttribute("Strength", "weak")
+				end
+				return part
+			end
+		end
+
 		-- The fields.
 		for n, storey in STOREYS do
 			local y0, y1 = storey[1], storey[2]
@@ -256,7 +277,7 @@ local function piece(k: any, lot: any, i: number)
 					)
 					continue
 				end
-				local put = new(`{side}{n}{c}`, "wall", n, "f")
+				local put: Put = fixed or new(`{side}{n}{c}`, "wall", n, "f")
 				local mid = half((x0 + x1) / 2)
 				-- One deep bay a piece (the whole field stays 4 thick, so a rocket still opens a doorway), on the third floor: on the plaza front, or piece 2's street front.
 				local bay = n == 3 and (side == "in" or (s == 0 and c == 2))
