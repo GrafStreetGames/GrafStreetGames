@@ -59,6 +59,13 @@ return function(k: Kit.Kit, run: Shared.Bay, shops: { Shop }, dado: Rgb, body: R
 		return true
 	end
 
+	-- Dark sides and head round a recess: it reads as deep in any light.
+	local function reveal(from: number, to: number, y0: number, y1: number)
+		on("reveal", from, from + 0.35, y0, y1, 0.14, DEEP - 0.2, DARK)
+		on("reveal", to - 0.35, to, y0, y1, 0.14, DEEP - 0.2, DARK)
+		on("reveal", from + 0.35, to - 0.35, y1 - 0.35, y1, 0.14, DEEP - 0.2, DARK)
+	end
+
 	for _, p in passages do
 		table.insert(holes, { math.max(a0, p[1] - 0.1), math.min(a1, p[2] + 0.1), -0.1, 8.62 })
 	end
@@ -78,6 +85,7 @@ return function(k: Kit.Kit, run: Shared.Bay, shops: { Shop }, dado: Rgb, body: R
 				glow("door lamp", at - 1.2, at + 1.2, 7.9, 8.2, 0.05, 0.3, Shared.ORANGE)
 			end
 		elseif hole(at - half, at + half, 1.3, 9.4) then
+			reveal(at - half, at + half, 1.3, 9.4)
 			-- A display window: a lit back wall and one big shape or two behind glass that is level with the wall.
 			glow("room", at - half, at + half, 1.3, 9.4, 0, 0.14, BACKS[seed % #BACKS + 1])
 			glow("lamp strip", at - half + 0.6, at + half - 0.6, 8.7, 8.95, 0.14, 0.32, Shared.PALE)
@@ -113,36 +121,41 @@ return function(k: Kit.Kit, run: Shared.Bay, shops: { Shop }, dado: Rgb, body: R
 			end)
 		end
 	end
-	-- Narrow windows at eye height where the wall would be blank: lit slots behind glass that is level with the wall.
+	-- Deep window bays where the wall would be blank, behind glass that is level with it.
 	local n = 0
-	for at = a0 + 3.5, a1 - 3, 8 do
+	for at = a0 + 4, a1 - 3.5, 8 do
 		n += 1
-		if hole(at - 1.3, at + 1.3, 3, 8.6) then
+		if hole(at - 2.2, at + 2.2, 2.4, 9.4) then
 			local lit = LIT[(n % 3) + 1]
 			if hash(at, run.plane + 3) < 0.6 then
-				glow("window", at - 1.3, at + 1.3, 3, 8.6, 0, 0.14, Shared.dim(lit))
+				glow("window", at - 2.2, at + 2.2, 2.4, 9.4, 0, 0.14, Shared.dim(lit))
 			else
-				on("window", at - 1.3, at + 1.3, 3, 8.6, 0, 0.14, DARK)
+				on("window", at - 2.2, at + 2.2, 2.4, 9.4, 0, 0.14, DARK)
 			end
-			on("glazing", at - 1.3, at + 1.3, 3, 8.6, DEEP - 0.16, DEEP - 0.06, GLASS, {
+			reveal(at - 2.2, at + 2.2, 2.4, 9.4)
+			on("glazing", at - 2.2, at + 2.2, 2.4, 9.4, DEEP - 0.16, DEEP - 0.06, GLASS, {
 				material = "Glass",
-				clear = 0.7,
+				clear = 0.75,
 				shine = 0.1,
 				shadow = false,
 			})
 		end
 	end
-	-- Small windows between the signs, and a calm row of tall ones above the run height.
+	-- Recesses between the signs, and a calm row of tall ones above the run height.
 	local m = 0
 	for at = a0 + 6, a1 - 4, 11 do
 		m += 1
 		local lit = LIT[(m % 3) + 1]
-		if hash(at, run.plane) < 0.5 and hole(at - 1.5, at + 1.5, 12.4, 16.4) then
-			glow("window", at - 1.5, at + 1.5, 12.4, 16.4, 0, 0.14, Shared.dim(lit))
+		if hole(at - 2.6, at + 2.6, 12.4, 17) then
+			if hash(at, run.plane) < 0.4 then
+				glow("window", at - 2.6, at + 2.6, 12.4, 17, 0, 0.14, Shared.dim(lit))
+			else
+				on("window", at - 2.6, at + 2.6, 12.4, 17, 0, 0.14, DARK)
+			end
+			reveal(at - 2.6, at + 2.6, 12.4, 17)
 		end
 		if hole(at - 2.6, at + 2.6, 19.2, 23.2) then
-			local on_ = hash(at + 11, run.plane) < 0.35
-			if on_ then
+			if hash(at + 11, run.plane) < 0.35 then
 				glow("window", at - 2.6, at + 2.6, 19.2, 23.2, 0, 0.14, lit)
 			else
 				on(
@@ -165,12 +178,13 @@ return function(k: Kit.Kit, run: Shared.Bay, shops: { Shop }, dado: Rgb, body: R
 		return { math.floor(body[1] * by), math.floor(body[2] * by), math.floor(body[3] * by) }
 	end
 	local bands = {
-		{ -0.1, 1.3, Shared.FOOT },
-		{ 1.3, Shared.DADO_TOP, dado },
-		{ Shared.DADO_TOP, 10.4, body },
-		{ 10.4, 11.4, Shared.CONCRETE },
-		{ 11.4, 18.2, body },
-		{ 18.2, TOP, shade(0.75) },
+		-- From, to, colour, and how far out. The foot steps in; above run height the whole mass steps out.
+		{ -0.1, 1.3, Shared.FOOT, DEEP - 0.6 },
+		{ 1.3, Shared.DADO_TOP, dado, DEEP },
+		{ Shared.DADO_TOP, 10.4, body, DEEP },
+		{ 10.4, 11.4, Shared.CONCRETE, DEEP },
+		{ 11.4, Smooth.RUN + 0.6, body, DEEP },
+		{ Smooth.RUN + 0.6, TOP, shade(0.75), DEEP + 0.9 },
 	}
 	for _, band in bands do
 		local y0, y1 = band[1] :: number, band[2] :: number
@@ -199,7 +213,17 @@ return function(k: Kit.Kit, run: Shared.Bay, shops: { Shop }, dado: Rgb, body: R
 			table.insert(over, { a1, a1, 0, 0 })
 			for _, h in over do
 				if h[1] - from > 0.05 then
-					on("front", from, h[1], low, high, 0.013, DEEP, band[3] :: Rgb, { material = "Concrete" })
+					on(
+						"front",
+						from,
+						h[1],
+						low,
+						high,
+						0.013,
+						band[4] :: number,
+						band[3] :: Rgb,
+						{ material = "Concrete" }
+					)
 				end
 				from = h[2]
 			end

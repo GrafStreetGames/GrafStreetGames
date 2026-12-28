@@ -7,7 +7,7 @@ local Smooth = {}
 -- Studs above a floor that a player runs, jumps and wall-runs along: nothing solid stands proud of a wall below this.
 Smooth.RUN = 18
 -- How thick the flush wall is that is built in front of a solid body, so that fronts and windows can lie inside it.
-Smooth.DEEP = 1.2
+Smooth.DEEP = 2
 
 local TOWERS = { ORVANE = "+x", KALLUM = "-x" }
 
@@ -15,6 +15,19 @@ local FRONTS = {
 	{ face = "-x", plane = 256, from = -200, to = -62 },
 	{ face = "+x", plane = -256, from = 62, to = 200 },
 }
+
+-- Sides of upper buildings, by the side's name and where its wall lies.
+local FACES = { { "-x", 262 }, { "+x", -262 } }
+
+-- Is this side of an upper building built smooth? `at` is the x or z of its wall.
+function Smooth.face(side: string, at: number): boolean
+	for _, f in FACES do
+		if f[1] == side and f[2] == at then
+			return true
+		end
+	end
+	return false
+end
 
 -- Is this side of this tower built smooth?
 function Smooth.tower(name: string, side: string): boolean
