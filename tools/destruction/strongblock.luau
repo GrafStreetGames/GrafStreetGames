@@ -9,7 +9,8 @@ local STOREY, CLEAR, STOREYS = 14, 11, 3
 -- name = { Mat, Color, Material }
 local LOOKS: { [string]: { any } } = {
 	steel = { "steel", { 58, 62, 72 }, "Metal" },
-	armour = { "concrete", { 96, 92, 90 }, "Concrete" }, -- the faces of reinforced pieces
+	armour = { "concrete", { 118, 110, 102 }, "Concrete" }, -- the faces of reinforced pieces
+	bare = { "steel", { 142, 146, 156 }, "Metal" }, -- inside them: what shows when the faces are gone
 	wall = { "concrete", { 204, 196, 180 }, "Concrete" },
 	floor = { "concrete", { 128, 126, 124 }, "Concrete" },
 	pale = { "cladding", { 234, 226, 208 }, "SmoothPlastic" },
@@ -88,7 +89,7 @@ local function pillar(made: any, origin: any, x: number, y: number, z: number, h
 	local low, high = y + 2, y + height - 2
 	box(made, origin, "steel", { x, y, z, x + 5, low, z + 5 })
 	box(made, origin, "steel", { x, high, z, x + 5, y + height, z + 5 })
-	box(made, origin, "steel", { x + 1, low, z + 1, x + 4, high, z + 4 })
+	box(made, origin, "bare", { x + 1, low, z + 1, x + 4, high, z + 4 })
 	for _, at in { { 0, 0 }, { 4, 0 }, { 0, 4 }, { 4, 4 } } do
 		box(made, origin, "steel", { x + at[1], low, z + at[2], x + at[1] + 1, high, z + at[2] + 1 })
 	end
@@ -141,7 +142,7 @@ local function panel(made: any, origin: any, low: { number }, high: { number }, 
 	part("steel", t0, t1, l0, l1, s1 - edge, s1)
 	part("steel", t0, t1, l0, l0 + 1, s0 + edge, s1 - edge)
 	part("steel", t0, t1, l1 - 1, l1, s0 + edge, s1 - edge)
-	part("steel", t0 + 1, t1 - 1, l0 + 1, l1 - 1, s0 + edge, s1 - edge)
+	part("bare", t0 + 1, t1 - 1, l0 + 1, l1 - 1, s0 + edge, s1 - edge)
 	local middle = math.floor((l0 + l1) / 2)
 	for _, face in { { t0, t0 + 1 }, { t1 - 1, t1 } } do
 		for _, half in { { l0 + 1, middle }, { middle, l1 - 1 } } do

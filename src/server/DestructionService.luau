@@ -639,6 +639,26 @@ local function sag(state: State, id: string)
 	end
 end
 
+-- A destroyed upright must not stay standing where it was: its middle goes to debris, the foot stays as a stump
+-- and the head falls from the frame.
+local function burstMiddle(piece: PieceState)
+	local low: number, high: number = math.huge, -math.huge
+	for _, item in piece.solids do
+		low, high = math.min(low, item.y), math.max(high, item.y + item.sy)
+	end
+	local foot: number, head: number = (low :: any) + 0.01, (high :: any) - 0.01
+	for _, list in { piece.solids, piece.loose } do
+		for i = #list, 1, -1 do
+			local item = list[i]
+			if item.y > foot and item.y + item.sy < head then
+				DestructionBody.leaving(item.part, DestructionBody.causer)
+				item.part:Destroy()
+				table.remove(list, i)
+			end
+		end
+	end
+end
+
 local sparkAt: { [Instance]: number } = {}
 
 -- `points` of damage to the reinforced piece that `part` belongs to.
@@ -676,6 +696,12 @@ function DestructionService.HitSupport(part: BasePart, points: number, attacker:
 	end
 	local cause = if outcome.killer then DestructionPlayers.causeOf(outcome.killer) else nil
 	if outcome.stage == 3 then
+		DestructionBody.causer = if cause then cause.who else nil
+		burstMiddle(piece)
+		send(
+			"hit",
+			{ position = position, radius = 4, mats = { "steel", "concrete" }, seed = math.random(1, 1e6) }
+		)
 		piece.data.remaining = 0
 		state.cause = cause
 		state.dirty = true
