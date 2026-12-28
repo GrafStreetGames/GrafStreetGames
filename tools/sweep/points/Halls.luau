@@ -304,7 +304,7 @@ local function straight(k: any, lot: any, name: string, seed: number)
 
 	-- The lift in the back aisle, from the hall to the gallery.
 	Lift.put(k, mid * CF.new(0, 0, gz), {
-		name = `{lot.id}{if lot.half == 2 then " south" else ""}`,
+		name = lot.id,
 		stops = {
 			{ y = 28, name = "Hall", doors = { "front" } },
 			{ y = 42, name = "Gallery", doors = { "front" } },
