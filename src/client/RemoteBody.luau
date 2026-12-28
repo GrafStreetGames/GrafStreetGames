@@ -2,8 +2,13 @@
 -- A non-physical R15 display rig. Server Authority interpolates the original
 -- assembly and can ignore joint transforms written by an observing client.
 local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
 local Avatars = require(game:GetService("ReplicatedStorage").Simulation.Avatars)
 local SoloView = require(script.Parent.SoloView)
+local Shared = game:GetService("ReplicatedStorage").Shared
+local RemoteMotion = require(Shared.RemoteMotion)
+local Smoothing = require(Shared.Config.RemoteSmoothing)
+local portalState = require(Shared.PortalState)
 
 local RemoteBody = {}
 type Link = { parent: BasePart, child: BasePart, from: CFrame, into: CFrame }
@@ -18,6 +23,10 @@ type Body = {
 	gear: { Link },
 }
 local bodies: { [Player]: Body } = {}
+type Drawn = { root: BasePart, motion: RemoteMotion.Track }
+local tracks: { [Player]: Drawn } = {}
+local clock: RemoteMotion.Clock = { time = nil }
+local drawn = false -- whether anybody was drawn in the past this frame
 local chain = {
 	"Root",
 	"Waist",
@@ -52,7 +61,10 @@ local function release(player: Player)
 	body.model:Destroy()
 	bodies[player] = nil
 end
-Players.PlayerRemoving:Connect(release)
+Players.PlayerRemoving:Connect(function(player: Player)
+	release(player)
+	tracks[player] = nil
+end)
 
 local function create(character: Model, root: BasePart, detached: boolean?): Body?
 	local model = Instance.new("Model")
@@ -283,7 +295,7 @@ local function skid(foot: BasePart): Trail
 	return trail
 end
 
-local function contact(body: Body, character: Model, root: BasePart)
+local function contact(body: Body, character: Model, root: BasePart, at: Vector3)
 	local mode = root:GetAttribute("MoveState")
 	local foot = body.links.RightAnkle.child
 	local trail = foot:FindFirstChild("HeelSkid") :: Trail?
@@ -306,7 +318,7 @@ local function contact(body: Body, character: Model, root: BasePart)
 	local params = RaycastParams.new()
 	params.ExcludeInstances = { character }
 	params.RespectCanCollide = true
-	local wall = workspace:Raycast(root.Position, -normal * 3.5, params)
+	local wall = workspace:Raycast(at, -normal * 3.5, params)
 	if not wall or wall.Normal:Dot(normal) < 0.95 then
 		return
 	end
@@ -326,14 +338,15 @@ local function animate(
 	character: Model,
 	root: BasePart,
 	pose: { [string]: CFrame },
-	rotation: CFrame
+	rotation: CFrame,
+	at: Vector3
 )
-	body.links.Root.parent.CFrame = CFrame.new(root.Position) * rotation
+	body.links.Root.parent.CFrame = CFrame.new(at) * rotation
 	for _, name in chain do
 		local link = body.links[name]
 		link.child.CFrame = link.parent.CFrame * link.from * (pose[name] or CFrame.identity) * link.into
 	end
-	contact(body, character, root)
+	contact(body, character, root, at)
 	for _, link in body.gear do
 		link.child.CFrame = link.parent.CFrame * link.from * link.into
 	end
@@ -457,7 +470,7 @@ function RemoteBody.portalSource(player: Player, character: Model)
 			return nil
 		end
 		localRig = rig
-		animate(rig, character, root, pose, rotation)
+		animate(rig, character, root, pose, rotation, root.Position)
 		portalWeapon(view, rig, false)
 		return rig.parts
 	end
@@ -469,7 +482,48 @@ function RemoteBody.portalSource(player: Player, character: Model)
 	end
 end
 
+-- Where to draw another player this frame: between the positions that arrived, at the playback clock's moment.
+local function place(player: Player, root: BasePart, now: number?, stamp: unknown): Vector3
+	-- A predicted body (a lift car shared with mine) already moves every frame, in the present.
+	if
+		not now
+		or type(stamp) ~= "number"
+		or player == Players.LocalPlayer
+		or RunService:GetPredictionStatus(root) ~= Enum.PredictionStatus.None
+	then
+		tracks[player] = nil
+		return root.Position
+	end
+	local track = tracks[player]
+	if not track or track.root ~= root then
+		track = { root = root, motion = RemoteMotion.track() }
+		tracks[player] = track
+	end
+	local trips = portalState(root):GetAttribute("PortalTrips")
+	RemoteMotion.push(track.motion, stamp, root.Position, trips, Smoothing)
+	local position = RemoteMotion.sample(track.motion, now) or root.Position
+	drawn = true
+	-- A lift car is drawn from the newest state: keep its riders' height on its floor.
+	local character = root.Parent
+	if character and character:GetAttribute("InLiftCar") then
+		return Vector3.new(position.X, root.Position.Y, position.Z)
+	end
+	return position
+end
+
+-- The server time others are drawn at, or nil while nobody is smoothed. A shot reports it as what was seen.
+function RemoteBody.viewTime(): number?
+	return if drawn then clock.time else nil
+end
+
 function RemoteBody.update(dt: number)
+	local state = game:GetService("ReplicatedStorage"):FindFirstChild("CombatClock")
+	local stamp = state and state:GetAttribute("Time")
+	local now: number? = nil
+	if Smoothing.Enabled and type(stamp) == "number" then
+		now = RemoteMotion.advance(clock, stamp, dt, Smoothing)
+	end
+	drawn = false
 	for _, player in Players:GetPlayers() do
 		if player == Players.LocalPlayer and not SoloView.active() then
 			release(player)
@@ -509,7 +563,7 @@ function RemoteBody.update(dt: number)
 			bodies[player] = body
 		end
 		-- Physics may have turned the root since the pose was sampled.
-		animate(body, character, root, pose, rotation)
+		animate(body, character, root, pose, rotation, place(player, root, now, stamp))
 	end
 end
 
