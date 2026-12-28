@@ -13,6 +13,7 @@ local Frame = require("../frame")
 local Glass = require("../parts/Glass")
 local Headquarters = require("../../city/parts/Headquarters")
 local Lift = require("../parts/Lift")
+local Look = require("../look")
 local RunWall = require("../parts/RunWall")
 
 local V, CF = r.Vector3, r.CFrame
@@ -201,6 +202,13 @@ local function headquarters(k: any, b: any, lot: any)
 	local s = style(company)
 	local mid = lot.a0 + lot.n * lot.step / 2
 	local out = lot.lobby == "out"
+	local mark = (MARKS :: any)[company]
+	-- A low building keeps this mark as the one over its door (no canopy hangs one before it): it shows its own
+	-- company's, in that colour, as its roof sign does.
+	if not lot.up then
+		local own = Look.companies[Look.lots[lot.id].company :: string]
+		mark, s.accent = own.mark, own.tube
+	end
 	local frame
 	if out then
 		frame = Frame.at(lot.c, mid) * CF.new(0, 0, lot.r1 - BOW_OUT) * CF.Angles(0, math.pi, 0)
@@ -213,7 +221,7 @@ local function headquarters(k: any, b: any, lot: any)
 		storeys = 2,
 		bow = if out then BOW_OUT else BOW_IN,
 		style = s,
-		mark = (MARKS :: any)[company],
+		mark = mark,
 		centrepiece = (CENTRE :: any)[lot.id],
 		room = if company == "ORVANE" then "table" else "servers",
 		pad = 0,

@@ -297,6 +297,12 @@ function Street.front(k: any, frame: any, spec: Spec): number
 		end
 	end
 
+	-- A low building has no canopy: nothing stands out of it. The hall's own mark, flat on its fascia, is the one
+	-- over its door.
+	if lobby and spec.low then
+		return c.parts
+	end
+
 	if lobby then
 		-- One flat bay of the hall's canopy. Turned bays cross at their ends: every other one ends a hair lower.
 		Canopy.build(c, -half, half, 56, LOBBY_DEEP, (spec.seed % 2) * 0.04, accent)
