@@ -190,7 +190,13 @@ local function headquarters(k: any, lot: any, tone: any, seed: number)
 	local front = if outward
 		then at * CF.new(0, 28.04, radius - bow) * CF.Angles(0, math.pi, 0)
 		else at * CF.new(0, 28.04, radius + bow)
-	local style = Headquarters.styles[company]
+	-- The kit's dark stone lifted for the shade of this side, so that an enemy is seen against it.
+	local style = table.clone(Headquarters.styles[company]) :: any
+	for _, key in { "wall", "upper", "floor", "stone" } do
+		local c = style[key]
+		style[key] = { c[1] + 40, c[2] + 38, c[3] + 36 }
+	end
+	style.bright *= 1.7
 	Headquarters.lobby(k, front, {
 		width = width,
 		depth = depth,

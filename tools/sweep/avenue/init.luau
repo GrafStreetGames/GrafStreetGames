@@ -12,10 +12,10 @@ local Tower = require("./avenue/tower")
 
 -- Signs over the closed lots: side of the lot, piece, name, colour.
 local SIGNS: { [string]: { any } } = {
-	N4 = { "in", 2, "HALDEN", "cyan" },
+	N4 = { "out", 2, "HALDEN", "cyan" },
 	N2 = { "out", 2, "SOLACE", "amber" },
 	N1 = { "out", 3, "NOCTA", "mint" },
-	N4t = { "in", 2, "ESTUA", "amber" },
+	N4t = { "out", 2, "ESTUA", "amber" },
 	N2t = { "out", 2, "LUCET", "cyan" },
 	N1t = { "out", 3, "CALDUS", "red" },
 	M2 = { "in", 2, "HELIODE", "red" },
