@@ -21,7 +21,7 @@ local styles: { [string]: Style } = {
 	-- Voxels half a stud across: stair-stepped wave fronts.
 	Blocks = { cells = 32, line = 2, spark = 0.3 },
 	-- Small cells and thin lines: the same bands, nearly smooth.
-	Smooth = { cells = 128, line = 1, spark = 0 },
+	Smooth = { cells = 64, line = 1, spark = 0 },
 }
 
 return table.freeze({
@@ -56,49 +56,58 @@ return table.freeze({
 	FAR_GRID = Vector2.new(14, 12),
 	DETAIL_PANELS = 3,
 	DETAIL_DISTANCE = 75,
-	-- Further panels with portals on them need a mesh of their own too, with holes. This many at most; any more show
-	-- the plain dark wall behind the portals.
-	OCCUPIED_PANELS = 4,
+	-- Further panels with portals on them need a mesh of their own too. This many at most; any more keep the shared
+	-- sheet, which then hides the view through their portals.
+	OCCUPIED_PANELS = 12,
 	-- Panels of one size share this many moving meshes, so neighbours don't match.
 	VARIANTS = 3,
 
-	-- FAULT SEEN BY THE OWNER at e897935, lower gate 3: with one portal placed the whole sheet and its edge line vanish and
-	-- the bare pale panel shows. The sheet must stay, whole and moving, right up to the rim of the portal. Fix before merging.
-	-- A placed portal: the sheet is cut to its oval, lies flat against the wall round it and is darkened there.
+	-- A portal opens in the sheet: the liquid parts to the oval and takes on the portal's colour round it.
 	HOLE_MARGIN = 0.05,
 	HOLE_OFF_WALL = 0.07,
-	MOAT = 2.4,
-	MOAT_SHADE = 0.12,
+	-- Studs round the rim where the sheet takes the portal's colour and its waves bend.
+	RIM_REACH = 2.8,
+	-- Studs round the rim over which the sheet lies down against the wall.
+	RIM_FLAT = 1.1,
+	-- How far the bands are bent round the opening and how far they swing along it, in studs, and the height of the
+	-- small rings of relief there.
+	RIM_BEND = 1.7,
+	RIM_SWIRL = 0.7,
+	RIM_RIPPLE = 0.09,
+	-- The wave from the hit reaches the farthest corner in this many seconds. Its half width in studs and its height.
+	WAVE_TIME = 0.5,
+	WAVE_WIDTH = 1.5,
+	WAVE_HEIGHT = 0.5,
 
 	-- Brightness follows the swell, so light and dark bands roll across. Colours multiply the texture.
-	SHADE_TROUGH = Color3.fromRGB(150, 132, 190),
+	SHADE_TROUGH = Color3.fromRGB(184, 136, 176),
 	SHADE_CREST = Color3.fromRGB(255, 255, 255),
 	-- How strongly the shade follows each wave, in the order of WAVES.
 	SHADE_WAVES = { 1, 0.3, 0.3, 0 },
 
 	-- Studs covered by one repeat of the texture. It is redrawn a quarter a frame, so 15 times a second at 60.
 	TEXTURE_SPAN = 16,
-	TEXTURE_PIXELS = 256,
+	TEXTURE_PIXELS = 128,
 
 	-- The flat tones from trough to crest, the neon edge in front of each band and the few brightest cells. The red of
 	-- each also says how much it glows.
-	-- Owner, 2026-12-27: "more pink rather than dark purple". A start: tune it in Studio, plain look below included.
+	-- Owner, 2026-12-27: pink, hue 310 to 325, not dark purple.
 	TONES = {
-		Color3.fromRGB(74, 12, 66),
-		Color3.fromRGB(122, 22, 98),
-		Color3.fromRGB(176, 38, 134),
-		Color3.fromRGB(226, 72, 168),
+		Color3.fromRGB(100, 16, 88),
+		Color3.fromRGB(162, 30, 130),
+		Color3.fromRGB(214, 50, 158),
+		Color3.fromRGB(242, 98, 188),
 	},
-	LINE = Color3.fromRGB(255, 150, 214),
-	SPARK = Color3.fromRGB(255, 206, 236),
+	LINE = Color3.fromRGB(255, 172, 226),
+	SPARK = Color3.fromRGB(255, 214, 240),
 
-	EMISSIVE = Color3.fromRGB(222, 214, 255),
+	EMISSIVE = Color3.fromRGB(255, 214, 240),
 	GLOW_IDLE = 1.0,
 	-- Aimed at with a portal ready.
 	GLOW_LIVE = 1.3,
 	-- Aimed at where no portal fits.
 	GLOW_REFUSED = 0.5,
-	-- 0 is a mirror, 1 is matte. Metal reflects in the sheet's own violet instead of a milky grey.
+	-- 0 is a mirror, 1 is matte. Metal reflects in the sheet's own colour instead of a milky grey.
 	ROUGHNESS = 0.85,
 	METALNESS = 1,
 
@@ -118,15 +127,15 @@ return table.freeze({
 
 	-- Raking light, so crests catch light. Only on detailed panels. Offset from the sheet's middle: right, up, out.
 	RAKE_OFFSET = Vector3.new(-8.6, 1.6, 4.2),
-	RAKE_COLOR = Color3.fromRGB(176, 96, 255),
+	RAKE_COLOR = Color3.fromRGB(255, 108, 206),
 	RAKE_BRIGHTNESS = 0.4,
 	RAKE_RANGE = 18,
 	RAKE_ANGLE = 115,
-	-- Violet spill on the frame and floor, on the nearest few panels only, so a street is never bathed in it.
+	-- Pink spill on the frame and floor, on the nearest few panels only, so a street is never bathed in it.
 	SPILL_PANELS = 3,
 	SPILL_DISTANCE = 90,
 	SPILL_OFFSET = Vector3.new(0, -2.5, 3),
-	SPILL_COLOR = Color3.fromRGB(150, 62, 255),
+	SPILL_COLOR = Color3.fromRGB(255, 62, 182),
 	SPILL_BRIGHTNESS = 0.7,
 	SPILL_RANGE = 14,
 
@@ -136,13 +145,13 @@ return table.freeze({
 	CALM_RELIEF = 0.55,
 	LOW_QUALITY = 3,
 
-	-- The plain look: the wall painted violet with soft bands drifting across.
-	PLAIN_WALL = Color3.fromRGB(46, 14, 86),
+	-- The plain look: the wall painted pink with soft bands drifting across.
+	PLAIN_WALL = Color3.fromRGB(86, 14, 66),
 	PLAIN_RATE = 15,
 	PLAIN_DISTANCE = 150,
 
 	-- The plain look's three colours, and what the sheet's own part is painted.
-	DEEP = Color3.fromRGB(32, 6, 64),
-	BODY = Color3.fromRGB(98, 22, 146),
-	CREST = Color3.fromRGB(178, 138, 214),
+	DEEP = Color3.fromRGB(64, 6, 50),
+	BODY = Color3.fromRGB(176, 34, 134),
+	CREST = Color3.fromRGB(246, 150, 208),
 })

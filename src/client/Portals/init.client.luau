@@ -73,10 +73,11 @@ end
 
 -- Bursts out from the centre, springs a little past full size and settles, with a flash that fades behind it.
 local function open(visual: Shown)
-	local burst = smooth(math.min(visual.openness * 1.7, 1))
+	local burst = smooth(math.clamp(visual.openness * 1.7, 0, 1))
 	local spring = math.sin(math.clamp(visual.openness * 1.7 - 0.7, 0, 1) * math.pi) * PortalView.Overshoot
 	visual.scale = burst + spring
-	visual.look.place(visual.cframe, visual.size, visual.scale, 1 - visual.openness)
+	local flare = if visual.openness < 0 then 0 else 1 - visual.openness
+	visual.look.place(visual.cframe, visual.size, visual.scale, flare)
 end
 
 -- Keeps one look per placed portal. A portal that moved closes where it was and opens again at the new place.
@@ -109,7 +110,8 @@ local function updateLooks(portals: { PortalRegistry.PlacedPortal }, deltaTime: 
 				count = part:GetAttribute("PlacedCount"),
 				cframe = portal.cframe,
 				size = portal.size,
-				openness = 0,
+				-- Below 0 while the shot is still on its way.
+				openness = -PortalView.ShotTime / PortalView.OpenTime,
 				scale = 0,
 				cover = 1,
 			}
@@ -128,7 +130,7 @@ local function updateLooks(portals: { PortalRegistry.PlacedPortal }, deltaTime: 
 		local visual = closing[index]
 		visual.openness -= deltaTime / PortalView.CloseTime
 		if visual.openness > 0 then
-			visual.look.place(visual.cframe, visual.size, smooth(visual.openness), 0)
+			visual.look.place(visual.cframe, visual.size, smooth(math.max(visual.openness, 0)), 0)
 		else
 			visual.look.model:Destroy()
 			table.remove(closing, index)

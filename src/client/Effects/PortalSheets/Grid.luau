@@ -2,14 +2,31 @@
 --!native
 --!optimize 2
 -- One liquid sheet as a mesh of a fixed size in studs: a grid of vertices riding travelling waves, with the same grid
--- bending the textures through its UVs. Openings cut into it lie flat against the wall.
+-- bending the textures through its UVs. A portal opens in it: the liquid parts to the oval, its waves bend round the
+-- rim, and a second mesh of the same points, coloured and see-through, takes on the portal's colour there.
 
 local AssetService = game:GetService("AssetService")
 
-local Config = require(game:GetService("ReplicatedStorage").Shared.Config.PortalSurface)
+local Shared = game:GetService("ReplicatedStorage").Shared.Config
+local Config = require(Shared.PortalSurface)
+local PortalView = require(Shared.PortalView)
 
--- A placed portal in sheet space: its middle and half size.
-export type Hole = { x: number, y: number, a: number, b: number }
+-- A placed portal in sheet space: its middle and half size now (smaller while it opens or closes), which end it is
+-- and how much of it there is, 0 to 1.
+export type Hole = { x: number, y: number, a: number, b: number, slot: number, strength: number }
+-- The wave that runs over the sheet from where a shot landed: how far it has got and how much is left of it.
+export type Pulse = { x: number, y: number, front: number, fade: number, slot: number }
+
+-- The see-through copy of a sheet that carries the portals' colours.
+export type Tint = {
+	mesh: EditableMesh,
+	part: MeshPart,
+	points: { number },
+	ids: { number },
+	positions: { Vector3 },
+	colors: { Color3 },
+	alphas: { number },
+}
 
 export type Grid = {
 	mesh: EditableMesh,
@@ -30,9 +47,11 @@ export type Grid = {
 	uvValues: { Vector2 },
 	colorValues: { Color3 },
 	updates: number,
+	tint: Tint?,
 }
 
-local sin, cos, sqrt = math.sin, math.cos, math.sqrt
+local sin, cos, sqrt, atan2 = math.sin, math.cos, math.sqrt, math.atan2
+local floor, min, max, abs = math.floor, math.min, math.max, math.abs
 local WAVES = Config.WAVES
 
 -- Ready-made shades from trough to crest, so shading creates no colours while running.
@@ -45,6 +64,17 @@ end
 local shadeTotal = 0
 for index = 1, #WAVES do
 	shadeTotal += Config.SHADE_WAVES[index]
+end
+
+-- Ready-made colours of the tint: from slot A to slot B, each from its body colour to its pale one.
+local MIXES, HOTS = 8, 8
+local tints: { Color3 } = {}
+for mix = 0, MIXES do
+	for hot = 0, HOTS do
+		local a = PortalView.EndA.Body:Lerp(PortalView.EndA.Hot, hot / HOTS)
+		local b = PortalView.EndB.Body:Lerp(PortalView.EndB.Hot, hot / HOTS)
+		tints[mix * (HOTS + 1) + hot + 1] = a:Lerp(b, mix / MIXES)
+	end
 end
 
 local columnSin: { { number } } = {}
@@ -109,13 +139,12 @@ function Grid.new(openWidth: number, openHeight: number, detail: Vector2): Grid
 		uvValues = table.create(#vertices, Vector2.zero),
 		colorValues = table.create(#vertices, Config.SHADE_CREST),
 		updates = 0,
+		tint = nil,
 	}
 end
 
--- A part showing this mesh. Yields.
-function Grid.part(grid: Grid, name: string): MeshPart
+local function meshPart(mesh: EditableMesh, grid: Grid, first: number, last: number, name: string): MeshPart
 	-- A flat mesh would give the part no depth and squash the relief, so it is measured with two corners pulled out.
-	local mesh, first, last = grid.mesh, grid.vertices[1], grid.vertices[#grid.vertices]
 	local a, b = mesh:GetPosition(first), mesh:GetPosition(last)
 	local flatA, flatB = Vector3.new(a.X, a.Y, 0), Vector3.new(b.X, b.Y, 0)
 	mesh:SetPosition(first, Vector3.new(-grid.width / 2, grid.height / 2, 1))
@@ -133,13 +162,67 @@ function Grid.part(grid: Grid, name: string): MeshPart
 	part.CanTouch = false
 	part.CastShadow = false
 	part.Archivable = false -- keeps it out of portal views, which would rebuild it every time it moves
+	return part
+end
+
+-- A part showing this mesh. Yields.
+function Grid.part(grid: Grid, name: string): MeshPart
+	local part = meshPart(grid.mesh, grid, grid.vertices[1], grid.vertices[#grid.vertices], name)
 	part.Material = Enum.Material.SmoothPlastic
 	part.Color = Config.DEEP
 	return part
 end
 
+-- Gives a grid its see-through copy for the portals' colours. Yields.
+function Grid.addTint(grid: Grid)
+	local columns = #grid.xs
+	local count = #grid.vertices
+	local draft = AssetService:CreateEditableMesh()
+	assert(draft, "no memory left for a portal mesh")
+	local positions, colors, alphas = table.clone(grid.positionValues), {}, {}
+	for index = 1, count do
+		colors[index], alphas[index] = Color3.new(1, 1, 1), 0
+	end
+	local vertices = (draft :: any):BatchAdd(Enum.MeshAttribute.Vertex, positions) :: { number }
+	local colorIds = (draft :: any):BatchAdd(Enum.MeshAttribute.Color, colors, alphas) :: { number }
+	local function triangle(a: number, b: number, c: number)
+		local face = draft:AddTriangle(vertices[a], vertices[b], vertices[c])
+		draft:SetFaceColors(face, { colorIds[a], colorIds[b], colorIds[c] })
+	end
+	for row = 0, #grid.ys - 2 do
+		for column = 1, columns - 1 do
+			local a = row * columns + column
+			local b = a + columns
+			triangle(a, b, b + 1)
+			triangle(a, b + 1, a + 1)
+		end
+	end
+	local mesh = AssetService:CreateEditableMeshAsync(Content.fromObject(draft), { FixedSize = true })
+	draft:Destroy()
+	local part = meshPart(mesh, grid, vertices[1], vertices[count], "SheetTint")
+	part.Material = Enum.Material.Neon
+	part.Color = Color3.new(1, 1, 1)
+	part.Transparency = 0.03 -- lets the points' own transparency show
+	grid.tint = {
+		mesh = mesh,
+		part = part,
+		points = vertices,
+		ids = colorIds,
+		positions = positions,
+		colors = colors,
+		alphas = alphas,
+	}
+end
+
 -- Moves a grid to time t. Sines are taken per row and per column and combined, not per vertex.
-function Grid.flow(grid: Grid, t: number, relief: number, variant: number, holes: { Hole }?)
+function Grid.flow(
+	grid: Grid,
+	t: number,
+	relief: number,
+	variant: number,
+	holes: { Hole }?,
+	pulses: { Pulse }?
+)
 	local colors, shadeWaves = grid.colorValues, Config.SHADE_WAVES
 	local xs, ys = grid.xs, grid.ys
 	local positions, normals, uvs = grid.positionValues, grid.normalValues, grid.uvValues
@@ -151,7 +234,11 @@ function Grid.flow(grid: Grid, t: number, relief: number, variant: number, holes
 	local halfWidth, halfHeight = grid.openWidth / 2, grid.openHeight / 2
 	local base, steep = Config.BASE, Config.RELIEF_SHADING
 	local least, holeAt = Config.MIN_OFF_WALL - base, Config.HOLE_OFF_WALL - base
-	local moat, moatShade = Config.MOAT, Config.MOAT_SHADE
+	local reach, flat = Config.RIM_REACH, Config.RIM_FLAT
+	local bendIn, swirl, ripple = Config.RIM_BEND, Config.RIM_SWIRL, Config.RIM_RIPPLE
+	local waveWidth, waveHeight = Config.WAVE_WIDTH, Config.WAVE_HEIGHT
+	local tint = if holes or pulses then grid.tint else nil
+	local cell = sqrt((grid.width / (#xs - 1)) ^ 2 + (grid.height / (#ys - 1)) ^ 2)
 
 	for w, wave in WAVES do
 		local sines, cosines = columnSin[w], columnCos[w]
@@ -194,33 +281,106 @@ function Grid.flow(grid: Grid, t: number, relief: number, variant: number, holes
 			shade = shade * shade * (3 - 2 * shade)
 
 			local px, py = x, y
+			-- Where the texture is read: bent round the rims.
+			local qx, qy = x, y
+			-- The tint here: how much is left clear, the weight of each end, and how pale.
+			local clear, weightA, weightB, pale = 1, 0, 0, 0
+			local sunk = false
 			if holes then
 				for _, hole in holes do
-					local dx, dy = px - hole.x, py - hole.y
+					if hole.a < 0.2 then
+						continue
+					end
+					local dx, dy = x - hole.x, y - hole.y
 					local out = sqrt((dx / hole.a) ^ 2 + (dy / hole.b) ^ 2)
-					local distance = (out - 1) * math.min(hole.a, hole.b)
-					if distance < moat then
-						-- Points inside the oval fold out onto it, so its edge is exact at any grid size.
-						if out < 1 then
-							if out < 1e-3 then
-								px = hole.x + hole.a
-							else
-								px, py = hole.x + dx / out, hole.y + dy / out
-							end
-							distance = 0
-						end
-						local away = math.max(0, distance / moat)
-						away = away * away * (3 - 2 * away)
+					local distance = (out - 1) * min(hole.a, hole.b)
+					if distance >= reach then
+						continue
+					end
+					local near = 1 - max(distance, 0) / reach
+					local pull = near * near * hole.strength
+					local angle = atan2(dy / hole.b, dx / hole.a)
+					local turn = if hole.slot == 1 then 1 else -1
+					local stream = sin(3 * angle - 2.6 * t * turn + 2.2 * distance)
+					local eddy = sin(5 * angle + 1.7 * t * turn - 3.1 * distance)
+
+					local amount = pull * (0.62 + 0.3 * stream + 0.16 * eddy)
+						+ max(0, 0.5 - abs(distance)) * 1.2
+					amount = min(max(amount, 0), 0.95) * hole.strength
+					clear *= 1 - amount
+					local weight = amount * amount
+					if hole.slot == 1 then
+						weightA += weight
+					else
+						weightB += weight
+					end
+					pale = max(pale, pull * max(0, stream * eddy) * 0.9)
+
+					-- The bands bend round the opening and run along it.
+					local length = sqrt(dx * dx + dy * dy)
+					if length > 0.05 then
+						local nx, ny = dx / length, dy / length
+						local along = swirl * pull * sin(2 * angle - 1.9 * t * turn + distance)
+						qx += nx * bendIn * pull - ny * along
+						qy += ny * bendIn * pull + nx * along
+					end
+					z += ripple * pull * sin(3.4 * distance - 5 * t)
+
+					-- The liquid lies down against the wall at the rim, and parts inside it.
+					if distance < flat then
+						local away = max(0, distance / flat)
 						z = holeAt + (z - holeAt) * away
 						slopeX *= away
 						slopeY *= away
-						shade = moatShade + (shade - moatShade) * away
+					end
+					if distance < -cell then
+						sunk = true
+					elseif distance < 0 and out > 1e-3 then
+						px, py = hole.x + dx / out, hole.y + dy / out
 					end
 				end
 			end
+			if pulses then
+				for _, pulse in pulses do
+					local dx, dy = x - pulse.x, y - pulse.y
+					local length = sqrt(dx * dx + dy * dy)
+					local band = 1 - abs(length - pulse.front) / waveWidth
+					if band <= 0 then
+						continue
+					end
+					band = band * band * pulse.fade
+					z += waveHeight * band
+					shade = min(1, shade + band)
+					if length > 0.05 then
+						qx -= dx / length * band * 1.4
+						qy -= dy / length * band * 1.4
+					end
+					local amount = min(band * 1.1, 0.9)
+					clear *= 1 - amount
+					if pulse.slot == 1 then
+						weightA += amount * amount
+					else
+						weightB += amount * amount
+					end
+					pale = max(pale, band)
+				end
+			end
 
-			-- From where the point ended up, so the folded ones don't smear the texture. Not bent: the cells stay square.
-			local u, v = (px + shiftX) / span + 0.5, 0.5 - (py + shiftY) / span
+			-- Deep inside an opening: behind the wall's face, out of the view's way.
+			if sunk then
+				z = -1
+			end
+
+			local u, v = (qx + shiftX) / span + 0.5, 0.5 - (qy + shiftY) / span
+
+			if tint then
+				local total = weightA + weightB
+				local mix = if total > 0 then floor(weightB / total * MIXES + 0.5) else 0
+				local hot = floor(min(pale, 1) * HOTS + 0.5)
+				tint.positions[index] = Vector3.new(px, py, if sunk then z else z + 0.03)
+				tint.colors[index] = tints[mix * (HOTS + 1) + hot + 1]
+				tint.alphas[index] = 1 - clear
+			end
 
 			positions[index] = Vector3.new(px, py, z)
 			normals[index] = Vector3.new(-slopeX * steep, -slopeY * steep, 1).Unit
@@ -233,8 +393,14 @@ function Grid.flow(grid: Grid, t: number, relief: number, variant: number, holes
 	grid.mesh:BatchSetValues(grid.uvs, uvs)
 	-- Shades change slowly, so they are sent every other time.
 	grid.updates += 1
-	if holes or grid.updates % 2 == 1 then
+	if holes or pulses or grid.updates % 2 == 1 then
 		grid.mesh:BatchSetValues(grid.colors, colors)
+	end
+	if tint then
+		local mesh = tint.mesh :: any
+		mesh:BatchSetValues(tint.points, tint.positions)
+		mesh:BatchSetValues(tint.ids, tint.colors)
+		mesh:BatchSetValues(tint.ids, tint.alphas)
 	end
 end
 

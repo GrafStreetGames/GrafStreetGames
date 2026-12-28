@@ -1,6 +1,6 @@
 --!strict
--- The look without EditableMesh (switched off in the experience, or no memory left): the wall painted violet with soft
--- slanted bands drifting across. A wall with a portal on it shows only the paint, so nothing fights the portal's view.
+-- The look without EditableMesh (switched off in the experience, or no memory left): the wall painted pink with soft
+-- slanted bands drifting across.
 
 local Config = require(game:GetService("ReplicatedStorage").Shared.Config.PortalSurface)
 

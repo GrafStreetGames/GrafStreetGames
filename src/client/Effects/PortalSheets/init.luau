@@ -3,7 +3,7 @@
 -- portals go. Cosmetic only: no collision, no queries, no effect on placement, travel or shots.
 --
 -- Far panels of one size share a few moving meshes, so their cost does not grow with their number. The nearest few,
--- the one aimed at and those with portals on them get a mesh of their own, cut to the portals' ovals.
+-- the one aimed at and those with portals on them get a mesh of their own, in which the portals open.
 --
 -- Needs "Allow Mesh / Image APIs" (Game Settings, Security) in a published game. Without it the plain look shows.
 
@@ -20,10 +20,26 @@ local Config = require(ReplicatedStorage.Shared.Config.PortalSurface)
 local Grid = require(script.Grid)
 local Placement = require(ReplicatedStorage.Simulation.Portals.Placement)
 local Plain = require(script.Plain)
+local PortalHosts = require(ReplicatedStorage.Shared.PortalHosts)
 local PortalMath = require(ReplicatedStorage.Shared.PortalMath)
 local PortalRegistry = require(ReplicatedStorage.Shared.PortalRegistry)
+local PortalView = require(ReplicatedStorage.Shared.Config.PortalView)
 local Portals = require(ReplicatedStorage.Shared.Config.Portals)
 local portalState = require(ReplicatedStorage.Shared.PortalState)
+
+-- A portal on a panel, from the shot that opens it until the liquid has run back in.
+type Mark = {
+	hole: Grid.Hole,
+	part: BasePart,
+	count: any, -- PlacedCount when it appeared
+	born: number, -- when the shot lands
+	fullA: number,
+	fullB: number,
+	-- How far the wave from the hit runs: to the farthest corner.
+	reach: number,
+	closed: number?,
+	from: number, -- how open it was when it began to close
+}
 
 type Panel = {
 	anchor: BasePart,
@@ -43,7 +59,11 @@ type Panel = {
 	folder: Folder,
 	far: MeshPart?,
 	plain: Plain.Plain?,
+	marks: { Mark },
 	holes: { Grid.Hole },
+	pulses: { Grid.Pulse },
+	-- A portal is opening or closing, so it is drawn every frame.
+	busy: boolean,
 	-- -1 refused, 0 at rest, 1 aimed at with a portal ready.
 	aim: number,
 	goal: number,
@@ -94,6 +114,10 @@ local building = false
 local aimed: Panel? = nil
 
 local calm, low = false, false
+-- Real time for the portals' openings, which reduced motion does not slow.
+local now = 0
+-- Portals that stand when the sheets start appear without a wave.
+local started = false
 
 local PortalSheets = {}
 
@@ -142,6 +166,7 @@ end
 local function newSlot(panel: Panel, detailed: boolean): Slot
 	local grid = Grid.new(panel.width, panel.height, if detailed then Config.NEAR_GRID else Config.FAR_GRID)
 	local part = Grid.part(grid, "Sheet")
+	Grid.addTint(grid)
 	local maps = assert(textures, "the textures are made first")
 	local look = sheetLook(maps.calm)
 	look.Parent = part
@@ -176,9 +201,11 @@ local function newSlot(panel: Panel, detailed: boolean): Slot
 	}
 end
 
+-- The shared sheet stays until a mesh of its own is on screen, so the wall is never bare.
 local function showFar(panel: Panel)
 	if panel.far then
-		panel.far.Parent = if panel.slot == nil and #panel.holes == 0 then panel.folder else nil
+		local slot = panel.slot
+		panel.far.Parent = if slot and slot.part.Parent then nil else panel.folder
 	end
 end
 
@@ -186,6 +213,9 @@ local function release(slot: Slot)
 	local panel = slot.panel
 	slot.panel = nil
 	slot.part.Parent = nil
+	if slot.grid.tint then
+		slot.grid.tint.part.Parent = nil
+	end
 	if slot.rake then
 		slot.rake.Parent = nil
 	end
@@ -202,6 +232,10 @@ local function destroySlot(slot: Slot)
 		slot.rake:Destroy()
 	end
 	slot.grid.mesh:Destroy()
+	if slot.grid.tint then
+		slot.grid.tint.part:Destroy()
+		slot.grid.tint.mesh:Destroy()
+	end
 end
 
 local function draw(slot: Slot, panel: Panel)
@@ -213,7 +247,13 @@ local function draw(slot: Slot, panel: Panel)
 	if calm then
 		relief *= Config.CALM_RELIEF
 	end
-	Grid.flow(slot.grid, t, relief, panel.variant, if #panel.holes > 0 then panel.holes else nil)
+	local holes = if #panel.holes > 0 then panel.holes else nil
+	local pulses = if #panel.pulses > 0 then panel.pulses else nil
+	Grid.flow(slot.grid, t, relief, panel.variant, holes, pulses)
+	local tint = slot.grid.tint
+	if tint then
+		tint.part.Parent = if holes or pulses then panel.folder else nil
+	end
 	local glow = Config.GLOW_IDLE + (Config.GLOW_LIVE - Config.GLOW_IDLE) * live
 	if panel.blocked then
 		glow = Config.GLOW_REFUSED
@@ -222,7 +262,7 @@ local function draw(slot: Slot, panel: Panel)
 	end
 	slot.look.EmissiveStrength = glow
 	-- A panel with a portal keeps the calm one, so the opening stays the busiest thing on it.
-	local lively = panel.aim > 0 and #panel.holes == 0
+	local lively = panel.aim > 0 and #panel.marks == 0
 	local liveLook = slot.liveLook
 	if liveLook then
 		liveLook.EmissiveStrength = glow
@@ -236,6 +276,9 @@ end
 
 local function place(slot: Slot, panel: Panel)
 	slot.part.CFrame = panel.frame * BASE
+	if slot.grid.tint then
+		slot.grid.tint.part.CFrame = panel.frame * BASE
+	end
 	if slot.rake then
 		slot.rake.CFrame =
 			CFrame.lookAt(panel.frame:PointToWorldSpace(Config.RAKE_OFFSET), panel.frame.Position)
@@ -346,7 +389,10 @@ local function addPanel(anchor: Instance)
 		folder = holder,
 		far = nil,
 		plain = nil,
+		marks = {},
 		holes = {},
+		pulses = {},
+		busy = false,
 		aim = 0,
 		goal = 0,
 		ahead = 0,
@@ -423,11 +469,55 @@ local function follow()
 	end
 end
 
--- Which panels have a portal on them, and where.
+-- The streak of the shot, from the shooter to where the portal is about to open.
+local function fire(part: BasePart, to: Vector3)
+	local owner = part:GetAttribute("OwnerId")
+	local from: Vector3? = nil
+	local camera = Workspace.CurrentCamera
+	if owner == Players.LocalPlayer.UserId and camera then
+		from = camera.CFrame:PointToWorldSpace(Vector3.new(0.9, -0.8, -2.5))
+	elseif type(owner) == "number" then
+		local player = Players:GetPlayerByUserId(owner)
+		local character = if player then player.Character else nil
+		local root = if character then character:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
+		from = if root then root.Position else nil
+	end
+	if not from or (to - from).Magnitude < 1 then
+		return
+	end
+	local look = if part:GetAttribute("Slot") == "B" then PortalView.EndB else PortalView.EndA
+	local streak = cosmetic("PortalShot")
+	streak.Material = Enum.Material.Neon
+	streak.Color = look.Body
+	local start, way = from, to - from
+	local began = os.clock()
+	local connection: RBXScriptConnection
+	local function move()
+		local along = (os.clock() - began) / PortalView.ShotTime
+		local head, tail = math.min(along, 1), math.clamp(along - 0.6, 0, 1)
+		if tail >= 1 then
+			connection:Disconnect()
+			streak:Destroy()
+			return
+		end
+		local length = way.Magnitude * math.max(head - tail, 0.01)
+		streak.Size = Vector3.new(PortalView.ShotWidth, PortalView.ShotWidth, length)
+		streak.CFrame = CFrame.lookAt(start + way * ((head + tail) / 2), to)
+	end
+	connection = RunService.PreRender:Connect(move)
+	move()
+	streak.Parent = folder
+end
+
+local function smooth(value: number): number
+	return value * value * (3 - 2 * value)
+end
+
+-- Where the portals are on each panel, and how far each has opened or closed.
 local function findHoles()
 	local placed = PortalRegistry.getPlaced()
 	for _, panel in panels do
-		local count = 0
+		local found: { [Mark]: boolean } = {}
 		for _, portal in placed do
 			local at = panel.frame:PointToObjectSpace(portal.cframe.Position)
 			if
@@ -436,22 +526,89 @@ local function findHoles()
 				and math.abs(at.Y) < panel.height / 2
 				and portal.cframe.LookVector:Dot(panel.frame.ZVector) > 0.99
 			then
-				count += 1
-				local hole = panel.holes[count]
-				local a, b = portal.size.X / 2 + Config.HOLE_MARGIN, portal.size.Y / 2 + Config.HOLE_MARGIN
-				if not hole or hole.x ~= at.X or hole.y ~= at.Y then
-					panel.holes[count] = { x = at.X, y = at.Y, a = a, b = b }
-					pickTimer = math.huge
+				local count = portal.part:GetAttribute("PlacedCount")
+				local mark: Mark? = nil
+				for _, other in panel.marks do
+					if other.part == portal.part and other.count == count and not other.closed then
+						mark = other
+						break
+					end
 				end
+				if not mark then
+					local farX = panel.width / 2 + math.abs(at.X)
+					local farY = panel.height / 2 + math.abs(at.Y)
+					local made: Mark = {
+						hole = {
+							x = at.X,
+							y = at.Y,
+							a = 0,
+							b = 0,
+							slot = if portal.part:GetAttribute("Slot") == "B" then 2 else 1,
+							strength = 0,
+						},
+						part = portal.part,
+						count = count,
+						born = if started then now + PortalView.ShotTime else now - 100,
+						fullA = portal.size.X / 2 + Config.HOLE_MARGIN,
+						fullB = portal.size.Y / 2 + Config.HOLE_MARGIN,
+						reach = math.sqrt(farX * farX + farY * farY),
+						closed = nil,
+						from = 1,
+					}
+					table.insert(panel.marks, made)
+					mark = made
+					pickTimer = math.huge
+					if started then
+						fire(portal.part, portal.cframe.Position)
+					end
+				end
+				local kept = mark :: Mark
+				-- A portal under a shuttle rides along with it.
+				kept.hole.x, kept.hole.y = at.X, at.Y
+				found[kept] = true
 			end
 		end
-		if #panel.holes > count then
-			for index = #panel.holes, count + 1, -1 do
-				panel.holes[index] = nil
+
+		table.clear(panel.holes)
+		table.clear(panel.pulses)
+		panel.busy = false
+		for index = #panel.marks, 1, -1 do
+			local mark = panel.marks[index]
+			local age = now - mark.born
+			if not found[mark] and not mark.closed then
+				mark.closed = now
+				mark.from = math.clamp(age / PortalView.OpenTime, 0, 1)
 			end
-			pickTimer = math.huge
+			local closed = mark.closed
+			local open = if closed
+				then mark.from * (1 - (now - closed) / PortalView.CloseTime)
+				else math.clamp(age / PortalView.OpenTime, 0, 1)
+			if closed and open <= 0 then
+				table.remove(panel.marks, index)
+				panel.busy = true -- one more drawing, to make the sheet whole
+				pickTimer = math.huge
+				continue
+			end
+			local wide = smooth(math.max(open, 0))
+			local hole = mark.hole
+			hole.a, hole.b, hole.strength = mark.fullA * wide, mark.fullB * wide, wide
+			table.insert(panel.holes, hole)
+			if closed or age < math.max(PortalView.OpenTime, Config.WAVE_TIME * 1.3) then
+				panel.busy = true
+			end
+			local run = age / Config.WAVE_TIME
+			if not closed and run > 0 and run < 1.3 then
+				table.insert(panel.pulses, {
+					x = hole.x,
+					y = hole.y,
+					front = mark.reach * run,
+					fade = math.clamp((1.3 - run) * 1.6, 0, 1) * (if calm then 0.4 else 1),
+					slot = hole.slot,
+				})
+			end
 		end
 	end
+	started = true
 end
 
 -- The panel aimed at while a portal is ready: livelier when one fits there, dimmed when none does.
@@ -510,14 +667,14 @@ local function pickSlots(eye: Vector3)
 		panel.distance = toEye.Magnitude
 		-- Never spend one on a sheet seen from behind the wall.
 		local inFront = toEye:Dot(panel.frame.ZVector) > -1
-		if inFront and (panel.distance < Config.DETAIL_DISTANCE or #panel.holes > 0 or panel == aimed) then
+		if inFront and (panel.distance < Config.DETAIL_DISTANCE or #panel.marks > 0 or panel == aimed) then
 			table.insert(detailed, panel)
 		end
 	end
 	local function rank(panel: Panel): number
 		return panel.distance
 			- (if panel == aimed then 1000 else 0)
-			- (if #panel.holes > 0 then 30 else 0)
+			- (if #panel.marks > 0 then 30 else 0)
 			-- Keeps two panels at the same distance from trading places every time.
 			- (if panel.slot then 4 else 0)
 	end
@@ -534,7 +691,7 @@ local function pickSlots(eye: Vector3)
 			detailLeft -= 1
 			wanted[panel] = true
 			table.insert(order, panel)
-		elseif occupiedLeft > 0 and #panel.holes > 0 then
+		elseif occupiedLeft > 0 and #panel.marks > 0 then
 			occupiedLeft -= 1
 			wanted[panel] = false
 			table.insert(order, panel)
@@ -590,9 +747,6 @@ local function pickSlots(eye: Vector3)
 	end
 	for _, panel in panels do
 		showFar(panel)
-		if panel.plain then
-			panel.plain.gui.Enabled = #panel.holes == 0
-		end
 	end
 end
 
@@ -642,6 +796,7 @@ local function step(dt: number)
 	end
 	local speed = if calm then Config.CALM_SPEED else 1
 	clock += dt * speed
+	now += dt
 	frameCount += 1
 	pickTimer += dt
 	aimTimer += dt
@@ -699,7 +854,13 @@ local function step(dt: number)
 		end
 	end
 
-	-- A few meshes a frame at most, in turn, so the cost does not grow with the number of panels.
+	-- Where a portal is opening or closing, every frame.
+	for _, slot in slots do
+		if slot.panel and slot.panel.busy then
+			draw(slot, slot.panel)
+		end
+	end
+	-- A few other meshes a frame at most, in turn, so the cost does not grow with the number of panels.
 	if not low or frameCount % 2 == 0 then
 		local slot, index = nextSlot(detailTurn, true)
 		detailTurn = index
@@ -773,6 +934,10 @@ function PortalSheets.start()
 	CollectionService:GetInstanceRemovedSignal(Portals.WallTag):Connect(removePanel)
 	for _, anchor in CollectionService:GetTagged(Portals.WallTag) do
 		addPanel(anchor)
+	end
+	-- The undersides of the shuttles take portals too, when switched on.
+	if PortalHosts.isEnabled() then
+		PortalHosts.watch(addPanel)
 	end
 	RunService.PreRender:Connect(function(dt)
 		debug.profilebegin("PortalSheets")
