@@ -65,15 +65,13 @@ return function(Info)
 			assert(not Info.isChoice(list, nil))
 			assert(Info.isChoice({}, "") and not Info.isChoice({}, "Burst"))
 		end,
-		["the free swap closes on time, distance, a shot or damage"] = function()
-			assert(not Info.swapClosed(5, 15, 10, 40, 0, 0))
-			assert(Info.swapClosed(16, 15, 10, 40, 0, 0))
-			assert(Info.swapClosed(5, 15, 41, 40, 0, 0))
-			assert(Info.swapClosed(5, 15, 10, 40, 1, 0))
-			assert(Info.swapClosed(5, 15, 10, 40, 0, 1))
-			-- Not started: a late starter is still open, but the locks hold.
-			assert(not Info.swapClosed(500, 0, 3, 40, 0, 0))
-			assert(Info.swapClosed(500, 0, 3, 40, 1, 0))
+		["the kit is ready initially and at the exact cooldown deadline"] = function()
+			assert(Info.cooldownRemaining(99, nil) == 0)
+			assert(Info.cooldownRemaining(99, "bad") == 0)
+			assert(Info.cooldownRemaining(99, 104) == 5)
+			assert(Info.cooldownRemaining(103.75, 104) == 0.25)
+			assert(Info.cooldownRemaining(104, 104) == 0)
+			assert(Info.cooldownRemaining(105, 104) == 0)
 		end,
 	}
 end

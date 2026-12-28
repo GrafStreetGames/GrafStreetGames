@@ -16,6 +16,8 @@ local PortalShots = require(ReplicatedStorage.Shared.PortalShots)
 local Range = require(script.Range_greybox)
 local Rewind = require(script.Rewind)
 local RewindMath = require(ReplicatedStorage.Shared.RewindMath)
+local SpecialHits = require(script.SpecialHits)
+local Specials = require(ReplicatedStorage.Shared.Config.Specials)
 local StructureHits = require(script.StructureHits)
 local Traversal = require(script.Parent.Traversal)
 local WeaponState = require(script.WeaponState)
@@ -33,6 +35,7 @@ type ActiveShot = {
 	character: Model,
 	root: BasePart,
 	weapon: Weapon,
+	shotId: number,
 	projectiles: { Ballistics.Projectile },
 }
 
@@ -54,6 +57,8 @@ local slotKeys: { { Enum.KeyCode } } = {
 	{ Enum.KeyCode.Four, Enum.KeyCode.KeypadFour },
 	{ Enum.KeyCode.Five, Enum.KeyCode.KeypadFive },
 	{ Enum.KeyCode.Six, Enum.KeyCode.KeypadSix },
+	{ Enum.KeyCode.Seven, Enum.KeyCode.KeypadSeven },
+	{ Enum.KeyCode.Eight, Enum.KeyCode.KeypadEight },
 }
 button("CombatGadget", Enum.KeyCode.C, Enum.KeyCode.DPadUp)
 -- Set by the loadout menu. Sinking keys does not release one already held, so
@@ -185,6 +190,51 @@ local function isShotOwnerActive(shot: ActiveShot): boolean
 		and shot.root:IsDescendantOf(shot.character)
 end
 
+-- Only the server queues damage and broadcasts resolved impacts. Presentation
+-- can predict flight but cannot request a detonation or supply its position.
+local blasts: { { attacker: Player, position: Vector3, normal: Vector3, shotId: number } } = {}
+type Swing = { character: Model, root: BasePart, direction: Vector3, contact: number, shotId: number }
+local swings: { [Player]: Swing } = {}
+local function stepSwings(now: number)
+	for player, swing in swings do
+		if now < swing.contact then
+			continue
+		end
+		swings[player] = nil
+		local character = swing.character
+		if
+			player.Character ~= character
+			or player.Parent ~= Players
+			or not swing.root:IsDescendantOf(character)
+		then
+			continue
+		end
+		local h = character:FindFirstChildOfClass("Humanoid")
+		local head = character:FindFirstChild("Head")
+		if
+			not h
+			or h.Health <= 0
+			or ((swing.root:GetAttribute("CombatHealth") :: number?) or 0) <= 0
+			or not head
+			or not head:IsA("BasePart")
+		then
+			continue
+		end
+		local slot = h:GetAttribute("CombatWeapon")
+		if
+			typeof(slot) ~= "number"
+			or not Config.Weapons[slot]
+			or Config.Weapons[slot].name ~= "Katana"
+			or h:GetAttribute("CombatShot") ~= swing.shotId
+		then
+			continue
+		end
+		if (head.Position - swing.root.Position).Magnitude <= Config.MaxDistanceFromHead then
+			SpecialHits.slash(player, swing.root, head.Position, swing.direction, now)
+		end
+	end
+end
+
 local function stepShots(now: number, dt: number)
 	local keepShot = 1
 	local placed = if #activeShots > 0 then PortalRegistry.getPlaced() else {}
@@ -197,7 +247,16 @@ local function stepShots(now: number, dt: number)
 		local portals = PortalShots.open(shot.attacker, placed)
 		for _, projectile in shot.projectiles do
 			local finished, victim, hit = Ballistics.advance(projectile, shot.weapon, dt, portals)
-			if victim and hit then
+			if finished and shot.weapon.name == "RPG" then
+				local normal = projectile.impactNormal or Vector3.zero
+				SpecialHits.blast(shot.attacker, shot.root, projectile.position, normal, now, victim)
+				table.insert(blasts, {
+					attacker = shot.attacker,
+					position = projectile.position,
+					normal = normal,
+					shotId = shot.shotId,
+				})
+			elseif victim and hit then
 				local aggregate = hits[victim]
 				if aggregate then
 					aggregate.damage += hit.damage
@@ -226,7 +285,9 @@ local function stepShots(now: number, dt: number)
 		while #shot.projectiles >= remaining do
 			table.remove(shot.projectiles)
 		end
-		Health.resolve(shot.attacker, shot.root, hits, now, shot.weapon.name)
+		if next(hits) then
+			Health.resolve(shot.attacker, shot.root, hits, now, shot.weapon.name)
+		end
 		if remaining > 1 then
 			activeShots[keepShot] = shot
 			keepShot += 1
@@ -356,11 +417,21 @@ local function simulatePlayer(
 	if typeof(shotId) ~= "number" then
 		return
 	end
+	if weapon.name == "Katana" then
+		swings[player] = {
+			character = character,
+			root = root,
+			direction = direction or ray,
+			contact = now + Specials.Katana.delay,
+			shotId = shotId,
+		}
+		return
+	end
 	local projectiles = Ballistics.launch(character, origin, ray, weapon, shotADS, shotId, shotBloom)
 	if #projectiles == 0 then
 		return
 	end
-	if HitRewind.Enabled then
+	if HitRewind.Enabled and weapon.name ~= "RPG" then
 		local seen = read(context, "CombatView")
 		-- One more step because a new shot first moves on the next one. Fixed for the whole flight.
 		local delay = RewindMath.delay(seen, now, player:GetNetworkPing(), HitRewind) + dt
@@ -374,6 +445,7 @@ local function simulatePlayer(
 		character = character,
 		root = root,
 		weapon = weapon,
+		shotId = shotId,
 		projectiles = projectiles,
 	})
 end
@@ -408,6 +480,7 @@ function Combat.Step(dt: number)
 		if HitRewind.Enabled then
 			Rewind.record(now)
 		end
+		stepSwings(now)
 		stepShots(now, dt)
 		Gadgets.simulate(now, dt)
 		for _, shot in pendingShots do
@@ -428,6 +501,15 @@ function Combat.Setup()
 		end
 		Players.RespawnTime = Config.RespawnTime
 		RunService.PostSimulation:Connect(Health.mirror)
+		local fx = Instance.new("RemoteEvent")
+		fx.Name = "RocketBlast"
+		fx.Parent = ReplicatedStorage
+		RunService.PostSimulation:Connect(function()
+			for _, blast in blasts do
+				fx:FireAllClients(blast.position, blast.normal, blast.attacker, blast.shotId)
+			end
+			table.clear(blasts)
+		end)
 		if HitRewind.Enabled then
 			local folder = Instance.new("Folder")
 			folder.Name = "CombatClock"

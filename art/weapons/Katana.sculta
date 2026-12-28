@@ -1,0 +1,59 @@
+# Katana / Sculta Pipe / +X tip, +Y left, +Z spine / 40 units per stud
+# pin MagGrip (-21,0,0)
+# pin Muzzle (150,0,8)
+# pin Sight (0,0,20)
+# pin Support (-21,0,0)
+
+# A steel edge sweeps into a narrow clipped point. A raised spine steps back from the cutting bevel.
+B_Static_Metal_Blade_001 = extrude2d([(12,-4.4),(45,-4.2),(75,-3.5),(103,-2.4),(126,-0.8),(138,1.4),(146,5.2),(150,8),(129,7.1),(104,6.35),(75,5.75),(45,5.3),(12,5.1)],-1.02,1.02,plane="xz") | bevel(all,0.74,segs=1) | color(0.502,0.60,0.658)
+B_Static_Metal_Spine_002 = extrude2d([(13,-2.1),(45,-1.95),(75,-1.32),(103,-0.38),(126,1.24),(136,2.85),(144,6.75),(129,7.3),(104,6.55),(75,5.95),(45,5.5),(13,5.3)],-1.32,1.32,plane="xz") | bevel(all,0.42,segs=1) | color(0.268,0.294,0.345)
+D_Static_SmoothPlastic_Fuller_003 = extrude2d([(18,0.5),(45,0.62),(75,1.14),(103,2.04),(127,3.59),(138,5.25),(128,5.45),(104,4.4),(75,3.64),(45,3.18),(18,3.05)],-1.36,1.36,plane="xz") | color(0.095,0.117,0.149)
+D_Static_Metal_Channel_004 = extrude2d([(25,0.94),(45,1.06),(75,1.58),(103,2.48),(127,4.06),(134,5.04),(127,4.86),(103,3.39),(75,2.52),(45,2.06),(27,2.02)],-1.40,1.40,plane="xz") | color(0.157,0.510,0.588)
+D_Static_Metal_Kissaki_005 = extrude2d([(130.2,2.25),(136.4,3.04),(144.2,6.82),(131.8,6.98),(128,5.97),(132.1,5.82)],-1.415,1.415,plane="xz") | color(0.502,0.60,0.658)
+D_Static_SmoothPlastic_Tang_006 = extrude2d([(16,-2.02),(26,-1.7),(30,1),(26,3.75),(36,3.94),(33.4,5.2),(16,5.14)],-1.51,1.51,plane="xz") | color(0.095,0.117,0.149)
+D_Static_Neon_Edge_007 = box(11.6,2.91,0.86,at=(36.2,0,1.55)) | color(0.157,0.510,0.588)
+D_Static_Neon_Tracer_008 = box(4.4,2.91,0.86,at=(46.2,0,1.57)) | color(0.157,0.510,0.588)
+
+# Reinforced root, twin scored shoulders and octagonal locking flange.
+B_Static_Metal_Receiver_009 = extrude2d([(11.1,-5.05),(22,-4.95),(22,-1.96),(25.5,3.02),(25.5,5.95),(11.1,5.85)],-2.55,2.55,plane="xz") | bevel(all,0.62,segs=1) | color(0.268,0.294,0.345)
+D_Static_SmoothPlastic_Clamp_010 = extrude2d([(12,-3.35),(18.5,-3.35),(23.5,4.1),(12,4.1)],-2.76,2.76,plane="xz") | bevel(all,0.25,segs=1) | color(0.095,0.117,0.149)
+D_Static_Metal_Index_011 = extrude2d([(16,-2.3),(17.2,-2.3),(20.8,3.1),(19.6,3.1)],-2.83,2.83,plane="xz") | color(0.502,0.60,0.658)
+D_Static_Metal_Inset_012 = extrude2d([(13.7,-2.3),(14.6,-2.3),(18.2,3.1),(17.3,3.1)],-2.84,2.84,plane="xz") | color(0.157,0.510,0.588)
+B_Static_Metal_Collar_013 = extrude2d([(-3,-6.2),(3,-6.2),(4.55,-4.65),(4.55,4.65),(3,6.2),(-3,6.2),(-4.55,4.65),(-4.55,-4.65)],10.6,14,plane="yz") | bevel(all,0.47,segs=1) | color(0.502,0.60,0.658)
+
+# Pierced tsuba. The paired slots open to daylight from the first person grip.
+B_Static_SmoothPlastic_Guard_014 = extrude2d([(-8,-12),(5,-12),(10,-6),(10,7),(7,11),(-5,11),(-10,6),(-10,-9)],8.3,11.8,plane="yz") | bevel(all,0.71,segs=1) | cut(extrude2d([(-7,-8.4),(-5,-8.4),(-5,4.7),(-7,2.5)],7.7,12.3,plane="yz")) | cut(extrude2d([(5,-5),(7,-2.8),(7,7.8),(5,7.8)],7.7,12.3,plane="yz")) | color(0.095,0.117,0.149)
+D_Static_Metal_Heel_015 = extrude2d([(-7.95,-12.35),(5,-12.35),(9.4,-7.1),(5.1,-8.3),(3,-10.5),(-8.6,-10.5)],7.96,12.13,plane="yz") | bevel(all,0.22,segs=1) | color(0.268,0.294,0.345)
+D_Static_Metal_Crown_016 = extrude2d([(-9.4,6.4),(-5,11.35),(6.96,11.35),(8.46,9.42),(-3.8,9.42),(-5.9,7.5)],7.96,12.13,plane="yz") | bevel(all,0.22,segs=1) | color(0.268,0.294,0.345)
+D_Static_Metal_WingL_017 = extrude2d([(-10.32,-8.8),(-8.22,-6.45),(-8.22,4.9),(-10.32,3.12)],7.98,12.1,plane="yz") | bevel(all,0.28,segs=1) | color(0.268,0.294,0.345)
+D_Static_Metal_WingR_018 = extrude2d([(8.22,-5.6),(10.32,-3.5),(10.32,6.35),(8.22,4.25)],7.98,12.1,plane="yz") | bevel(all,0.28,segs=1) | color(0.268,0.294,0.345)
+D_Static_Neon_Status_019 = box(0.42,6,0.95,at=(8.24,0,7.25)) | color(0.157,0.510,0.588)
+D_Static_Neon_StatusLow_020 = box(0.42,6,0.95,at=(8.24,0,-8.2)) | color(0.157,0.510,0.588)
+D_Static_Metal_Hub_021 = cyl(5.75,2.3,segs=8,axis=x,at=(8.05,0,0)) | bevel(all,0.36,segs=1) | color(0.268,0.294,0.345)
+B_Static_Metal_Ferrule_022 = cyl(4.47,3.5,segs=8,axis=x,at=(6.32,0,0)) | bevel(all,0.58,segs=1) | color(0.095,0.117,0.149)
+D_Static_Metal_Band_023 = cyl(4.53,0.83,segs=8,axis=x,at=(5.6,0,0)) | color(0.157,0.510,0.588)
+
+# Carbon cord crosses over the handle on both faces.
+B_Static_SmoothPlastic_Grip_024 = box(5,4,5,at=(0,0,0)) | color(0.095,0.117,0.149)
+B_Static_Metal_Handle_025 = extrude2d([(-1.8,-3.35),(1.8,-3.35),(2.85,-2.3),(2.85,2.3),(1.8,3.35),(-1.8,3.35),(-2.85,2.3),(-2.85,-2.3)],-29,6.2,plane="yz") | color(0.268,0.294,0.345)
+D_Static_SmoothPlastic_Wrap1_026 = extrude2d([(-29,-3.57),(-27,-3.57),(-22.3,3.57),(-24.3,3.57)],-3.18,3.18,plane="xz") | bevel(all,0.18,segs=1) | color(0.095,0.117,0.149)
+D_Static_SmoothPlastic_Wrap2_027 = extrude2d([(-29,3.6),(-27,3.6),(-22.3,-3.6),(-24.3,-3.6)],-3.27,3.27,plane="xz") | bevel(all,0.18,segs=1) | color(0.095,0.117,0.149)
+D_Static_SmoothPlastic_Wrap3_028 = extrude2d([(-24.2,-3.57),(-22.2,-3.57),(-17.5,3.57),(-19.5,3.57)],-3.18,3.18,plane="xz") | bevel(all,0.18,segs=1) | color(0.095,0.117,0.149)
+D_Static_SmoothPlastic_Wrap4_029 = extrude2d([(-24.2,3.6),(-22.2,3.6),(-17.5,-3.6),(-19.5,-3.6)],-3.27,3.27,plane="xz") | bevel(all,0.18,segs=1) | color(0.095,0.117,0.149)
+D_Static_SmoothPlastic_Wrap5_030 = extrude2d([(-19.4,-3.57),(-17.4,-3.57),(-12.7,3.57),(-14.7,3.57)],-3.18,3.18,plane="xz") | bevel(all,0.18,segs=1) | color(0.095,0.117,0.149)
+D_Static_SmoothPlastic_Wrap6_031 = extrude2d([(-19.4,3.6),(-17.4,3.6),(-12.7,-3.6),(-14.7,-3.6)],-3.27,3.27,plane="xz") | bevel(all,0.18,segs=1) | color(0.095,0.117,0.149)
+D_Static_SmoothPlastic_Wrap7_032 = extrude2d([(-14.6,-3.57),(-12.6,-3.57),(-7.9,3.57),(-9.9,3.57)],-3.18,3.18,plane="xz") | bevel(all,0.18,segs=1) | color(0.095,0.117,0.149)
+D_Static_SmoothPlastic_Wrap8_033 = extrude2d([(-14.6,3.6),(-12.6,3.6),(-7.9,-3.6),(-9.9,-3.6)],-3.27,3.27,plane="xz") | bevel(all,0.18,segs=1) | color(0.095,0.117,0.149)
+D_Static_SmoothPlastic_Wrap9_034 = extrude2d([(-9.8,-3.57),(-7.8,-3.57),(-3.1,3.57),(-5.1,3.57)],-3.18,3.18,plane="xz") | bevel(all,0.18,segs=1) | color(0.095,0.117,0.149)
+D_Static_SmoothPlastic_Wrap10_035 = extrude2d([(-9.8,3.6),(-7.8,3.6),(-3.1,-3.6),(-5.1,-3.6)],-3.27,3.27,plane="xz") | bevel(all,0.18,segs=1) | color(0.095,0.117,0.149)
+D_Static_SmoothPlastic_Wrap11_036 = extrude2d([(-5,-3.57),(-3,-3.57),(1.7,3.57),(-0.3,3.57)],-3.18,3.18,plane="xz") | bevel(all,0.18,segs=1) | color(0.095,0.117,0.149)
+D_Static_SmoothPlastic_Wrap12_037 = extrude2d([(-5,3.6),(-3,3.6),(1.7,-3.6),(-0.3,-3.6)],-3.27,3.27,plane="xz") | bevel(all,0.18,segs=1) | color(0.095,0.117,0.149)
+D_Static_SmoothPlastic_Wrap13_038 = extrude2d([(-0.2,-3.57),(1.8,-3.57),(6.5,3.57),(4.5,3.57)],-3.18,3.18,plane="xz") | bevel(all,0.18,segs=1) | color(0.095,0.117,0.149)
+D_Static_SmoothPlastic_Wrap14_039 = extrude2d([(-0.2,3.6),(1.8,3.6),(6.5,-3.6),(4.5,-3.6)],-3.27,3.27,plane="xz") | bevel(all,0.18,segs=1) | color(0.095,0.117,0.149)
+
+# Capped pommel with a recessed octagon and locator.
+B_Static_Metal_Pommel_040 = cyl(4.21,5.45,segs=8,axis=x,at=(-30.16,0,0)) | bevel(all,0.5,segs=1) | color(0.268,0.294,0.345)
+D_Static_Metal_Ring_041 = cyl(4.26,0.92,segs=8,axis=x,at=(-29.1,0,0)) | color(0.157,0.510,0.588)
+D_Static_SmoothPlastic_Cap_042 = cyl(3.56,1.55,segs=8,axis=x,at=(-32.45,0,0)) | bevel(all,0.39,segs=1) | color(0.095,0.117,0.149)
+D_Static_Metal_Badge_043 = cyl(2.05,0.4,segs=8,axis=x,at=(-33.08,0,0)) | color(0.502,0.60,0.658)
+D_Static_Neon_Locator_044 = box(0.25,2.42,0.65,at=(-33.19,0,0)) | color(0.157,0.510,0.588)

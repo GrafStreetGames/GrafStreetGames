@@ -18,6 +18,7 @@ local chamfer = 0.05
 
 type Limb = { hand: Model, sleeve: BasePart, cuff: BasePart, fingers: { BasePart }, elbow: Vector3 }
 export type Pair = {
+	weapon: string,
 	left: Limb,
 	right: Limb,
 	rest: CFrame,
@@ -161,20 +162,27 @@ local function fingerPose(sign: number, finger: Finger, angle: number): CFrame
 		* C(-sign * half, 0, 0)
 end
 
-local function limb(model: Model, sign: number): Limb
+local function limb(model: Model, sign: number, hilt: boolean): Limb
 	local hand = Instance.new("Model")
 	hand.Name = if sign < 0 then "SupportHand" else "TriggerHand"
 	hand.Parent = model
-	hand.PrimaryPart = block(hand, "Palm", if sign < 0 then "Palm" else "Fist", glove)
-	if sign < 0 then
+	local wrap = sign < 0 or hilt
+	hand.PrimaryPart = block(hand, "Palm", if wrap then "Palm" else "Fist", glove)
+	if wrap then
 		-- The thumb braces the outside edge, clear of the moving magazine.
 		local thumb = block(hand, "Thumb", "Thumb", glove)
-		thumb.CFrame = C(-0.1, 0.155, -0.015) * CFrame.Angles(0.26, 0, 0)
+		-- Cross the hilt diagonally so the thumb braces the first two fingers.
+		thumb.CFrame = if hilt
+			then C(-sign * 0.124, 0.145, -0.024) * CFrame.Angles(0.09, sign * 0.59, 0)
+			else C(-0.1, 0.155, -0.015) * CFrame.Angles(0.26, 0, 0)
 	end
 	local fingers: { BasePart } = {}
-	for i, finger in if sign < 0 then supportFingers else triggerFingers do
+	for i, finger in if wrap then supportFingers else triggerFingers do
 		fingers[i] = block(hand, "Finger", finger.shape, glove)
-		fingers[i].CFrame = fingerPose(sign, finger, 0)
+		-- The front hand wraps the hilt with all four fingers, mirrored
+		-- across the blade axis. Its palm never needs a trigger finger.
+		local at = finger.at
+		fingers[i].CFrame = if hilt and sign > 0 then C(-at.X, at.Y, at.Z) else C(at)
 	end
 	return {
 		hand = hand,
@@ -190,8 +198,9 @@ function Arms.new(model: Model, weapon: string): Pair
 	local support = grip:FindFirstChild("Support") :: Attachment
 	local magazine = grip:FindFirstChild("MagGrip") :: Attachment
 	return {
-		left = limb(model, -1),
-		right = limb(model, 1),
+		weapon = weapon,
+		left = limb(model, -1, weapon == "Katana"),
+		right = limb(model, 1, weapon == "Katana"),
 		rest = support.CFrame,
 		mag = magazine.CFrame,
 		model = model,
@@ -308,6 +317,7 @@ function Arms.update(
 	wall: Wall?
 )
 	local m = poseMotion
+	local hilt = pair.weapon == "Katana"
 	-- A rig equipped before the meshes were ready takes them now.
 	if meshed and not pair.meshed then
 		for _, old in { pair.left, pair.right } do
@@ -315,7 +325,7 @@ function Arms.update(
 			old.sleeve:Destroy()
 			old.cuff:Destroy()
 		end
-		pair.left, pair.right, pair.meshed = limb(pair.model, -1), limb(pair.model, 1), true
+		pair.left, pair.right, pair.meshed = limb(pair.model, -1, hilt), limb(pair.model, 1, hilt), true
 	end
 	-- Drive both arms from the weapon stride. The elbows travel in opposing arcs
 	-- while each palm rotates in place around its contact with the weapon.
@@ -344,9 +354,16 @@ function Arms.update(
 	-- seating, the closed glove inherits every movement of the magazine.
 	local arc = 4 * t * (1 - t)
 	local turn = arc * (1 - 2 * t)
-	local palm = mag * pair.mag * CFrame.Angles(-0.26, 0.12, 0.23)
-	local support = (fore * pair.rest):Lerp(palm, t)
-		* CFrame.Angles(-0.32 * arc, 0.18 * arc + 0.2 * turn, -0.43 * arc)
+	-- The rocket loads lengthwise. Cup its lower outside edge, leaving
+	-- the centre of the tube free as the round slides into the launcher.
+	local grab = if pair.weapon == "RPG" then C(-0.05, -0.19, 0) else CFrame.Angles(-0.26, 0.12, 0.23)
+	local palm = mag * pair.mag * grab
+	local rest = fore * pair.rest
+	if hilt then
+		-- Both blade pins sit on the hilt axis. Keep the palms either side.
+		rest *= C(-0.13, -0.004, 0)
+	end
+	local support = rest:Lerp(palm, t) * CFrame.Angles(-0.32 * arc, 0.18 * arc + 0.2 * turn, -0.43 * arc)
 	support += pivot:VectorToWorldSpace(V(-0.32 * arc, -0.31 * arc, 0.11 * arc + 0.15 * turn))
 	support *= CFrame.Angles(
 		(0.42 * swing - 0.17 * m.slide + 0.12 * m.mantle + 0.1 * m.air - 0.12 * m.brace) * (1 - t),
@@ -389,22 +406,24 @@ function Arms.update(
 		fingers[index] = fingerPose(-1, supportFingers[index], angle)
 	end
 	support = unstick(left, support, fingers, wall)
-	pose(left, support, view, elbow, 0, 0.4, wall)
+	-- Clear the pommel until the palm flattens against a wall.
+	pose(left, support, view, elbow, if hilt then -0.09 * (1 - contact) else 0, 0.4, wall)
 	for index, finger in left.fingers do
 		finger.CFrame = support * fingers[index]
 	end
 	-- The fist sits on the grip and leans with it (the handles rake about 13 degrees).
-	local trigger = pivot
-		* C(0.01, -0.035, 0.045)
-		* CFrame.Angles(
+	local trigger = if hilt
+		then pivot * C(0.13, -0.004, 0)
+		else pivot * C(0.01, -0.035, 0.045) * CFrame.Angles(
 			-0.23 - 0.29 * swing + 0.09 * m.air - 0.06 * m.brace,
 			0.06 * m.sprint - 0.05 * m.slide,
 			0.1 * m.slide - 0.4 * lean - 0.08 * m.sprint
 		)
 	local wrist = arm.wrist + (arm.inspectWrist - arm.wrist) * inspection
 	local held: { CFrame } = {}
-	for index in pair.right.fingers do
-		held[index] = fingerPose(1, triggerFingers[index], 0)
+	for index, finger in if hilt then supportFingers else triggerFingers do
+		local at = finger.at
+		held[index] = if hilt then C(-at.X, at.Y, at.Z) else fingerPose(1, finger, 0)
 	end
 	trigger = unstick(pair.right, trigger, held, wall)
 	pose(pair.right, trigger, view, rightElbow - V(inward or 0, 0, 0), wrist, arm.behind, wall)

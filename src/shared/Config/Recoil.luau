@@ -14,6 +14,26 @@ export type Profile = {
 }
 
 local profiles: { [string]: Profile } = {
+	Katana = {
+		pattern = { 0 },
+		recovery = 6,
+		adsKick = 0,
+		raiseSpeed = 18,
+		lift = 0,
+		weight = 0.86,
+		travel = 0,
+		travelRecovery = 12,
+	},
+	RPG = {
+		pattern = { -0.12, 0.08 },
+		recovery = 3.7,
+		adsKick = 0.68,
+		raiseSpeed = 11,
+		lift = 3.9,
+		weight = 1.36,
+		travel = 0.135,
+		travelRecovery = 9,
+	},
 	Relay = {
 		pattern = { 0.12, 0.28, 0.45, 0.36, -0.16, -0.45, -0.28, 0.18 },
 		recovery = 2.2,

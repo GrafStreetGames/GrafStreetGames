@@ -1,9 +1,9 @@
 --!strict
 -- Active weapon and edges live on the Humanoid. The predicted character
--- holds inactive slot data so six weapons fit within the per-instance limit.
+-- holds inactive slot data so the loadout fits within the per-instance limit.
 local WeaponState = {}
 
-local MAX_SLOTS = 6
+local MAX_SLOTS = 8
 local ALL_SLOTS_MASK = bit32.lshift(1, MAX_SLOTS) - 1
 
 type Attributes = {
@@ -12,6 +12,7 @@ type Attributes = {
 }
 
 type Weapon = {
+	read name: string,
 	automatic: boolean,
 	burst: number,
 	burstDelay: number,
@@ -21,12 +22,14 @@ type Weapon = {
 	reloadTime: number,
 	equipTime: number,
 	read triggerBuffer: number?,
+	read regen: number?,
 }
 
 -- What the player carries. Without it, every weapon is carried and reserve runs out.
 export type Carry = {
 	read slots: { number }?,
 	read infiniteReserve: boolean?,
+	read replacement: number?,
 }
 
 type Input = {
@@ -85,7 +88,8 @@ local function switchTarget(
 	input: Input,
 	index: number,
 	total: number,
-	slots: { number }?
+	slots: { number }?,
+	replacement: number?
 ): number
 	local count = if slots then #slots else total
 	local cycle = edge(root, "CombatNextHeld", input.nextWeapon == true)
@@ -127,9 +131,54 @@ local function switchTarget(
 	end
 	local at = table.find(slots, index)
 	if not at then
-		return slots[1]
+		return if replacement and table.find(slots, replacement) then replacement else slots[1]
 	end
 	return if cycle then slots[at % count + 1] else index
+end
+
+-- Rocket stock belongs to this life. Standard weapons can refill freely.
+local function unlimited(carry: Carry?, weapon: Weapon): boolean
+	return carry ~= nil and carry.infiniteReserve == true and weapon.name ~= "RPG"
+end
+
+-- The resupply clock belongs to the character, even with another special
+-- selected. Read only the active or the saved stock, never both copies.
+local function resupply(
+	inventory: Attributes,
+	weapons: { read [number]: Weapon },
+	index: number,
+	ammo: number,
+	reserve: number,
+	now: number
+): number
+	local due = inventory:GetAttribute("CombatRocketAt")
+	if type(due) ~= "number" or now < due then
+		return reserve
+	end
+	for slot, weapon in weapons do
+		local interval = weapon.regen
+		if weapon.name == "RPG" and interval and interval > 0 then
+			local loaded = if slot == index
+				then ammo
+				else inventory:GetAttribute(`CombatAmmo{slot}`) or weapon.magazine
+			local stock = if slot == index
+				then reserve
+				else inventory:GetAttribute(`CombatReserve{slot}`) or weapon.reserve
+			local capacity = weapon.magazine + weapon.reserve - loaded
+			local earned = 1 + math.floor((now - due) / interval)
+			stock = math.min(capacity, stock + earned)
+			inventory:SetAttribute(
+				"CombatRocketAt",
+				if stock == capacity then nil else due + earned * interval
+			)
+			if slot == index then
+				return stock
+			end
+			inventory:SetAttribute(`CombatReserve{slot}`, stock)
+			break
+		end
+	end
+	return reserve
 end
 
 function WeaponState.step(
@@ -141,7 +190,6 @@ function WeaponState.step(
 	carry: Carry?
 ): (boolean, boolean)
 	local slots = if carry then carry.slots else nil
-	local infinite = carry ~= nil and carry.infiniteReserve == true
 	local index: number = root:GetAttribute("CombatWeapon") or 1
 	local weapon = weapons[index]
 	local ammo: number = root:GetAttribute("CombatAmmo") or weapon.magazine
@@ -154,9 +202,10 @@ function WeaponState.step(
 	local firePressed = edge(root, "CombatFireHeld", input.fire == true)
 	local reloadPressed = edge(root, "CombatReloadHeld", input.reload == true)
 
+	reserve = resupply(inventory, weapons, index, ammo, reserve, now)
 	if reloadUntil > 0 and now >= reloadUntil then
 		local rounds = weapon.magazine - ammo
-		if not infinite then
+		if not unlimited(carry, weapon) then
 			rounds = math.min(rounds, reserve)
 			reserve -= rounds
 		end
@@ -165,7 +214,7 @@ function WeaponState.step(
 	end
 
 	-- Only inactive slots need saved copies. Switching interrupts unfinished actions.
-	local target = switchTarget(root, input, index, #weapons, slots)
+	local target = switchTarget(root, input, index, #weapons, slots, if carry then carry.replacement else nil)
 	if target ~= index then
 		inventory:SetAttribute(`CombatAmmo{index}`, ammo)
 		inventory:SetAttribute(`CombatReserve{index}`, reserve)
@@ -179,6 +228,15 @@ function WeaponState.step(
 		reloadUntil, burstLeft, burstAt = 0, 0, 0
 	end
 
+	local infinite = unlimited(carry, weapon)
+	-- A blade uses the same input, cooldown and prediction as a gun. Keep a
+	-- single ready charge so a swing cannot run dry or start a reload.
+	local blade = weapon.name == "Katana"
+	if blade then
+		ammo, reloadUntil = 1, 0
+	end
+	local aims = not blade and input.ads == true
+
 	-- Between bursts, a positive burstAt can hold one early trigger tap.
 	-- Switches clear it above. Do not carry taps through a reload or long stall.
 	local buffer = weapon.triggerBuffer or 0
@@ -189,7 +247,13 @@ function WeaponState.step(
 	local fired = false
 	local equipped = now >= equipUntil
 	if equipped and reloadUntil == 0 then
-		if reloadPressed and burstLeft == 0 and ammo < weapon.magazine and (infinite or reserve > 0) then
+		if
+			not blade
+			and reloadPressed
+			and burstLeft == 0
+			and ammo < weapon.magazine
+			and (infinite or reserve > 0)
+		then
 			burstAt = 0
 			reloadUntil = now + weapon.reloadTime
 		elseif ammo > 0 then
@@ -209,7 +273,9 @@ function WeaponState.step(
 				fired = true
 			end
 			if fired then
-				ammo -= 1
+				if not blade then
+					ammo -= 1
+				end
 				burstLeft -= 1
 				local burstStart = if now - burstAt >= weapon.burstDelay then now else burstAt
 				burstAt = if burstLeft > 0 then burstStart + weapon.burstDelay else 0
@@ -221,18 +287,28 @@ function WeaponState.step(
 		end
 	end
 
+	local interval = weapon.regen
+	if
+		fired
+		and weapon.name == "RPG"
+		and interval
+		and interval > 0
+		and inventory:GetAttribute("CombatRocketAt") == nil
+	then
+		inventory:SetAttribute("CombatRocketAt", now + interval)
+	end
 	root:SetAttribute("CombatWeapon", index)
 	root:SetAttribute("CombatAmmo", ammo)
 	root:SetAttribute("CombatReserve", reserve)
 	root:SetAttribute("CombatReloadUntil", reloadUntil)
 	root:SetAttribute("CombatEquipUntil", if equipped then 0 else equipUntil)
-	root:SetAttribute("CombatADS", input.ads == true and equipped and reloadUntil == 0)
+	root:SetAttribute("CombatADS", aims and equipped and reloadUntil == 0)
 	root:SetAttribute("CombatNextFire", nextFire)
 	root:SetAttribute("CombatBurstLeft", burstLeft)
 	root:SetAttribute("CombatBurstAt", burstAt)
 	root:SetAttribute("CombatShot", (root:GetAttribute("CombatShot") or 0) + (if fired then 1 else 0))
 	-- Auto-reload lowers the sights after this shot. Preserve its spread for ballistics.
-	return fired, fired and input.ads == true
+	return fired, fired and aims
 end
 
 return WeaponState

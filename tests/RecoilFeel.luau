@@ -20,6 +20,9 @@ local Recoil = luau.load(fs.readFile("src/client/Combat/Recoil.luau"), {
 })()
 
 for name, profile in config.profiles do
+	if name == "Katana" then
+		continue
+	end
 	local kick = require("../src/shared/Config/Weapons/" .. name).kick
 	for _, hz in { 30, 60, 120, 144 } do
 		local dt = 1 / hz

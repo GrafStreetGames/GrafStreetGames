@@ -151,14 +151,19 @@ local function build(playerGui: PlayerGui, root: BasePart)
 		return t
 	end
 	local weapon = aligned("Weapon", 0, 28, 107, 16, false)
-	local hint = aligned("Slots", 0, 81, 118, 13, false)
+	local hint = aligned("Slots", 0, 70, 118, 13, false)
 	hint.TextColor3 = muted
-	local gadget = aligned("Gadget", 118, 81, 108, 13, true)
+	local second = aligned("OtherSlot", 0, 88, 118, 13, false)
+	second.TextColor3 = muted
+	local gadget = aligned("Gadget", 118, 70, 108, 13, true)
 	gadget.TextColor3 = amber
+	local resupply = aligned("RocketResupply", 118, 88, 108, 13, true)
+	resupply.TextColor3 = mint
 	local ammo = aligned("Magazine", 106, 23, 68, 44, true)
 	ammo.Font = UiTheme.Fonts.Header
 	local reserve = aligned("Reserve", 179, 30, 47, 17, true)
 	reserve.TextColor3 = muted
+	local bladeState = aligned("BladeState", 109, 28, 117, 16, true)
 	local ammoTrack = box(strip, "AmmoTrack", 226, 5, Colors.Track)
 	ammoTrack.Position = UDim2.fromOffset(0, 53)
 	local ammoBar = box(ammoTrack, "AmmoBar", 226, 5, white)
@@ -173,6 +178,18 @@ local function build(playerGui: PlayerGui, root: BasePart)
 	local dot = mark(pivot, "Dot", 3, 3, 0)
 	round(dot)
 	local arcs = hologram(pivot)
+	-- Slim blade cuts or an open launcher chevron. Leave the center clear for hit feedback.
+	local specials: { { side: number, cut: Frame, rail: Frame, tip: Frame } } = {}
+	for _, side in { -1, 1 } do
+		local cut = mark(pivot, "Blade", 10, 2, -52)
+		cut.BackgroundColor3 = mint
+		local rail = mark(pivot, "Launcher", 10, 2, 0)
+		rail.BackgroundColor3 = amber
+		local chevron = mark(pivot, "LauncherTip", 8, 2, side * 32)
+		chevron.BackgroundColor3 = amber
+		chevron.Position = UDim2.fromOffset(side * 4, 8)
+		table.insert(specials, { side = side, cut = cut, rail = rail, tip = chevron })
+	end
 	local etched: { Frame } = {}
 	local optic = box(pivot, "Scope", 0, 0, ink)
 	local opticalScale = Instance.new("UIScale")
@@ -232,9 +249,14 @@ local function build(playerGui: PlayerGui, root: BasePart)
 		healthBar = healthBar,
 		weapon = weapon,
 		hint = hint,
+		second = second,
 		gadget = gadget,
+		resupply = resupply,
 		ammo = ammo,
 		reserve = reserve,
+		bladeState = bladeState,
+		recovery = 0,
+		specials = specials,
 		ammoBar = ammoBar,
 		status = status,
 		dot = dot,
@@ -273,6 +295,14 @@ function Hud.clear()
 	end
 end
 
+local function slotHint(index: number, key: number, taps: number, keyboard: boolean, gamepad: boolean): string
+	local prefix = if keyboard
+		then `[{key}]  `
+		elseif gamepad then (if taps == 1 then "Y  " else "Y ×2  ")
+		else ""
+	return prefix .. string.upper(Combat.Weapons[index].name)
+end
+
 local function updateStatus(ui: View, weapon: Weapon, now: number)
 	local root = ui.root
 	local input = UserInputService.PreferredInput
@@ -289,20 +319,34 @@ local function updateStatus(ui: View, weapon: Weapon, now: number)
 	ui.healthBar.BackgroundColor3 = healthColor
 	ui.healthBar.Size = UDim2.fromScale(fraction, 1)
 	ui.weapon.Text = string.upper(weapon.name)
-	-- With a loadout the hint names the other weapon and how to take it out.
+	-- Show both stowed weapons. Y cycles forward from the currently equipped slot.
 	local character = root.Parent
 	local primary = character and character:GetAttribute("LoadoutPrimary")
 	local sidearm = character and character:GetAttribute("LoadoutSidearm")
+	local special = character and character:GetAttribute("LoadoutSpecial")
+	-- The rocket timer keeps running with the launcher stowed, even during a reload.
+	local rocketAt = character and character:GetAttribute("CombatRocketAt")
+	ui.resupply.Text = if type(rocketAt) == "number" and rocketAt > now
+		then `RPG +1 IN {math.ceil(rocketAt - now)}s`
+		else ""
 	local keyboard = input == Enum.PreferredInput.KeyboardAndMouse
 	local gamepad = input == Enum.PreferredInput.Gamepad
-	if not Loadout.AllWeapons and type(primary) == "number" and type(sidearm) == "number" then
-		local stowed = if slot == sidearm then primary else sidearm
-		local name = string.upper(Combat.Weapons[stowed].name)
-		local key = if keyboard
-			then `[{if stowed == primary then 1 else 2}]  `
-			elseif gamepad then "Y  "
-			else ""
-		ui.hint.Text = key .. name
+	if
+		not Loadout.AllWeapons
+		and type(primary) == "number"
+		and type(sidearm) == "number"
+		and type(special) == "number"
+	then
+		if slot == primary then
+			ui.hint.Text = slotHint(sidearm, 2, 1, keyboard, gamepad)
+			ui.second.Text = slotHint(special, 3, 2, keyboard, gamepad)
+		elseif slot == sidearm then
+			ui.hint.Text = slotHint(special, 3, 1, keyboard, gamepad)
+			ui.second.Text = slotHint(primary, 1, 2, keyboard, gamepad)
+		else
+			ui.hint.Text = slotHint(primary, 1, 1, keyboard, gamepad)
+			ui.second.Text = slotHint(sidearm, 2, 2, keyboard, gamepad)
+		end
 		local gadget = character and character:GetAttribute("LoadoutGadget")
 		ui.gadget.Text = ""
 		local refusedAt = character and character:GetAttribute("GadgetRefusedAt")
@@ -320,14 +364,33 @@ local function updateStatus(ui: View, weapon: Weapon, now: number)
 			ui.gadget.Text = `{press}{string.upper(gadget)}{if wait > 0 then ` {wait}` else ""}`
 		end
 	else
+		ui.second.Text = ""
+		ui.gadget.Text = ""
+		ui.refused.Text = ""
 		local count = #Combat.Weapons
 		ui.hint.Text = if keyboard
 			then `[{slot}]   1-{count}`
 			elseif gamepad then `{slot}/{count}   Y  NEXT`
 			else `{slot}/{count}`
 	end
+	local blade = weapon.name == "Katana"
+	ui.bladeState.Visible = blade
+	ui.ammo.Visible = not blade
+	ui.reserve.Visible = not blade
+	if blade then
+		local draw = ((weaponAttribute(root, "CombatEquipUntil") :: number?) or 0) - now
+		local swing = ((weaponAttribute(root, "CombatNextFire") :: number?) or 0) - now
+		ui.recovery = math.clamp(math.max(draw / weapon.equipTime, swing * weapon.rpm / 60), 0, 1)
+		ui.bladeState.Text = if draw > 0 then "DRAWING" elseif swing > 0 then "RECOVERING" else "READY"
+		ui.bladeState.TextColor3 = if ui.recovery > 0 then muted else mint
+		ui.ammoBar.Size = UDim2.fromScale(1 - ui.recovery, 1)
+		ui.ammoBar.BackgroundColor3 = mint
+		ui.status.Text = ""
+		return
+	end
+	local infinite = Loadout.InfiniteReserve and weapon.name ~= "RPG"
 	ui.ammo.Text = tostring(ammo)
-	ui.reserve.Text = if Loadout.InfiniteReserve then "/ ∞" else `/ {reserve}`
+	ui.reserve.Text = if infinite then "/ ∞" else `/ {reserve}`
 	local lowAmmo = ammo <= weapon.magazine * 0.2
 	ui.ammo.TextColor3 = if ammo == 0 then red elseif lowAmmo then amber else white
 	if remaining > 0 then
@@ -340,7 +403,7 @@ local function updateStatus(ui: View, weapon: Weapon, now: number)
 		ui.ammoBar.Size = UDim2.fromScale(math.clamp(ammo / weapon.magazine, 0, 1), 1)
 		ui.status.Text = if ammo > 0
 			then ""
-			elseif reserve <= 0 and not Loadout.InfiniteReserve then "OUT OF AMMO"
+			elseif reserve <= 0 and not infinite then "OUT OF AMMO"
 			elseif input == Enum.PreferredInput.KeyboardAndMouse then "[R]  RELOAD"
 			elseif input == Enum.PreferredInput.Gamepad then "[X]  RELOAD"
 			else "RELOAD"
@@ -387,11 +450,13 @@ local function updateAim(ui: View, camera: Camera, weapon: Weapon, dt: number)
 	-- Use the same interpolation as the camera, including when lowering or reversing aim.
 	local aim = Viewmodel.aimFraction()
 	local sniper = weapon.name == "Vesper"
+	local blade = weapon.name == "Katana"
+	local launcher = weapon.name == "RPG"
 	local start = if sniper then 0.93 else 0.78
 	local t = math.clamp((aim - start) / (1 - start), 0, 1)
 	local light = t * t * (3 - 2 * t)
 	local scope = if sniper then light else 0
-	local projection = if sniper then 0 else light
+	local projection = if sniper or blade or launcher then 0 else light
 	ui.dot.BackgroundColor3 = white:Lerp(filament, light)
 	ui.halo.BackgroundTransparency = 1 - 0.27 * light
 	-- Only the aiming marks are collimated. The display moves with the sight.
@@ -421,7 +486,19 @@ local function updateAim(ui: View, camera: Camera, weapon: Weapon, dt: number)
 	end
 	local target = if busy then 1 else 0.32 + 0.68 * aim
 	ui.reticleFade += (target - ui.reticleFade) * (1 - math.exp(-Combat.Viewmodel.aimSpeed * dt))
-	local fade = if preview then 1 else math.max(ui.reticleFade, light)
+	local visible = not preview and not busy
+	for _, arm in ui.specials do
+		arm.cut.Visible = blade and visible
+		arm.rail.Visible = launcher and visible
+		arm.tip.Visible = launcher and visible
+		if arm.cut.Visible then
+			arm.cut.Position = UDim2.fromOffset(arm.side * math.round(11 + 7 * ui.recovery), 0)
+			fadeMark(arm.cut, 0.12 + 0.55 * ui.recovery)
+		elseif arm.rail.Visible then
+			arm.rail.Position = UDim2.fromOffset(arm.side * math.round(19 - 6 * aim + pulse), 0)
+		end
+	end
+	local fade = if preview or blade or launcher then 1 else math.max(ui.reticleFade, light)
 	for _, arm in ui.reticle do
 		arm.bracket.Position = UDim2.fromOffset(arm.side * math.round(radius), 0)
 		fadeMark(arm.bracket, fade)

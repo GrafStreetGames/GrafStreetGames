@@ -15,6 +15,10 @@ return function(root: BasePart, weapon: Combat.Weapon)
 	local kick = if shot > 0 then 1 - (now - firedAt) / avatar.kickDuration else 0
 	local hold = Pose.hold(reload, drawing, kick, weaponAttribute(root, "CombatADS") == true)
 
-	local free = not weaponAttribute(root, "CombatADS") and reload <= 0 and drawing <= 0 and kick <= 0
-	return hold, free, math.clamp(math.max(drawing, reload, kick), 0, 1)
+	local free = weapon.name ~= "Katana"
+		and not weaponAttribute(root, "CombatADS")
+		and reload <= 0
+		and drawing <= 0
+		and kick <= 0
+	return hold, free, math.clamp(math.max(drawing, reload, kick), 0, 1), reload, drawing
 end
