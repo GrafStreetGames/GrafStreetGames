@@ -234,7 +234,9 @@ end
 
 -- A thin glowing strip.
 local function strip(room: Room, wall: Wall, u0: number, u1: number, y: number, t: number, rgb: Rgb)
-	room.place("light strip", wall, u0, u1, y, y + 0.18, t, t + 0.12, rgb, GLOW)
+	-- One that is meant for the wall reaches back to it.
+	local back = if t < 0.3 then 0.07 else t
+	room.place("light strip", wall, u0, u1, y, y + 0.18, back, t + 0.12, rgb, GLOW)
 end
 
 -- A dark board with a picture on it, small and lit.
@@ -450,7 +452,7 @@ local parts: { Draw } = {
 			end
 		end)
 		room.place("cabinet", wall, u0 + 0.1, u1 - 0.1, y, y + 6.3, 0.1, 0.75, { 46, 56, 70 }, SOLID)
-		strip(room, wall, u0, u1, y + 6.6, 0.5, kind.lamp)
+		strip(room, wall, u0, u1, y + 6.4, 0.75, kind.lamp)
 	end,
 }
 
@@ -655,7 +657,7 @@ local clothes: { Draw } = {
 			local x = u0 + 0.3 + n * 1.25
 			local rgb = kind.goods[(room.seed + n * 2) % #kind.goods + 1]
 			local low = y + 2 + (n + room.seed) % 3 * 0.55
-			room.place("garment", wall, x, x + 0.9, low, y + 5.2, 0.5, 1.4, rgb, DECOR)
+			room.place("garment", wall, x, x + 0.9, low, y + 5.2, 0.08, 1.4, rgb, DECOR) -- against the wall: rail and clothes hang on it
 		end
 		shelf(room, kind, wall, u0, u1, y + 6.2, 1, math.max(2, math.floor((u1 - u0) / 2.4)), room.seed)
 	end,
@@ -724,7 +726,7 @@ local repair: { Draw } = {
 			room.place("bench leg", wall, x, x + 0.5, y, y + 2.3, 0.3, 1.6, { 60, 62, 70 }, METAL)
 		end
 		local mid = (u0 + u1) / 2
-		room.place("drone", wall, mid - 0.7, mid + 0.7, y + 2.95, y + 3.55, 0.5, 1.6, { 80, 96, 110 }, METAL)
+		room.place("drone", wall, mid - 0.7, mid + 0.7, y + 2.65, y + 3.55, 0.5, 1.6, { 80, 96, 110 }, METAL)
 		room.place(
 			"drone arm",
 			wall,

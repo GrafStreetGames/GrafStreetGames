@@ -323,7 +323,7 @@ function Rooms.build(k: Kit.Kit, room: Room, look: Look, seed: number)
 			if q.floor == y and q.rect[1] == p[1] and q.rect[2] == p[2] then
 				done = true
 			elseif q.floor == y and meets(p, q.rect, 0) then
-				lift = math.max(lift, q.lift + 0.009)
+				lift = math.max(lift, q.lift + 0.025)
 			end
 		end
 		if not done then
