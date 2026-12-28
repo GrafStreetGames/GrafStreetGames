@@ -12,6 +12,7 @@ local Kit = require("../tools/city/kit")
 local Layout = require("../tools/sweep/layout")
 local PadField = require("../tools/sweep/parts/PadField")
 local SignUnit = require("../tools/city/parts/SignUnit")
+local Tidy = require("../tools/sweep/parts/Tidy")
 
 local TEAMS = {
 	{ name = "Plaza", own = "a", build = require("../tools/sweep/plaza") },
@@ -59,6 +60,13 @@ for _, model in models do
 	table.insert(joined, { model = model, k = kit })
 end
 Cyber.clearPads(joined)
+
+-- Last, on the finished map: no two faces in one plane.
+local written = {}
+for _, team in built do
+	table.insert(written, team.model)
+end
+print(`{Tidy.run(models, written)} faces moved apart`)
 
 -- Free space in front of every portal pad, measured on the whole map.
 local solids = {}
