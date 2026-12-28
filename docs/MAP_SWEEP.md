@@ -127,3 +127,22 @@ the plan's openings are stand-ins there). When joining: give `keep` every door, 
 `parts/towers` there, replaces the ring buildings' street walls with the kit in `street/`, adds three bridges, lightens
 the road and removes the plaza's two old name boards. Not touched: the point halls with floors above y 70, the round
 tower, and the street fronts of the avenue and points lots. `lune run sweep-trial` still bakes the trial scene.
+
+## Breakable fronts (stage 1: R1 and R1t)
+
+`tools/sweep/breakable/` draws the fronts and end-room floors named in `plan.luau`; `Ring.luau` and the street kit
+leave those faces out. One structure per flat piece (`R1/1`, `R1/2`, `R1/5` and twins): posts 4 deep and floor edges
+that stand, fields 2 thick between, glass set back above y 46, one bay 4 deep on the third floor. They are in the game
+only when `Config/Destruction.cityStage` is 1 or more; at 0 only their glass breaks.
+
+| Breaks | Stays |
+|---|---|
+| R1 pieces 1 and 5: street side on all three floors, plaza side from y 42 up, the floor bays at 42 and 56 | The plaza ground floor, posts, floor edges, stairs, end walls |
+| R1 piece 2: street side, 4 studs clear of the pad | Piece 3 (the pad), piece 4, the hall and its front |
+
+The partitions beside the hall and the hall's own walls are not breakable yet.
+
+`lune run sweep-check` also checks the destruction contract on all three map files, that every piece is held by what
+it names, that no static part stands in a field, 200 seeded holes, and the map's views with every field gone.
+**Target missed, to decide before stage 1 is switched on:** with the plaza fronts broken, all 40 sample spots on floors
+42 and 56 see over 360 studs (28 whole); the target was at most 4 more.
