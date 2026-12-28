@@ -221,8 +221,8 @@ RunService.PostSimulation:Connect(function()
 			-- Back at the street with no calls, so the rebuilt tower has it there.
 			table.clear(lift.calls)
 			table.clear(lift.pass)
-			lift.floor:SetAttribute("From", Config.street)
-			lift.floor:SetAttribute("To", Config.street)
+			lift.floor:SetAttribute("From", lift.home)
+			lift.floor:SetAttribute("To", lift.home)
 			lift.floor:SetAttribute("LeaveAt", 0)
 			continue
 		end
