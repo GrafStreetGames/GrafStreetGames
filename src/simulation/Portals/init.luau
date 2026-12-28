@@ -9,9 +9,8 @@
 --   PortalRefusedAt  time() of the last refused placement
 --   PortalRefusedWhy why it was refused (Placement.Reason)
 --
--- Streaming: a client can only predict arriving somewhere it has loaded. The test map is Persistent. A map that
--- streams needs the walls and floor around every placed portal to be loaded for everyone, by making its
--- collision Persistent or by calling Player:AddReplicationFocus on the portals.
+-- Streaming: a client can only predict arriving somewhere it has loaded, and see through a portal what it has loaded.
+-- Anyone can use any portal, so the surroundings of every placed one are kept loaded for everyone.
 
 local PhysicsService = game:GetService("PhysicsService")
 local Players = game:GetService("Players")
@@ -125,6 +124,34 @@ local function simulatePlacing(player: Player, root: BasePart, context: InputCon
 	end
 end
 
+-- What the surroundings of a portal are loaded around: the shuttle panel it rides, or else its own part.
+local focusOf: { [BasePart]: BasePart } = {}
+
+local function updateFocus(part: BasePart, isGone: boolean?)
+	local focus: BasePart? = nil
+	if not isGone and part:GetAttribute("Placed") == true then
+		local rides = part:GetAttribute("Rides") :: string
+		focus = (if rides ~= "" then PortalHosts.get(rides) else nil) or part
+	end
+	local old = focusOf[part]
+	if focus == old then
+		return
+	end
+	focusOf[part] = focus :: any
+	local stillUsed = false
+	for _, other in focusOf do
+		stillUsed = stillUsed or other == old -- two portals can ride one panel
+	end
+	for _, player in Players:GetPlayers() do
+		if old and not stillUsed then
+			player:RemoveReplicationFocus(old)
+		end
+		if focus then
+			player:AddReplicationFocus(focus)
+		end
+	end
+end
+
 local function createPair(container: Model, player: Player)
 	for _, slot in SLOTS do
 		local part = Instance.new("Part")
@@ -142,6 +169,15 @@ local function createPair(container: Model, player: Player)
 		part:SetAttribute("Rides", "")
 		part:SetAttribute("RideOffset", CFrame.identity)
 		part.Parent = container
+		part:GetAttributeChangedSignal("Placed"):Connect(function()
+			updateFocus(part)
+		end)
+		part:GetAttributeChangedSignal("Rides"):Connect(function()
+			updateFocus(part)
+		end)
+		part.Destroying:Connect(function()
+			updateFocus(part, true) -- its owner left
+		end)
 	end
 end
 
@@ -171,6 +207,9 @@ local function startServer()
 	container.Parent = workspace
 
 	local function join(player: Player)
+		for _, focus in focusOf do
+			player:AddReplicationFocus(focus)
+		end
 		createPair(container, player)
 		createInput(player)
 	end
