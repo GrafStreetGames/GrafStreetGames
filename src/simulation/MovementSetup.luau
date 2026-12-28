@@ -544,8 +544,11 @@ local function startClientInputAdapter()
 			return
 		end
 
-		local worldWish = computePlanarWish(rawMove, workspace.CurrentCamera)
-		wishInstance:Fire(worldWish)
+		-- Y says how far portals had turned this camera. The simulation turns the wish by what is missing.
+		local camera = workspace.CurrentCamera
+		local yaw = camera and camera:GetAttribute("PortalYaw")
+		local worldWish = computePlanarWish(rawMove, camera)
+		wishInstance:Fire(worldWish + Vector3.yAxis * (if type(yaw) == "number" then yaw else 0))
 	end
 
 	-- Sample gameplay input before SoloView moves the camera for drawing.
