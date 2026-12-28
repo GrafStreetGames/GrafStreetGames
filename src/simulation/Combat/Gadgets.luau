@@ -3,6 +3,7 @@
 -- Grenade flight and damage run on the server's simulation step, and the parts
 -- everyone sees are made and removed after it, never inside it.
 local CollectionService = game:GetService("CollectionService")
+local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -272,7 +273,7 @@ local function present()
 		-- An unseen marker: each client draws the blast from it.
 		local marker = Models.blast(point, burst.radius)
 		marker.Parent = container()
-		game:GetService("Debris"):AddItem(marker, 1)
+		Debris:AddItem(marker, 1)
 	end
 	table.clear(flashes)
 	for player, wall in walls do
