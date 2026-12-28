@@ -12,12 +12,13 @@ local function c(r: number, g: number, b: number, material: string, shine: numbe
 	return { rgb = { r, g, b }, material = material, shine = shine, clear = clear }
 end
 
--- No plaster: always name a material. Below brightness 80 only `deep`, `glass` and `board`.
+-- No plaster: always name a material. Below brightness 80 only `deep`, `glass` and `board`. The dark walls lean to
+-- teal: a blue grey turns mauve in the low sun and its haze, and pink is for portals.
 Look.colours = {
 	run = c(112, 114, 118, "SmoothPlastic", 0.03), -- walls from the street to run height, pad frames
-	coal = c(84, 88, 100, "SmoothPlastic", 0.05),
-	slate = c(98, 106, 118, "SmoothPlastic", 0.05),
-	steel = c(120, 126, 136, "Metal", 0.08),
+	coal = c(70, 88, 92, "SmoothPlastic", 0.05),
+	slate = c(82, 104, 106, "SmoothPlastic", 0.05),
+	steel = c(100, 126, 128, "Metal", 0.08),
 	deep = c(40, 44, 54, "SmoothPlastic", 0), -- waists, grooves, undersides, courses
 	stone = c(168, 150, 124, "SmoothPlastic", 0), -- warm blocks
 	ochre = c(156, 122, 80, "SmoothPlastic", 0),
