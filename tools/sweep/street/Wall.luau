@@ -35,6 +35,8 @@ Wall.colours = {
 	shutterShade = colour({ 88, 118, 132 }, "Metal", 0.02),
 	fieldShade = colour({ 96, 128, 142 }, SMOOTH, 0),
 	coal = colour({ 46, 68, 76 }, "Fabric", 0),
+	-- Smooth in the shade: the weave reads as static there.
+	coalShade = colour({ 40, 60, 70 }, SMOOTH, 0),
 	shutter = colour({ 54, 80, 90 }, "Metal", 0.03),
 	field = colour({ 64, 90, 100 }, SMOOTH, 0),
 	slate = colour({ 98, 106, 118 }, SMOOTH, 0.05),
@@ -85,6 +87,8 @@ function Wall.sided(lit: boolean, tone: Colour): Colour
 		return colours.shutterShade
 	elseif tone == colours.field then
 		return colours.fieldShade
+	elseif tone == colours.coal then
+		return colours.coalShade
 	end
 	return tone
 end
