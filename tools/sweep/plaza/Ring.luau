@@ -222,6 +222,7 @@ local function headquarters(k: any, b: any, lot: any)
 		bow = if out then BOW_OUT else BOW_IN,
 		style = s,
 		mark = mark,
+		frontMark = lot.up ~= nil,
 		centrepiece = (CENTRE :: any)[lot.id],
 		room = if company == "ORVANE" then "table" else "servers",
 		pad = 0,

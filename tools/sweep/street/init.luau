@@ -44,6 +44,7 @@ export type Spec = {
 -- How deep a canopy stands, by the street it looks on.
 local DEEP: { [string]: number } = { plaza = 10, avenue = 7, street = 7 }
 local LOBBY_DEEP = 12
+local HALL_BEAM = 4.2
 
 local Street = {}
 
@@ -297,9 +298,12 @@ function Street.front(k: any, frame: any, spec: Spec): number
 		end
 	end
 
-	-- A low building has no canopy: nothing stands out of it. The hall's own mark, flat on its fascia, is the one
-	-- over its door.
+	-- A low building has no canopy: nothing stands out of it. Its mark over the door lies flat on the hall's beam,
+	-- whose face is this far out of the lot's front.
 	if lobby and spec.low then
+		if spec.mark and company then
+			Picture.mark(c, company.mark, company.tube, 0, 55, 6, HALL_BEAM + 0.3)
+		end
 		return c.parts
 	end
 

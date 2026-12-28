@@ -38,6 +38,7 @@ export type Options = {
 	bow: number?,
 	style: Style,
 	mark: { string }?, -- the company's pixel mark
+	frontMark: boolean?, -- false: the beam over the glass stays bare (the curved city hangs its own mark there)
 	centrepiece: string?, -- "ring", "stack" or "blade"
 	room: string?, -- `floor` only, its one large thing: "table" or "servers"
 	pad: number?, -- side of the outer portal pad: 1 or -1, 0 for none
@@ -1001,18 +1002,20 @@ function Headquarters.lobby(k: Kit.Kit, frame: any, options: Options): Room
 				"normal",
 				o.stone
 			)
-			SignUnit.draw(k, "mark", function()
-				tubes(
-					t,
-					options.mark,
-					0,
-					height + 1.9,
-					-0.4 - math.max(bow, 0),
-					4.6 / #options.mark,
-					s.accent,
-					"Front"
-				)
-			end)
+			if options.frontMark ~= false then
+				SignUnit.draw(k, "mark", function()
+					tubes(
+						t,
+						options.mark,
+						0,
+						height + 1.9,
+						-0.4 - math.max(bow, 0),
+						4.6 / #options.mark,
+						s.accent,
+						"Front"
+					)
+				end)
+			end
 		end
 
 		centrepiece(k, t, s, options.centrepiece or "ring", math.max(22, balcony - 24))
