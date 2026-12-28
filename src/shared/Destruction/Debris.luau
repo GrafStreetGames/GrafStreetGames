@@ -7,13 +7,14 @@
 
 export type Size = { number }
 export type Rules = {
-	share: number,
 	minVolume: number,
 	bigFrom: number,
 	twoBigFrom: number,
-	maxBig: number,
+	maxMedium: number,
+	minSmall: number,
 	maxSmall: number,
 	bigSizes: { Size },
+	mediumSizes: { Size },
 	smallSizes: { Size },
 	solidVolume: number,
 	awayShare: number,
@@ -45,33 +46,25 @@ function Debris.solid(size: Size, rules: Rules): boolean
 	return Debris.volume(size) >= rules.solidVolume
 end
 
--- The pieces for `taken` cubic studs of wall: one or two big ones first, then small ones.
+-- The pieces for `taken` cubic studs of wall: one or two big ones first, then medium and small ones.
 function Debris.pieces(taken: number, rules: Rules, random: Random): { Piece }
 	local out: { Piece } = {}
 	if taken < rules.minVolume then
 		return out
 	end
-	local left = taken * rules.share
-	local function pick(sizes: { Size }): Size
-		return sizes[math.min(math.floor(random() * #sizes) + 1, #sizes)]
+	local function add(count: number, sizes: { Size }, big: boolean)
+		for _ = 1, count do
+			local size = sizes[math.min(math.floor(random() * #sizes) + 1, #sizes)]
+			table.insert(out, { size = size, big = big })
+		end
 	end
-	-- How many vary from blast to blast, or every hole would leave the same litter.
-	local bigs = if taken >= rules.twoBigFrom then 2 elseif taken >= rules.bigFrom then 1 else 0
-	local smalls = 1 + math.floor(random() * rules.maxSmall)
-	local big = 0
-	while big < math.min(bigs, rules.maxBig) and left > 6 do
-		local size = pick(rules.bigSizes)
-		table.insert(out, { size = size, big = true })
-		left -= Debris.volume(size)
-		big += 1
-	end
-	local small = 0
-	while small < math.min(smalls, rules.maxSmall) do
-		local size = pick(rules.smallSizes)
-		table.insert(out, { size = size, big = false })
-		left -= Debris.volume(size)
-		small += 1
-	end
+	add(if taken >= rules.twoBigFrom then 2 elseif taken >= rules.bigFrom then 1 else 0, rules.bigSizes, true)
+	add(1 + math.floor(random() * rules.maxMedium), rules.mediumSizes, false)
+	add(
+		rules.minSmall + math.floor(random() * (rules.maxSmall - rules.minSmall + 1)),
+		rules.smallSizes,
+		false
+	)
 	return out
 end
 

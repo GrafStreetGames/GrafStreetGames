@@ -102,6 +102,22 @@ local function mayBlock(at: Vector3, size: Vector3): boolean
 	return true
 end
 
+-- Whether the wall stands behind a piece lying at `at`. Where it does not, there is a door or the wall's end,
+-- and nothing solid may lie in the way of it.
+local function backed(at: Vector3, size: Vector3, opening: Opening, ray: RaycastParams): boolean
+	local out = (at - opening.centre):Dot(opening.through)
+	local way = opening.through * (if out > 0 then -1 else 1) * (math.abs(out) + opening.depth + 1)
+	local reach = Debris.reach({ size.X, size.Y, size.Z })
+	local waist = Vector3.new(at.X, at.Y - size.Y / 2 + 3, at.Z)
+	for _, side in { -reach, 0, reach } do
+		local hit = workspace:Raycast(waist + opening.along * side, way, ray)
+		if not hit or hit.Instance:HasTag("RubblePart") then
+			return false
+		end
+	end
+	return true
+end
+
 -- Where a piece thrown from `from` towards `target` (at the same height) comes to lie: short of any wall in the
 -- way, on the first floor below.
 local function landing(from: Vector3, target: Vector3, size: Vector3, ray: RaycastParams): Vector3?
@@ -149,6 +165,7 @@ local function lay(flight: Flying)
 	part:SetAttribute("Mat", flight.look.mat)
 	local solid = Debris.solid({ flight.size.X, flight.size.Y, flight.size.Z }, rules)
 		and mayBlock(flight.to, flight.size)
+		and backed(flight.to, flight.size, flight.opening, params())
 	local chunk = DestructionChunks.Lay(flight.structure, part, solid, flight.cause)
 	if chunk then
 		born += 1
@@ -258,24 +275,33 @@ function DestructionRubble.Burst(burst: Burst)
 		if #flying >= rules.maxFlying then
 			break
 		end
-		local source = taken[(i - 1) % math.min(#taken, 4) + 1]
+		-- The wall's own colour; now and then the paler face of a break.
+		local source = taken[if i % 3 == 0 then math.min(2, #taken) else 1]
 		local inner = DestructionBody.material(source.mat).inner
 		local color = source.color
-		if inner and i % 2 == 0 then
+		if inner and i % 5 == 0 then
 			color = Color3.fromRGB(inner[1], inner[2], inner[3])
 		end
 		local size = Vector3.new(piece.size[1], piece.size[2], piece.size[3])
-		local spot = Debris.spot(piece.size, opening.halfWidth, rules, number)
-		if piece.big then -- one flies on, the other drops back: both sides of the wall see what happened
-			spot.v = if i == 1 then math.abs(spot.v) else -math.abs(spot.v)
-		end
+		local solid = Debris.solid(piece.size, rules)
 		local height = math.max(centre.Y, burst.position.Y + 1)
-		local side = math.sign(spot.v) * (opening.depth + 0.3)
-		local start = Vector3.new(centre.X, height, centre.Z) + opening.through * side
-		local target = Vector3.new(opening.centre.X, height, opening.centre.Z)
-			+ opening.along * spot.u
-			+ opening.through * spot.v
-		local to = landing(start, target, size, ray)
+		local start, to
+		-- A solid one looks for a place with wall behind it, so that it does not lie before a door.
+		for _ = 1, if solid then 6 else 1 do
+			local spot = Debris.spot(piece.size, opening.halfWidth, rules, number)
+			if piece.big then -- one flies on, the other drops back: both sides of the wall see what happened
+				spot.v = if i == 1 then math.abs(spot.v) else -math.abs(spot.v)
+			end
+			local side = math.sign(spot.v) * (opening.depth + 0.3)
+			start = Vector3.new(centre.X, height, centre.Z) + opening.through * side
+			local target = Vector3.new(opening.centre.X, height, opening.centre.Z)
+				+ opening.along * spot.u
+				+ opening.through * spot.v
+			to = landing(start, target, size, ray)
+			if to and (not solid or backed(to, size, opening, ray)) then
+				break
+			end
+		end
 		if to then
 			throw({
 				structure = burst.structure,
