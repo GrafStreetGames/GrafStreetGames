@@ -103,10 +103,11 @@ local function update()
 				table.insert(boxes, { at = item.CFrame, half = item.Size / 2, room = GAP })
 			end
 		end
-		local low, high = Vector3.one * math.huge, -Vector3.one * math.huge
+		local low: Vector3, high: Vector3 = Vector3.one * math.huge, -Vector3.one * math.huge
 		for _, box in boxes do
 			local reach = reachOf(box.at, box.half) + Vector3.one * box.room
-			low, high = low:Min(box.at.Position - reach), high:Max(box.at.Position + reach)
+			low = low:Min(box.at.Position - reach) :: Vector3
+			high = high:Max(box.at.Position + reach) :: Vector3
 		end
 		local near: { [BasePart]: true } = table.clone(moving)
 		local from, to = cellOf(low), cellOf(high)
