@@ -249,6 +249,19 @@ local function endRoom(k: any, b: any, lot: any, i: number)
 	for _, side in { "in", "out" } do
 		local at = if side == "in" then -3 * s else s
 		b.holed(i, side, LOW, MID, at, DOOR, 0, 10, tone.wall, 2)
+		-- A lit head inside the opening, so that the way in is seen from across the plaza.
+		local lintel = b.putter(i, side)(
+			"door light",
+			at - DOOR / 2 + 0.6,
+			LOW + 9.6,
+			0.4,
+			at + DOOR / 2 - 0.6,
+			LOW + 10,
+			0.9,
+			WARM,
+			{ material = "Neon", solid = false, shadow = false }
+		)
+		k.light(lintel, WARM, 20, 1.2)
 		b.bay(i, side, MID, HIGH, tone.wall, true, side == "in")
 		b.bay(i, side, HIGH, ROOF, tone.wall, b.next01() < 0.5, false)
 	end
@@ -602,6 +615,12 @@ local function tower(k: any, b: any, lot: any)
 				local x0, x1 = b.span(i, "in", range[1])
 				if h == 1 and i == 1 then
 					x1 = b.w1
+				end
+				-- A hair inside the tier's end wall.
+				if i == 1 then
+					x1 -= 0.1
+				elseif i == lot.n then
+					x0 += 0.1
 				end
 				put("core", x0, from + 0.1, range[1], x1, to - 1, range[2], tone.deep)
 			end

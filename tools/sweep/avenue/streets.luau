@@ -34,7 +34,7 @@ return function(k: any)
 		local far = math.sqrt(x * x + z * z)
 		return far > 259 and far < edge and not inWell(holes, x, z) and "ground"
 	end, function(_, x0, z0, x1, z1)
-		k.box("ground", "ground", x0, 25, z0, x1, GROUND, z1, PAVE)
+		k.box("ground", "ground", x0, 25.12, z0, x1, GROUND, z1, PAVE)
 	end)
 
 	for _, street in Layout.streets() do

@@ -53,8 +53,21 @@ local function split(face: any): { any }
 	return list
 end
 
+-- The pieces of a lot with the two ends drawn in by 0.1, so that a slab never shares the plane of an end wall.
+local function within(lot: any): { any }
+	local list = Shape.pieces(lot)
+	for i, p in list do
+		local less = table.clone(p)
+		if i == 1 or i == #list then
+			less.w0, less.w1 = p.w0 - 0.1, p.w1 - 0.1
+		end
+		list[i] = less
+	end
+	return list
+end
+
 local function roof(k: any, lot: any, group: string, za: number?, zb: number?, y: number)
-	for _, p in Shape.pieces(lot) do
+	for _, p in within(lot) do
 		Shape.slab(k, p, group, "roof", (za or p.z0) + 0.1, (zb or p.z1) - 0.1, y - 1.5, y - 0.05, ROOF)
 	end
 end
@@ -443,7 +456,7 @@ local function hall(k: any, lot: any, tone: any, seed: number)
 			Frame.stair(k, Shape.facing(foot, out), group, 14, run, 9, FLOOR)
 		end
 	end
-	for i, p in pieces do
+	for _, p in within(lot) do
 		Shape.slab(k, p, group, "roof", p.z0 + 0.1, p.z1 - 0.1, 71, 72.9, ROOF)
 	end
 
