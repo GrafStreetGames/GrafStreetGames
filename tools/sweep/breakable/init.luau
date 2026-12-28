@@ -8,6 +8,7 @@ local r = require("@lune/roblox")
 
 local Adopt = require("./breakable/adopt")
 local Avenue = require("./breakable/avenue")
+local Bridges = require("./breakable/bridges")
 local Frame = require("./frame")
 local Halls = require("./breakable/halls")
 local Kit = require("../city/kit")
@@ -356,6 +357,10 @@ function Breakable.join(model: any, layout: any, own: string)
 	local function kit(): any
 		k = k or Kit.new(`{model.Name}_breakable`, model)
 		return k
+	end
+	-- The foot bridges are the avenue team's.
+	if own == "b" then
+		Bridges.join(kit(), model)
 	end
 	for _, lot in layout.lots(own) do
 		-- C and D carry a point, and so do their twins.
