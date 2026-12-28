@@ -543,7 +543,8 @@ local function arc(k: any, lot: any, name: string, seed: number)
 				3,
 				56,
 				if i == 1 or i == 5 then 0.6 else 1.2,
-				37
+				-- Higher over the middle: the company's sign hangs under the bridge there.
+				if i == 3 then 24 else 37
 			)
 		end
 		-- The letter on the upper gallery's edge, facing across the hall: every door looks at one.
