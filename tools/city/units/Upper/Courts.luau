@@ -656,7 +656,7 @@ return function(k: Kit.Kit)
 				shadow = false,
 			})
 			for _, e in { a0, a1 - 0.2 } do
-				on(w, "Courts", "balcony side", e, e + 0.2, y + 0.9, y + 3.1, -0.11, 3, theme.frame, decor)
+				on(w, "Courts", "balcony side", e, e + 0.2, y + 0.9, y + 3.1, -0.11, 2.8, theme.frame, decor)
 			end
 			on(w, "Courts", "balcony rail", a0, a1, y + 3.1, y + 3.45, 2.75, 3.15, theme.frame, decor)
 			if unit then
@@ -670,14 +670,14 @@ return function(k: Kit.Kit)
 					y + 0.9,
 					y + 2.9,
 					1.2,
-					3,
+					2.6,
 					{ 188, 190, 186 },
 					{
 						material = "Metal",
 						solid = false,
 					}
 				)
-				on(w, "Courts", "grille", a0 + 2, a0 + 4.8, y + 1.3, y + 2.5, 3, 3.15, theme.frame, decor)
+				on(w, "Courts", "grille", a0 + 2, a0 + 4.8, y + 1.3, y + 2.5, 2.6, 2.74, theme.frame, decor)
 				on(
 					w,
 					"Courts",
@@ -686,8 +686,8 @@ return function(k: Kit.Kit)
 					a1 - 2.8,
 					y + 0.9,
 					y + 3.6,
+					2.3,
 					2.6,
-					2.9,
 					theme.frame,
 					decor
 				)
