@@ -266,18 +266,31 @@ local function glow(c: Wall.Ctx, part: any, motif: any)
 	c.k.light(part, COLOURS[motif.main], 14, 0.8)
 end
 
+-- A rim of tube round a face spanned by `right` and `up`, half sizes `w` and `h`.
+local function rim(c: Wall.Ctx, centre: any, right: any, up: any, w: number, h: number, rgb: { number })
+	local out = right:Cross(up) * (TUBE / 2)
+	for _, side in { -1, 1 } do
+		for _, edge in { { up * (side * h), right, 2 * w }, { right * (side * w), up, 2 * h } } do
+			local offset, along, long = edge[1], edge[2], edge[3] :: number
+			local at = CF.fromMatrix(centre + offset + out, along, right:Cross(up):Cross(along))
+			Wall.part(c, "tube", V.new(long, TUBE, TUBE), at, Wall.colours.line, nil, rgb)
+		end
+	end
+end
+
 -- A flat sign 10 x 7, 1 deep, its foot at y.
-function Picture.flat(c: Wall.Ctx, x: number, y: number)
+function Picture.flat(c: Wall.Ctx, x: number, y: number, edge: { number }?)
 	local motif = choose(c, (c.frame * CF.new(x, y, 0)).Position)
 	local board = Wall.box(c, "sign box", x - 5, x + 5, y, y + 7, 0, 1, Wall.colours.board)
 	glow(c, board, motif)
+	rim(c, V.new(x, y + 3.5, -1), V.new(-1, 0, 0), V.new(0, 1, 0), 4.6, 3.1, edge or COLOURS[motif.second])
 	-- The viewer's right is -x.
 	draw(c, motif, V.new(x, y + 3.5, -1), V.new(-1, 0, 0), V.new(0, 1, 0), 2.7)
 	Wall.take(c, x - 5, x + 5, y, y + 7)
 end
 
 -- A blade: a dark box square to the wall, a picture on both sides.
-function Picture.blade(c: Wall.Ctx, x: number, y: number, high: number, out: number)
+function Picture.blade(c: Wall.Ctx, x: number, y: number, high: number, out: number, edge: { number }?)
 	local motif = choose(c, (c.frame * CF.new(x, y, 0)).Position)
 	local colours = Wall.colours
 	local board = Wall.box(c, "blade", x - 0.6, x + 0.6, y, y + high, 0.6, out + 0.6, colours.board)
@@ -290,9 +303,27 @@ function Picture.blade(c: Wall.Ctx, x: number, y: number, high: number, out: num
 	for _, side in { 1, -1 } do
 		local centre = V.new(x + side * 0.6, y + high / 2, -middle)
 		draw(c, motif, centre, V.new(0, 0, -side), V.new(0, 1, 0), out / 2 - 0.4)
-		for _, v in { -high / 2 + 1.6, high / 2 - 1.6 } do
+		rim(
+			c,
+			centre,
+			V.new(0, 0, -side),
+			V.new(0, 1, 0),
+			out / 2 - 0.25,
+			high / 2 - 0.3,
+			edge or COLOURS[motif.main]
+		)
+		-- Short bars above and below the picture fill the height.
+		for _, v in { -high / 2 + 2, -high / 2 + 3.2, high / 2 - 3.2, high / 2 - 2 } do
 			local at = CF.new(x + side * 0.7, y + high / 2 + v, -middle)
-			Wall.part(c, "tube", V.new(TUBE, TUBE, out - 1.4), at, colours.line, nil, COLOURS[motif.second])
+			Wall.part(
+				c,
+				"tube",
+				V.new(TUBE, TUBE, out - 1.6),
+				at,
+				colours.line,
+				nil,
+				edge or COLOURS[motif.second]
+			)
 		end
 	end
 end

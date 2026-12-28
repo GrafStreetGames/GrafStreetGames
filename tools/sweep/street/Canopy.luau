@@ -10,14 +10,22 @@ Canopy.THICK = THICK
 
 -- From x0 to x1, its underside at y, standing `deep` out of the face. `drop` sinks the top a hair, where two
 -- canopies of turned faces cross.
-function Canopy.build(c: Wall.Ctx, x0: number, x1: number, y: number, deep: number, drop: number?)
+function Canopy.build(
+	c: Wall.Ctx,
+	x0: number,
+	x1: number,
+	y: number,
+	deep: number,
+	drop: number?,
+	rgb: { number }?
+)
 	local colours = Wall.colours
 	local top = y + THICK - (drop or 0)
 	Wall.box(c, "canopy", x0, x1, y + 0.3, top, -0.5, deep, colours.steel)
 	-- A dark underside and a dark lip, so that the slab reads as a thick thing from below.
 	Wall.box(c, "canopy soffit", x0 + 0.02, x1 - 0.02, y, y + 0.3, -0.5, deep - 0.02, colours.deep)
 	for _, d in { deep - 1.4, deep - 2.8 } do
-		Wall.box(c, "canopy line", x0 + 1, x1 - 1, y - 0.2, y, d, d + 0.2, colours.line)
+		Wall.box(c, "canopy line", x0 + 1, x1 - 1, y - 0.2, y, d, d + 0.2, colours.line, nil, rgb)
 	end
 	local n = math.max(1, math.floor((x1 - x0) / 24 + 0.5))
 	for i = 1, n do

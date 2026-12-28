@@ -23,11 +23,12 @@ end
 
 local SMOOTH = "SmoothPlastic"
 Wall.colours = {
-	-- Lighter than the design's run (112, 114, 118 plastic): in the shade a dark figure was weak against that. Metal,
-	-- because plastic read as white plaster in the sun.
-	run = colour({ 122, 126, 132 }, "Metal", 0.03),
-	-- Darker than the design's coal (84, 88, 100 plastic): under this sun that read as the same pale plaster as `run`.
-	coal = colour({ 70, 78, 96 }, "Metal", 0.05),
+	-- Darker and cooler than the design's run and coal, on the review of the first pictures: those washed out to pale
+	-- plaster in the sun. Blue stays readable in the shade, where a figure in dark clothes has to be seen.
+	run = colour({ 60, 88, 124 }, SMOOTH, 0.02),
+	coal = colour({ 54, 64, 88 }, "Metal", 0.04),
+	shutter = colour({ 76, 100, 134 }, "Metal", 0.03),
+	field = colour({ 90, 112, 140 }, SMOOTH, 0),
 	slate = colour({ 98, 106, 118 }, SMOOTH, 0.05),
 	steel = colour({ 120, 126, 136 }, "Metal", 0.08),
 	deep = colour({ 40, 44, 54 }, SMOOTH, 0),
@@ -217,6 +218,21 @@ function Wall.shell(c: Ctx, holes: { Rect }, paints: { Paint })
 	end
 end
 
+-- Paint on the wall: a plate a hair thick that nothing touches, so that the wall stays one plane.
+function Wall.print(
+	c: Ctx,
+	x0: number,
+	x1: number,
+	y0: number,
+	y1: number,
+	tone: Colour,
+	rgb: { number }?,
+	d: number?
+)
+	local out = d or 0.05
+	Wall.box(c, "print", x0, x1, y0, y1, out - 0.05, out, tone, { solid = false, shadow = false }, rgb)
+end
+
 -- Glass level with the wall, so that a wall run crosses it.
 function Wall.glass(c: Ctx, h: Rect)
 	Wall.box(c, "glass", h.x0, h.x1, h.y0, h.y1, -0.3, 0, Wall.colours.clear, { shadow = false })
@@ -283,13 +299,25 @@ function Wall.reveal(c: Ctx, h: Rect, deep: number)
 end
 
 -- A door 10 x 10, set back, lit at its head. `shut` puts a leaf in it.
-function Wall.door(c: Ctx, h: Rect, shut: boolean)
+function Wall.door(c: Ctx, h: Rect, shut: boolean, rgb: { number }?)
 	local colours = Wall.colours
 	Wall.reveal(c, h, 2.4)
 	-- The jambs inside the wall's own thickness read dark too.
 	Wall.box(c, "jamb", h.x0, h.x0 + 0.35, h.y0, h.y1, -2.4, -0.15, colours.deep)
 	Wall.box(c, "jamb", h.x1 - 0.35, h.x1, h.y0, h.y1, -2.4, -0.15, colours.deep)
-	Wall.box(c, "door light", h.x0 + 0.8, h.x1 - 0.8, h.y1 - 0.45, h.y1 - 0.2, -1.4, -1.15, colours.line)
+	Wall.box(
+		c,
+		"door light",
+		h.x0 + 0.8,
+		h.x1 - 0.8,
+		h.y1 - 0.45,
+		h.y1 - 0.2,
+		-1.4,
+		-1.15,
+		colours.line,
+		nil,
+		rgb
+	)
 	if shut then
 		Wall.box(c, "door", h.x0, h.x1, h.y0, h.y1, -3, -2.4, colours.steel)
 		Wall.box(

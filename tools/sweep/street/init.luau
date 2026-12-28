@@ -51,10 +51,47 @@ local function panels(c: Wall.Ctx): { Wall.Paint }
 		local x = math.clamp(-half + i * c.width / n, -half + 2, half - 2)
 		paint(x - 0.5, x + 0.5, Wall.FOOT, Wall.RUN_TOP, Wall.colours.coal)
 	end
+	paint(-half, half, 37.6, 38.1, Wall.colours.coal)
 	for _, y in { 51.5, 61, 65.6 } do
 		paint(-half + 2, half - 2, y, y + 2.4, Wall.colours.slot)
 	end
 	return list
+end
+
+-- Something large and flat on a free field of wall below run height: the company's mark printed, or a shutter.
+local function graphic(c: Wall.Ctx, company: any)
+	local x = Wall.room(c, 13, 30, 44, 2)
+	if not x then
+		return
+	end
+	local colours = Wall.colours
+	if company and c.seed % 2 == 0 then
+		Wall.print(c, x - 6.5, x + 6.5, 30.5, 43.5, colours.field)
+		local rgb = {}
+		for i, v in company.tube do
+			rgb[i] = math.floor(v * 0.75)
+		end
+		for row, line in company.mark do
+			local from: number? = nil
+			for i = 1, 6 do
+				if line:sub(i, i) == "#" then
+					from = from or i
+				elseif from then
+					-- The viewer's right is -x.
+					local x1, x0 = x + (3.5 - from) * 2.2, x + (3.5 - i) * 2.2
+					local top = 42.5 - (row - 1) * 2.2
+					Wall.print(c, x0, x1, top - 2.2, top, colours.field, rgb, 0.1)
+					from = nil
+				end
+			end
+		end
+	else
+		Wall.print(c, x - 6.5, x + 6.5, Wall.LOW, 43, colours.shutter)
+		for y = Wall.LOW + 2, 42, 2 do
+			Wall.print(c, x - 6.5, x + 6.5, y, y + 0.35, colours.coal, nil, 0.1)
+		end
+	end
+	Wall.take(c, x - 6.5, x + 6.5, Wall.LOW, 44)
 end
 
 -- The shops of a closed lot: a door 10 x 10 and one or two wide windows.
@@ -122,12 +159,16 @@ function Street.front(k: any, frame: any, spec: Spec): number
 	local own: { Wall.Rect }, shut: { Wall.Rect } = {}, {}
 	if shell and not spec.floors and not spec.run and not pad then
 		shops(c, holes, own, shut)
+		for _, h in shut do
+			Wall.take(c, h.x0 - 0.5, h.x1 + 0.5, h.y0, h.y1 + 0.5)
+		end
 		for _, h in own do
 			Wall.take(c, h.x0, h.x1, h.y0, h.y1)
 		end
 	end
 
 	local company = if spec.company then Look.companies[spec.company] else nil
+	local accent: { number } = if company then company.tube else { 255, 160, 40 }
 	if shell then
 		-- A niche over the planned door for the company's mark: depth goes inwards.
 		local niche: Wall.Rect? = nil
@@ -148,7 +189,7 @@ function Street.front(k: any, frame: any, spec: Spec): number
 			if keep.kind == "window" then
 				Wall.glass(c, keep)
 			elseif keep.kind == "door" then
-				Wall.door(c, keep, false)
+				Wall.door(c, keep, false, accent)
 			elseif keep.kind == "bridge" then
 				Wall.reveal(c, keep, 2.4)
 			end
@@ -156,9 +197,23 @@ function Street.front(k: any, frame: any, spec: Spec): number
 		for i, h in own do
 			Wall.glass(c, h)
 			Wall.interior(c, h, c.seed + i)
+			-- A thin tube in the head of the window, inside the glass line.
+			Wall.box(
+				c,
+				"shop tube",
+				h.x0 + 0.6,
+				h.x1 - 0.6,
+				h.y1 - 0.7,
+				h.y1 - 0.45,
+				-1.2,
+				-0.95,
+				Wall.colours.line,
+				nil,
+				accent
+			)
 		end
 		for _, h in shut do
-			Wall.door(c, h, true)
+			Wall.door(c, h, true, accent)
 		end
 		if niche and company then
 			Wall.box(c, "niche", niche.x0, niche.x1, niche.y0, niche.y1, -3, -2, Wall.colours.board)
@@ -168,7 +223,7 @@ function Street.front(k: any, frame: any, spec: Spec): number
 
 	if lobby then
 		-- One flat bay of the hall's canopy. Turned bays cross at their ends: every other one ends a hair lower.
-		Canopy.build(c, -half, half, 56, LOBBY_DEEP, (spec.seed % 2) * 0.04)
+		Canopy.build(c, -half, half, 56, LOBBY_DEEP, (spec.seed % 2) * 0.04, accent)
 		if spec.mark and company then
 			Picture.mark(c, company.mark, company.tube, 0, 48, 8, LOBBY_DEEP + 0.6)
 			Wall.box(
@@ -195,17 +250,18 @@ function Street.front(k: any, frame: any, spec: Spec): number
 		local long = math.clamp(spec.width - 2, 14, 34)
 		if long <= spec.width then
 			local x = if spec.width - long < 2 then 0 else (spec.width - long) / 2 - 1
-			Canopy.build(c, x - long / 2, x + long / 2, canopyY, DEEP[spec.use] or 7)
+			Canopy.build(c, x - long / 2, x + long / 2, canopyY, DEEP[spec.use] or 7, nil, accent)
 		end
 	end
 
-	local blade = spec.use ~= "plaza" and spec.seed % (if spec.use == "avenue" then 2 else 3) == 0
+	-- Every face without a canopy carries a blade: they are the colour of the street.
+	local blade = not canopy or (not spec.floors and spec.seed % 3 == 0)
 	local box = spec.use ~= "plaza" and spec.seed % (if spec.use == "avenue" then 4 else 3) == 1
-	local picture = if spec.use == "street" then spec.seed % 3 == 2 else spec.seed % 2 == 1
+	local picture = spec.seed % 2 == 1 or spec.use == "street" and spec.seed % 3 == 2
 	local lowest = if pad then pad.y1 + 4 else 0
 
 	if blade then
-		Blade.place(c, math.max(lowest, 51), if spec.seed % 4 < 2 then 1 else -1)
+		Blade.place(c, math.max(lowest, 50.5), if spec.seed % 4 < 2 then 1 else -1, accent)
 	end
 	if box then
 		local y = math.max(lowest, 56)
@@ -225,11 +281,14 @@ function Street.front(k: any, frame: any, spec: Spec): number
 			if y >= lowest and y + 7 <= Wall.TOP then
 				local x = Wall.room(c, 10, y, y + 7)
 				if x then
-					Picture.flat(c, x, y)
+					Picture.flat(c, x, y, accent)
 					break
 				end
 			end
 		end
+	end
+	if shell and not spec.run then
+		graphic(c, company)
 	end
 	return c.parts
 end
