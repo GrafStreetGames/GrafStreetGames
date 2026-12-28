@@ -2,10 +2,12 @@
 -- The feet of the buildings and towers: the walls of the old street. About every 40 studs a wall has one lit cluster
 -- (a frosted shop front, a stall, a shutter under a small sign, or pipes with a vent); between them it stays calm.
 -- Where a wall run or a stair passes, and on the towers, the wall stays flat.
+local Front = require("./Front")
 local Kit = require("../../kit")
 local Layout = require("../../layout")
 local Rooms = require("../Shops/Rooms")
 local Shared = require("./shared")
+local Smooth = require("../../smooth")
 local Trades = require("../Upper/ShopSign").trades
 
 local SMALL = { "cup", "fish", "drop", "bolt", "moon" }
@@ -313,6 +315,51 @@ return function(k: Kit.Kit)
 			on("poster", at + 3.3, at + 5, 2.8, 6.6, 0, 0.08, Shared.CLOTH[(seed + 1) % 4 + 1])
 			on("vent", at - 0.4, at + 2.6, 8, 10.2, 0, 0.3, Shared.STEEL, metal("DiamondPlate"))
 			on("louvre", at - 0.3, at + 2.5, 8.9, 9.2, 0.3, 0.55, Shared.TRIM)
+		end
+
+		if Smooth.front(run) then
+			-- The smooth trial: one flush wall in place of the plinth, ledge, fronts and posts.
+			local count = shops(run)
+			local list: { Front.Shop } = {}
+			for c = 1, count do
+				local cluster = plans[index][c]
+				if not cluster then
+					continue
+				end
+				local room = cluster.room
+				if room then
+					local kind = Trades[cluster.number % #Trades + 1]
+					Rooms.build(k, room, {
+						group = "UnderBlocks",
+						floor = 0,
+						ceiling = CEILING,
+						door = DOOR_HIGH,
+						kind = kind.kind,
+						trim = Shared.TRIM,
+					}, cluster.number)
+				end
+				table.insert(list, {
+					at = cluster.at,
+					half = cluster.half,
+					number = cluster.number,
+					door = not market(run) and cluster.kind == 3 and cluster.half >= 5,
+					room = room,
+				})
+			end
+			local passages: { { number } } = {}
+			local along = if Layout.WAY[run.face][1] ~= 0 then 2 else 1
+			local across = 3 - along
+			for _, h in holes do
+				if
+					(math.abs(h[across] - run.plane) < 0.1 or math.abs(h[across + 2] - run.plane) < 0.1)
+					and h[along + 2] > a0
+					and h[along] < a1
+				then
+					table.insert(passages, { h[along], h[along + 2] })
+				end
+			end
+			Front(k, run, list, FAMILY[math.floor((run.block - 1) / 2) % #FAMILY + 1].rgb, passages)
+			continue
 		end
 
 		local foot: any = nil
