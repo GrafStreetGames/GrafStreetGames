@@ -93,7 +93,7 @@ local ROOMS = {
 }
 -- Thin detail that is too much to carry down: only every nth of it stays on a shard.
 local THIN = {
-	fin = 3,
+	fin = 2,
 	["amber band"] = 3,
 	["floor band"] = 2,
 	["bridge post"] = 99,
@@ -294,18 +294,51 @@ function Tower.build(city: any): (any, { [string]: number })
 	for _, side in { "W", "E" } do
 		local plan = if side == "W" then Config.west else Config.east
 		local parts = if side == "W" then west else east
-		for i = 1, #plan - 1 do
-			parts = cut(parts, "Y", plan[i].high, 0.2)
-		end
 		local blade = if side == "W" then Config.blades.west else Config.blades.east
 		parts = hollow(parts)
 		local z0, z1 = Config.middleZ - 42, Config.middleZ + 42
+		-- the tears are jagged: each strip of the blade is cut at its own height
+		local strip = Config.tearStrip
+		local third = (blade.x1 - blade.x0) / 3
+		for k = 1, math.floor((z1 - z0) / strip) do
+			parts = cut(parts, "Z", z0 + k * strip, 0.5)
+		end
+		for k = 1, 2 do
+			parts = cut(parts, "X", blade.x0 + k * third, 0.5)
+		end
+		local function lift(at: any, i: number): number
+			local k = math.clamp(math.floor((at.Z - z0) / strip), 0, #Config.tearAlong - 1)
+			local j = math.clamp(math.floor((at.X - blade.x0) / third), 0, #Config.tearAcross - 1)
+			return Config.tearAlong[(k + i * 3) % #Config.tearAlong + 1]
+				+ Config.tearAcross[(j + i) % #Config.tearAcross + 1]
+		end
+		local cutParts = {}
+		for _, part in parts do
+			local pieces = { part }
+			for i = 1, #plan - 1 do
+				local next = {}
+				for _, piece in pieces do
+					local edge = plan[i].high + lift(piece.CFrame.Position, i)
+					for _, out in split(piece, "Y", edge, 0.5) do
+						table.insert(next, out)
+					end
+				end
+				pieces = next
+			end
+			for _, piece in pieces do
+				table.insert(cutParts, piece)
+			end
+		end
+		parts = cutParts
 		local buckets, tops = {}, {}
 		for index, band in plan do
 			buckets[index], tops[index] = {}, band.low
 			for _, part in parts do
-				local y = part.CFrame.Position.Y
-				if y >= band.low and y < band.high then
+				local at = part.CFrame.Position
+				local low = if index == 1 then -math.huge else plan[index - 1].high + lift(at, index - 1)
+				local top = if index == #plan then math.huge else band.high + lift(at, index)
+				local y = at.Y
+				if y >= low and y < top then
 					table.insert(buckets[index], part)
 					tops[index] = math.max(tops[index], y + extent(part).Y / 2)
 				end
@@ -377,67 +410,60 @@ function Tower.build(city: any): (any, { [string]: number })
 			end
 			for face, list in faces do
 				local cells = if face == 5
-					then Config.floorCells
-					elseif face <= 2 then Config.wallCells
-					else Config.endCells
-				local spans = {
-					{ band.low, high },
-					if face <= 2 or face == 5 then { z0, z1 } else { blade.x0, blade.x1 },
-				}
-				local axes = { "Y", if face <= 2 or face == 5 then "Z" else "X" }
-				local planes: { { number } } = { {}, {} }
-				local counted = { cells[1], cells[2] }
-				for a, span in spans do
-					for i = 1, cells[a] - 1 do
-						table.insert(planes[a], span[1] + (span[2] - span[1]) * i / cells[a] + jitter())
+					then Config.floorChunks
+					elseif face > 2 then Config.endChunks
+					elseif index <= Config.brokenBands then Config.wallChunks
+					else Config.wallChunksHigh
+				local along = if face <= 2 or face == 5 then "Z" else "X"
+				-- a floor lies flat, a wall stands: chunks are clusters in the plane the face has
+				local axes = if face == 5 then { "Z", "Y" } else { "Y", along }
+				local spans = {}
+				for a, axis in axes do
+					spans[a] = if axis == "Y"
+						then { band.low - 8, high + 8 }
+						elseif axis == "Z" then { z0, z1 }
+						else { blade.x0, blade.x1 }
+					local at = spans[a][1] + Config.voxel
+					while at < spans[a][2] - 2 do
+						list = cut(list, axis, at, 1.5)
+						at += Config.voxel
 					end
 				end
-				if face == 5 then
-					-- floors part storey by storey, so each shard is a thin slab and not a crate
-					local levels = {}
-					for _, part in list do
-						if part.Name == "broken slab" then
-							table.insert(levels, part.CFrame.Position.Y)
-						end
-					end
-					table.sort(levels)
-					planes[1] = {}
-					local last: number? = nil
-					for _, y in levels do
-						if last and y - last > 8 then
-							table.insert(planes[1], y - 3)
-						end
-						last = y
-					end
-					counted[1] = #planes[1] + 1
-				end
-				for a = 1, 2 do
-					for _, at in planes[a] do
-						list = cut(list, axes[a], at, 2)
+				local seeds: { { number } } = {}
+				for i = 0, cells[1] - 1 do
+					for j = 0, cells[2] - 1 do
+						table.insert(seeds, {
+							spans[1][1] + (spans[1][2] - spans[1][1]) * (i + 0.5) / cells[1] + jitter() * 2,
+							spans[2][1]
+								+ (spans[2][2] - spans[2][1]) * (j + 0.5 + (i % 2) * 0.3) / cells[2]
+								+ jitter() * 2,
+						})
 					end
 				end
 				local grouped: { [number]: { any } } = {}
 				for _, part in list do
 					local at = part.CFrame.Position
-					local key, step = 0, 1
-					for a, axis in axes do
-						local n = 0
-						for _, plane in planes[a] do
-							if at[axis] > plane then
-								n += 1
-							end
+					local best, near = 0, math.huge
+					for n, seed in seeds do
+						local u, v = at[axes[1]] - seed[1], at[axes[2]] - seed[2]
+						if u * u + v * v < near then
+							best, near = n - 1, u * u + v * v
 						end
-						key += n * step
-						step *= counted[a]
 					end
-					grouped[key] = grouped[key] or {}
-					table.insert(grouped[key], part)
+					-- floors part storey by storey, so each chunk is a thin slab and not a crate
+					if face == 5 then
+						best = best + #seeds * math.floor((at.Y - band.low + 20) / 28)
+					end
+					grouped[best] = grouped[best] or {}
+					table.insert(grouped[best], part)
 				end
-				for key = 0, counted[1] * counted[2] - 1 do
+				local keys = {}
+				for key in grouped do
+					table.insert(keys, key)
+				end
+				table.sort(keys)
+				for _, key in keys do
 					local mine = grouped[key]
-					if not mine then
-						continue
-					end
 					mine = merge(mine)
 					local lo, hi = { math.huge, math.huge, math.huge }, { -math.huge, -math.huge, -math.huge }
 					local solidParts = 0
@@ -511,6 +537,61 @@ function Tower.build(city: any): (any, { [string]: number })
 		end
 	end
 	stump.Parent = tower
+
+	-- The way over the heap: a floor slab fallen against a block of the core, on both sides of it. Unseen until
+	-- the first strike.
+	local r, ground = Config.ramp, Config.ground
+	local ramp = Instance.new("Model")
+	ramp.Name = "Ramp"
+	local function slab(name: string, size: any, cframe: any, color: any)
+		local part = box(name, size, Vector3.zero, color, roblox.Enum.Material.Concrete, ramp)
+		part.CFrame = cframe
+		part.Transparency = 1
+		part.CanCollide = false
+		part.CanQuery = false
+	end
+	local run = r.reach - r.top
+	local tilt = math.atan(r.height / run)
+	local length = math.sqrt(run * run + r.height * r.height)
+	slab(
+		"ramp core",
+		Vector3.new(r.half * 2 - 1, r.height, r.top * 2),
+		CFrame.new(r.x, ground + r.height / 2, Config.middleZ),
+		COLUMN
+	)
+	for _, way in { -1, 1 } do
+		for i = 1, 3 do
+			local along = (i - 0.5) / 3
+			local z = Config.middleZ + way * (r.reach - run * along)
+			local top = ground + r.height * along
+			slab(
+				"ramp slab",
+				Vector3.new(r.half * 2 - (i % 2) * 1.5, 1.6, length / 3 + 0.6),
+				CFrame.new(r.x + (i % 3 - 1) * 0.6, top - 0.75, z) * CFrame.Angles(way * tilt, 0, 0),
+				if i == 2 then SLAB else roblox.Color3.fromRGB(112, 108, 104)
+			)
+			local under = math.max(r.height * along - 3, 1)
+			slab(
+				"ramp rubble",
+				Vector3.new(5 + i, under, 6),
+				CFrame.new(r.x + way * (i % 2 * 5 - 3), ground + under / 2, z),
+				COLUMN
+			)
+		end
+		-- broken edges, so it does not read as a built stair
+		for i = 1, 4 do
+			local z = Config.middleZ + way * (r.top + i * 7 - 6)
+			local y = ground + r.height * math.clamp((r.reach - math.abs(z - Config.middleZ)) / run, 0, 1)
+			local side = if i % 2 == 0 then 1 else -1
+			slab(
+				"ramp edge",
+				Vector3.new(3, 2 + i % 3, 4),
+				CFrame.new(r.x + side * (r.half + 0.5), y - 0.6, z) * CFrame.Angles(0, i * 0.6, side * 0.25),
+				SLAB
+			)
+		end
+	end
+	ramp.Parent = tower
 
 	-- The lobby uprights that decide it.
 	local uprights = 0
