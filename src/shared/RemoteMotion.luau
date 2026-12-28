@@ -5,7 +5,6 @@ export type Config = {
 	Delay: number,
 	Correct: number,
 	Reset: number,
-	Still: number,
 	Jump: number,
 	Samples: number,
 }
@@ -47,19 +46,10 @@ function RemoteMotion.push(track: Track, stamp: number, position: Vector3, key: 
 		last = nil
 	end
 	track.key = key
-	if last then
-		-- The same position again is a frame without news, unless it has lasted: then they are standing.
-		if position == last.position and stamp - last.time < config.Still then
-			return
-		end
-		if stamp == last.time then
-			last.position = position
-			return
-		end
-		-- They stood and set off: they left the old spot just now, not when it was first recorded.
-		if stamp - last.time > config.Still then
-			table.insert(samples, { time = stamp - config.Still, position = last.position })
-		end
+	-- The same stamp is a frame without news. Standing still has news too: the same position, later.
+	if last and stamp == last.time then
+		last.position = position
+		return
 	end
 	table.insert(samples, { time = stamp, position = position })
 	while #samples > config.Samples do

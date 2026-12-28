@@ -8,7 +8,7 @@ local Vector3 = roblox.Vector3
 local FRAME = 1 / 60
 local SPEED = 40
 
--- A runner along X. States arrive unevenly (every 2 frames, sometimes 3 or 1); the server time comes with them.
+-- A runner along X. States arrive unevenly (every 2 frames, sometimes 1, 3 or 4), each with its server time.
 local function run(gaps: { number }, frames: number)
 	local clock, track = { time = nil }, RemoteMotion.track()
 	local stamp, position = 0, Vector3.new(0, 0, 0)
@@ -29,7 +29,7 @@ local function run(gaps: { number }, frames: number)
 	return drawn
 end
 
-local drawn = run({ 2, 2, 3, 2, 1, 2, 3 }, 400)
+local drawn = run({ 2, 2, 3, 2, 1, 2, 4, 2, 3 }, 600)
 local still, largest = 0, 0
 for i = 60, #drawn do
 	local step = drawn[i].x - drawn[i - 1].x
@@ -59,19 +59,13 @@ for _ = 1, 30 do
 end
 assert((RemoteMotion.sample(track, 2) :: any).X == 1)
 
--- Standing, then setting off: no slow glide across the whole time they stood.
+-- Standing, then setting off: every state is stamped, so there is no slow glide over the time they stood.
 track = RemoteMotion.track()
 for i = 0, 120 do
 	RemoteMotion.push(track, i * FRAME, Vector3.new(0, 0, 0), 0, Config)
 end
 RemoteMotion.push(track, 2.033, Vector3.new(2, 0, 0), 0, Config)
 assert((RemoteMotion.sample(track, 1.9) :: any).X == 0)
-
--- A long silence with no frames of its own (a hitch) still starts from just before the new position.
-track = RemoteMotion.track()
-RemoteMotion.push(track, 0, Vector3.new(0, 0, 0), 0, Config)
-RemoteMotion.push(track, 3, Vector3.new(2, 0, 0), 0, Config)
-assert((RemoteMotion.sample(track, 2.9) :: any).X == 0)
 
 -- Teleports snap: a long jump, and a portal trip however short.
 for _, case in { { to = 100, key = 0 }, { to = 2, key = 1 } } do

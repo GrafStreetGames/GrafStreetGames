@@ -483,7 +483,8 @@ function RemoteBody.portalSource(player: Player, character: Model)
 end
 
 -- Where to draw another player this frame: between the positions that arrived, at the playback clock's moment.
-local function place(player: Player, root: BasePart, now: number?, stamp: unknown): Vector3
+local function place(player: Player, root: BasePart, now: number?): Vector3
+	local stamp = root:GetAttribute("StateTime")
 	-- A predicted body (a lift car shared with mine) already moves every frame, in the present.
 	if
 		not now
@@ -517,11 +518,18 @@ function RemoteBody.viewTime(): number?
 end
 
 function RemoteBody.update(dt: number)
-	local state = game:GetService("ReplicatedStorage"):FindFirstChild("CombatClock")
-	local stamp = state and state:GetAttribute("Time")
+	local newest: number? = nil
+	for _, player in Players:GetPlayers() do
+		local character = player ~= Players.LocalPlayer and player.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		local stamp = root and root:GetAttribute("StateTime")
+		if type(stamp) == "number" and (not newest or stamp > newest) then
+			newest = stamp
+		end
+	end
 	local now: number? = nil
-	if Smoothing.Enabled and type(stamp) == "number" then
-		now = RemoteMotion.advance(clock, stamp, dt, Smoothing)
+	if Smoothing.Enabled and newest then
+		now = RemoteMotion.advance(clock, newest, dt, Smoothing)
 	end
 	drawn = false
 	for _, player in Players:GetPlayers() do
@@ -563,7 +571,7 @@ function RemoteBody.update(dt: number)
 			bodies[player] = body
 		end
 		-- Physics may have turned the root since the pose was sampled.
-		animate(body, character, root, pose, rotation, place(player, root, now, stamp))
+		animate(body, character, root, pose, rotation, place(player, root, now))
 	end
 end
 
