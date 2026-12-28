@@ -100,7 +100,7 @@ return function(parts: { Space.Part }): { Result }
 			continue
 		end
 		if item:FindFirstAncestor("Centre") and item:FindFirstAncestor("Moving") then
-			continue -- the iris ring and the light cone: Rime dives through them
+			continue -- the light cone: the fish dives through it
 		end
 		local rx, ry, rz = Space.reach(part)
 		local p, grow = part.cf.Position, CLEAR + 1

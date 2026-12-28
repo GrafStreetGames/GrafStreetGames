@@ -110,7 +110,7 @@ RunService.PreRender:Connect(function(step: number)
 		local item = items[at]
 		local level = levelOf(item, now, state, into, calm)
 		local lap = Workspace:GetServerTimeNow() % Config.flare.period
-		if item.role == "iris" and not calm and lap >= Config.flare.from and lap < Config.flare.to then
+		if item.role == "emitter" and not calm and lap >= Config.flare.from and lap < Config.flare.to then
 			level *= Config.flare.gain
 		end
 		if math.abs(level - item.level) > Config.step then
