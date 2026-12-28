@@ -29,6 +29,7 @@ local PLAIN: Grade =
 -- The light of a place: the city's look at that height, or where there is no city, what Lighting holds.
 type Look = {
 	outdoor: Color3,
+	shade: Color3,
 	brightness: number,
 	sun: Color3,
 	fogColor: Color3,
@@ -41,6 +42,7 @@ local function lookAt(position: Vector3): Look
 	local lighting: any = if city then city.lighting else Lighting
 	return {
 		outdoor = lighting.OutdoorAmbient,
+		shade = if city then city.portal.shade else Color3.new(1, 1, 1),
 		-- The city's real Brightness would clip a view's one sun, so its looks name their own.
 		brightness = if city then city.portal.brightness else Lighting.Brightness,
 		sun = if city then city.portal.sun else Color3.new(1, 1, 1),
@@ -88,7 +90,8 @@ local function regrade(light: Vector3, from: Grade, to: Grade): Vector3
 end
 
 local function ambient(look: Look): Vector3
-	return linear(look.outdoor) + Vector3.one * PortalView.FillLight * look.brightness
+	local light = linear(look.outdoor) + Vector3.one * PortalView.FillLight * look.brightness
+	return light * Vector3.new(look.shade.R, look.shade.G, look.shade.B)
 end
 
 -- The view's own ambient light, a plain grey. Colours can only be darkened below it, so it is as bright as the scene's
@@ -192,27 +195,45 @@ local function isInCone(lamp: Lamp, offset: Vector3, reach: number): boolean
 	return lamp.facing == nil or offset:Dot(lamp.facing) + reach * 0.3 > offset.Magnitude * lamp.edge
 end
 
+-- Whether nothing stands between a lamp and a part.
+local function isReached(lamp: Lamp, part: BasePart, offset: Vector3, reach: number): boolean
+	local hit = workspace:Raycast(lamp.position, offset)
+	return not hit
+		or hit.Instance == part
+		or hit.Distance > offset.Magnitude - reach
+		or hit.Instance.Transparency > 0
+end
+
 -- The colour a copy needs to look like its source does in the scene, seen from `eye`.
--- ponytail: one colour per part, so a lamp lights a whole wall evenly and shines through walls. Set when copied:
+-- ponytail: one colour per part, so a lamp lights a whole wall evenly. Set when copied:
 -- lamps that move or flicker need a new bake.
 function ViewLighting.bake(part: BasePart, lamps: { Lamp }, eye: Vector3, entry: Vector3): Color3
 	local color = linear(part.Color)
 	local position, size = part.Position, part.Size
 	local look = lookAt(eye)
-	local hazy = haze(look, (position - eye).Magnitude)
+	-- Of something large, such as a street, the near part is most of what is seen.
+	local reach = size.Magnitude / 2
+	local hazy = haze(look, math.max(0, (position - eye).Magnitude - reach * 0.6))
 	local base = level(look)
 	if part.Material == Enum.Material.Neon then
 		base = 1 -- shines by itself
 	else
 		local light = ambient(look)
-		local reach = size.Magnitude / 2
+		local isFlat = size.Y < math.min(size.X, size.Z)
 		for _, lamp in lamps do
 			local offset = position - lamp.position
 			local distance = math.max(0, offset.Magnitude - reach * 0.3)
-			if distance < lamp.range and isInCone(lamp, offset, reach) then
+			if
+				distance < lamp.range
+				and isInCone(lamp, offset, reach)
+				and isReached(lamp, part, offset, reach)
+			then
 				-- A lamp only lights a patch of something large.
 				local share = lamp.range / (lamp.range + reach * 2)
-				local strength = (1 - distance / lamp.range) ^ 2 * share
+				-- Light from above falls flat on a floor and only grazes a wall.
+				local steep = if offset.Magnitude > 0.1 then math.abs(offset.Unit.Y) else 0.7
+				local facing = if isFlat then steep else math.sqrt(math.max(0, 1 - steep * steep))
+				local strength = (1 - distance / lamp.range) ^ 2 * share * facing
 				light += lamp.light * strength
 			end
 		end

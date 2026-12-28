@@ -11,7 +11,7 @@ return table.freeze({
 	Resolution = 1024,
 	-- Each view copies the part of the map its exit looks out on.
 	Detail = 60, -- things further away than this many times their own width are left out
-	LitWidth = 2.5, -- neon parts count as this much wider
+	LitWidth = 5, -- neon parts count as this much wider: the strokes of sign letters are small and stand out
 	MaxCopies = 3000, -- parts per view, the most noticeable first
 	SpareCopies = 300, -- of those, kept free for things that appear later, such as rubble
 	ReadyCopies = 700, -- a view is shown once it has this many, and the rest follow

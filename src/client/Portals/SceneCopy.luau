@@ -33,11 +33,13 @@ type View = {
 	target: ViewportFrame,
 	exit: CFrame?,
 	entry: Vector3, -- where the view is looked at, for its light
+	isSeen: boolean, -- is on the screen now, so it goes first
 	hidden: Instance?, -- the exit portal itself: the eye looks out of it, so it is not in the picture
 	lamps: { ViewLighting.Lamp },
 	queue: { Scenery }, -- to copy if chosen and in sight, or else to remove, starting with the last
 	chosen: { [Scenery]: true },
 	count: number,
+	added: number, -- of those, how many since it last chose
 	moving: { [Scenery]: true },
 	ready: boolean, -- has enough to be shown
 	enough: number, -- it is ready once the queue is this short, or enough parts are in
@@ -241,11 +243,13 @@ function SceneCopy.new(targets: { ViewportFrame }): SceneCopy
 			target = target,
 			exit = nil,
 			entry = Vector3.zero,
+			isSeen = false,
 			hidden = nil,
 			lamps = {},
 			queue = {},
 			chosen = {},
 			count = 0,
+			added = 0,
 			moving = {},
 			ready = false,
 			enough = 0,
@@ -379,6 +383,7 @@ function SceneCopy._put(self: SceneCopy, item: Scenery, index: number)
 	copy.Parent = view.target
 	item.copies[index] = copy
 	view.count += 1
+	view.added += 1
 	if not source.Anchored then
 		view.moving[item] = true
 	end
@@ -457,12 +462,16 @@ function SceneCopy._choose(self: SceneCopy, index: number)
 			table.insert(queue, item)
 		end
 	end
-	view.queue = queue
+	view.queue, view.added = queue, 0
 end
 
 -- Whether a view has enough to be shown: what is close and what is large. Small things keep arriving for a moment.
 function SceneCopy.isReady(self: SceneCopy, index: number): boolean
 	return self.views[index].ready
+end
+
+function SceneCopy.setSeen(self: SceneCopy, index: number, isSeen: boolean)
+	self.views[index].isSeen = isSeen
 end
 
 -- Does a few milliseconds of work per frame, so neither a new portal nor a loading map stalls the game.
@@ -549,17 +558,24 @@ function SceneCopy._build(self: SceneCopy, deltaTime: number)
 			end
 		end
 	end
-	-- First whatever keeps a view from being shown, with more time for it. A map that is still arriving isn't ready.
+	-- First whatever keeps a view from being shown, with more time for it and the ones on the screen in front.
+	local order: { number } = {}
 	for index, view in self.views do
+		table.insert(order, if view.isSeen then 1 else #order + 1, index)
+	end
+	for _, index in order do
+		local view = self.views[index]
 		if view.exit and not view.ready and not view.mustChoose then
 			budget = PortalView.CopyTimeWaiting * deltaTime
 			work(index, view.enough)
-			view.ready = (#view.queue <= view.enough or view.count >= PortalView.ReadyCopies)
-				and next(self.pending) == nil
-				and isLoaded(view.exit)
+			view.ready = isLoaded(view.exit)
+				and (
+					view.added >= PortalView.ReadyCopies
+					or (#view.queue <= view.enough and next(self.pending) == nil)
+				)
 		end
 	end
-	for index in self.views do
+	for _, index in order do
 		work(index, 0)
 	end
 

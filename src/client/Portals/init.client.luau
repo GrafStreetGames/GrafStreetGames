@@ -234,6 +234,7 @@ local function updateWindows(portals: { PortalRegistry.PlacedPortal }, deltaTime
 				candidate.portal.cframe.Position,
 				if exitLook then exitLook.look.model else nil
 			)
+			scene:setSeen(index, candidate.sight ~= nil)
 			local isReady = scene:isReady(index)
 			clear[part] = isReady and candidate.distance < PortalView.MaxLiveDistance
 			if isReady and candidate.sight then
