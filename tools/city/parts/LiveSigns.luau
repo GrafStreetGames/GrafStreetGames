@@ -650,7 +650,7 @@ function LiveSigns.place(k: any, kind: Kind, at: Mount, options: Options?): any
 				"LiveSigns",
 				"wet patch",
 				{ 1.2 + n % 4 * 0.6, 0.02, 1.6 + n % 5 * 0.7 },
-				k.CF.new(x + (n % 7 - 3) * 0.7, -0.004 + n % 5 * 0.0013, z + (i - 1.5) * 3 + (n % 3 - 1) * 0.5),
+				k.CF.new(x + (n % 7 - 3) * 0.7, 0.034 + n % 5 * 0.0013, z + (i - 1.5) * 3 + (n % 3 - 1) * 0.5),
 				{ 22, 25, 34 },
 				{ material = "SmoothPlastic", shadow = false }
 			)
