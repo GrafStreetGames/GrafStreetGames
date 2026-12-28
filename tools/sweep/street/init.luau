@@ -11,6 +11,7 @@ local Blade = require("./street/Blade")
 local Box = require("./street/Box")
 local Canopy = require("./street/Canopy")
 local Frame = require("./frame")
+local Look = require("./look")
 local Picture = require("./street/Picture")
 local Wall = require("./street/Wall")
 
@@ -30,20 +31,6 @@ export type Spec = {
 	canopy: boolean?,
 	mark: boolean?,
 }
-
--- Company colours and marks. look.luau of the towers kit wins when it is there.
-local COMPANIES: { [string]: { tube: { number }, mark: { string } } } = {
-	ORVANE = { tube = { 40, 200, 240 }, mark = { ".###.", "#...#", "#.#.#", "#...#", ".###." } },
-	TESSUM = { tube = { 255, 150, 30 }, mark = { "#####", "..#..", ".###.", "..#..", ".###." } },
-	CALDUS = { tube = { 255, 84, 62 }, mark = { "#...#", "##.##", "#####", ".###.", "..#.." } },
-	PALUDE = { tube = { 80, 232, 164 }, mark = { ".#.#.", "#.#.#", ".....", ".#.#.", "#.#.#" } },
-	VESKAR = { tube = { 226, 238, 244 }, mark = { "##.##", "#...#", ".....", "#...#", "##.##" } },
-	ESTUA = { tube = { 206, 232, 70 }, mark = { "#####", "#....", "#.###", "#...#", "#####" } },
-}
-local found, look = pcall(require, "./look")
-if found and type(look) == "table" and (look :: any).companies then
-	COMPANIES = (look :: any).companies
-end
 
 -- How deep a canopy stands, by the street it looks on.
 local DEEP: { [string]: number } = { plaza = 10, avenue = 7, street = 7 }
@@ -140,7 +127,7 @@ function Street.front(k: any, frame: any, spec: Spec): number
 		end
 	end
 
-	local company = if spec.company then COMPANIES[spec.company] else nil
+	local company = if spec.company then Look.companies[spec.company] else nil
 	if shell then
 		-- A niche over the planned door for the company's mark: depth goes inwards.
 		local niche: Wall.Rect? = nil
