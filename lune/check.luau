@@ -18,6 +18,8 @@ local STEPS = {
 	{ "lint", "selene", { "src" } },
 	{ "unit tests", "lune", { "run", "test" } },
 	{ "weapon art", "lune", { "run", "tests/WeaponArt.luau" } },
+	{ "portal placement", "lune", { "run", "tests/PortalPlacement.luau" } },
+	{ "flat portals", "lune", { "run", "tests/FlatPortals.luau" } },
 	{ "destruction tests", "lune", { "run", "test-destruction" } },
 	{ "rubble damage tests", "lune", { "run", "test-rubble-damage" } },
 	{ "city", "lune", { "run", "test-city" } },
@@ -28,6 +30,7 @@ local STEPS = {
 	{ "destruction map contract", "lune", { "run", "destruction-check" } },
 	{ "destruction contract tests", "lune", { "run", "test-destruction-check" } },
 	{ "signs and rails", "lune", { "run", "test-signs" } },
+	{ "falling tower", "lune", { "run", "test-tower" } },
 	{ "build", "rojo", { "build", "--output", "build/check.rbxl" } },
 	{ "sourcemap", "rojo", { "sourcemap", "--include-non-scripts", "--output", "sourcemap.json" } },
 	{

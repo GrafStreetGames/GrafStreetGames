@@ -31,6 +31,7 @@ local profiles: { [string]: { draw: Track, reload: Track, magazine: Track } } = 
 	Beacon = require(tracks.Beacon),
 }
 local Recoil = require(script.Parent.Recoil)
+local WeaponFocus = require(script.Parent.WeaponFocus)
 local WeaponMotion = require(script.Parent.WeaponMotion)
 local feel = require(ReplicatedStorage.Shared.Config.WallRunEffects)
 local handling = require(ReplicatedStorage.Shared.Config.Recoil)
@@ -52,6 +53,12 @@ type Rig = {
 	display: TextLabel?,
 	lens: { BasePart },
 	drawPhase: number,
+	switched: boolean,
+	pitchLag: number,
+	pitchRate: number,
+	yawLag: number,
+	yawRate: number,
+	ready: number,
 	inspection: number,
 	inspectRate: number,
 	muzzle: Attachment,
@@ -137,6 +144,7 @@ local function release(keepModel: boolean)
 end
 
 function Viewmodel.clear()
+	WeaponFocus.clear()
 	release(false)
 end
 
@@ -260,6 +268,12 @@ local function equip(camera: Camera, root: BasePart, weapon: Weapon): Rig?
 		display = display,
 		lens = lens,
 		drawPhase = 0,
+		switched = false,
+		pitchLag = 0,
+		pitchRate = 0,
+		yawLag = 0,
+		yawRate = 0,
+		ready = 0,
 		inspection = 0,
 		inspectRate = 0,
 		camera = camera,
@@ -309,7 +323,13 @@ end
 local ease = Motion.ease
 
 local function updateAim(rig: Rig, target: number, zoom: number, dt: number, swap: number)
-	rig.aim, rig.aimRate = Motion.follow(rig.aim, rig.aimRate, target, rig.profile.raiseSpeed * 1.72, dt)
+	rig.aim, rig.aimRate = Motion.follow(
+		rig.aim,
+		rig.aimRate,
+		target,
+		Motion.raiseFrequency(rig.profile.raiseSpeed, handling.raiseGain, rig.profile.weight),
+		dt
+	)
 	if math.abs(target - rig.aim) < 0.001 then
 		rig.aim, rig.aimRate = target, 0
 	end
@@ -412,7 +432,7 @@ local function motion(rig: Rig, view: CFrame, dt: number): CFrame
 	-- stride phase, and vertical movement cannot introduce a lateral tilt.
 	local lateral = Vector3.new(velocity.X, 0, velocity.Z):Dot(view.RightVector)
 	local target = math.clamp(lateral / handling.walkSpeed, -1, 1)
-	local response = tuning.swaySpeed * 1.95 / rig.profile.weight
+	local response = Motion.bankFrequency(rig.profile.weight, handling.bankGain)
 	rig.strafe, rig.strafeRate = Motion.follow(rig.strafe, rig.strafeRate, target, response, dt)
 	rig.heave, rig.heaveRate = Motion.follow(
 		rig.heave,
@@ -426,11 +446,27 @@ local function motion(rig: Rig, view: CFrame, dt: number): CFrame
 	local ground = 1 - math.min(math.abs(velocity.Y) / 6, 1)
 	rig.speed += (speed * ground - rig.speed) * blend
 	-- WeaponMotion supplies the shared stride for the gun and hands.
-	local pitch = math.clamp(lag.Y, -0.25, 0.25) * 0.20
-	local yaw = math.clamp(lag.X, -0.25, 0.25) * 0.22
+	-- A second, faster response at the wrists takes the edge off mouse reversals.
+	local frequency = tuning.turnResponse / math.sqrt(rig.profile.weight)
+	rig.pitchLag, rig.pitchRate = Motion.follow(
+		rig.pitchLag,
+		rig.pitchRate,
+		math.clamp(lag.Y, -tuning.maxTurn, tuning.maxTurn),
+		frequency,
+		dt
+	)
+	rig.yawLag, rig.yawRate = Motion.follow(
+		rig.yawLag,
+		rig.yawRate,
+		math.clamp(lag.X, -tuning.maxTurn, tuning.maxTurn),
+		frequency,
+		dt
+	)
+	local pitch = rig.pitchLag * 0.20
+	local yaw = rig.yawLag * 0.22
 	local offset = CFrame.new(yaw * 0.46, handling.airTravel * rig.heave + pitch * 0.31, rig.speed * 0.032)
 		* CFrame.Angles(pitch - 0.018 * rig.speed, -yaw, -math.rad(handling.strafeRoll * rig.strafe))
-	return offset:Lerp(CFrame.identity, rig.aim)
+	return offset:Lerp(CFrame.identity, 1 - (1 - rig.aim) ^ 2)
 end
 
 -- How far the gun has to come in for the muzzle and the right elbow to stay clear of the wall
@@ -466,6 +502,7 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 		rig = equip(camera, root, weapon)
 		if previous then
 			if rig then
+				rig.switched = true
 				rig.outgoing = previous
 				rig.outgoingPose = camera:GetRenderCFrame():ToObjectSpace(previous:GetPivot())
 				rig.carryFov = carry
@@ -497,7 +534,7 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 		end
 	end
 	local ads = weaponAttribute(root, "CombatShotADS") == true
-	local climb, stock = Recoil.step(rig.recoil, rig.profile, shot, weapon.kick, ads, now, dt)
+	local climb, stock, travelBack = Recoil.step(rig.recoil, rig.profile, shot, weapon.kick, ads, now, dt)
 	local age = now - rig.recoil.firedAt
 	-- Apply before CombatLook samples the camera. Subsequent rounds follow
 	-- the sight and the player can pull down against sustained fire.
@@ -511,7 +548,7 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 	rig.applied = camera.CFrame
 	local reloadEnd: number = (weaponAttribute(root, "CombatReloadUntil") :: number?) or 0
 	local equipEnd: number = (weaponAttribute(root, "CombatEquipUntil") :: number?) or 0
-	local aiming = weaponAttribute(root, "CombatADS") and reloadEnd <= now and equipEnd <= now
+	local aiming = weaponAttribute(root, "CombatADS") == true and reloadEnd <= now and equipEnd <= now
 	local swap = 1 - math.clamp((equipEnd - now) / weapon.equipTime, 0, 1)
 	updateAim(rig, if aiming then 1 else 0, weapon.zoom, dt, swap)
 
@@ -522,12 +559,15 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 	-- The recovery beat can outlast the server equip lock. Let input blend
 	-- it away, and use the true firing pose immediately on a confirmed shot.
 	local keys = profiles[weapon.name]
-	local drawDuration = 0.19 + weapon.equipTime * 0.82
-	if age < 0.12 or reloadEnd > now then
-		rig.drawPhase = 1
-	elseif rig.drawPhase < 1 then
-		rig.drawPhase = math.min(1, rig.drawPhase + dt * (if aiming then 2.5 else 1) / drawDuration)
-	end
+	rig.drawPhase = Motion.drawPhase(
+		rig.drawPhase,
+		if rig.switched then swap else nil,
+		dt,
+		weapon.equipTime,
+		tuning.readyPhase,
+		tuning.spawnDrawTime,
+		age < 0.12 or reloadEnd > now or aiming
+	)
 	local draw = if rig.drawPhase < 1
 		then sample(keys.draw, rig.drawPhase):Lerp(CFrame.identity, rig.aim)
 		else CFrame.identity
@@ -561,7 +601,7 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 		and reloadEnd <= now
 		and age > 0.25
 		and not UserInputService:GetFocusedTextBox()
-		and UserInputService:IsKeyDown(Enum.KeyCode.H)
+		and UserInputService:IsKeyDown(Enum.KeyCode.Y)
 	rig.inspection, rig.inspectRate = Motion.follow(
 		rig.inspection,
 		rig.inspectRate,
@@ -580,7 +620,7 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 	local velocity = root.AssemblyLinearVelocity
 	local mode = root:GetAttribute("MoveState")
 	-- Ease back into the ready pose for hip fire, and leave the reload path unobstructed.
-	local firing = 1 - ease(0.07, 0.24, age)
+	rig.ready = Motion.firePriority(rig.ready, age, tuning.sprintReturn, dt)
 	local gait = WeaponMotion.step(
 		rig.gait,
 		motionConfig,
@@ -590,7 +630,7 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 		velocity.Y,
 		side,
 		rig.aim,
-		math.clamp(math.max(reach, 1 - ease(0.65, 1, rig.drawPhase), rig.inspection, 0.75 * firing), 0, 1),
+		math.clamp(math.max(reach, 1 - ease(0.65, 1, rig.drawPhase), rig.inspection, rig.ready), 0, 1),
 		rig.profile.weight
 	)
 	-- The weapon side knocks the wall as a run starts on the right. Viewmodel only.
@@ -598,9 +638,16 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 	rig.brushed = if onRight and not rig.onRight then 0 else rig.brushed + dt
 	rig.onRight = onRight
 	local knock = math.sin(math.pi * math.min(rig.brushed / feel.BrushTime, 1)) * (1 - rig.aim)
+	-- Clear the chest, lift the sight and pull the stock into the shoulder.
+	-- The arc and its slope vanish at both endpoints, even on a reversed aim.
+	local arc = (4 * rig.aim * (1 - rig.aim)) ^ 2
+	local carry = WeaponMotion.carry(rig.gait, reach, rig.ready, rig.aim, rig.profile.weight)
 	local pose = CFrame.new(-feel.BrushIn * knock, 0, feel.BrushBack * knock)
-		* CFrame.new(gait.x, gait.y, gait.z)
+		* CFrame.new(gait.x + carry.x, gait.y + carry.y, gait.z + carry.z)
+		* CFrame.Angles(math.rad(carry.pitch), math.rad(carry.yaw), math.rad(carry.roll))
+		* CFrame.new(0, 0.043 * arc, -0.085 * arc)
 		* restPose:Lerp(rig.aimPose, rig.aim)
+		* CFrame.Angles(0, 0, -0.045 * arc)
 		* CFrame.Angles(
 			math.rad(gait.pitch),
 			math.rad(gait.yaw),
@@ -609,13 +656,21 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 		* motion(rig, view, dt)
 	local lift = math.rad(stock.X * rig.profile.lift * (1 - rig.aim * (1 - handling.adsLift)))
 	local twist = math.rad(stock.Y * rig.profile.lift)
-	local travelBack = stock.X * tuning.kickTravel
+
 	local pivot = view
 		* pose
 		* present
 		* draw
 		* CFrame.new(0, 0, travelBack)
 		* CFrame.Angles(lift, twist, -twist)
+	-- Rotate around the optic when shouldered. Preserve the rearward impulse,
+	-- but keep the sight on the aim ray as the muzzle lifts.
+	if rig.aim > 0 then
+		local sight = rig.aimPose:Inverse() * Vector3.new(0, 0, -tuning.eyeRelief)
+		local rotation = CFrame.Angles(lift, twist, -twist)
+		local correction = rotation:VectorToObjectSpace(sight) - sight
+		pivot *= CFrame.new(correction * rig.aim ^ 2)
+	end
 	-- Near a run wall the gun comes back and turns off it. Shots start at the head, so they do not move.
 	if mode == "WallRun" then
 		rig.tuckUntil = now + 0.3
@@ -653,20 +708,26 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 	for part, rest in rig.magazine do
 		part.CFrame = mag * rest
 	end
+	local latch = ease(0.31, 0.49, rig.drawPhase) - ease(0.52, 0.66, rig.drawPhase)
 	local cycleTime = math.min(0.11, 60 / weapon.rpm)
 	local travel = tuning.boltTravel
-		* (ease(0, 0.2 * cycleTime, age) - ease(0.24 * cycleTime, cycleTime, age) + rack)
+			* (ease(0, 0.2 * cycleTime, age) - ease(0.24 * cycleTime, cycleTime, age) + rack)
+		+ tuning.actionStroke[weapon.name] * latch
 	if rig.pump then
 		local cycle = age * weapon.rpm / 60
 		-- Catch the fore-end on draw and cycle after the magazine seats.
-		local catch = ease(0.23, 0.5, rig.drawPhase) - ease(0.54, 0.8, rig.drawPhase)
-		local close = ease(0.79, 0.875, reload) - ease(0.875, 0.96, reload)
+		local catch = ease(0.23, 0.5, rig.drawPhase) - ease(0.52, 0.73, rig.drawPhase)
+		local close = if ammo == 0 then ease(0.79, 0.875, reload) - ease(0.875, 0.96, reload) else 0
 		travel = tuning.pumpTravel
 			* (
 				0.76 * catch
 				+ close
-				+ ease(handling.pumpStart, handling.pumpBack, cycle)
-				- ease(handling.pumpReturn, handling.pumpEnd, cycle)
+				+ (1 - reach)
+					* (ease(handling.pumpStart, handling.pumpBack, cycle) - ease(
+						handling.pumpReturn,
+						handling.pumpEnd,
+						cycle
+					))
 			)
 	end
 	local action = pivot * CFrame.new(0, 0, travel)
@@ -696,6 +757,7 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 	local free = not aiming
 		and reloadEnd <= now
 		and equipEnd <= now
+		and rig.drawPhase >= tuning.readyPhase
 		and age > feel.HandShotHold
 		and reach <= 0
 	local wants = false
@@ -724,9 +786,11 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 		math.clamp(rig.inspection, 0, 1),
 		if rig.touchPose then view * rig.touchPose else nil,
 		ease(0, 1, rig.touch),
+		rig.drawPhase,
 		if rig.tuckSide < 0 then 0.45 * out else 0,
 		wall
 	)
+	WeaponFocus.update(camera, weapon.name, rig.aim, rig.inspection, reach, dt)
 	GadgetGesture.step(root, rig.arms, view, rig.model)
 	return rig.muzzle.WorldPosition
 end

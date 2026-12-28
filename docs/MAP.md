@@ -45,7 +45,7 @@ A see-through voxel fish, 84 studs long, swims round the plaza on an 80 s lap: h
 
 `lune run map-check` tests these on the baked file.
 
-**Portals today.** Only parts tagged `PortalWall` take them (`RequireMarkedWalls` in `src/shared/Config/Portals.luau`), and in the city those are the 24 gate panels. `lune run map-check` checks that nothing else carries the tag, and none inside a base; `tests/portals/GateChecks.luau` tries the placement code on all panels, base walls, gate frames, ordinary walls and the map walls. An opening aimed low drops onto the floor in front, by up to `FloorSnap` studs. The server puts the wall behind each panel into the portals' collision group. Floor and ceiling surfaces take no portals, so **the shuttle undersides cannot take one yet**. The portal code's note on streaming maps (arrival areas must be loaded) is not handled: two players were only tried as simulated clients without lag, and never shooting each other through portals.
+**Portals today.** Only parts tagged `PortalWall` take them (`RequireMarkedWalls` in `src/shared/Config/Portals.luau`), and in the city those are the 24 gate panels. `lune run map-check` checks that nothing else carries the tag, and none inside a base; `tests/portals/GateChecks.luau` tries the placement code on all panels, base walls, gate frames, ordinary walls and the map walls. An opening aimed low drops onto the floor in front, by up to `FloorSnap` studs. The server puts the wall behind each panel into the portals' collision group. Floor and ceiling surfaces take no portals, except the shuttle undersides when switched on (see Portals on shuttles). The portal code's note on streaming maps (arrival areas must be loaded) is not handled: two players were only tried as simulated clients without lag, and never shooting each other through portals.
 
 **What a new bake needs on each gate panel:** tags `PortalSurface` and `PortalWall`, collision and queries on, anchored, and the attributes `Front`, `Width`, `Height` (12.5), `Pair`, `Moving = false` and `ClearDepth`. Without them that city has no working gates. Room walls tagged `PortalWall` will take portals too; the count of 24 in `map-check` then has to change on purpose.
 
@@ -138,8 +138,7 @@ These are nominal values from the configured speeds on straight, level paths, no
 
 ## Known issues
 
-- **Shuttle undersides take no portal.** The portal code accepts only faces within 15 degrees of upright (`MaxWallTilt`). The upright panels on the shuttle sides are untagged until a portal can follow a moving wall (portals lane).
-- **A portal does not ride a moving wall.** Tried with a test part: the portal stayed where it was placed after the wall moved 30 studs, and walking into the empty spot still teleported. Shuttle portals need the portals lane to attach a portal to the part it is on, and to remove it when that part goes.
+- **Shuttle undersides take a portal only with the switch on**, and nothing else follows a moving wall. The upright panels on the shuttle sides are untagged.
 - **A portal on an ordinary wall** can no longer happen with marked walls on. It opens only the part its rays hit, so a tagged wall with another solid part just behind it needs that part in the portals' collision group, as `MapRules` does for the gate panels.
 - Shuttles fly and carry riders (`src/simulation/Shuttles.luau`). With the merged movement code, a solo player stood on the `loop east` deck for 30 s and drifted at most 0.74 studs. Jumping on a deck, the two crossing shuttles and two players are untested.
 - **Gates run short.** There are 24 panels for up to 60 portals, and one in the middle of a 14-wide panel leaves no room for a second (6.5 each). A few living players can hold the gates; portals close when their owner dies or leaves (`CloseOnOwnerDeath`). Open for the team: replace the portal in the way.
@@ -148,14 +147,16 @@ These are nominal values from the configured speeds on straight, level paths, no
 - Enemies can walk or portal into a base. Spawns only have short protection and a pad choice away from them.
 - No destruction tags yet. Frame rate and streaming in a published place are untested.
 
-## Portals on shuttles (design, not built)
+## Portals on shuttles (built, switched off)
 
-Waits for shuttles that move. Upright side panels first (6.5 by 9, one portal each); undersides need floor and ceiling placement, body turning and camera roll.
+Portals under the shuttles ride along with them. **Off** (`UndersidePortals` in `src/shared/Config/Portals.luau`) until it has been played. To try it, set the attribute `UndersidePortals` = true on Workspace in Studio before Play.
 
-- The portal part gets `Rides` (an id of the panel) and `RideOffset`. At the start of `Portals.Step`, after the shuttles have moved, it is set to `host.CFrame * RideOffset`. If the host is gone, `Placed` goes false.
-- Clients must predict every riding portal, not only their own.
-- `Travel` keeps the speed relative to the entry host and adds the exit host's. `PortalInside` has to hold the portal's name: its exact CFrame comparison fails every step on a moving portal.
-- Shots already work per tick. At 40 studs/s a portal moves 0.67 studs a tick.
+- A shuttle's underside holds two portals, at fixed places left and right of the middle. Aim from anywhere at the bottom face: the nearer place, else the other. With the switch on, the panels are solid.
+- Reaching one from below is one step: the body never enters the hull. You come out of the other portal straight, as fast as you went in and at least 8 studs a second, without the shuttle's speed. Out of another shuttle you drop; out of a gate you walk out level. A held jump does not light the jetpack again.
+- You face out of the exit: level at a gate, along the nose and 60 degrees down under a shuttle. Upright pairs behave as before.
+- The portal part gets `Rides` (the panel's name) and `RideOffset`; `PortalRegistry` puts it where the panel is now.
+
+Not built: the live view through a pair with an end facing down (both show the disc), the 0.15 s camera ease (the look changes at once), and upright side panels.
 
 ## Still unfinished
 

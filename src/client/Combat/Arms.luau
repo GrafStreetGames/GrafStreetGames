@@ -5,6 +5,7 @@
 local AssetService = game:GetService("AssetService")
 
 local ArmPose = require(script.Parent.ArmPose)
+local ease = require(script.Parent.Motion).ease
 local Arms = {}
 local V = Vector3.new
 local C = CFrame.new
@@ -15,7 +16,7 @@ local cloth = Color3.fromRGB(66, 80, 68)
 local trim = Color3.fromRGB(36, 42, 40)
 local chamfer = 0.05
 
-type Limb = { hand: Model, sleeve: BasePart, cuff: BasePart, fingers: { BasePart } }
+type Limb = { hand: Model, sleeve: BasePart, cuff: BasePart, fingers: { BasePart }, elbow: Vector3 }
 export type Pair = {
 	left: Limb,
 	right: Limb,
@@ -41,7 +42,7 @@ local sizes: { [string]: Vector3 } = {
 	Index = V(0.12, 0.11, 0.22),
 	Thumb = V(0.11, 0.14, 0.3),
 	Palm = V(0.3, 0.32, 0.42),
-	Finger = V(0.26, 0.24, 0.36),
+	Finger = V(0.26, 0.24, 0.088),
 	Sleeve = V(0.36, 0.34, 1),
 	Cuff = V(0.39, 0.37, 0.14),
 }
@@ -139,21 +140,24 @@ end
 
 -- Offsets are from the palm. The trigger hand is one fist round the grip with a
 -- short index to the trigger. The support hand cups the fore-end from below and
--- its finger block opens to take the magazine.
+-- its fingers open independently to take the magazine.
 type Finger = { shape: string, size: Vector3, at: Vector3 }
 local triggerFingers: { Finger } = {
 	{ shape = "Index", size = sizes.Index, at = V(0.09, 0.14, -0.22) },
 	{ shape = "Thumb", size = sizes.Thumb, at = V(-0.2, 0.11, -0.04) },
 }
 local supportFingers: { Finger } = {
-	{ shape = "Finger", size = sizes.Finger, at = V(0.16, 0.02, 0) },
+	{ shape = "Finger", size = sizes.Finger, at = V(0.16, 0.02, -0.135) },
+	{ shape = "Finger", size = sizes.Finger, at = V(0.16, 0.02, -0.045) },
+	{ shape = "Finger", size = sizes.Finger, at = V(0.15, 0.015, 0.045) },
+	{ shape = "Finger", size = sizes.Finger, at = V(0.13, 0, 0.135) },
 }
 
-local function fingerPose(sign: number, finger: Finger, open: number): CFrame
+local function fingerPose(sign: number, finger: Finger, angle: number): CFrame
 	-- Uncurl around the base joint, the edge nearest the palm.
 	local half = finger.size.X / 2
 	return C(finger.at.X + sign * half, finger.at.Y, finger.at.Z)
-		* CFrame.Angles(0, 0, sign * open * 0.85)
+		* CFrame.Angles(0, 0, sign * angle)
 		* C(-sign * half, 0, 0)
 end
 
@@ -162,6 +166,11 @@ local function limb(model: Model, sign: number): Limb
 	hand.Name = if sign < 0 then "SupportHand" else "TriggerHand"
 	hand.Parent = model
 	hand.PrimaryPart = block(hand, "Palm", if sign < 0 then "Palm" else "Fist", glove)
+	if sign < 0 then
+		-- The thumb braces the outside edge, clear of the moving magazine.
+		local thumb = block(hand, "Thumb", "Thumb", glove)
+		thumb.CFrame = C(-0.1, 0.155, -0.015) * CFrame.Angles(0.26, 0, 0)
+	end
 	local fingers: { BasePart } = {}
 	for i, finger in if sign < 0 then supportFingers else triggerFingers do
 		fingers[i] = block(hand, "Finger", finger.shape, glove)
@@ -169,6 +178,7 @@ local function limb(model: Model, sign: number): Limb
 	end
 	return {
 		hand = hand,
+		elbow = Vector3.zero,
 		fingers = fingers,
 		sleeve = block(model, "Sleeve", "Sleeve", cloth),
 		cuff = block(model, "Cuff", "Cuff", trim),
@@ -227,7 +237,7 @@ end
 function Arms.rest(pair: Pair, turn: CFrame, at: Vector3, normal: Vector3): CFrame
 	local fingers: { CFrame } = {}
 	for i in pair.left.fingers do
-		fingers[i] = fingerPose(-1, supportFingers[i], 0)
+		fingers[i] = fingerPose(-1, supportFingers[i], math.pi / 2)
 	end
 	local flat = turn.Rotation + at
 	return unstick(pair.left, flat - normal * 2, fingers, { normal = normal, plane = at:Dot(normal) })
@@ -242,6 +252,7 @@ local function pose(
 	behind: number,
 	wall: Wall?
 )
+	l.elbow = elbow
 	l.hand:PivotTo(hand)
 	local wrist = hand:PointToWorldSpace(V(shift, -0.05, 0.18))
 	-- Follow a low draw below frame. Keep the elbow behind the wrist so
@@ -268,10 +279,13 @@ end
 -- Takes the support hand off the gun, for a throw or a placement. Call after update.
 function Arms.reach(pair: Pair, view: CFrame, goal: CFrame, weight: number, open: number): CFrame
 	local left = pair.left
-	local hand = left.hand:GetPivot():Lerp(goal, weight)
-	pose(left, hand, view, V(-0.95, -1.5, -0.2), 0, 0.4)
+	-- Blend the entire arm back into this frame's grip. A throw can end
+	-- during a reload, when each finger is at a different angle.
+	local blend = ease(0, 1, weight)
+	local hand = left.hand:GetPivot():Lerp(goal, blend)
+	pose(left, hand, view, left.elbow:Lerp(V(-0.95, -1.5, -0.2), blend), 0, 0.4)
 	for index, finger in left.fingers do
-		finger.CFrame = hand * fingerPose(-1, supportFingers[index], open)
+		finger.CFrame = finger.CFrame:Lerp(hand * fingerPose(-1, supportFingers[index], 0.85 * open), blend)
 	end
 	return hand
 end
@@ -287,6 +301,7 @@ function Arms.update(
 	inspection: number,
 	touch: CFrame?,
 	touching: number,
+	drawPhase: number,
 	-- Studs the right elbow comes in, away from a wall on that side.
 	inward: number?,
 	-- A wall beside the runner that hands and sleeves stay out of.
@@ -304,21 +319,24 @@ function Arms.update(
 	end
 	-- Drive both arms from the weapon stride. The elbows travel in opposing arcs
 	-- while each palm rotates in place around its contact with the weapon.
-	local swing = m.swing * (0.075 + 0.065 * m.sprint)
-	local lift = 0.045 * m.stride + 0.055 * m.swing * m.swing
-	local tuck = 0.09 * m.sprint + 0.14 * m.slide + 0.08 * m.brace
-	local lean = 0.1 * m.wall
+	-- Sprint folds the arms in. Slide raises the forward elbow and drops
+	-- the rear one. In flight they spread, then absorb the landing together.
+	local run = math.min(1, m.sprint + math.abs(m.wall))
+	local swing = m.swing * (0.09 + 0.15 * run)
+	local lift = 0.06 * m.stride + 0.09 * m.swing * m.swing + 0.14 * m.brace
+	local tuck = 0.23 * m.sprint + 0.18 * m.slide + 0.16 * m.brace - 0.2 * m.air
+	local lean = 0.23 * m.wall
 	local leftElbow = V(
-		-0.53 + tuck + lean - 0.09 * m.mantle,
-		-1.65 + lift + 0.55 * swing + 0.16 * m.slide - 0.1 * m.air,
-		-0.18 - swing - 0.13 * m.mantle - 0.07 * m.brace
+		-0.53 + tuck + lean - 0.16 * m.mantle - 0.45 * swing,
+		-1.65 + lift + 0.75 * swing + 0.32 * m.slide - 0.19 * m.air,
+		-0.18 - swing - 0.22 * m.mantle - 0.13 * m.brace - 0.16 * m.slide
 	)
 	local arm = pair.arm
 	local rightElbow = arm.elbow:Lerp(arm.inspectElbow, inspection)
 		+ V(
-			-tuck + lean + 0.05 * m.air,
-			lift - 0.45 * swing - 0.12 * m.slide + 0.08 * m.brace,
-			0.8 * swing - 0.1 * m.sprint - 0.06 * m.mantle
+			-tuck + lean + 0.4 * swing,
+			lift - 0.68 * swing - 0.23 * m.slide + 0.1 * m.air,
+			0.9 * swing - 0.18 * m.sprint - 0.12 * m.mantle
 		)
 
 	local t = math.clamp(reach, 0, 1)
@@ -331,19 +349,44 @@ function Arms.update(
 		* CFrame.Angles(-0.32 * arc, 0.18 * arc + 0.2 * turn, -0.43 * arc)
 	support += pivot:VectorToWorldSpace(V(-0.32 * arc, -0.31 * arc, 0.11 * arc + 0.15 * turn))
 	support *= CFrame.Angles(
-		(0.34 * swing - 0.08 * m.slide + 0.07 * m.mantle) * (1 - t),
-		0,
-		(0.06 * m.sprint + 0.45 * lean - 0.05 * m.brace) * (1 - t)
+		(0.42 * swing - 0.17 * m.slide + 0.12 * m.mantle + 0.1 * m.air - 0.12 * m.brace) * (1 - t),
+		(-0.1 * m.sprint + 0.08 * m.slide + 0.28 * lean) * (1 - t),
+		(0.15 * m.sprint + 0.58 * lean - 0.11 * m.brace - 0.12 * m.air) * (1 - t)
 	)
 	local left = pair.left
 	local elbow = leftElbow + V(-0.24 * arc - 0.16 * t, -0.12 * arc, 0)
-	if touch and touching > 0 then
-		support = support:Lerp(touch, touching)
-		elbow += V(-0.7, 0.45, 0) * touching
+	-- Reach from below, leading with the heel of the palm. At contact the
+	-- palm locks to the fore-end and follows its dip, including pump travel.
+	if drawPhase < 0.52 then
+		local gap = (1 - ease(0.12, 0.52, drawPhase)) * (1 - t)
+		local scoop = 4 * gap * (1 - gap)
+		support += pivot:VectorToWorldSpace(V(-0.46 * gap, -0.5 * gap - 0.12 * scoop, 0.32 * gap))
+		support *= CFrame.Angles(-0.35 * gap, 0.24 * gap, -0.46 * gap)
+		elbow += V(-0.23, -0.18, 0) * gap
+	end
+	-- The wall release can overlap the first frames of a reload. Give
+	-- the magazine exclusive control by the time the hand reaches it.
+	local contact = touching * (1 - t)
+	if touch and contact > 0 then
+		support = support:Lerp(touch, contact)
+		elbow += V(-0.85, 0.56, -0.12) * contact
 	end
 	local fingers: { CFrame } = {}
 	for index in left.fingers do
-		fingers[index] = fingerPose(-1, supportFingers[index], arc)
+		-- Index catches first. During a reload, uncurl in reverse order
+		-- as the palm leaves either grip and close before the next pull.
+		local lag = (index - 1) * 0.04
+		local drawOpen = (1 - ease(0.43 + lag, 0.65 + lag, drawPhase)) * (1 - t)
+		-- Reach is already eased. A second ease made the fingers snap at
+		-- mid-travel. Bias the trailing fingers without changing either grip.
+		local reloadOpen = arc + 6 * lag * arc * (1 - arc)
+		local angle = 0.85 * math.max(drawOpen, reloadOpen)
+		-- Wall contact turns local +X into the wall. Lay the fingers flat
+		-- so their tips clear the surface at the 0.18-stud palm offset.
+		if touch and contact > 0 then
+			angle += (math.pi / 2 - angle) * contact
+		end
+		fingers[index] = fingerPose(-1, supportFingers[index], angle)
 	end
 	support = unstick(left, support, fingers, wall)
 	pose(left, support, view, elbow, 0, 0.4, wall)
@@ -353,7 +396,11 @@ function Arms.update(
 	-- The fist sits on the grip and leans with it (the handles rake about 13 degrees).
 	local trigger = pivot
 		* C(0.01, -0.035, 0.045)
-		* CFrame.Angles(-0.23 - 0.22 * swing + 0.04 * m.air, 0, 0.04 * m.slide - 0.3 * lean)
+		* CFrame.Angles(
+			-0.23 - 0.29 * swing + 0.09 * m.air - 0.06 * m.brace,
+			0.06 * m.sprint - 0.05 * m.slide,
+			0.1 * m.slide - 0.4 * lean - 0.08 * m.sprint
+		)
 	local wrist = arm.wrist + (arm.inspectWrist - arm.wrist) * inspection
 	local held: { CFrame } = {}
 	for index in pair.right.fingers do
