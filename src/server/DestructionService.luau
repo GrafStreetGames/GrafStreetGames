@@ -606,24 +606,17 @@ local function showStage(state: State, piece: PieceState, stage: number, at: Vec
 	table.sort(cladding, function(a: Item, b: Item)
 		return distance(a) < distance(b)
 	end)
+	-- The blocks go to debris: as rubble they would only drop back into the frame and look untouched.
+	DestructionBody.causer = if cause then cause.who else nil
 	for i = 1, if stage >= 2 then #cladding else math.min(2, #cladding) do
 		local item = cladding[i]
-		local out = state.origin:VectorToWorldSpace(
-			Vector3.new(item.x + item.sx / 2, item.y + item.sy / 2, item.z + item.sz / 2) - local_
+		send(
+			"hit",
+			{ position = item.part.Position, radius = 2, mats = { "concrete" }, seed = math.random(1, 1e6) }
 		)
-		local velocity = if out.Magnitude > 0.1 then out.Unit * 6 else Vector3.zero
-		DestructionBody.causer = if cause then cause.who else nil
 		DestructionBody.leaving(item.part, DestructionBody.causer)
-		DestructionChunks.FromItems(
-			state.id,
-			state,
-			piece.solids,
-			{ item },
-			state.origin,
-			piece.data.storey,
-			velocity,
-			RubbleDamage.newFall(cause)
-		)
+		item.part:Destroy()
+		table.remove(piece.solids, table.find(piece.solids, item) :: number)
 	end
 end
 
