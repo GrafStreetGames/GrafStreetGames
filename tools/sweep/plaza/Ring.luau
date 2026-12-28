@@ -669,6 +669,34 @@ local function heads(k: any, b: any, lot: any)
 		-- The run wall on the slanted face.
 		local inner = V.new(if h.wide == "in" then x + e.s * h.w else x, 0, lot.r0)
 		local outer = V.new(if h.wide == "out" then x + e.s * h.w else x, 0, lot.r1)
+		if h.gap then
+			-- A second, stepped block on that face, up to the roof: a triangle from the inner corner to `gap` out at the
+			-- far end, made of two wedges. Its own name, so that a front kit which redraws the head keeps it.
+			assert(
+				h.wide == "in" and h.gap > h.w,
+				"a gap block stands on a head that is wide at the inner end"
+			)
+			local far = x + e.s * h.w
+			local mid = (lot.r0 + lot.r1) / 2
+			local function fill(wide: number, centre: number, towards: number)
+				local up = V.new(towards, 0, 0)
+				local back = V.new(0, 0, 1)
+				for _, part in
+					{
+						{ LOW, ROOF - 2, tone.wall, "gap block" },
+						{ ROOF - 2, ROOF, tone.trim, "gap block cap" },
+					}
+				do
+					local at =
+						CF.fromMatrix(V.new(centre, (part[1] + part[2]) / 2, mid), up:Cross(back), up, back)
+					local size = V.new(part[2] - part[1], wide, DEPTH)
+					Frame.wedge(k, frame, `{lot.id}/{e.i}`, part[4], size, at, part[3])
+				end
+			end
+			fill(h.w, x + e.s * h.w / 2, -e.s)
+			fill(h.gap - h.w, far + e.s * (h.gap - h.w) / 2, e.s)
+			outer = V.new(x + e.s * h.gap, 0, lot.r1)
+		end
 		local along = (outer - inner).Unit
 		local normal = V.new(-along.Z, 0, along.X)
 		if normal.X * e.s < 0 then
