@@ -10,6 +10,7 @@ local Check = require("./check")
 local Frame = require("./frame")
 local Look = require("./look")
 local Picture = require("./street/Picture")
+local Plan = require("./breakable/plan")
 local Shape = require("./avenue/shape")
 local Street = require("./street")
 local Towers = require("./parts/towers")
@@ -213,6 +214,9 @@ local function street(k: any, model: any, layout: any, lot: any, seed: number)
 			end
 		end
 		for _, f in faces do
+			if Plan.open(lot.id, i, f.side) then
+				continue
+			end
 			local lobbySide = f.side == lot.lobby
 			local keeps = Cyber.keeps(layout, lot, i, f.side, f.frame, f.width, true)
 			Street.front(k, f.frame, {
