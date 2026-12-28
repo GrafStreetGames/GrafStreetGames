@@ -10,6 +10,8 @@ local CF = r.CFrame
 
 type Rgb = { number }
 
+local SignUnit = require("../../city/parts/SignUnit")
+
 local Lobby = {}
 
 -- Each point is its own company's house: its own dark wall and floor, its own tube colour, its own mark. The walls
@@ -91,7 +93,7 @@ end
 
 -- The company's mark in tubes on a great dark board, its middle at (0, y) of `face`, the board's back at z = 0 and
 -- its front towards -z.
-function Lobby.sign(k: any, face: any, group: string, name: string, y: number)
+local function drawSign(k: any, face: any, group: string, name: string, y: number)
 	local h = HALLS[name]
 	local t = Headquarters.tools(k, face, h.style)
 	t.box("Sign", "sign board", -11, 11, y - 4.2, y + 4.2, -0.6, 0.4, { 16, 18, 24 }, "weak", t.opt.stone)
@@ -99,6 +101,12 @@ function Lobby.sign(k: any, face: any, group: string, name: string, y: number)
 	for _, x in { -8, 8 } do
 		t.box("Sign", "tube", x - 0.1, x + 0.1, y - 3, y + 3, -0.82, -0.6, h.style.accent, nil, t.opt.neon)
 	end
+end
+
+function Lobby.sign(k: any, face: any, group: string, name: string, y: number)
+	SignUnit.draw(k, "mark", function()
+		drawSign(k, face, group, name, y)
+	end)
 end
 
 -- `frame`: on the floor, in the middle of the point, -z the side that faces the plaza.

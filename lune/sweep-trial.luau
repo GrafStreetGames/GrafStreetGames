@@ -16,10 +16,13 @@ local Layout = require("../tools/sweep/layout")
 local Look = require("../tools/sweep/look")
 local Pad = require("../tools/sweep/parts/Pad")
 local Reuse = require("../tools/sweep/plaza/Reuse")
+local SignUnit = require("../tools/city/parts/SignUnit")
 local Skin = require("../tools/sweep/parts/towers/Skin")
 local Street = require("../tools/sweep/street")
 local Towers = require("../tools/sweep/parts/towers")
 local Wall = require("../tools/sweep/street/Wall")
+
+SignUnit.on = true
 
 local V, CF = roblox.Vector3, roblox.CFrame
 local face = Cyber.face
@@ -224,6 +227,7 @@ end
 if not fs.isDir("build") then
 	fs.writeDir("build")
 end
+SignUnit.finish(model)
 fs.writeFile("build/sweep-trial.rbxm", roblox.serializeModel({ model }))
 
 local total = 0

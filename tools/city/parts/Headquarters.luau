@@ -7,6 +7,7 @@
 -- Parts carry a `Strength` attribute (weak, normal, reinforced, unbreakable: the classes of the destruction work).
 -- It is only a mark here: nothing is grouped into destructible pieces yet.
 local Kit = require("../kit")
+local SignUnit = require("./SignUnit")
 
 type Rgb = { number }
 type Rect = { number } -- a0, b0, a1, b1
@@ -394,6 +395,7 @@ local function tools(k: Kit.Kit, frame: any, s: Style)
 		lamp = lamp,
 		stair = stair,
 		front = front,
+		k = k,
 		opt = {
 			wall = wallOpt,
 			upper = upperOpt,
@@ -566,7 +568,7 @@ local function tubes(
 end
 
 -- A tall dark sign box, the mark in tubes on its face and one pale tube under it. `z` is the back of the box.
-local function sign(
+local function drawSign(
 	t: any,
 	s: Style,
 	rows: { string },
@@ -592,6 +594,21 @@ local function sign(
 		nil,
 		t.opt.neon
 	)
+end
+
+local function sign(
+	t: any,
+	s: Style,
+	rows: { string },
+	x: number,
+	y: number,
+	z: number,
+	wide: number,
+	high: number
+)
+	SignUnit.draw(t.k, "mark", function()
+		drawSign(t, s, rows, x, y, z, wide, high)
+	end)
 end
 
 -- A lift door marked by a tube up both sides and over the top. `z` is the wall face it stands on.
@@ -984,16 +1001,18 @@ function Headquarters.lobby(k: Kit.Kit, frame: any, options: Options): Room
 				"normal",
 				o.stone
 			)
-			tubes(
-				t,
-				options.mark,
-				0,
-				height + 1.9,
-				-0.4 - math.max(bow, 0),
-				4.6 / #options.mark,
-				s.accent,
-				"Front"
-			)
+			SignUnit.draw(k, "mark", function()
+				tubes(
+					t,
+					options.mark,
+					0,
+					height + 1.9,
+					-0.4 - math.max(bow, 0),
+					4.6 / #options.mark,
+					s.accent,
+					"Front"
+				)
+			end)
 		end
 
 		centrepiece(k, t, s, options.centrepiece or "ring", math.max(22, balcony - 24))

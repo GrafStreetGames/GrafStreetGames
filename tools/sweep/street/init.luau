@@ -30,6 +30,10 @@ export type Spec = {
 	keep: { Keep }?,
 	canopy: boolean?,
 	mark: boolean?,
+	-- A low building: nothing stands out of the wall (no blade, box or canopy), and `block` paints the face above
+	-- the course as one warm block.
+	low: boolean?,
+	block: boolean?,
 	-- For the many closed fronts off the ring, where parts are short: "plain" is the flush wall with its joints and
 	-- little else, "quiet" adds a canopy or a blade, "shops" adds windows and a door too.
 	lean: string?,
@@ -221,6 +225,16 @@ function Street.front(k: any, frame: any, spec: Spec): number
 			then {}
 			else planBays(c, holes, company)
 		local paints = if spec.lean then {} else panels(c)
+		if spec.block then
+			-- Over the dark slots, so the block reads as one shape.
+			table.insert(paints, {
+				x0 = -half + 1,
+				x1 = half - 1,
+				y0 = Wall.COURSE_TOP,
+				y1 = Wall.TOP,
+				tone = Wall.colours.ochre,
+			})
+		end
 		-- Last, so that the frame round a pad stays calm.
 		for _, paint in frames do
 			table.insert(paints, paint)
@@ -314,6 +328,10 @@ function Street.front(k: any, frame: any, spec: Spec): number
 			)
 			c.k.light(wash, { 214, 232, 255 }, 34, 2.4)
 		end
+	end
+
+	if spec.low then
+		return c.parts
 	end
 
 	local canopy = if spec.canopy ~= nil then spec.canopy else spec.seed % 2 == 1
