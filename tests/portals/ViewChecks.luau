@@ -18,7 +18,8 @@ return function(): string
 	local views: { Instance } = {}
 	local inUse: { Instance } = {} -- the ones that look out of a portal, so they hold scenery
 	for _, descendant in (Players.LocalPlayer :: any).PlayerGui:GetDescendants() do
-		if descendant:IsA("ViewportFrame") then
+		-- Other screens, such as the loadout menu, have ViewportFrames of their own.
+		if descendant:IsA("ViewportFrame") and descendant:FindFirstAncestor("PortalWindow") then
 			table.insert(views, descendant)
 			if descendant:FindFirstChildWhichIsA("BasePart") then
 				table.insert(inUse, descendant)

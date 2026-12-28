@@ -32,6 +32,9 @@ local turnedTrips = 0
 local before: CFrame? = nil -- the look before the last trip that set it, in case that trip is rolled back
 
 local own: CFrame? = nil -- the camera's real CFrame while another is being drawn
+local hidden: { BasePart } = {} -- parts out of the way of the drawn eye
+local behind = OverlapParams.new()
+behind.FilterType = Enum.RaycastFilterType.Exclude
 
 local function getRoot(): BasePart?
 	local character = Players.LocalPlayer.Character
@@ -49,6 +52,35 @@ local function restore()
 		workspace.CurrentCamera.CFrame = own
 		tellYaw(turnedYaw)
 		own = nil
+	end
+	for _, part in hidden do
+		part.LocalTransparencyModifier = 0
+	end
+	table.clear(hidden)
+end
+
+-- An eye drawn from inside a wall looks out through it, because parts aren't drawn from the inside. A thin panel is the
+-- exception: the eye is behind it and sees its back. So whatever lies between the eye and the exit is left out.
+local function clearWay(exit: PortalMath.Portal, eye: Vector3)
+	local depth = -PortalMath.signedDistance(exit, eye)
+	if depth <= 0 then
+		return
+	end
+	local characters: { Instance } = {}
+	for _, player in Players:GetPlayers() do
+		if player.Character then
+			table.insert(characters, player.Character)
+		end
+	end
+	behind.FilterDescendantsInstances = characters
+	local box = Vector3.new(exit.size.X * 0.7, exit.size.Y * 0.7, depth) -- clear of the floor and the gate's frame
+	for _, part in workspace:GetPartBoundsInBox(exit.cframe * CFrame.new(0, 0, depth / 2), box, behind) do
+		local at, half = part.CFrame:PointToObjectSpace(eye):Abs(), part.Size / 2
+		local isInside = at.X < half.X and at.Y < half.Y and at.Z < half.Z
+		if part.Anchored and not isInside and part.LocalTransparencyModifier == 0 then
+			part.LocalTransparencyModifier = 1
+			table.insert(hidden, part)
+		end
 	end
 end
 
@@ -109,6 +141,7 @@ function CameraTurn.carryEye()
 			table.insert(portals, portal)
 		end
 	end
+	local cameOut: PortalMath.Portal? = nil
 
 	-- The body itself can rest slightly past the plane, see Travel.
 	for _, portal in portals do
@@ -120,6 +153,7 @@ function CameraTurn.carryEye()
 			and isInOpening(portal, drawn.Position)
 		then
 			drawn = PortalMath.transform(portal.cframe, portal.exit.cframe) * drawn
+			cameOut = portal.exit
 			break
 		end
 	end
@@ -137,11 +171,15 @@ function CameraTurn.carryEye()
 			and isInOpening(portal, drawn.Position)
 		then
 			drawn = PortalMath.transform(portal.cframe, portal.exit.cframe) * drawn
+			cameOut = portal.exit
 			break
 		end
 	end
 
 	if drawn ~= camera.CFrame then
+		if cameOut then
+			clearWay(cameOut, drawn.Position)
+		end
 		own = camera.CFrame
 		camera.CFrame = drawn
 		-- First-person models are posed against the camera every frame, so they come along and need no putting back.

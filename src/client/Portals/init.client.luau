@@ -20,6 +20,7 @@ local ViewLighting = require(script.ViewLighting)
 
 type Shown = {
 	look: PortalLook.PortalLook,
+	slot: PortalEnergy.Slot,
 	count: any, -- PlacedCount when it appeared
 	cframe: CFrame,
 	size: Vector2,
@@ -106,6 +107,7 @@ local function updateLooks(portals: { PortalRegistry.PlacedPortal }, deltaTime: 
 			local look = PortalLook.new(slot, folder)
 			visual = {
 				look = look,
+				slot = slot,
 				count = part:GetAttribute("PlacedCount"),
 				cframe = portal.cframe,
 				size = portal.size,
@@ -202,10 +204,13 @@ local function findCandidates(portals: { PortalRegistry.PlacedPortal }, camera: 
 	return candidates
 end
 
--- Whether the eye is passing through an opening, on either side of it.
-local function isInside(portal: PortalRegistry.PlacedPortal, eye: Vector3): boolean
-	local at = portal.cframe:PointToObjectSpace(eye)
-	return math.abs(at.Z) < PASSING_DEPTH and (at.X / portal.size.X) ^ 2 + (at.Y / portal.size.Y) ^ 2 < 0.25
+-- Whether the eye is coming out through an opening. On the way in the disc stays, or it would bare the wall: the frames
+-- drawn from the other side take over before the eye reaches it.
+local function isComingOut(portal: PortalRegistry.PlacedPortal, camera: CFrame): boolean
+	local at = portal.cframe:PointToObjectSpace(camera.Position)
+	return (at.Z > 0 or camera.LookVector:Dot(portal.cframe.LookVector) > 0)
+		and math.abs(at.Z) < PASSING_DEPTH
+		and (at.X / portal.size.X) ^ 2 + (at.Y / portal.size.Y) ^ 2 < 0.25
 end
 
 local function updateWindows(portals: { PortalRegistry.PlacedPortal }, deltaTime: number)
@@ -242,11 +247,17 @@ local function updateWindows(portals: { PortalRegistry.PlacedPortal }, deltaTime
 		local candidate = if part then chosen[part] else nil
 		if part and candidate then
 			local exitLook = shown[candidate.exitPart]
-			scene:look(index, candidate.exit.cframe, if exitLook then exitLook.look.model else nil)
+			scene:look(
+				index,
+				candidate.exit.cframe,
+				candidate.portal.cframe.Position,
+				if exitLook then exitLook.look.model else nil
+			)
+			scene:setSeen(index, candidate.sight ~= nil, candidate.distance)
 			local isReady = scene:isReady(index)
 			clear[part] = isReady and candidate.distance < PortalView.MaxLiveDistance
 			if isReady and candidate.sight then
-				ViewLighting.apply(window.viewport, candidate.exit.cframe.Position)
+				ViewLighting.apply(window.viewport, candidate.exit.cframe, candidate.portal.cframe.Position)
 				window.show(candidate.portal.cframe, candidate.exit.cframe, candidate.sight)
 				scene:follow(index)
 				continue
@@ -262,11 +273,34 @@ local function updateWindows(portals: { PortalRegistry.PlacedPortal }, deltaTime
 	-- A player comes out through the exit's disc, which has no window when other portals took them all.
 	for _, portal in portals do
 		local visual = shown[portal.part]
-		if portal.exit and visual and isInside(portal, workspace.CurrentCamera.CFrame.Position) then
+		if portal.exit and visual and isComingOut(portal, workspace.CurrentCamera.CFrame) then
 			visual.cover = 0
 			visual.look.setCover(0)
 		end
 	end
+end
+
+-- Which ends, A or B, may be on the screen. Moving the energy of one that isn't would cost as much as of one that is.
+local RING_RADIUS = 9 -- with its licks
+local function endsInFront(): { [string]: boolean }
+	local camera = workspace.CurrentCamera
+	local up = math.tan(math.rad(camera.FieldOfView / 2))
+	local corner = up * math.sqrt(1 + (camera.ViewportSize.X / camera.ViewportSize.Y) ^ 2)
+	local seen: { [string]: boolean } = {}
+	local function look(visual: Shown)
+		local at = camera.CFrame:PointToObjectSpace(visual.cframe.Position)
+		local ahead = RING_RADIUS - at.Z
+		if ahead > 0 and Vector2.new(at.X, at.Y).Magnitude < ahead * corner + RING_RADIUS then
+			seen[visual.slot] = true
+		end
+	end
+	for _, visual in shown do
+		look(visual)
+	end
+	for _, visual in closing do
+		look(visual)
+	end
+	return seen
 end
 
 RunService:BindToRenderStep("PortalCameraTurn", Enum.RenderPriority.Camera.Value - 1, CameraTurn.update)
@@ -282,7 +316,7 @@ RunService:BindToRenderStep("PortalView", Enum.RenderPriority.Last.Value, functi
 		for _, visual in shown do
 			hasDiscs = hasDiscs or visual.cover > 0
 		end
-		PortalLook.animate(os.clock(), hasDiscs)
+		PortalLook.animate(os.clock(), endsInFront(), hasDiscs)
 	end
 	RefusedCue.update()
 end)

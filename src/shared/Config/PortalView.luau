@@ -11,12 +11,17 @@ return table.freeze({
 	Resolution = 1024,
 	-- Each view copies the part of the map its exit looks out on.
 	Detail = 60, -- things further away than this many times their own width are left out
-	LitWidth = 2.5, -- neon parts count as this much wider
+	LitWidth = 5, -- neon parts count as this much wider: the strokes of sign letters are small and stand out
 	MaxCopies = 3000, -- parts per view, the most noticeable first
 	SpareCopies = 300, -- of those, kept free for things that appear later, such as rubble
 	ReadyCopies = 700, -- a view is shown once it has this many, and the rest follow
-	CopyTime = 0.002, -- seconds of copying per frame
-	CopyTimeWaiting = 0.005, -- the same while a view can't be shown yet
+	ReadyChecks = 2500, -- or once this many of the most noticeable parts were looked at, seen or not
+	LookAgainTime = 3, -- seconds between two full looks at a view that has lost parts, as when a wall breaks
+	LooksPerFrame = 6, -- of the parts looked at again, how many get the slower test for what hides them
+	CopyTime = 0.12, -- share of each frame spent copying: 2 ms at 60 a second
+	CopyTimeWaiting = 0.3, -- the same while a view can't be shown yet
+	FullDistance = 6, -- closer than this a view shows all its copies; twice as far away, half of them
+	FittedPerFrame = 600, -- copies per view and frame that are put in or taken out as the player comes closer or leaves
 	CheckedPerFrame = 150, -- parts looked at again per frame, to catch what has moved
 
 	-- ViewportFrames can't draw the sky, shadows or post effects. These bring the picture close to the scene:

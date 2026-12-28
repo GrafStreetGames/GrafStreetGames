@@ -5,8 +5,10 @@
 --
 -- A map can hold tens of thousands of parts, so a view only gets what can be made out from its exit: everything close,
 -- and further away only what is large enough. The most noticeable parts come first, a few milliseconds' worth per frame.
+-- What walls hide from the exit is left out: that is most of a city, and drawing it would take the room and the time.
 -- Characters are always copied, whole, into every view.
 
+local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
 local PortalLook = require(script.Parent.PortalLook)
@@ -24,21 +26,32 @@ type Scenery = {
 	center: Vector3,
 	width: number, -- lit things count as wider, because they stand out at night
 	copies: { [number]: BasePart }, -- by view
+	moves: boolean, -- was seen in another place, so what hides it now says nothing
 	changed: RBXScriptConnection?, -- while there are copies
 }
 type View = {
 	target: ViewportFrame,
 	exit: CFrame?,
+	entry: Vector3, -- where the view is looked at, for its light
+	isSeen: boolean, -- is on the screen now, so it goes first
+	distance: number, -- from the player to the opening
+	copied: { Scenery }, -- everything with a copy in this view, and some that had one
+	fit: { distance: number, count: number, rounds: number }, -- what the last rounds over them were for
+	fitted: number, -- how far the round over them has come
+	sizes: { [number]: number }, -- in this round, how many there are of each smallness
+	smallest: number, -- things smaller than this stay out of the picture
 	hidden: Instance?, -- the exit portal itself: the eye looks out of it, so it is not in the picture
 	lamps: { ViewLighting.Lamp },
-	queue: { Scenery }, -- to copy if chosen, or else to remove, starting with the last
+	pool: { BasePart }, -- the light on the ground in front of the exit
+	queue: { Scenery }, -- to copy if chosen and in sight, or else to remove, starting with the last
 	chosen: { [Scenery]: true },
 	count: number,
+	added: number, -- of those, how many since it last chose
 	moving: { [Scenery]: true },
 	ready: boolean, -- has enough to be shown
-	enough: number, -- it is ready once the queue is this short
+	enough: number, -- it is ready once the queue is this short, or enough parts are in
 	mustChoose: boolean,
-	isFull: boolean, -- something new found no room
+	isStale: boolean, -- something new found no room, or something in sight is gone
 	chosenAt: number,
 }
 
@@ -58,6 +71,7 @@ type Data = {
 }
 export type SceneCopy = typeof(setmetatable({} :: Data, SceneCopy))
 
+local SIZE_STEPS = 8 -- how finely smallness is told apart
 local ACTOR_RADIUS = 8 -- reaches every part of a character from any other
 
 local MIRRORED: { [string]: true } = {
@@ -169,6 +183,48 @@ local function remoteness(item: Scenery, exit: CFrame): number?
 	return if value < PortalView.Detail then value else nil
 end
 
+-- Whether any of an item is in sight from the opening: rays from its middle and corners to the item's. Glass hides
+-- nothing. A miss now and then is caught by the slow round, from other points.
+local eyes = {
+	Vector3.new(0, 0.5, -0.5),
+	Vector3.new(-2, 2.5, -0.5),
+	Vector3.new(2, -2.5, -0.5),
+	Vector3.new(2, 2.5, -0.5),
+}
+local SPOTS = {
+	{ eyes[1], Vector3.zero },
+	{ eyes[2], Vector3.new(0.45, 0.45, 0.45) },
+	{ eyes[3], Vector3.new(-0.45, -0.45, -0.45) },
+	{ eyes[4], Vector3.new(0.45, -0.45, -0.45) },
+	{ eyes[1], Vector3.new(-0.45, 0.45, 0.45) },
+	{ eyes[1], Vector3.new(0.45, 0.45, 0.45) },
+	{ eyes[1], Vector3.new(-0.45, -0.45, -0.45) },
+}
+local NEARLY = 0.6 -- things set into a wall count as in front of it
+local sightParams = RaycastParams.new()
+sightParams.FilterType = Enum.RaycastFilterType.Exclude
+local function isInSight(item: Scenery, exit: CFrame): boolean
+	local source = item.source
+	if item.moves or not source.Anchored or (remoteness(item, exit) or 0) < 1 then
+		return true
+	end
+	local at, size = source.CFrame, source.Size
+	for _, spot in SPOTS do
+		local eye = exit * spot[1]
+		local offset = at * (spot[2] * size) - eye
+		local hit = workspace:Raycast(eye, offset, sightParams)
+		if
+			not hit
+			or hit.Instance == source
+			or hit.Distance > offset.Magnitude - NEARLY
+			or hit.Instance.Transparency > 0
+		then
+			return true
+		end
+	end
+	return false
+end
+
 -- With streaming, the place an exit is at may not have reached this client yet. Its wall tells.
 local function isLoaded(exit: CFrame): boolean
 	return #workspace:GetPartBoundsInBox(exit, Vector3.new(4, 4, 1)) > 0
@@ -194,16 +250,26 @@ function SceneCopy.new(targets: { ViewportFrame }): SceneCopy
 		self.views[index] = {
 			target = target,
 			exit = nil,
+			entry = Vector3.zero,
+			isSeen = false,
+			distance = 0,
+			copied = {},
+			fit = { distance = 0, count = 0, rounds = 0 },
+			fitted = 0,
+			sizes = {},
+			smallest = math.huge,
 			hidden = nil,
 			lamps = {},
+			pool = {},
 			queue = {},
 			chosen = {},
 			count = 0,
+			added = 0,
 			moving = {},
 			ready = false,
 			enough = 0,
 			mustChoose = false,
-			isFull = false,
+			isStale = false,
 			chosenAt = 0,
 		}
 	end
@@ -217,8 +283,8 @@ function SceneCopy.new(targets: { ViewportFrame }): SceneCopy
 	workspace.DescendantRemoving:Connect(function(descendant)
 		self:_removing(descendant)
 	end)
-	RunService.Heartbeat:Connect(function()
-		self:_build()
+	RunService.Heartbeat:Connect(function(deltaTime: number)
+		self:_build(math.min(deltaTime, 1 / 20))
 	end)
 	return self
 end
@@ -261,6 +327,7 @@ function SceneCopy._forgetScenery(self: SceneCopy, part: BasePart)
 	end
 	for index in table.clone(item.copies) do
 		self:_drop(item, index)
+		self.views[index].isStale = true -- it may have hidden others
 	end
 	-- The last one takes its place, so the list stays without gaps.
 	local last = table.remove(self.scenery) :: Scenery
@@ -309,6 +376,64 @@ function SceneCopy._belongs(_self: SceneCopy, item: Scenery, view: View): boolea
 		and remoteness(item, view.exit) ~= nil
 end
 
+function SceneCopy._bake(_self: SceneCopy, source: BasePart, view: View): Color3
+	return ViewLighting.bake(source, view.lamps, (view.exit :: CFrame).Position, view.entry)
+end
+
+-- How far away an item looks from where the player is, in its own widths.
+local function smallness(item: Scenery, view: View): number
+	local distance = (item.center - (view.exit :: CFrame).Position).Magnitude - item.width / 2
+	return (math.max(0, distance) + view.distance) / item.width
+end
+
+-- Puts copies into the picture and takes them out, some of them each frame. Every copy in a picture costs time to draw,
+-- so the smaller the opening is on the screen, the fewer it holds, the most noticeable ones.
+function SceneCopy._fit(self: SceneCopy, index: number)
+	local view = self.views[index]
+	local copied = view.copied
+	local fit = view.fit
+	if view.count ~= fit.count or math.abs(view.distance - fit.distance) > fit.distance * 0.05 then
+		fit.distance, fit.count, fit.rounds = view.distance, view.count, 0
+	elseif fit.rounds > 2 then
+		return -- one round finds the size, the next goes by it
+	end
+	for _ = 1, math.min(#copied, PortalView.FittedPerFrame) do
+		view.fitted += 1
+		if view.fitted > #copied then
+			-- A round is over: see how small things can be for as many as the picture may hold.
+			local room = PortalView.MaxCopies * math.min(1, PortalView.FullDistance / view.distance)
+			view.smallest = math.huge
+			for step = 0, table.maxn(view.sizes) do
+				room -= view.sizes[step] or 0
+				if room < 0 then
+					view.smallest = step / SIZE_STEPS
+					break
+				end
+			end
+			view.sizes, view.fitted = {}, 1
+			fit.rounds += 1
+		end
+		local item = copied[view.fitted]
+		local copy = item.copies[index]
+		if copy then
+			local value = smallness(item, view)
+			local step = math.floor(value * SIZE_STEPS)
+			view.sizes[step] = (view.sizes[step] or 0) + 1
+			local parent = if value < view.smallest then view.target else nil
+			if copy.Parent ~= parent then
+				copy.Parent = parent
+			end
+		else
+			copied[view.fitted] = copied[#copied]
+			copied[#copied] = nil
+			view.fitted -= 1
+			if #copied == 0 then
+				break
+			end
+		end
+	end
+end
+
 function SceneCopy._put(self: SceneCopy, item: Scenery, index: number)
 	local view = self.views[index]
 	local source = item.source
@@ -323,10 +448,12 @@ function SceneCopy._put(self: SceneCopy, item: Scenery, index: number)
 	strip(copy, KEPT_IN_PART)
 	copy.Anchored = true
 	copy.Reflectance = 0 -- a view has no scene to reflect, only a grey sky
-	copy.Color = ViewLighting.bake(source, view.lamps, (view.exit :: CFrame).Position)
-	copy.Parent = view.target
+	copy.Color = self:_bake(source, view)
+	copy.Parent = if smallness(item, view) < view.smallest then view.target else nil
 	item.copies[index] = copy
+	table.insert(view.copied, item)
 	view.count += 1
+	view.added += 1
 	if not source.Anchored then
 		view.moving[item] = true
 	end
@@ -341,7 +468,7 @@ function SceneCopy._put(self: SceneCopy, item: Scenery, index: number)
 					local at = self.views[other]
 					if property == "Color" or property == "Material" then
 						each.Material = source.Material
-						each.Color = ViewLighting.bake(source, at.lamps, (at.exit :: CFrame).Position)
+						each.Color = self:_bake(source, at)
 					else
 						(each :: any)[property] = (source :: any)[property]
 					end
@@ -352,13 +479,13 @@ function SceneCopy._put(self: SceneCopy, item: Scenery, index: number)
 end
 
 -- Points a view at an exit. Copies the old exit had in common stay; the rest go once the new ones are in.
--- `hidden` is the exit portal's own look.
-function SceneCopy.look(self: SceneCopy, index: number, exit: CFrame, hidden: Instance?)
+-- `hidden` is the exit portal's own look, and `entry` where the view is looked at from.
+function SceneCopy.look(self: SceneCopy, index: number, exit: CFrame, entry: Vector3, hidden: Instance?)
 	local view = self.views[index]
-	if view.exit == exit and view.hidden == hidden then
+	if view.exit == exit and view.hidden == hidden and view.entry == entry then
 		return
 	end
-	view.exit, view.hidden, view.ready = exit, hidden, false
+	view.exit, view.entry, view.hidden, view.ready = exit, entry, hidden, false
 	view.queue = {}
 	for _, descendant in if hidden then hidden:GetDescendants() else {} do
 		self:_added(descendant) -- a portal placed on this frame hasn't been reported yet
@@ -371,7 +498,14 @@ end
 function SceneCopy._choose(self: SceneCopy, index: number)
 	local view = self.views[index]
 	local exit = view.exit :: CFrame
-	view.mustChoose, view.isFull, view.chosenAt = false, false, os.clock()
+	for _, disc in view.pool do
+		disc:Destroy()
+	end
+	view.pool = ViewLighting.pool(view.lamps, exit, view.entry, sightParams)
+	for _, disc in view.pool do
+		disc.Parent = view.target
+	end
+	view.mustChoose, view.isStale, view.chosenAt = false, false, os.clock()
 
 	-- Sorted by whole widths of distance, which is close enough and takes one pass.
 	local buckets: { { Scenery } } = {}
@@ -388,37 +522,26 @@ function SceneCopy._choose(self: SceneCopy, index: number)
 		end
 	end
 	local queue: { Scenery } = {}
-	local room = PortalView.MaxCopies - PortalView.SpareCopies
 	local chosen: { [Scenery]: true } = {}
 	view.chosen = chosen
-	for bucket = 0, PortalView.Detail do
+	for bucket = PortalView.Detail, 0, -1 do
 		for _, item in buckets[bucket] or {} do
-			if room > 0 then
-				room -= 1
-				chosen[item] = true
+			chosen[item] = true
+			if not item.copies[index] then
 				table.insert(queue, item)
 			end
 		end
 	end
-	-- What this view no longer needs makes room at once if it must, or later if it can wait.
-	local spare: { Scenery } = {}
+	view.enough = math.max(0, #queue - PortalView.ReadyChecks)
+	-- What is there already comes first: it gets the new light, or goes and makes room.
+	view.copied = {}
 	for _, item in self.scenery do
-		if item.copies[index] and not chosen[item] then
-			table.insert(spare, item)
+		if item.copies[index] then
+			table.insert(queue, item)
+			table.insert(view.copied, item)
 		end
 	end
-	view.queue = {}
-	local isFull = #queue + #spare > PortalView.MaxCopies
-	if not isFull then
-		table.move(spare, 1, #spare, 1, view.queue)
-	end
-	for place = #queue, 1, -1 do
-		table.insert(view.queue, queue[place])
-	end
-	view.enough = math.max(0, #view.queue - PortalView.ReadyCopies)
-	if isFull then
-		table.move(spare, 1, #spare, #view.queue + 1, view.queue)
-	end
+	view.queue, view.added = queue, 0
 end
 
 -- Whether a view has enough to be shown: what is close and what is large. Small things keep arriving for a moment.
@@ -426,10 +549,23 @@ function SceneCopy.isReady(self: SceneCopy, index: number): boolean
 	return self.views[index].ready
 end
 
+function SceneCopy.setSeen(self: SceneCopy, index: number, isSeen: boolean, distance: number)
+	local view = self.views[index]
+	view.isSeen, view.distance = isSeen, distance
+end
+
 -- Does a few milliseconds of work per frame, so neither a new portal nor a loading map stalls the game.
-function SceneCopy._build(self: SceneCopy)
+function SceneCopy._build(self: SceneCopy, deltaTime: number)
+	local characters: { Instance } = {}
+	for _, player in Players:GetPlayers() do
+		if player.Character then
+			table.insert(characters, player.Character)
+		end
+	end
+	sightParams.FilterDescendantsInstances = characters
+
 	local start = os.clock()
-	local budget = PortalView.CopyTime
+	local budget = PortalView.CopyTime * deltaTime
 	local function hasTime(): boolean
 		return os.clock() - start < budget
 	end
@@ -455,13 +591,17 @@ function SceneCopy._build(self: SceneCopy)
 					center = part.Position,
 					width = widthOf(part),
 					copies = {},
+					moves = false,
 					changed = nil,
 				}
 				self.scenery[item.place] = item
 				self.find[part] = item
 				for index, view in self.views do
-					self:_put(item, index)
-					view.isFull = view.isFull or view.count >= PortalView.MaxCopies
+					-- A portal's own parts must show at once. Scenery that streams in is looked at in its turn.
+					if view.exit and isInSight(item, view.exit) then
+						self:_put(item, index)
+					end
+					view.isStale = view.isStale or view.count >= PortalView.MaxCopies
 				end
 			end
 		end
@@ -472,7 +612,10 @@ function SceneCopy._build(self: SceneCopy)
 
 	-- Choosing goes through every part of the map, so only one view does it per frame.
 	for index, view in self.views do
-		if view.mustChoose or (view.isFull and os.clock() - view.chosenAt > 1) then
+		if
+			view.mustChoose
+			or (view.isStale and #view.queue == 0 and os.clock() - view.chosenAt > PortalView.LookAgainTime)
+		then
 			self:_choose(index)
 			break
 		end
@@ -482,37 +625,68 @@ function SceneCopy._build(self: SceneCopy)
 		while #view.queue > untilLeft and hasTime() do
 			local item = table.remove(view.queue) :: Scenery
 			if self.find[item.source] == item then
-				if view.chosen[item] then
-					self:_put(item, index)
+				local copy = item.copies[index]
+				if view.chosen[item] and view.exit and isInSight(item, view.exit) then
+					if copy then
+						copy.Color = self:_bake(item.source, view)
+					elseif view.count < PortalView.MaxCopies - PortalView.SpareCopies then
+						self:_put(item, index)
+					end
 				else
 					self:_drop(item, index)
 				end
 			end
 		end
 	end
-	-- First whatever keeps a view from being shown, with more time for it. A map that is still arriving isn't ready.
+	-- First whatever keeps a view from being shown, with more time for it and the ones on the screen in front.
+	local order: { number } = {}
 	for index, view in self.views do
+		table.insert(order, if view.isSeen then 1 else #order + 1, index)
+	end
+	for _, index in order do
+		local view = self.views[index]
 		if view.exit and not view.ready and not view.mustChoose then
-			budget = PortalView.CopyTimeWaiting
+			budget = PortalView.CopyTimeWaiting * deltaTime
 			work(index, view.enough)
-			view.ready = #view.queue <= view.enough and next(self.pending) == nil and isLoaded(view.exit)
+			view.ready = isLoaded(view.exit)
+				and (
+					view.added >= PortalView.ReadyCopies
+					or (#view.queue <= view.enough and next(self.pending) == nil)
+				)
 		end
 	end
-	for index in self.views do
+	for _, index in order do
 		work(index, 0)
+		if self.views[index].isSeen then
+			self:_fit(index)
+		end
 	end
 
 	-- A slow round over everything catches what no event reports: rubble that has rolled away, parts that were moved
 	-- or became visible.
+	local looks = PortalView.LooksPerFrame
 	for _ = 1, math.min(#self.scenery, PortalView.CheckedPerFrame) do
+		if looks <= 0 then
+			break
+		end
 		self.checked = self.checked % #self.scenery + 1
 		local item = self.scenery[self.checked]
-		item.center, item.width = item.source.Position, widthOf(item.source)
+		local position = item.source.Position
+		item.moves = item.moves or not position:FuzzyEq(item.center, 0.1)
+		item.center, item.width = position, widthOf(item.source)
 		for index, view in self.views do
 			if not self:_belongs(item, view) then
 				self:_drop(item, index)
-			elseif view.ready and view.count < PortalView.MaxCopies - PortalView.SpareCopies then
-				self:_put(item, index)
+			elseif
+				not item.copies[index]
+				and view.ready
+				and #view.queue == 0
+				and view.count < PortalView.MaxCopies - PortalView.SpareCopies
+			then
+				looks -= 1
+				if isInSight(item, view.exit :: CFrame) then
+					self:_put(item, index)
+				end
 			end
 		end
 	end
