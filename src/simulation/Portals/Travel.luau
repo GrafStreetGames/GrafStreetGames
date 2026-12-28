@@ -315,10 +315,9 @@ function Travel.step(humanoid: Humanoid, root: BasePart, deltaTime: number)
 		setGroup(root, Config.BodyGroup)
 		local gap = PortalMath.signedDistance(nearest, root.Position)
 		local outSpeed = root.AssemblyLinearVelocity:Dot(nearest.cframe.LookVector)
-		portalState(root):SetAttribute(
-			"PortalInside",
-			if gap < OVERLAP then nearest.cframe else CFrame.identity
-		)
+		-- Coming out it counts until the limbs are clear too. One falling below the opening would be pushed out by the wall.
+		local isIn = gap < OVERLAP or (nearest.cframe == was and outSpeed > 0 and gap < Config.BodyRadius)
+		portalState(root):SetAttribute("PortalInside", if isIn then nearest.cframe else CFrame.identity)
 		if gap + outSpeed * deltaTime < -REST and Flat.isDown(exit.cframe) then
 			goFlat(
 				humanoid,
