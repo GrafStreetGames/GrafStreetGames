@@ -218,6 +218,18 @@ local function near(actual, expected, message)
 	assert(math.abs(actual - expected) < 0.05, `{message}: got {actual}, wanted {expected}`)
 end
 
+-- The history kept reaches back over the longest delay a shot can be given: the cap plus its one step.
+do
+	local Config, Math = shared.Config.HitRewind, shared.RewindMath
+	local history = Math.history(Config.Steps)
+	for step = 0, 120 do
+		Math.push(history, step / 60, Vector3.new(step / 2, 0, 0), 0, Config.Jump)
+	end
+	local longest = Math.delay(nil, 2, 5, Config) + 1 / 60
+	local older, newer = Math.sample(history, 120 / 60 - longest)
+	assert(older and older ~= newer, "the history is shorter than the longest rewind")
+end
+
 -- Now the player is at x = 15. 0.25 s ago (15 steps) at x = 7.5.
 near(struck(15, nil), -19, "switched off, the shot meets the player where they are")
 near(struck(7.5, nil), -100, "switched off, the old place is empty")

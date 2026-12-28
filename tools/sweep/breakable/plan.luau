@@ -8,6 +8,18 @@ local FACES: { [string]: { [number]: { string } } } = {
 	R1 = { [1] = { "in", "out" }, [2] = { "out" }, [5] = { "in", "out" } },
 }
 
+-- End pieces whose ring street face the street kit builds and adopt.luau then makes breakable, as it looks. R1's
+-- are drawn by init.luau (above). The middle pieces stay whole: the hall, the pad, the view through the back door.
+function Plan.adopted(id: string, i: number): boolean
+	local lot = (id:gsub("t$", ""))
+	return (lot == "R2" or lot == "R3") and (i == 1 or i == 5)
+end
+
+-- The walls between the end rooms and the hall.
+function Plan.partition(id: string): boolean
+	return id:match("^R[123]t?$") ~= nil
+end
+
 function Plan.faces(id: string, i: number): { string }?
 	local lot = FACES[(id:gsub("t$", ""))]
 	return lot and lot[i]

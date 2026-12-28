@@ -142,7 +142,7 @@ no canopy, blades or boxes, one warm block on each street, the company mark over
 frame on a roof that ends at the wall line. Not touched: the point halls with floors above y 70, the round
 tower, and the street fronts of the avenue and points lots. `lune run sweep-trial` still bakes the trial scene.
 
-## Breakable fronts (stage 1: R1 and R1t)
+## Breakable fronts (stage 1: the ring)
 
 `tools/sweep/breakable/` draws the fronts and end-room floors named in `plan.luau`; `Ring.luau` and the street kit
 leave those faces out. One structure per flat piece (`R1/1`, `R1/2`, `R1/5` and twins): posts 4 deep and floor edges
@@ -154,7 +154,17 @@ only when `Config/Destruction.cityStage` is 1 or more; at 0 only their glass bre
 | R1 pieces 1 and 5: street side on all three floors, plaza side from y 42 up, the floor bays at 42 and 56 | The plaza ground floor, posts, floor edges, stairs, end walls |
 | R1 piece 2: street side, 4 studs clear of the pad | Piece 3 (the pad), piece 4, the hall and its front |
 
-The partitions beside the hall and the hall's own walls are not breakable yet.
+**The rest of the ring** (`tools/sweep/breakable/adopt.luau`): walls that are already built move into structures as
+they look, cut at the frame behind them. Two sorts:
+
+- The ring street faces of R2 and R3's end pieces (and their twins): the street kit's colours, windows, signs and marks
+  stay. A sign goes with the stretch of wall it hangs on, and goes dark when that breaks. The door's head stays.
+- The partitions between the end rooms and the hall on all six buildings, from 36 studs deep (nearer the plaza a hole
+  opens a view of 420 along the ring street). Upstairs there is mostly no floor behind them: the hole looks into the
+  dark gap beside the hall, down to its ground floor.
+
+Not breakable: the hall's own walls, the ring street's middle pieces of R2 and R3, any plaza face of R2 and R3, and
+the end-room floors of R2 and R3.
 
 On the plaza side the blade on the corner post and the mark over the door are signs on parts that never break. From
 y 46 up the upper windows sit 3.5 behind the face, and the third floor stands 1.5 back from the posts.
