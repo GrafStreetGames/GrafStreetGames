@@ -43,3 +43,11 @@ under-street pads.
 | Streets, longest 1 % of views | over 278 | under 300 |
 
 The plan's hole finder (unbuilt spots) is not ported.
+
+## Street kit (fronts from y 28 to 70)
+
+`tools/sweep/street/`: `Street.front(k, frame, spec)` for one flat face, `Street.head(k, lot, which)` for a slanted
+end. It works from a frame or a lot alone. **Not joined into the map yet.** Try it with `lune run street-trial`, then
+`lune run place street-trial.project.json` (R1, R2, a sample closed front and dark figures; towers and the rooms behind
+the plan's openings are greybox there). When joining: give `keep` every door, window, bridge and pad of the plan (see
+`lune/street-trial.luau`), and leave `mark` out of `Headquarters.lobby`, whose word sign sits where the canopy goes.
