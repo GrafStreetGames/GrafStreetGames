@@ -25,6 +25,40 @@ function Health.step(root: BasePart, now: number, dt: number): boolean
 	return true
 end
 
+-- Check parries and damage against the same teams, shields and living bodies.
+function Health.target(player: Player, victim: BasePart): (Humanoid?, Player?, number)
+	local model = victim.Parent
+	if not model or not model:IsA("Model") or model == player.Character then
+		return nil, nil, 0
+	end
+	local target = Players:GetPlayerFromCharacter(model)
+	if not target and model:GetAttribute("CombatTarget") ~= true then
+		return nil, nil, 0
+	end
+	if
+		target
+		and not Config.FriendlyFire
+		and not player.Neutral
+		and not target.Neutral
+		and player.Team ~= nil
+		and target.Team == player.Team
+	then
+		return nil, nil, 0
+	end
+	local humanoid = model:FindFirstChildOfClass("Humanoid")
+	if not humanoid or humanoid.Health <= 0 or model:FindFirstChildOfClass("ForceField") then
+		return nil, nil, 0
+	end
+	if RunService:GetPredictionStatus(victim) == Enum.PredictionStatus.None then
+		return nil, nil, 0
+	end
+	local hp = numberAttribute(victim, "CombatHealth", Config.MaxHealth)
+	if hp <= 0 then
+		return nil, nil, 0
+	end
+	return humanoid, target, hp
+end
+
 -- Called only on the server. A shot can hit several characters, but each
 -- victim receives one aggregate hit and the shooter gets a single confirmation.
 function Health.resolve(
@@ -32,39 +66,15 @@ function Health.resolve(
 	root: BasePart,
 	hits: { [BasePart]: { damage: number, headshot: boolean, direction: Vector3 } },
 	now: number,
-	weaponName: string?
+	weaponName: string?,
+	onDamage: ((BasePart) -> ())?
 )
 	-- Keep feedback with weapon state. Animation and movement share the root payload budget.
 	local shooter = root.Parent and root.Parent:FindFirstChildOfClass("Humanoid")
 	local total, critical, lethal = 0, false, false
 	for victim, hit in hits do
-		local model = victim.Parent
-		if not model or not model:IsA("Model") or model == player.Character then
-			continue
-		end
-		local target = Players:GetPlayerFromCharacter(model)
-		if not target and model:GetAttribute("CombatTarget") ~= true then
-			continue
-		end
-		if
-			target
-			and not Config.FriendlyFire
-			and not player.Neutral
-			and not target.Neutral
-			and player.Team ~= nil
-			and target.Team == player.Team
-		then
-			continue
-		end
-		local humanoid = model:FindFirstChildOfClass("Humanoid")
-		if not humanoid or humanoid.Health <= 0 or model:FindFirstChildOfClass("ForceField") then
-			continue
-		end
-		if RunService:GetPredictionStatus(victim) == Enum.PredictionStatus.None then
-			continue
-		end
-		local hp = numberAttribute(victim, "CombatHealth", Config.MaxHealth)
-		if hp <= 0 then
+		local humanoid, target, hp = Health.target(player, victim)
+		if not humanoid then
 			continue
 		end
 		local dealt = math.min(hp, hit.damage)
@@ -73,6 +83,9 @@ function Health.resolve(
 		humanoid:SetAttribute("CombatHurtBy", player.UserId)
 		humanoid:SetAttribute("CombatHurtDirection", hit.direction)
 		humanoid:SetAttribute("CombatHurtCount", numberAttribute(humanoid, "CombatHurtCount", 0) + 1)
+		if onDamage then
+			onDamage(victim)
+		end
 		total += dealt
 		critical = critical or hit.headshot
 		if dealt >= hp then

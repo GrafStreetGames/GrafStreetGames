@@ -7,6 +7,7 @@
 local Air = require("./Air")
 local Kit = require("../../kit")
 local Layout = require("../../layout")
+local LiveSigns = require("../../parts/LiveSigns")
 local Palette = require("../../palette")
 local Plaza = require("./Plaza")
 
@@ -61,6 +62,30 @@ return function(k: Kit.Kit)
 		for _, base in { PLAZA, RING } do
 			box("Column", "foot", side * 12, base - 0.1, -12, side * 14.6, base + 2, 12, CAP, metal)
 			box("Column", "foot", side * 12, base + 2, -12, side * 13.3, base + 4.4, 12, BODY, metal)
+		end
+	end
+
+	-- The sides without gates are bare at the point: one picture sign on each, and thin lines up the four corners.
+	for _, side in { -1, 1 } do
+		LiveSigns.place(k, "panel", {
+			face = if side > 0 then "+x" else "-x",
+			x = side * 12.55,
+			y = PLAZA + 10.4,
+			z = if side > 0 then 0.6 else -2,
+		}, { colour = if side > 0 then "orange" else "cyanHot", wide = 16, high = 10, thick = 0.24 })
+		for _, z in { -1, 1 } do
+			box(
+				"Column",
+				"edge line",
+				side * 11.95,
+				PLAZA + 0.2,
+				z * 11.95,
+				side * 12.13,
+				UNDER - 8.6,
+				z * 12.13,
+				{ 48, 164, 176 },
+				Palette.GLOW
+			)
 		end
 	end
 

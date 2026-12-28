@@ -195,6 +195,12 @@ for _, lot in Layout.lots() do
 		local frame = require("../frame").at(lot.c, mid) * r.CFrame.new(0, 0, radius)
 		local p = frame.Position
 		for _, y in { 28, 42, 56 } do
+			-- V2's hall is open two storeys high: its gallery is along the back only.
+			if y == 42 and lot.id:sub(1, 2) == "V2" then
+				p = (require("../frame").at(lot.c, mid) * r.CFrame.new(0, 0, lot.r1 - 14)).Position
+			elseif y == 56 then
+				p = frame.Position
+			end
 			at(`hall {lot.id}{if lot.half == 2 then " south" else ""} floor {y}`, p.X, y, p.Z, 20)
 		end
 	end

@@ -4,6 +4,7 @@
 local Kit = require("../../kit")
 local Layout = require("../../layout")
 local Lib = require("./Lib")
+local NeonFrame = require("../../parts/NeonFrame")
 local Sign = require("./ShopSign")
 
 type Rgb = Lib.Rgb
@@ -51,6 +52,21 @@ function Shop.front(
 	local wide = a1 - a0
 	local signWide = math.min(wide - 1.6, 9.4)
 	Sign.shop(k, f, (a0 + a1) / 2, UP + ground - 2.55, signWide, tradeOf(turn), turn, deep)
+	-- The entrance, lit in the trade's own colour.
+	NeonFrame.door(function(name, b0, b1, y0, y1, d0, d1)
+		f.box(
+			"UpperShops",
+			name,
+			b0,
+			b1,
+			y0,
+			y1,
+			d0,
+			d1,
+			tradeOf(turn).colour,
+			{ material = "Neon", solid = false }
+		)
+	end, a0 - 0.37, a1 + 0.37, UP, UP + 8.04)
 
 	-- An awning, lifting a little in the wind where one walks close by.
 	if seed % 3 ~= 2 then
