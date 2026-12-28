@@ -121,6 +121,8 @@ return table.freeze({
 	WallHoverBrake = 500,
 	-- Openings in the wall up to this long are run across.
 	WallGapBridge = 5,
+	-- A run also holds on a face found this far under the root.
+	WallRunLowHold = 1,
 	WallRunIntent = 0.4,
 	-- Mid run, turning the view this far off the wall keeps the run, so a kick can be aimed.
 	WallRunLookAway = 0.97,

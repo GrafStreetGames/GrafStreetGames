@@ -1924,6 +1924,28 @@ do
 			run = found.normal
 		end
 	end
+	-- A run that rose just over the top of the band it runs on still holds it.
+	local top = -0.1
+	function world.Raycast(_, from, ray)
+		local t = (1.4 - from.X) / ray.Unit.X
+		local under = from.Y <= top
+		return if under
+				and ray.X > 0.5
+				and t <= ray.Magnitude
+			then { Distance = t, Normal = V(-1, 0, 0) }
+			else nil
+	end
+	local function atTop(): Vector3?
+		local root = { Position = zero, Size = V(2, 2, 1), CFrame = roblox.CFrame.identity }
+		return Traversal.Probe(root, 3, V(0, 0, -1), nil, zero, runNormal, false, V(0, 0, -1), {}).normal
+	end
+	assert(atTop() == runNormal, "a band just under the root dropped the run")
+	top = -1.5
+	assert(atTop() == nil, "a wall well under the body still holds the run")
+	function world.Raycast(_, from, ray)
+		local t = (1.4 - from.X) / ray.Unit.X
+		return if ray.X > 0.5 and t <= ray.Magnitude then { Distance = t, Normal = bent } else nil
+	end
 	bent = V(-1, 0, 0)
 	local function open(wish): Vector3?
 		local root = { Position = zero, Size = V(2, 2, 1), CFrame = roblox.CFrame.identity }

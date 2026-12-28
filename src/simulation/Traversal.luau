@@ -403,15 +403,17 @@ function Traversal.Probe(
 			end
 		end
 	end
-	-- A short opening in the run wall: the same face a little further on still holds the run.
+	-- A short opening in the run wall: the same face a little further on still holds the run, and so
+	-- does one the lower body is still against (the run rose a little over the top of a band).
 	if running and travel and travel.Magnitude > 0.5 and bestAlignment >= 0 then
 		local dir = travel.Unit
 		if not best or best:Dot(runNormal) < config.SameWallDot then
-			for _, ahead in { config.WallGapBridge / 2, config.WallGapBridge } do
+			local half = config.WallGapBridge / 2
+			for _, offset in { dir * half, dir * config.WallGapBridge, -up * config.WallRunLowHold } do
 				local reach = if relief
 					then heldDistance
 					else halfWidth(runNormal) + config.WallReach + config.WallHoldReach
-				local hit = workspace:Raycast(root.Position + dir * ahead, -runNormal * reach, params)
+				local hit = workspace:Raycast(root.Position + offset, -runNormal * reach, params)
 				if
 					hit
 					and upright(hit)
