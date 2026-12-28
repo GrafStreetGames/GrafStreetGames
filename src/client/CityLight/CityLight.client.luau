@@ -41,7 +41,9 @@ local last = Vector3.zero
 -- Average script time of a frame in milliseconds, written on the script once a second, to be read while testing.
 local spent, frames, since = 0, 0, os.clock()
 
-RunService.PreRender:Connect(function(step: number)
+-- After the portals (Camera + 3), which may draw this frame from the other side of an opening. PreRender comes before
+-- all bound steps, so from there the first frames past a portal had the light of the side just left.
+RunService:BindToRenderStep("CityLight", Enum.RenderPriority.Camera.Value + 4, function(step: number)
 	local camera = Workspace.CurrentCamera
 	if not camera then
 		return
@@ -50,9 +52,9 @@ RunService.PreRender:Connect(function(step: number)
 	local before = os.clock()
 	local eye = camera.CFrame.Position
 	local target = Profile.blend(eye.Y)
-	w = if w < 0
-		then target
-		else CityLightMath.ease(w, target, step, rule.seconds, (eye - last).Magnitude, rule.jump)
+	local moved = (eye - last).Magnitude
+	local jumped = moved > rule.jump
+	w = if w < 0 then target else CityLightMath.ease(w, target, step, rule.seconds, moved, rule.jump)
 	last = eye
 	-- The ends are written exactly: the ease only comes close to them.
 	if math.abs(w - written) > rule.least or (written ~= w and math.abs(w - target) < rule.least) then
@@ -61,10 +63,10 @@ RunService.PreRender:Connect(function(step: number)
 	end
 	local tier = CityLightMath.tier(Settings.SavedQualityLevel.Value)
 	local calm = GuiService.ReducedMotionEnabled
-	LampShadows.step(step, camera)
+	LampShadows.step(step, camera, jumped)
 	Rain.step(os.clock(), eye, w, tier, calm)
 	Air.step(step, camera, w, tier, calm)
-	Spill.step(step, camera, tier)
+	Spill.step(step, camera, tier, jumped)
 	debug.profileend()
 	spent += os.clock() - before
 	frames += 1

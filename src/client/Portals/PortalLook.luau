@@ -116,12 +116,12 @@ end
 local templates = { A = makeTemplates("A"), B = makeTemplates("B") }
 
 -- Moves the energy of every portal: end A and end B take turns, a frame each.
--- `hasDiscs` is whether any disc is in sight. Rings always are.
+-- `isSeen` says which ends are on the screen, and `hasDiscs` whether any disc shows.
 local turn: PortalEnergy.Slot = "A"
-function PortalLook.animate(time: number, hasDiscs: boolean)
+function PortalLook.animate(time: number, isSeen: { [string]: boolean }, hasDiscs: boolean)
 	turn = if turn == "A" then "B" else "A"
 	local animate = animations[turn]
-	if animate then
+	if animate and isSeen[turn] then
 		animate.ring(time)
 		if hasDiscs then
 			animate.disc(time)
