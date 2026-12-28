@@ -25,15 +25,15 @@ end
 local SMOOTH = "SmoothPlastic"
 Wall.colours = {
 	-- The band behind a figure, up to BAND: a matte mid grey-blue, so that dark clothes stand out in sun, in cast
-	-- shadow and in shade. Fabric, because anything smoother washes out in the low sun.
-	run = colour({ 100, 130, 146 }, "Fabric", 0),
+	-- shadow and in shade. No texture: a weave this size reads as static.
+	run = colour({ 100, 130, 146 }, SMOOTH, 0),
 	-- The same band on a face the sun never reaches.
-	runShade = colour({ 132, 164, 178 }, "Fabric", 0),
+	runShade = colour({ 112, 144, 160 }, SMOOTH, 0),
 	-- Above the seam at BAND the wall is dark: a whole pale wall reads as plaster.
 	runHigh = colour({ 44, 68, 80 }, SMOOTH, 0.02),
 	runHighShade = colour({ 66, 96, 110 }, SMOOTH, 0.02),
 	shutterShade = colour({ 88, 118, 132 }, "Metal", 0.02),
-	fieldShade = colour({ 96, 128, 142 }, "Fabric", 0),
+	fieldShade = colour({ 96, 128, 142 }, SMOOTH, 0),
 	coal = colour({ 46, 68, 76 }, "Metal", 0.04),
 	shutter = colour({ 54, 80, 90 }, "Metal", 0.03),
 	field = colour({ 64, 90, 100 }, SMOOTH, 0),
