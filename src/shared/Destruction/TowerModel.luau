@@ -8,15 +8,21 @@ export type Shard = {
 	offset: CFrame, -- the solid box's middle, from the band's middle
 	size: Vector3, -- zero when nothing in the shard is solid
 }
-export type Band = { name: string, fall: TowerFall.Band, z: number, shards: { Shard } }
+-- `frame` is the building's own: a band's `fall` and `z` are in it.
+export type Band = { name: string, fall: TowerFall.Band, z: number, frame: CFrame, shards: { Shard } }
 
 local TowerModel = {}
 
 export type Solid = { at: CFrame, size: Vector3 } -- `at` from the shard's solid middle
 
+-- The band's middle as built.
+function TowerModel.base(band: Band): CFrame
+	return band.frame * CFrame.new(band.fall.x, band.fall.y, band.z)
+end
+
 -- The parts of a shard that stop players and bullets: what the recorder drops and what lies in the heap.
 function TowerModel.solids(config: any, band: Band, shard: Shard): { Solid }
-	local base = CFrame.new(band.fall.x, band.fall.y, band.z)
+	local base = TowerModel.base(band)
 	local out = {}
 	for _, part in shard.model:GetDescendants() do
 		if
@@ -38,6 +44,7 @@ end
 
 function TowerModel.read(tower: Instance): { Band }
 	local bands = {}
+	local own = (tower:GetAttribute("Frame") :: CFrame?) or CFrame.identity
 	for _, child in tower:GetChildren() do
 		local middle = child:GetAttribute("Middle") :: Vector3?
 		local half = child:GetAttribute("Half") :: Vector3?
@@ -47,6 +54,7 @@ function TowerModel.read(tower: Instance): { Band }
 		local band: Band = {
 			name = child.Name,
 			z = middle.Z,
+			frame = own,
 			fall = {
 				side = if string.sub(child.Name, 1, 1) == "W" then "W" else "E",
 				index = tonumber(string.sub(child.Name, 2)) :: number,
@@ -79,7 +87,7 @@ end
 
 function TowerModel.bandCFrame(config: any, band: Band, time: number): CFrame
 	local pose = TowerFall.pose(config, band.fall, time)
-	return CFrame.new(pose.x, pose.y, band.z) * CFrame.Angles(0, 0, math.rad(pose.angle))
+	return band.frame * CFrame.new(pose.x, pose.y, band.z) * CFrame.Angles(0, 0, math.rad(pose.angle))
 end
 
 return TowerModel

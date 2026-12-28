@@ -8,7 +8,7 @@
 --
 -- Attributes on the root, besides those in init:
 --   PortalInside        the opening the body is partly in, or identity. If that closes, the body is pushed out.
--- A portal facing down, under a shuttle, is never entered: reaching it moves the body at once (see Flat).
+-- A portal facing down, under a shuttle or a pad that leans over, is never entered: reaching it moves the body at once (see Flat).
 --   PortalFace          see init
 --   PortalExitUntil     until then the aim may still be the one from before the trip. Combat turns it, see throughAim.
 --                       Movement keys need no such time: each says which way its camera was turned.
@@ -179,7 +179,7 @@ local function goFlat(humanoid: Humanoid, root: BasePart, exit: PortalRegistry.P
 end
 
 -- The portal facing down that this step brings the body to, and where on it: the nearest to a centre.
-local function underShuttle(
+local function overhead(
 	root: BasePart,
 	placed: { PortalRegistry.PlacedPortal },
 	deltaTime: number
@@ -188,11 +188,14 @@ local function underShuttle(
 	local nearestFar = math.huge
 	for _, portal in placed do
 		local host = portal.host
-		if not portal.exit or not host or not Flat.isDown(portal.cframe) then
+		if not portal.exit or not Flat.isDown(portal.cframe) then
 			continue
 		end
-		local carried = host.AssemblyLinearVelocity
-			+ host.AssemblyAngularVelocity:Cross(portal.cframe.Position - host.Position)
+		local carried = if host
+			then host.AssemblyLinearVelocity + host.AssemblyAngularVelocity:Cross(
+				portal.cframe.Position - host.Position
+			)
+			else Vector3.zero
 		local reached, far = Flat.contact(
 			portal.cframe,
 			portal.size,
@@ -216,7 +219,13 @@ local function underShuttle(
 		params.RespectCanCollide = true
 		params.IgnoreWater = true
 		local hit = workspace:Raycast(root.Position, up * math.abs(gap), params)
-		if not hit or not hit.Instance.Anchored or hit.Instance == host then
+		-- The surface the portal is on is at the far end of that ray.
+		if
+			not hit
+			or not hit.Instance.Anchored
+			or hit.Instance == host
+			or hit.Distance > math.abs(gap) - 0.3
+		then
 			nearest, nearestFar = portal, far
 		end
 	end
@@ -261,7 +270,7 @@ function Travel.step(humanoid: Humanoid, root: BasePart, deltaTime: number)
 	-- The opening the body is at. The one reached first, and by name when two are reached together, as in a
 	-- corner. The order of getPlaced can differ between client and server.
 	local placed = PortalRegistry.getPlaced()
-	local under = underShuttle(root, placed, deltaTime)
+	local under = overhead(root, placed, deltaTime)
 	if under and under.exit then
 		local at = under.cframe:PointToObjectSpace(root.Position)
 		goFlat(humanoid, root, under.exit :: PortalRegistry.PlacedPortal, at)
