@@ -229,6 +229,7 @@ local function street(k: any, model: any, layout: any, lot: any, seed: number)
 				low = low,
 				-- One warm block on each street: an end piece on the hall's side, the second piece on the other.
 				block = low and i == (if lobbySide then lot.n else 2),
+				niche = low and lobbySide and i == 1,
 			})
 		end
 	end

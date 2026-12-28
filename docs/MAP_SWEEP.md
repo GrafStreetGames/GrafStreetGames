@@ -133,5 +133,6 @@ tubes on buildings are not signs. Grenades and rockets only reach structures, so
 `tools/sweep/cyber.luau` runs in the bake after each team's builder: it takes off their plain masses above y 70, stands
 `parts/towers` there, replaces the ring buildings' street walls with the kit in `street/`, adds three bridges, lightens
 the road and removes the plaza's two old name boards. The two low ring buildings (type `DECK`) get the street kit with
-no blades or boxes, one warm block on each street and the open sign frame on the roof. Not touched: the point halls with floors above y 70, the round
+no blades or boxes, one warm block on each street, the company mark over the hall door and once more, and the open sign
+frame on a roof that ends at the wall line. Not touched: the point halls with floors above y 70, the round
 tower, and the street fronts of the avenue and points lots. `lune run sweep-trial` still bakes the trial scene.
