@@ -68,7 +68,10 @@ local function add(item: Instance)
 end
 
 local function remove(item: Instance)
-	local part = item :: BasePart
+	if not item:IsA("BasePart") then
+		return
+	end
+	local part = item
 	for _, key in filed[part] or {} do
 		cells[key][part] = nil
 	end
@@ -129,6 +132,18 @@ for _, tag in TAGS do
 	for _, item in CollectionService:GetTagged(tag) do
 		add(item)
 	end
+end
+-- Hung signs stand off every wall, so the bake tags nothing on them: their parts are taken whole.
+local function sign(circuit: Instance)
+	for _, item in circuit:GetDescendants() do
+		add(item)
+	end
+	circuit.DescendantAdded:Connect(add)
+	circuit.DescendantRemoving:Connect(remove)
+end
+CollectionService:GetInstanceAddedSignal("SignCircuit"):Connect(sign)
+for _, circuit in CollectionService:GetTagged("SignCircuit") do
+	sign(circuit)
 end
 -- After the camera, its bank and the viewmodel.
 RunService:BindToRenderStep("WallRunLens", Enum.RenderPriority.Last.Value, update)

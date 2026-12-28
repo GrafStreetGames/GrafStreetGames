@@ -132,7 +132,7 @@ These are nominal values from the configured speeds on straight, level paths, no
 - The runner's middle stays `WallClear` (1.4) off the outermost relief, reading 40 studs ahead, and crosses openings up to `WallGapBridge` (5) long. Sideways it moves gently; only for something closer than 12 studs may it move fast (up to 40 studs/s).
 - The side of a frame that sticks out no further than 3.2 is not an inner corner.
 - Living signs keep within 3.2 of their wall.
-- What is deeper than 3.2 and does not collide (beams, fins, awnings, banners and shop fittings) is tagged `WallDeep`. The run goes through it, and `src/client/WallRunLens.client.luau` hides the piece on that player's screen while the camera or the gun would be inside it.
+- What is deeper than 3.2 and does not collide (beams, fins, awnings, banners and shop fittings) is tagged `WallDeep`. The run goes through it, and `src/client/WallRunLens.client.luau` hides the piece on that player's screen while the camera or the gun would be inside it. It does the same for the parts of hung signs, which stand off every wall and carry no tag.
 - On a marked run face, relief deeper than 1 fails `map-check`.
 - Relief or deep trim that is not tagged fails `map-check`. After changing walls, bake again.
 
