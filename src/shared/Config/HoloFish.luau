@@ -152,11 +152,11 @@ local cinder = fish(
 	},
 	-- Green stays low: orange Neon burns to yellow.
 	{
-		flank = { rgb = { 150, 30, 10 }, clear = 0.55 },
-		back = { rgb = { 92, 10, 14 }, clear = 0.25 },
-		belly = { rgb = { 214, 112, 76 }, clear = 0.4 },
+		flank = { rgb = { 104, 14, 6 }, clear = 0.58 },
+		back = { rgb = { 76, 6, 12 }, clear = 0.32 },
+		belly = { rgb = { 176, 82, 54 }, clear = 0.48 },
 		edge = { rgb = { 255, 108, 56 }, clear = 0 },
-		fin = { rgb = { 176, 40, 16 }, clear = 0.4 },
+		fin = { rgb = { 124, 22, 8 }, clear = 0.52 },
 	},
 	{ { 255, 96, 44 }, { 255, 160, 96 } },
 	{
@@ -202,11 +202,11 @@ local cinder = fish(
 		},
 		-- side and belly fins
 		{
-			count = 5,
-			root = { 6, -5, 13 },
-			rootLast = { 6, -5, 16.6 },
-			tip = { 14, -13, 25 },
-			tipLast = { 10, -7.6, 41 },
+			count = 3,
+			root = { 6, -6, 13 },
+			rootLast = { 6, -6, 16.6 },
+			tip = { 11, -13.5, 24 },
+			tipLast = { 9, -10, 40 },
 			sway = 0.5,
 			both = true,
 		},
@@ -234,8 +234,8 @@ local rime = fish({ points = deep, period = 512, samples = 8000, bankSmooth = 10
 }, {
 	flank = { rgb = { 14, 72, 178 }, clear = 0.55 },
 	back = { rgb = { 8, 36, 116 }, clear = 0.3 },
-	belly = { rgb = { 112, 176, 222 }, clear = 0.4 },
-	edge = { rgb = { 176, 228, 250 }, clear = 0 },
+	belly = { rgb = { 66, 132, 204 }, clear = 0.52 },
+	edge = { rgb = { 140, 208, 246 }, clear = 0.05 },
 	fin = { rgb = { 20, 96, 192 }, clear = 0.4 },
 }, { { 112, 190, 232 }, { 30, 104, 214 } }, {
 	{ d0 = 2.4, d1 = 6, y0 = -5, y1 = -3, wide = 8.6, look = "belly", line = -1 },
@@ -291,7 +291,7 @@ HoloFish.order = { "cinder", "rime" }
 HoloFish.eye =
 	{ segment = 2, y = 1.6, size = 2.2, pupil = 1.5, rgb = { 214, 222, 216 }, dark = { 14, 10, 12 } }
 HoloFish.cap = { thick = 2.6, small = 0.9, tall = 6, width = 0.7 } -- the back and belly slabs
-HoloFish.line = 0.3 -- thickness of the bright outline
+HoloFish.line = 0.4 -- thickness of the bright outline
 HoloFish.scan = { at = 0.38, high = 0.2, clear = 0.5 } -- one faint line along each flank, at this share of its height
 HoloFish.shrink = 0.56 -- folded for a gap a fish is this much smaller
 HoloFish.fold = 5 -- and its strands keep this close to the spine
@@ -329,8 +329,8 @@ HoloFish.fair = {
 	within = 45,
 	closest = 25,
 	body = 0.93,
-	fill = 0.85,
-	edge = 0.35,
+	fill = 0.8,
+	edge = 0.15,
 	edgeClosest = 0.9,
 	dim = 0.8,
 	over = 0.4,
