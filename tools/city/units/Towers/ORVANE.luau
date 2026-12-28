@@ -31,7 +31,7 @@ return function(k: Kit.Kit, t: Layout.Tower)
 		{ top = 356, inset = { 7, 7, 7, 7 } },
 	}, c.glow, 1, "-x")
 	local top = Family.inset(shaft, { 7, 7, 7, 7 })
-	block("ORVANE", "cap edge", centre, 40, 356.4, 359, WHITE, FAR)
+	block("ORVANE", "cap edge", centre, 40, 355.7, 359, WHITE, FAR)
 	block("ORVANE", "cap", centre, 30, 359, 367, CAPGREY, FAR)
 	local y = 351
 

@@ -8,6 +8,8 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config.Portals)
+local Flat = require(script.Parent.Flat)
+local PortalHosts = require(ReplicatedStorage.Shared.PortalHosts)
 local PortalMath = require(ReplicatedStorage.Shared.PortalMath)
 
 local MAX_LEAN = math.sin(math.rad(Config.MaxWallTilt))
@@ -200,8 +202,25 @@ local function snapToFloor(attempt: Attempt, others: { PortalMath.Portal }, wall
 	return lowered or walls
 end
 
+-- Under a shuttle there are two fixed places, and no sliding: the nearer one to the aim, else the other.
+local function underPanel(hit: RaycastResult, others: { PortalMath.Portal }): (CFrame?, CFrame?)
+	local panel = hit.Instance :: BasePart
+	for _, offset in Flat.slots(Config.SlotOffset, panel.CFrame:PointToObjectSpace(hit.Position).X) do
+		local cframe = panel.CFrame * offset
+		local taken = false
+		for _, other in others do
+			taken = taken or (other.cframe.Position - cframe.Position).Magnitude < Config.SlotOffset
+		end
+		if not taken then
+			return cframe, offset
+		end
+	end
+	return nil, nil
+end
+
 -- Where the portal would go when aiming from `origin` along `direction`, and the wall parts it would be on. When there is
 -- no such place both are nil and the third result says why (Placement.Reason).
+-- On a moving panel the walls are none, and the panel and the place on it come fourth and fifth.
 -- `others` are the portals to keep clear of. Characters never block a portal: other players are shown slightly
 -- in the past, so the client and the server would disagree about them.
 function Placement.find(
@@ -210,17 +229,29 @@ function Placement.find(
 	others: { PortalMath.Portal },
 	characters: { Instance },
 	requireMarked: boolean
-): (CFrame?, Walls?, number?)
+): (CFrame?, Walls?, number?, BasePart?, CFrame?)
 	local params = RaycastParams.new()
 	params.FilterDescendantsInstances = characters
 	params.RespectCanCollide = true
 	params.IgnoreWater = true
 	local hit = workspace:Raycast(origin, direction * Config.PlaceRange, params)
 	if not hit then
-		return nil, nil, Reason.TooFar
+		return nil, nil, Reason.TooFar, nil, nil
+	end
+	if
+		hit.Normal.Y < -0.999
+		and PortalHosts.isEnabled()
+		and hit.Instance:HasTag(Config.WallTag)
+		and PortalHosts.get(hit.Instance.Name) == hit.Instance
+	then
+		local cframe, offset = underPanel(hit, others)
+		if not cframe then
+			return nil, nil, Reason.Taken, nil, nil
+		end
+		return cframe, {}, nil, hit.Instance :: BasePart, offset
 	end
 	if not canHoldPortal(hit, requireMarked) then
-		return nil, nil, if requireMarked then Reason.NotAGate else Reason.NoRoom
+		return nil, nil, if requireMarked then Reason.NotAGate else Reason.NoRoom, nil, nil
 	end
 
 	local attempt: Attempt = {
@@ -251,10 +282,10 @@ function Placement.find(
 			if requireMarked then
 				walls = snapToFloor(attempt, others, walls)
 			end
-			return attempt.wall * CFrame.new(attempt.centre), walls, nil
+			return attempt.wall * CFrame.new(attempt.centre), walls, nil, nil, nil
 		end
 	end
-	return nil, nil, refusal
+	return nil, nil, refusal, nil, nil
 end
 
 -- Where a player is aiming from and in which direction, or no direction if their camera makes no sense.
