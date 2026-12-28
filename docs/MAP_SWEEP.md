@@ -14,8 +14,8 @@ first. Today it is a **greybox**: nothing in it is finished art.
   Build turned things with `tools/sweep/frame.luau` only, never `kit.box`, `kit.stair`, `kit.cells` or `kit.look`.
 - **Which map runs:** the `Map` attribute on Workspace, read by `src/shared/Config/Maps/Current.luau`.
 - **Off on this map:** holographic fish, sky craft, drones, crossing shuttles. No working lifts. Destruction: glass only.
-- **Pads** come from `tools/sweep/parts/Pad.luau`. Until `portals/large-pads` merges they are pink faces **without** the
-  `PortalWall` tag, so no portal takes on them.
+- **Pads** come from `tools/sweep/parts/Pad.luau`: the pad format of `docs/MAP.md`, so portals take on them and the
+  liquid sheet lies over them.
 
 ## Teams
 
