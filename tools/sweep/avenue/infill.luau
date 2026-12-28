@@ -70,14 +70,16 @@ local function face(k: any, frame: any, at: any, out: any, wide: number, seed: n
 	return Wall.context(k, frame * CF.lookAt(down, down + out), "infill_greybox", wide, seed)
 end
 
--- A shop: a warm lit front in a dark surround under a canopy, with a line of the company's light on its lip.
+-- A shop shut for the day: a dark ribbed shutter under a canopy, with a line of the company's light on its lip. No
+-- lit fronts: with no room behind, a glowing panel reads as a fake window.
 local function shop(c: any, wide: number, tube: { number })
 	local colours = Wall.colours
 	local w = math.min(16, wide - 5) / 2
 	Wall.box(c, "shop surround", -w - 0.6, w + 0.6, STREET + 1.4, STREET + 8.2, 0, 0.25, colours.board, DRESS)
-	Wall.box(c, "shop glass", -w, w, STREET + 2, STREET + 7.4, 0.25, 0.35, colours.warm, DRESS)
-	Wall.box(c, "shop mullion", -0.25, 0.25, STREET + 2, STREET + 7.4, 0.35, 0.45, colours.deep, DRESS)
-	Wall.box(c, "shop light", -w + 0.5, w - 0.5, STREET + 6.6, STREET + 7, 0.35, 0.45, colours.line, DRESS)
+	Wall.box(c, "shop shutter", -w, w, STREET + 1.6, STREET + 7.6, 0.25, 0.35, colours.deep, DRESS)
+	for _, y in { STREET + 3.5, STREET + 5.5 } do
+		Wall.box(c, "shutter rib", -w, w, y, y + 0.25, 0.35, 0.45, colours.board, DRESS)
+	end
 	Wall.box(c, "awning", -w - 1.2, w + 1.2, STREET + 8.6, STREET + 9.6, -0.1, 2.6, colours.deep)
 	Wall.box(
 		c,
@@ -138,23 +140,16 @@ local function block(k: any, frame: any, b: { number }, seed: number)
 	else
 		Picture.mark(far, company.mark, tube, 0, STREET + 2.5, math.min(6, top - 4.5, wide - 2), 0.7)
 	end
-	-- The other side stays calm: one or two long dark windows with a lit line under each.
+	-- The other side stays calm: one or two long dark windows, a lit line under one.
 	for i = 0, if tall then 1 else 0 do
 		local y = STREET + (if tall then 11 + i * 5.5 else 6.5)
 		if y + 3 < STREET + top - 1.8 then
 			Wall.box(calm, "slot", -long / 2 + 2, long / 2 - 2, y, y + 2.6, 0, 0.12, Wall.colours.slot, DRESS)
-			Wall.box(
-				calm,
-				"slot light",
-				-long / 2 + 3,
-				long / 2 - 3,
-				y - 0.3,
-				y,
-				0,
-				0.18,
-				Wall.colours.line,
-				DRESS
-			)
+			-- One thin lit line a face, under the lowest window.
+			if i == 0 then
+				local half = long / 2 - 5
+				Wall.box(calm, "slot light", -half, half, y - 0.15, y, 0, 0.18, Wall.colours.line, DRESS)
+			end
 		end
 	end
 	-- The wide ones step back once.
