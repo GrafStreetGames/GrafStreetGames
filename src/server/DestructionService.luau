@@ -511,8 +511,8 @@ local function settle(state: State)
 	if not Config.collapseEnabled then
 		return
 	end
-	local again = true
-	while again do
+	local more = true
+	while more do
 		local pieces: { Support.Piece } = {}
 		for _, piece in state.order do
 			table.insert(pieces, piece.data)
@@ -528,11 +528,11 @@ local function settle(state: State)
 				end
 			end
 		end
-		again = false
+		more = false
 		if #ids > 0 then
 			collapse(state, ids, down)
 			-- What hung on the fallen pieces goes too, and that may bring down more.
-			again = state.contacts and dropUnheld(state, state.cause)
+			more = state.contacts and dropUnheld(state, state.cause)
 		end
 	end
 end

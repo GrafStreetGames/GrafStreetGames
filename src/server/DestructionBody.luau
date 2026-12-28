@@ -272,7 +272,7 @@ local function clearBox(
 			continue
 		end
 		local whole = not item.solid or DestructionBody.material(DestructionBody.matOf(item.part)).pane
-		local rest = if whole then {} else ChunkPlan.subtract(item, box)
+		local rest: { VoxelCut.Box } = if whole then {} else ChunkPlan.subtract(item, box)
 		added += #rest - 1
 		table.insert(trims, { item = item, rest = rest })
 	end
