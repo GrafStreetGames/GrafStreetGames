@@ -118,7 +118,7 @@ return function(k: any)
 				t.trim
 			)
 			-- Great columns in the entrance hall.
-			put("column", side * 10 - 2.5, 28, -572, side * 10 + 2.5, 56, -567, STONE, SMOOTH, "reinforced")
+			put("column", side * 6 - 2.5, 28, -572, side * 6 + 2.5, 56, -567, STONE, SMOOTH, "reinforced")
 		end
 
 		-- The gallery behind the windows, and a stair up to it at each side.

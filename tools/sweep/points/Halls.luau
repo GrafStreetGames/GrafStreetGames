@@ -196,7 +196,19 @@ local function straight(k: any, lot: any, name: string, seed: number)
 		row({ -46, -14, 0, 14, 46 }, 45, 52, lobby),
 		accent
 	)
-	front(k, faces[2][1], group, w, 28, 57, t.trim, t.wall, {}, row({ -42, -14, 14, 42 }, 47, 52), accent)
+	front(
+		k,
+		faces[2][1],
+		group,
+		w,
+		28,
+		57,
+		t.trim,
+		t.wall,
+		{ -48 },
+		row({ -42, -14, 14, 42 }, 47, 52),
+		accent
+	)
 	for i = 3, 4 do
 		local ground = row({ -20, 20 }, 29.5, 40)
 		front(
@@ -213,7 +225,7 @@ local function straight(k: any, lot: any, name: string, seed: number)
 			accent
 		)
 	end
-	RunWall.mark(k, faces[2][1], w - 8, 28)
+	RunWall.mark(k, faces[2][1] * CF.new(11, 0, 0), 100, 28)
 	for _, x in { -30, 30 } do
 		Facade.letter(k, faces[1][1], group, name, x, 43.5, 7, -0.55)
 	end
@@ -443,7 +455,46 @@ local function arc(k: any, lot: any, name: string, seed: number)
 			local half = Frame.chord(b, step) / 2
 			put("roof", -half, 84, a, half, 87, b, CEIL, SMOOTH)
 		end
-		for _, z in { r0 + 9, r1 - 9 } do
+		if i == 2 then
+			-- A lift that is not there yet: a closed shaft against the back wall, its doors on all three floors.
+			local shaft = Facade.put(k, frame, group)
+			local z0 = r1 - 13
+			for _, x in { -6.5, 5.5 } do
+				shaft("shaft wall_greybox", x, 28, z0, x + 1, 82, r1 - 2, STONE, SMOOTH, "reinforced")
+			end
+			for _, y in { 28, 42, 56 } do
+				for _, x in { -4, 0.05 } do
+					shaft(
+						"lift door_greybox",
+						x,
+						y,
+						z0,
+						x + 3.95,
+						y + 9,
+						z0 + 0.8,
+						METAL,
+						{ material = "Metal" }
+					)
+				end
+				for _, x in { -5.5, 4 } do
+					shaft(
+						"shaft front_greybox",
+						x,
+						y,
+						z0,
+						x + 1.5,
+						y + 9,
+						z0 + 1,
+						STONE,
+						SMOOTH,
+						"reinforced"
+					)
+				end
+				local top = if y == 56 then 82 else y + 12
+				shaft("shaft front_greybox", -5.5, y + 9, z0, 5.5, top, z0 + 1, STONE, SMOOTH, "reinforced")
+			end
+		end
+		for _, z in if i == 2 then { r0 + 9 } else { r0 + 9, r1 - 9 } do
 			lamp(k, frame, group, 0, 40, z, 26, 1)
 			if i % 2 == 1 then
 				lamp(k, frame, group, 0, 54, z, 26, 0.8)
