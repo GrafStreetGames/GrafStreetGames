@@ -111,13 +111,23 @@ function Tidy.run(models: { any }, write: { any }): number
 			if done[small] and done[small][key] or done[big] and done[big][key] then
 				return
 			end
-			-- Nothing solid may come proud of a pad or a run wall: there the other part steps back.
-			local surface = big and (big:HasTag("PortalSurface") or big:HasTag("WallRun") or big.Name == "Run")
-			if small and surface and small.CanCollide then
-				if not kept(small) then
-					once(small, -STEP)
+			-- A pad stays the face one sees, and nothing solid may come proud of a run wall: there the other part steps
+			-- back.
+			for _, pair in { { small, big }, { big, small } } do
+				local this, that = pair[1], pair[2]
+				if
+					this
+					and that
+					and (
+						that:HasTag("PortalSurface")
+						or this.CanCollide and (that:HasTag("WallRun") or that.Name == "Run")
+					)
+				then
+					if not kept(this) then
+						once(this, -STEP)
+					end
+					return
 				end
-				return
 			end
 			if small and not kept(small) and once(small, STEP) then
 				return
