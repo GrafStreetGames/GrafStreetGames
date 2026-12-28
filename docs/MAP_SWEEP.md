@@ -13,7 +13,7 @@ first. Today it is a **greybox**: nothing in it is finished art.
 - **One frame:** origin = middle of a front at its foot, z into the building, +x to the left of someone facing it.
   Build turned things with `tools/sweep/frame.luau` only, never `kit.box`, `kit.stair`, `kit.cells` or `kit.look`.
 - **Which map runs:** the `Map` attribute on Workspace, read by `src/shared/Config/Maps/Current.luau`.
-- **Off on this map:** holographic fish, sky craft, drones, crossing shuttles. No working lifts. Destruction: glass only.
+- **Off on this map:** holographic fish, sky craft, drones, crossing shuttles. Destruction: glass only.
 - **Pads** come from `tools/sweep/parts/Pad.luau`: the pad format of `docs/MAP.md`, so portals take on them and the
   liquid sheet lies over them.
 
@@ -45,3 +45,35 @@ under-street pads.
 The plan's hole finder (unbuilt spots) is not ported. `lune run tools/sweep/measure/walk` instead walks the baked
 map from the north spawn (no jumps, no wall runs), says which points and halls it reached and where one can walk off
 into nothing.
+
+## Lifts
+
+`tools/sweep/parts/Lift.luau` places a working lift in a building turned by any angle. No team calls it yet.
+
+```luau
+Lift.put(k, frame, {
+	name = "D",                       -- the model is "Lift D"
+	stops = {                         -- lowest first; y is the height of the car's floor in the frame
+		{ y = 28, name = "Street", doors = { "front" } },
+		{ y = 42, name = "Gallery", doors = { "front", "back" } },
+		{ y = 98, name = "Roof", doors = { "back" }, slim = true },
+	},
+	home = 1,                         -- the stop the car parks at (default 1)
+	panel = 1,                        -- call panels on the frame's +x (default) or -x side of the doors
+	accent = { 140, 205, 245 },       -- the company's colour (default this blue)
+}): Model
+```
+
+- `frame` is the middle of the shaft's front at height 0, z into the shaft, upright. `front` is the side at z = 0,
+  `back` the side at z = 11. Stops are at least 11 apart. Names take no commas.
+- **The building keeps free** (nothing is cut for you): the 11 x 11 shaft, from 1 under the lowest stop to 12.2 over
+  the highest, and a floor that reaches the shaft's face at each door. Beside each door on the `panel` side the call
+  panel needs room to 8.4 from the shaft's middle (6.8 with `slim`, which also leaves off the board and sign above it,
+  for a roof). Door jambs and panels stand up to 0.7 out of the shaft's face.
+- **In the car:** "up" goes to the top stop and also opens briefly at the stops between home and the top; "down" goes
+  home, and from there or below to the lowest stop. Every stop has a call button.
+- Stops, names and home are attributes on the model (`Stops` in world heights, `Names`, `Home`); the four towers of the
+  present map are listed in `src/shared/Config/Lifts.luau` instead.
+- `lune run tests/LiftTurned.luau` rides a lift at 0, 30, 47, 90 and 180 degrees.
+
+`Lift.stub` (closed doors and a floor) stays for buildings that have no lift.
