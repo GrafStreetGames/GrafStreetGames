@@ -1,6 +1,6 @@
 --!strict
--- Server only: the one place that changes breakable geometry. Public: Start, Damage, SetEnabled, ResetRound,
--- OnPartBroken, Stats.
+-- Server only: the one place that changes breakable geometry. Public: Start, Damage, HitSupport, SetEnabled,
+-- ResetRound, OnSupportLost, OnPartBroken, Stats.
 -- A section that loses its support falls at once, without a warning (decided in docs/GAME_DESIGN.md).
 -- Deliberately outside the simulation step: src/simulation must not destroy instances.
 local CollectionService = game:GetService("CollectionService")
@@ -14,14 +14,19 @@ local DestructionBody = require(script.Parent.DestructionBody)
 local DestructionChunks = require(script.Parent.DestructionChunks)
 local DestructionPanes = require(script.Parent.DestructionPanes)
 local DestructionPlayers = require(script.Parent.DestructionPlayers)
+local DestructionStrength = require(script.Parent.DestructionStrength)
 local Remotes = require(ReplicatedStorage.Shared.Destruction.Remotes)
 local RubbleDamage = require(ReplicatedStorage.Shared.Destruction.RubbleDamage)
+local Rules = require(ReplicatedStorage.Shared.Config.Strength)
+local Strength = require(ReplicatedStorage.Shared.Destruction.Strength)
 local Support = require(ReplicatedStorage.Shared.Destruction.Support)
 local VoxelCut = require(ReplicatedStorage.Shared.Destruction.VoxelCut)
 
 type Item = DestructionBody.Item
 type Cause = RubbleDamage.Cause
 type PieceState = {
+	model: Instance,
+	class: Strength.Class,
 	data: Support.Piece,
 	solids: { Item }, -- axis-aligned blocks, cut by hits
 	loose: { Item }, -- details, wedges and odd shapes: removed whole
@@ -51,6 +56,7 @@ type Job = {
 	radius: number,
 	power: number,
 	seed: number,
+	maxRank: number?, -- strongest class this cut may touch
 	cause: Cause?,
 }
 
@@ -127,15 +133,20 @@ local function loadPiece(origin: CFrame, model: Instance): PieceState
 		table.insert(restsOn, id)
 	end
 	local volume = volumeOf(solids)
+	local role = (model:GetAttribute("Role") :: string?) or "wall"
+	local class =
+		Strength.classOf(model:GetAttribute("Strength"), role, model:GetAttribute("Unbreakable") == true)
 	return {
+		model = model,
+		class = class,
 		data = {
 			id = (model:GetAttribute("PieceId") :: string?) or model.Name,
-			role = (model:GetAttribute("Role") :: string?) or "wall",
+			role = role,
 			storey = (model:GetAttribute("Storey") :: number?) or 0,
 			intact = volume,
 			remaining = volume,
 			restsOn = restsOn,
-			unbreakable = model:GetAttribute("Unbreakable") == true,
+			unbreakable = class == "unbreakable",
 		},
 		solids = solids,
 		loose = loose,
@@ -311,11 +322,15 @@ local function run(job: Job)
 		return
 	end
 	local made: { [BasePart]: boolean } = {}
-	local cut = {
+	local maxRank = job.maxRank or Strength.rank("normal")
+	local cut: DestructionBody.Cut = {
 		centre = state.origin:PointToObjectSpace(job.position),
 		radius = job.radius,
 		power = job.power,
 		seed = job.seed,
+		allow = function(part: BasePart): boolean
+			return Strength.rank(Strength.partClass(piece.class, matOf(part))) <= maxRank
+		end,
 	}
 	local changed = DestructionBody.cut(state, piece.solids, state.origin, cut, made)
 	changed = DestructionBody.cut(state, piece.loose, state.origin, cut, made) or changed
@@ -339,14 +354,15 @@ local function run(job: Job)
 	end
 end
 
-local FLOORS: { [string]: boolean } = { slab = true, roof = true, girder = true }
+local FLOORS: { [string]: boolean } = { slab = true, roof = true, girder = true, ring = true }
+local COLUMNS: { [string]: boolean } = { pier = true, core = true }
 
 -- Where a falling floor lies between a standing pier and the pier on top of it, that stretch stays in the
 -- column: cut out of the floor and handed to the upper pier. Otherwise the floor would hang from there.
 local function keepJoints(state: State, floors: { Item }, items: { Item }, storeys: { [Item]: number })
 	local columns: { Item }, owners: { PieceState } = {}, {}
 	for _, piece in state.order do
-		if piece.data.role == "pier" and not piece.data.dead then
+		if COLUMNS[piece.data.role] and not piece.data.dead then
 			for _, item in piece.solids do
 				table.insert(columns, item)
 				table.insert(owners, piece)
@@ -472,7 +488,14 @@ end
 
 -- A blast, or the bite a few bullets take out of a wall, at a world position. `radius` in studs; `power` is weighed against each material's strength.
 -- `attacker` answers for everything that falls because of it; without one, falling rubble has no killer.
-function DestructionService.Damage(position: Vector3, radius: number, power: number, attacker: Player?)
+-- Parts of a stronger class than `maxClass` (default "normal") are left alone; reinforced ones are never cut.
+function DestructionService.Damage(
+	position: Vector3,
+	radius: number,
+	power: number,
+	attacker: Player?,
+	maxClass: string?
+)
 	if not enabled or resetting then
 		return
 	end
@@ -481,6 +504,7 @@ function DestructionService.Damage(position: Vector3, radius: number, power: num
 		return
 	end
 	radius = math.min(radius, Config.maxRadius)
+	local maxRank = math.min(Strength.rank(maxClass or "normal"), Strength.rank("normal"))
 	nextSeed += 1
 	local seed = nextSeed
 	local cause = if attacker then DestructionPlayers.causeOf(attacker) else nil
@@ -503,6 +527,7 @@ function DestructionService.Damage(position: Vector3, radius: number, power: num
 					local reach = DestructionBody.radiusFor(mat, radius, power)
 					if
 						reach > 0
+						and Strength.rank(Strength.partClass(piece.class, mat)) <= maxRank
 						and DestructionBody.touchesSphere(item, centre, reach * (1 + Config.roughness))
 					then
 						hit = true
@@ -522,6 +547,7 @@ function DestructionService.Damage(position: Vector3, radius: number, power: num
 					radius = radius,
 					power = power,
 					seed = seed,
+					maxRank = maxRank,
 					cause = cause,
 				})
 			end
@@ -548,6 +574,144 @@ function DestructionService.Damage(position: Vector3, radius: number, power: num
 
 	DestructionPanes.blast(position, radius, attacker)
 	send("hit", { position = position, radius = radius, mats = mats, seed = seed })
+end
+
+export type SupportLost = {
+	model: Model,
+	piece: Instance,
+	role: string,
+	storey: number,
+	position: Vector3,
+	attacker: Player?,
+}
+local supportListeners: { (lost: SupportLost) -> () } = {}
+
+-- `fn` runs when a reinforced piece's pool is empty, before anything falls.
+function DestructionService.OnSupportLost(fn: (lost: SupportLost) -> ())
+	table.insert(supportListeners, fn)
+end
+
+-- A reinforced piece stays whole until its pool is empty; these are the stages on the way.
+local function showStage(state: State, piece: PieceState, stage: number, at: Vector3, cause: Cause?)
+	local local_ = state.origin:PointToObjectSpace(at)
+	local cladding: { Item } = {}
+	for _, item in piece.solids do
+		if item.part:GetAttribute("Cladding") then
+			table.insert(cladding, item)
+		end
+	end
+	local function distance(item: Item): number
+		return (Vector3.new(item.x + item.sx / 2, item.y + item.sy / 2, item.z + item.sz / 2) - local_).Magnitude
+	end
+	table.sort(cladding, function(a: Item, b: Item)
+		return distance(a) < distance(b)
+	end)
+	-- The blocks go to debris: as rubble they would only drop back into the frame and look untouched.
+	DestructionBody.causer = if cause then cause.who else nil
+	for i = 1, if stage >= 2 then #cladding else math.min(2, #cladding) do
+		local item = cladding[i]
+		send(
+			"hit",
+			{ position = item.part.Position, radius = 2, mats = { "concrete" }, seed = math.random(1, 1e6) }
+		)
+		DestructionBody.leaving(item.part, DestructionBody.causer)
+		item.part:Destroy()
+		table.remove(piece.solids, table.find(piece.solids, item) :: number)
+	end
+end
+
+-- The floor tile over a lost support drops a little and stays: the sagging corner.
+local function sag(state: State, id: string)
+	for _, piece in state.order do
+		for _, item in piece.solids do
+			if item.part:GetAttribute("SagsWith") == id then
+				item.y -= Rules.sag
+				item.part.CFrame -= state.origin.UpVector * Rules.sag
+			end
+		end
+	end
+end
+
+-- A destroyed upright must not stay standing where it was: its middle goes to debris, the foot stays as a stump
+-- and the head falls from the frame.
+local function burstMiddle(piece: PieceState)
+	local low: number, high: number = math.huge, -math.huge
+	for _, item in piece.solids do
+		low, high = math.min(low, item.y), math.max(high, item.y + item.sy)
+	end
+	local foot: number, head: number = (low :: any) + 0.01, (high :: any) - 0.01
+	for _, list in { piece.solids, piece.loose } do
+		for i = #list, 1, -1 do
+			local item = list[i]
+			if item.y > foot and item.y + item.sy < head then
+				DestructionBody.leaving(item.part, DestructionBody.causer)
+				item.part:Destroy()
+				table.remove(list, i)
+			end
+		end
+	end
+end
+
+local sparkAt: { [Instance]: number } = {}
+
+-- `points` of damage to the reinforced piece that `part` belongs to.
+function DestructionService.HitSupport(part: BasePart, points: number, attacker: Player?, position: Vector3)
+	if not enabled or resetting or not (points > 0) then
+		return
+	end
+	local at: Instance? = part.Parent
+	local below: Instance? = nil
+	while at and not at:HasTag("MapStructure") do
+		below, at = at, at.Parent
+	end
+	if not at or not at:IsA("Model") or not below then
+		return
+	end
+	local model, pieceModel = at :: Model, below :: Instance
+	local state = load(model)
+	local id = pieceModel:GetAttribute("PieceId")
+	local piece = if state and type(id) == "string" then state.pieces[id] else nil
+	if not state or not piece or piece.data.dead or piece.class ~= "reinforced" then
+		return
+	end
+	-- A few chips where it is hit, so that it is seen to take damage (or, held, only to spark).
+	if os.clock() - (sparkAt[pieceModel] or 0) > 0.15 then
+		sparkAt[pieceModel] = os.clock()
+		send("hit", { position = position, radius = 0.5, mats = { matOf(part) }, seed = math.random(1, 1e6) })
+	end
+	local all: { Support.Piece } = {}
+	for _, other in state.order do
+		table.insert(all, other.data)
+	end
+	local outcome = DestructionStrength.hit(model, pieceModel, piece.data, all, points, attacker)
+	if not outcome then
+		return
+	end
+	local cause = if outcome.killer then DestructionPlayers.causeOf(outcome.killer) else nil
+	if outcome.stage == 3 then
+		DestructionBody.causer = if cause then cause.who else nil
+		burstMiddle(piece)
+		send(
+			"hit",
+			{ position = position, radius = 4, mats = { "steel", "concrete" }, seed = math.random(1, 1e6) }
+		)
+		piece.data.remaining = 0
+		state.cause = cause
+		state.dirty = true
+		sag(state, piece.data.id)
+		for _, fn in supportListeners do
+			task.spawn(fn, {
+				model = model,
+				piece = pieceModel,
+				role = piece.data.role,
+				storey = piece.data.storey,
+				position = position,
+				attacker = outcome.killer,
+			})
+		end
+	elseif outcome.stage > outcome.was then
+		showStage(state, piece, outcome.stage, position, cause)
+	end
 end
 
 local function restore(state: State)
@@ -593,6 +757,8 @@ local function resetOnce()
 	end
 	DestructionChunks.ResetStructure(nil)
 	DestructionPanes.reset()
+	DestructionStrength.reset()
+	table.clear(sparkAt)
 	send("reset", {})
 end
 

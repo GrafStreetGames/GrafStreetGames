@@ -54,6 +54,8 @@ local Destruction = {
 	volumeLimit = {
 		pier = 0.5,
 		girder = 0.5,
+		core = 0.5,
+		ring = 0.5,
 		slab = 0.4,
 		wall = 0.25,
 		roof = 0.25,
@@ -66,6 +68,8 @@ local Destruction = {
 	supportNeeded = {
 		pier = 0.5,
 		girder = 1, -- both ends
+		core = 0.5,
+		ring = 0.25, -- hung from the core
 		slab = 0.5,
 		wall = 0.5,
 		roof = 0.5,
@@ -74,7 +78,7 @@ local Destruction = {
 		prop = 0.5,
 		foundation = 0,
 	} :: { [string]: number },
-	storeyPierShare = 0.4, -- under this share of a storey's breakable piers, it and everything above fall
+	storeyPierShare = 0.4, -- under this share of a storey's supports (piers and core panels), it and everything above fall
 
 	-- Chunks: broken-off sections that fall with physics and stay for the whole match
 	chunk = {
