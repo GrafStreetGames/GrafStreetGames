@@ -245,4 +245,58 @@ function ViewLighting.bake(part: BasePart, lamps: { Lamp }, eye: Vector3, entry:
 	return toColor(regrade(color, lookAt(entry).grade, look.grade) / base)
 end
 
+-- The pool of light on the ground in front of an exit, from its gate and its own ring. It fills the lower half of the
+-- picture up close, and a copy of the street has one colour, so the pool is made of thin discs, one inside the other.
+local POOL_NEAR = 9 -- lamps this close to the exit light its pool
+local POOL_RINGS = 12
+local POOL_ALPHA = 0.4
+function ViewLighting.pool(lamps: { Lamp }, exit: CFrame, entry: Vector3, params: RaycastParams): { BasePart }
+	local parts: { BasePart } = {}
+	local from = exit.Position + exit.LookVector
+	local ground = workspace:Raycast(from, Vector3.yAxis * -12, params)
+	if not ground or ground.Normal.Y < 0.95 or not ground.Instance:IsA("BasePart") then
+		return parts
+	end
+	local near: { Lamp } = {}
+	local radius = 0
+	for _, lamp in lamps do
+		if (lamp.position - exit.Position).Magnitude < POOL_NEAR then
+			table.insert(near, lamp)
+			radius = math.max(radius, lamp.range)
+		end
+	end
+	local look, seenBy = lookAt(exit.Position), lookAt(entry).grade
+	local color, base = linear(ground.Instance.Color), level(look)
+	local function colorAt(distance: number): Vector3
+		local light = ambient(look)
+		local spot = ground.Position + exit.LookVector * distance
+		for _, lamp in near do
+			local offset = spot - lamp.position
+			local length = offset.Magnitude
+			if length < lamp.range and isInCone(lamp, offset, 0) then
+				light += lamp.light * (1 - (length / lamp.range) ^ 2) ^ 2 * math.abs(offset.Y / length)
+			end
+		end
+		local shown = toColor(regrade(color * light, seenBy, look.grade) / base)
+		return Vector3.new(shown.R, shown.G, shown.B)
+	end
+	local under = colorAt(math.huge) -- what the ring outside this one shows
+	for ring = POOL_RINGS, 1, -1 do
+		local over = colorAt(radius * (ring - 0.5) / POOL_RINGS)
+		local mix = (over - under * (1 - POOL_ALPHA)) / POOL_ALPHA
+		under = over
+		local disc = Instance.new("Part")
+		disc.Shape = Enum.PartType.Cylinder
+		disc.Anchored = true
+		disc.Material = Enum.Material.SmoothPlastic
+		disc.Color = Color3.new(math.clamp(mix.X, 0, 1), math.clamp(mix.Y, 0, 1), math.clamp(mix.Z, 0, 1))
+		disc.Transparency = 1 - POOL_ALPHA
+		disc.Size = Vector3.new(0.01, 2 * radius * ring / POOL_RINGS, 2 * radius * ring / POOL_RINGS)
+		disc.CFrame = CFrame.new(ground.Position + Vector3.yAxis * (0.004 * (POOL_RINGS - ring)))
+			* CFrame.Angles(0, 0, math.pi / 2)
+		table.insert(parts, disc)
+	end
+	return parts
+end
+
 return ViewLighting

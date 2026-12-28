@@ -36,6 +36,7 @@ type View = {
 	isSeen: boolean, -- is on the screen now, so it goes first
 	hidden: Instance?, -- the exit portal itself: the eye looks out of it, so it is not in the picture
 	lamps: { ViewLighting.Lamp },
+	pool: { BasePart }, -- the light on the ground in front of the exit
 	queue: { Scenery }, -- to copy if chosen and in sight, or else to remove, starting with the last
 	chosen: { [Scenery]: true },
 	count: number,
@@ -246,6 +247,7 @@ function SceneCopy.new(targets: { ViewportFrame }): SceneCopy
 			isSeen = false,
 			hidden = nil,
 			lamps = {},
+			pool = {},
 			queue = {},
 			chosen = {},
 			count = 0,
@@ -428,6 +430,13 @@ end
 function SceneCopy._choose(self: SceneCopy, index: number)
 	local view = self.views[index]
 	local exit = view.exit :: CFrame
+	for _, disc in view.pool do
+		disc:Destroy()
+	end
+	view.pool = ViewLighting.pool(view.lamps, exit, view.entry, sightParams)
+	for _, disc in view.pool do
+		disc.Parent = view.target
+	end
 	view.mustChoose, view.isStale, view.chosenAt = false, false, os.clock()
 
 	-- Sorted by whole widths of distance, which is close enough and takes one pass.
