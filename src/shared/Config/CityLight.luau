@@ -12,8 +12,8 @@ local CityLight = {}
 -- Due west, 21 degrees high: exactly side-on for both bases.
 CityLight.sun = { clock = 16.6, latitude = 23.5 }
 
--- The curved city's streets run between high fronts, where little sky reaches the ground: a warm fill, so that an
--- enemy is seen in the shade. sweep.project.json holds the same values for the editor.
+-- The curved city's streets run between high fronts, where little sky reaches the ground: a cool, neutral fill, so
+-- that an enemy is seen in the shade. sweep.project.json holds the same values for the editor.
 local sweep = game:GetService("Workspace"):GetAttribute("Map") == "Sweep"
 
 -- The camera's height decides: standing eyes are about y 5.5 below and 33 above, so the stairs do the whole change.
@@ -73,9 +73,8 @@ CityLight.day = {
 
 if sweep then
 	local lighting = CityLight.day.lighting
-	lighting.Ambient = rgb(0.6, 0.54, 0.51)
-	lighting.OutdoorAmbient = rgb(0.74, 0.68, 0.66)
-	lighting.ExposureCompensation = 0.12
+	lighting.Ambient = rgb(0.5, 0.54, 0.62)
+	lighting.OutdoorAmbient = rgb(0.62, 0.68, 0.79)
 end
 
 CityLight.under = {

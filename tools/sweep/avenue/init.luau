@@ -11,16 +11,16 @@ local Signs = require("./avenue/signs")
 local Streets = require("./avenue/streets")
 local Tower = require("./avenue/tower")
 
--- Signs over the closed lots: side of the lot, piece, name, colour.
+-- Company names over the closed lots: side of the lot and piece.
 local SIGNS: { [string]: { any } } = {
-	N4 = { "out", 2, "HALDEN", "cyan" },
-	N2 = { "out", 2, "SOLACE", "amber" },
-	N1 = { "out", 3, "NOCTA", "mint" },
-	N4t = { "out", 2, "ESTUA", "amber" },
-	N2t = { "out", 2, "LUCET", "cyan" },
-	N1t = { "out", 3, "CALDUS", "red" },
-	M2 = { "in", 2, "HELIODE", "red" },
-	S1 = { "in", 2, "PALUDE", "mint" },
+	N4 = { "out", 2 },
+	N2 = { "out", 2 },
+	N1 = { "out", 3 },
+	N4t = { "out", 2 },
+	N2t = { "out", 2 },
+	N1t = { "out", 3 },
+	M2 = { "in", 2 },
+	S1 = { "in", 2 },
 }
 
 return function(k: any, lots: { any }, layout: any)
@@ -57,7 +57,8 @@ return function(k: any, lots: { any }, layout: any)
 		if sign and lot.up then
 			for _, face in Shape.faces(lot) do
 				if face.side == sign[1] and face.i == sign[2] then
-					Signs.name(k, face.f, `{lot.id}/sign`, sign[3], 0, 47, 1, Signs.colours[sign[4]])
+					local name, rgb = Signs.company(lot.id)
+					Signs.name(k, face.f, `{lot.id}/sign`, name, 0, 47, 1, rgb)
 				end
 			end
 		end

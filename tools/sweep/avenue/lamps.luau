@@ -1,14 +1,14 @@
 --!strict
--- Street lamps on the walls of every block round the plaza: just above run height, so that no wall run meets them, with
--- a warm pool that falls on the wall and the road. Their own group, so that a front kit which redraws a wall keeps them.
+-- Light on the walls of every block round the plaza, just above run height, so that no wall run meets it: by turns a
+-- slim cool street lamp and a thin tube in the company's colour. Warm light is left to the shops and doors. Their own group, so that a front kit which redraws a wall keeps them.
 local r = require("@lune/roblox")
 
 local Shape = require("./shape")
+local Signs = require("./signs")
 
-local WARM = { 255, 200, 138 }
-local HOOD = { 40, 40, 46 }
-local LOW, HIGH = 47, 47.6
-local EVERY = 36
+local COOL = { 206, 224, 255 }
+local LOW = 46.4
+local EVERY = 56
 
 -- Does a portal pad reach up here, at or near this place on the plan?
 local function onPad(layout: any, x: number, z: number): boolean
@@ -29,10 +29,12 @@ local function onPad(layout: any, x: number, z: number): boolean
 end
 
 return function(k: any, layout: any)
+	local turn = 0
 	for _, lot in layout.lots() do
 		if lot.kind == "round" then
 			continue
 		end
+		local _, tube = Signs.company(lot.id)
 		for _, face in Shape.faces(lot) do
 			if face.w < 16 then
 				continue
@@ -45,29 +47,25 @@ return function(k: any, layout: any)
 				if at.X * at.X + at.Z * at.Z < 238 * 238 or onPad(layout, at.X, at.Z) then
 					continue
 				end
-				local group = `{lot.id}/lamps`
-				Shape.box(k, face.f, group, "lamp hood", x - 2.4, HIGH, -1.6, x + 2.4, HIGH + 0.5, 0, HOOD, {
-					material = "Metal",
-				})
+				turn += 1
+				local company = turn % 2 == 0
+				local long = if company then math.min(9, face.w / n / 2 - 3) else 1.6
+				local rgb = if company then tube else COOL
 				local head = Shape.box(
 					k,
 					face.f,
-					group,
-					"street lamp",
-					x - 2,
-					LOW + 0.2,
-					-1.3,
-					x + 2,
-					HIGH,
-					-0.2,
-					WARM,
-					{
-						material = "Neon",
-						solid = false,
-						shadow = false,
-					}
+					`{lot.id}/lamps`,
+					if company then "company line" else "street lamp",
+					x - long,
+					LOW,
+					-0.5,
+					x + long,
+					LOW + 0.24,
+					-0.1,
+					rgb,
+					{ material = "Neon", solid = false, shadow = false }
 				)
-				k.light(head, WARM, 44, 1.5)
+				k.light(head, rgb, if company then 28 else 40, if company then 1 else 0.8)
 			end
 		end
 	end

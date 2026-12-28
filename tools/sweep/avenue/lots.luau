@@ -8,6 +8,7 @@ local Facade = require("./facade")
 local Frame = require("../frame")
 local Headquarters = require("../../city/parts/Headquarters")
 local Lift = require("../parts/Lift")
+local Look = require("../look")
 local Shape = require("./shape")
 local Signs = require("./signs")
 
@@ -324,7 +325,7 @@ local function headquarters(k: any, lot: any, tone: any, seed: number)
 	local signed = if outward then "in" else "out"
 	for _, face in Shape.faces(lot) do
 		if face.side == signed and face.i == 2 then
-			local rgb = if company == "TESSUM" then Signs.colours.amber else Signs.colours.cyan
+			local rgb = Look.companies[company].tube
 			Signs.name(k, face.f, group, company, 0, 57, 1.2, rgb)
 		end
 	end
@@ -524,14 +525,15 @@ local function hall(k: any, lot: any, tone: any, seed: number)
 				{ material = "Wood" }
 			)
 			Shape.box(k, inside, group, "desk top", -8.6, 31.4, -9.4, 8.6, 32, -6, STONE)
-			local name = if v2 then "OPAL" else "PLEO"
-			Signs.name(k, inside, group, name, 0, 33, 1.1, Signs.colours.mint)
+			local name, rgb = Signs.company(lot.id)
+			Signs.name(k, inside, group, name, 0, 33, 1.1, rgb)
 		end
 	end
 	if v2 then
 		for _, face in Shape.faces(lot) do
 			if face.side == "in" and face.i == 3 then
-				Signs.name(k, face.f, group, "OPAL", 0, 58, 1.1, Signs.colours.mint)
+				local name, rgb = Signs.company(lot.id)
+				Signs.name(k, face.f, group, name, 0, 58, 1.1, rgb)
 			end
 		end
 	end
