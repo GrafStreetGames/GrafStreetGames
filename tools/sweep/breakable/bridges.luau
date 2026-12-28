@@ -26,12 +26,23 @@ function Bridges.join(k: any, model: any)
 		local foot = at.Position.Y - size.Y / 2
 		-- The railing's own frame, at height 0.
 		local frame = at - at.Position + r.Vector3.new(at.Position.X, 0, at.Position.Z)
-		local rgb = { math.round(rail.Color.R * 255), math.round(rail.Color.G * 255), math.round(rail.Color.B * 255) }
+		local rgb =
+			{ math.round(rail.Color.R * 255), math.round(rail.Color.G * 255), math.round(rail.Color.B * 255) }
 		local look = Pen.tone(rgb, rail.Material.Name)
 		local long = math.floor(size.Z)
 		local new = Pen.structure(k, `bridge/{n}`, frame)
 		local f = new("f", "foundation", 0)
-		f("strip", -0.5, foot - 1, -long / 2, 0.5, foot, long / 2, Pen.tone(rgb, "SmoothPlastic", 1), "concrete")
+		f(
+			"strip",
+			-0.5,
+			foot - 1,
+			-long / 2,
+			0.5,
+			foot,
+			long / 2,
+			Pen.tone(rgb, "SmoothPlastic", 1),
+			"concrete"
+		)
 		local count = math.ceil(long / LONGEST)
 		for i = 1, count do
 			local z0 = half(-long / 2 + long * (i - 1) / count)

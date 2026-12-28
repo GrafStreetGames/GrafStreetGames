@@ -163,7 +163,20 @@ they look, cut at the frame behind them. Two sorts:
   opens a view of 420 along the ring street). Upstairs there is mostly no floor behind them: the hole looks into the
   dark gap beside the hall, down to its ground floor.
 
-Not breakable: the hall's own walls, the ring street's middle pieces of R2 and R3, any plaza face of R2 and R3, and
+**Point halls and avenue** (`breakable/halls.luau`, `avenue.luau`, `bridges.luau`; walls move as built, a frame
+behind them). Each stretch was picked with the sight line check; the ones left out gave views of 380 to 520 along the
+outer streets, or had a stair behind them.
+
+| Breaks | Stays |
+|---|---|
+| A and C: stretches of the ground floor beside the doors, on the front and both sides | The doors and the walls over them with the letters, the run wall side, the capture floor, columns, gallery, lift, roof |
+| D and E: the ground floor of pieces without a door (inner street: 3 and 5; outer: 4) | Door pieces, run wall ends, upper floors |
+| S4, S3, V1, V2: stretches of the ground floor's street or end walls | Piers, floor bands, run walls, pads, stairs, the headquarters' lobby front |
+| The two foot bridges' railings (not the last length of the high one at V2) | Decks and girders |
+
+Closed lots, shut shops (`avenue/infill.luau`), bases, pad fields and anything that faces the plaza do not break here.
+
+Not breakable on the ring: the hall's own walls, the ring street's middle pieces of R2 and R3, any plaza face of R2 and R3, and
 the end-room floors of R2 and R3.
 
 On the plaza side the blade on the corner post and the mark over the door are signs on parts that never break. From

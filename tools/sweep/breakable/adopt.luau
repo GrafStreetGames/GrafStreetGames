@@ -457,6 +457,12 @@ function Adopt.face(k: any, model: any, id: string, frame: any, group: string, c
 				and item.lo[2] < cell.y1 - 0.1
 				and item.hi[2] > cell.y0 + 0.1
 			then
+				-- Two layers of one wall (outside colour, lining): a stud each, so that a small hole goes through both.
+				if part.Name == "lining" then
+					item.lo[3] = 1
+				elseif part.Name == "wall" and math.abs(item.hi[3] - 1.6) < 0.11 then
+					item.hi[3] = 1
+				end
 				if part.Name == "breakable glass" then
 					part:RemoveTag("BreakablePane")
 					part.Name = "glass"
