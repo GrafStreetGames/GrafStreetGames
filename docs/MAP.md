@@ -179,7 +179,7 @@ These are nominal values from the configured speeds on straight, level paths, no
 
 ## Portals on shuttles
 
-Portals under the shuttles ride along with them. On (`UndersidePortals` in `src/shared/Config/Portals.luau`). Each underside panel is 16 by 18 and shows the same pink surface as the wall pads.
+Portals under the shuttles ride along with them. On (`UndersidePortals` in `src/shared/Config/Portals.luau`). Each underside panel is 16 by 14.5 (a normal pad's look, not the broad one) and shows the same pink surface as the wall pads.
 
 - A shuttle's underside holds two portals, at fixed places left and right of the middle. Aim from anywhere at the bottom face: the nearer place, else the other. The panels are solid.
 - Reaching one from below is one step: the body never enters the hull. You come out of the other portal straight, as fast as you went in and at least 8 studs a second, without the shuttle's speed. Out of another shuttle you drop; out of a gate you walk out level. A held jump does not light the jetpack again.
