@@ -11,6 +11,7 @@ local PortalEnergy = require(script.PortalEnergy)
 local PortalLook = require(script.PortalLook)
 local PortalMath = require(ReplicatedStorage.Shared.PortalMath)
 local PortalRegistry = require(ReplicatedStorage.Shared.PortalRegistry)
+local PortalSurface = require(ReplicatedStorage.Shared.Config.PortalSurface)
 local PortalView = require(ReplicatedStorage.Shared.Config.PortalView)
 local PortalWindow = require(script.PortalWindow)
 local Projection = require(script.Projection)
@@ -49,6 +50,7 @@ end
 local scene = if #windows > 0 then SceneCopy.new(viewports) else nil -- none are copied when views are off
 
 local shown: { [BasePart]: Shown } = {}
+local frame = 0
 local closing: { Shown } = {}
 local assigned: { BasePart | false } = table.create(#windows, false) -- which portal each window is showing
 
@@ -279,7 +281,19 @@ RunService:BindToRenderStep("PortalView", Enum.RenderPriority.Last.Value, functi
 	local portals = PortalRegistry.getPlaced()
 	updateLooks(portals, deltaTime)
 	updateWindows(portals, deltaTime)
-	if #portals > 0 or #closing > 0 then
+	-- The outlines move only while a portal is on screen, and half as often when all of them are far.
+	local camera = workspace.CurrentCamera
+	local nearest = if #closing > 0 then 0 else math.huge
+	for _, visual in shown do
+		local point, onScreen = camera:WorldToViewportPoint(visual.cframe.Position)
+		-- Close up, the middle can be off screen while the rim is on it.
+		local away = (visual.cframe.Position - camera.CFrame.Position).Magnitude
+		if away < visual.size.Y or (onScreen and point.Z > 0) then
+			nearest = math.min(nearest, away)
+		end
+	end
+	frame += 1
+	if nearest < PortalSurface.FULL_RATE_DISTANCE or (nearest < math.huge and frame % 2 == 0) then
 		local hasDiscs = #closing > 0
 		for _, visual in shown do
 			hasDiscs = hasDiscs or visual.cover > 0

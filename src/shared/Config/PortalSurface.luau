@@ -125,6 +125,9 @@ return table.freeze({
 	SPILL_BRIGHTNESS = 0.7,
 	SPILL_RANGE = 14,
 
+	-- Sheets and portal outlines nearer than this move at the full rate, further ones at half of it.
+	FULL_RATE_DISTANCE = 45,
+
 	-- Reduced motion: slower and flatter. Low graphics quality (set by hand, this level or lower): one detailed panel,
 	-- no veins, no lights.
 	CALM_SPEED = 0.3,
