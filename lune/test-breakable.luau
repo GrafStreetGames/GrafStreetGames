@@ -1,0 +1,334 @@
+-- Breakable buildings, the rules that need no engine: what stays fixed to the frame, who is blamed, the rocket's
+-- doorway and what a hole costs in parts. The server scripts that use them are tested by playing.
+-- Usage: lune run test-breakable
+local process = require("@lune/process")
+
+local Attach = require("../src/shared/Destruction/Attach")
+local Breach = require("../src/shared/Destruction/Breach")
+local ChunkPlan = require("../src/shared/Destruction/ChunkPlan")
+local Config = require("../src/shared/Config/Destruction")
+local Hole = require("../src/shared/Destruction/Hole")
+local RubbleDamage = require("../src/shared/Destruction/RubbleDamage")
+local Rules = require("../src/shared/Config/Strength")
+local Support = require("../src/shared/Destruction/Support")
+local VoxelCut = require("../src/shared/Destruction/VoxelCut")
+local Wear = require("../src/shared/Destruction/Wear")
+
+local failures, checks = 0, 0
+local function check(ok: boolean, name: string)
+	checks += 1
+	if not ok then
+		failures += 1
+		print(`FAIL: {name}`)
+	end
+end
+
+local function box(x: number, y: number, z: number, sx: number, sy: number, sz: number): VoxelCut.Box
+	return { x = x, y = y, z = z, sx = sx, sy = sy, sz = sz }
+end
+
+local function minus(boxes: { VoxelCut.Box }, hole: VoxelCut.Box): { VoxelCut.Box }
+	local out = {}
+	for _, one in boxes do
+		for _, rest in ChunkPlan.subtract(one, hole) do
+			table.insert(out, rest)
+		end
+	end
+	return out
+end
+
+local function piece(id: string, boxes: { VoxelCut.Box }, restsOn: { string }, anchor: boolean?): Attach.Piece
+	local low: number = math.huge
+	for _, one in boxes do
+		low = math.min(low, one.y)
+	end
+	return { id = id, boxes = boxes, restsOn = restsOn, anchor = anchor == true, baseY = low }
+end
+
+local function volumeOf(pieces: { Attach.Piece }, id: string): number
+	local total = 0
+	for _, fragment in Attach.loose(pieces) do
+		local owner = pieces[fragment.piece]
+		if owner.id == id then
+			for _, i in fragment.boxes do
+				total += VoxelCut.volume({ owner.boxes[i] })
+			end
+		end
+	end
+	return total
+end
+
+-- A ring cut out of a floor bay: the middle island falls, the rim on the frame stays.
+do
+	local frame = piece("f", { box(0, 0, -1, 12, 2, 1), box(0, 0, 12, 12, 2, 1) }, {}, true)
+	local bay = { box(0, 0, 0, 12, 1.5, 12) }
+	local ring = minus(
+		minus(minus(minus(bay, box(2, 0, 2, 8, 2, 1)), box(2, 0, 9, 8, 2, 1)), box(2, 0, 3, 1, 2, 6)),
+		box(9, 0, 3, 1, 2, 6)
+	)
+	local pieces = { frame, piece("b1", ring, { "f" }) }
+	check(volumeOf(pieces, "b1") == 6 * 1.5 * 6, "the island inside the ring falls")
+	-- Without the opt-in the old rule keeps it: it still reaches the bay's lowest face.
+	local all = {}
+	for i = 1, #ring do
+		all[i] = true
+	end
+	check(#VoxelCut.loose(ring, all, 0, frame.boxes) == 0, "the old rule, unchanged, leaves it in the air")
+end
+
+-- A wall cut right across: the upper part does not stay, even beside a neighbour it does not name.
+do
+	local frame = piece("f", { box(0, -2, 0, 10, 2, 2) }, {}, true)
+	local wall = minus({ box(0, 0, 0, 10, 12, 2) }, box(0, 4, 0, 10, 2, 2))
+	local neighbour = piece("w2", { box(10, 0, 0, 8, 12, 2) }, { "f" })
+	local pieces = { frame, piece("w1", wall, { "f" }), neighbour }
+	check(volumeOf(pieces, "w1") == 10 * 6 * 2, "the part left over up top falls")
+	check(volumeOf(pieces, "w2") == 8 * 12 * 2, "a piece that does not touch what it names falls whole")
+	-- Under a floor edge of the frame it hangs on, as long as that is named too.
+	local edge = piece("e", { box(0, 12, 0, 10, 1, 2) }, {}, true)
+	check(
+		volumeOf({ frame, edge, piece("w1", wall, { "f", "e" }) }, "w1") == 0,
+		"hangs on a named floor edge"
+	)
+end
+
+-- A pane next to a wall fragment: it holds the fragment only while it is part of the same piece and whole.
+do
+	local frame = piece("f", { box(0, -2, 0, 10, 2, 2) }, {}, true)
+	local sill, lintel, glass = box(0, 0, 0, 10, 3, 2), box(2, 7, 0, 4, 2, 2), box(2, 3, 0.5, 4, 4, 0.5)
+	check(
+		volumeOf({ frame, piece("w1", { sill, glass, lintel }, { "f" }) }, "w1") == 0,
+		"glass carries its lintel"
+	)
+	check(
+		volumeOf({ frame, piece("w1", { sill, lintel }, { "f" }) }, "w1") == 16,
+		"the pane goes, the lintel falls"
+	)
+	local other = piece("g", { box(2, 0, 0, 4, 7, 2) }, { "f" })
+	check(
+		volumeOf({ frame, other, piece("w1", { sill, lintel }, { "f" }) }, "w1") == 16,
+		"a neighbour's pane holds nothing"
+	)
+end
+
+-- A field beside a post: the post holds it only when the field names it.
+do
+	local frame = piece("f", { box(0, -2, 0, 14, 2, 2) }, {}, true)
+	local post = piece("post", { box(10, -2, 0, 4, 16, 4) }, {}, true)
+	local high = piece("w1", { box(4, 5, 0, 6, 3, 2) }, { "f" })
+	check(volumeOf({ frame, post, high }, "w1") == 36, "touching an unnamed post holds nothing")
+	high.restsOn = { "f", "post" }
+	check(volumeOf({ frame, post, high }, "w1") == 0, "a named post holds")
+	-- Support runs on from piece to piece, and ends when the middle one goes.
+	local bay = piece("b1", { box(0, 0, 0, 8, 1, 8) }, { "f" })
+	local desk = piece("desk", { box(2, 1, 2, 3, 3, 3) }, { "b1" })
+	check(volumeOf({ frame, bay, desk }, "desk") == 0, "a desk stands on its bay")
+	bay.boxes = minus(bay.boxes, box(2, 0, 2, 3, 1, 3))
+	check(volumeOf({ frame, bay, desk }, "desk") == 27, "no floor left under it")
+	check(
+		#Attach.loose({ piece("lone", { box(0, 0, 0, 4, 4, 4) }, {}) }) == 0,
+		"naming nothing, it stands on its foot"
+	)
+end
+
+-- Blame: the server settles what one player's cut brought down before another player's cut is applied
+-- (DestructionService, answerFor).
+do
+	local north, south = { who = "north", team = "n" }, { who = "south", team = "s" }
+	check(
+		RubbleDamage.sameCause(north, { who = "north", team = "n" }),
+		"two hits of one player are one cause"
+	)
+	check(
+		not RubbleDamage.sameCause(north, south) and not RubbleDamage.sameCause(north, nil),
+		"others are not"
+	)
+	check(RubbleDamage.sameCause(nil, nil), "nobody and nobody")
+
+	local function bay(id: string): Support.Piece
+		return { id = id, role = "slab", storey = 1, intact = 100, remaining = 100, restsOn = {} }
+	end
+	local pieces = { bay("a"), bay("b") }
+	local dirty, cause, fell = false, nil :: any, {} :: { [string]: any }
+	local function settle()
+		dirty = false
+		for _, id in (Support.evaluate(pieces, Config)) do
+			fell[id] = cause
+			for _, one in pieces do
+				if one.id == id then
+					one.dead = true
+				end
+			end
+		end
+	end
+	local function hit(who: any, id: string, remaining: number)
+		if dirty and not RubbleDamage.sameCause(cause, who) then
+			settle()
+		end
+		for _, one in pieces do
+			if one.id == id and not one.dead then
+				one.remaining, dirty, cause = remaining, true, who
+			end
+		end
+	end
+	hit(north, "a", 10) -- North destroys a bay
+	hit(south, "b", 90) -- South chips another one before anything has settled
+	hit(south, "a", 5)
+	settle()
+	check(fell.a == north and fell.b == nil, "the bay North destroyed falls as North's")
+	check(not RubbleDamage.mayHurt(fell.a, "north mate", "n"), "North's teammates are spared")
+	check(RubbleDamage.mayHurt(fell.a, "south player", "s"), "enemies are not")
+end
+
+-- One rocket is one bite, on a fresh spot and on a worn one. Two grenades still make one.
+do
+	local needed, forget = Rules.bites.normal.points, Rules.bites.normal.forget
+	local wear = Wear.new()
+	check(
+		Wear.add(wear, 0, 0, 0, needed, needed, 0, 2.5, forget) and #wear.spots == 0,
+		"a rocket on a fresh spot"
+	)
+	Wear.add(wear, 0, 0, 0, 150, needed, 0, 2.5, forget)
+	check(
+		Wear.add(wear, 0, 0, 0, needed, needed, 0, 2.5, forget) and #wear.spots == 0,
+		"on a worn spot, still one"
+	)
+	check(
+		not Wear.add(wear, 0, 0, 0, Rules.burst.normalPoints, needed, 0, 2.5, forget),
+		"one grenade is not enough"
+	)
+	check(Wear.add(wear, 0, 0, 0, Rules.burst.normalPoints, needed, 0, 2.5, forget), "two grenades are")
+end
+
+-- A wall of blocks, hit the way DestructionBody cuts: the ragged hole, then the doorway trimmed out.
+local function breach(
+	wall: { VoxelCut.Box },
+	x: number,
+	y: number,
+	z: number,
+	radius: number,
+	seed: number,
+	unit: number,
+	door: VoxelCut.Box?
+): ({ VoxelCut.Box }, number)
+	local out, extra = {}, 0
+	for _, one in wall do
+		local classify, bounds = Hole.make(x, y, z, radius, seed, Config.roughness, Config.rimWidth)
+		local kept, rim = VoxelCut.cut(one, bounds, classify, unit)
+		local made = table.clone(kept)
+		table.move(rim, 1, #rim, #made + 1, made)
+		if door then
+			made = minus(made, door)
+		end
+		extra += #made - 1
+		table.move(made, 1, #made, #out + 1, out)
+	end
+	return out, extra
+end
+
+local function clear(wall: { VoxelCut.Box }, door: VoxelCut.Box): boolean
+	for _, one in wall do
+		if ChunkPlan.overlaps(one, door) then
+			return false
+		end
+	end
+	return true
+end
+
+-- The doorway: at least 4 wide and 6 high down to the foot, wherever a low hit lands.
+do
+	local rules = Rules.rocket.door
+	check(rules.width >= 4 and rules.height >= 6, "the owner's doorway")
+	local extent = box(0, 0, 0, 16, 12, 2)
+	local wall = { box(0, 0, 0, 8, 7.5, 2), box(8, 0, 0, 8, 7.5, 2), box(0, 7.5, 0, 16, 4.5, 2) }
+	check(Breach.door(extent, 8, 9, 0, rules) == nil, "aimed high: only the hole")
+	check(Breach.door(box(0, 0, 0, 16, 2, 16), 8, 1, 8, rules) == nil, "not a wall")
+	check(Breach.door(box(0, 0, 0, 3, 12, 2), 1, 3, 0, rules) == nil, "too narrow to walk through")
+	local turned = Breach.door(box(0, 0, 0, 2, 12, 16), 0, 3, 15.8, rules) :: VoxelCut.Box
+	check(turned.sz == 4 and turned.z == 12 and turned.sx == 3, "a wall along z, hit by its end")
+	local every = true
+	for seed = 1, 200 do
+		local x, y = (seed * 0.83) % 16, (seed * 0.37) % rules.aim
+		local door = Breach.door(extent, x, y, 0, rules) :: VoxelCut.Box
+		local cut = breach(wall, x, y, 0, Rules.rocket.normalRadius, seed, 2, door)
+		every = every
+			and door.x >= 0
+			and door.x + door.sx <= 16
+			and door.x == math.round(door.x * 2) / 2
+			and door.y == 0
+			and clear(cut, box(door.x, 0, 0, 4, 6, 2))
+	end
+	check(every, "200 low hits, each leaves a clear 4 x 6 opening, seams included")
+end
+
+-- What a hole costs: extra parts on a wall of 8 x 12 x 2 blocks, seeds 1 to 200.
+do
+	local function report(
+		name: string,
+		wall: { VoxelCut.Box },
+		unit: number,
+		radius: number,
+		at: (number) -> (number, number),
+		door: boolean
+	): number
+		local all, total = {}, 0
+		for seed = 1, 200 do
+			local x, y = at(seed)
+			local hole = if door
+				then Breach.door(box(0, 0, 0, 16, 12, 2), x, y, 0, Rules.rocket.door)
+				else nil
+			local _, extra = breach(wall, x, y, 0, radius, seed, unit, hole)
+			table.insert(all, extra)
+			total += extra
+		end
+		table.sort(all)
+		print(
+			`{name}: extra parts mean {string.format("%.1f", total / #all)}, p95 {all[190]}, max {all[200]}`
+		)
+		return total / #all
+	end
+	local one = { box(0, 0, 0, 8, 12, 2) }
+	local seam = { box(0, 0, 0, 8, 12, 2), box(8, 0, 0, 8, 12, 2) }
+	local bands = {}
+	for _, x in { 0, 8 } do
+		for _, y in { { 0, 1 }, { 1, 6.5 }, { 7.5, 4.5 } } do
+			table.insert(bands, box(x, y[1], 0, 8, y[2], 2))
+		end
+	end
+	local function middle(): (number, number)
+		return 4, 6
+	end
+	local function onSeam(): (number, number)
+		return 8, 6
+	end
+	local function onBands(): (number, number)
+		return 8, 7.5
+	end
+	local function low(seed: number): (number, number)
+		return (seed * 0.83) % 16, 3
+	end
+	for _, unit in { 1, 2 } do
+		report(`cut {unit}, rifle, one block`, one, unit, Rules.bites.normal.radius, middle, false)
+		report(`cut {unit}, rifle, seam`, seam, unit, Rules.bites.normal.radius, onSeam, false)
+		report(`cut {unit}, rocket, one block`, one, unit, Rules.rocket.normalRadius, middle, false)
+		report(`cut {unit}, rocket, seam`, seam, unit, Rules.rocket.normalRadius, onSeam, false)
+		report(
+			`cut {unit}, rocket, seam and colour bands`,
+			bands,
+			unit,
+			Rules.rocket.normalRadius,
+			onBands,
+			false
+		)
+		report(`cut {unit}, rocket doorway, seam`, seam, unit, Rules.rocket.normalRadius, low, true)
+	end
+	local fine = report("unit 2 budget check", one, 2, 2, middle, false)
+	check(fine <= 8, "steps of 2 keep a hole in one block at 8 extra parts")
+end
+
+check(Config.cityStage == 0, "the city's buildings stay off until the map is ready")
+
+print(`{checks - failures}/{checks} checks passed`)
+if failures > 0 then
+	process.exit(1)
+end

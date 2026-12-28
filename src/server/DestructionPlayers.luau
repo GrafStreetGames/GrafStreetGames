@@ -448,6 +448,13 @@ function DestructionPlayers.Step(delta: number)
 	end
 end
 
+-- A new round: nobody is buried or shut in yet.
+function DestructionPlayers.Reset()
+	table.clear(stuck)
+	table.clear(trapped)
+	table.clear(nextLook)
+end
+
 Players.PlayerRemoving:Connect(function(player)
 	stuck[player] = nil
 	trapped[player] = nil

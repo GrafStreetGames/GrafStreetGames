@@ -25,6 +25,18 @@ One fixed sun for both levels, due west and 21 degrees high (`ClockTime` 16.6, `
 - The under streets are smooth and wet (`SmoothPlastic`, `Reflectance` 0.1): the engine reflects lamps and signs in them. Rough dry patches break them up.
 - Shop rooms, and lit windows and signs below, throw real light: a small pool of soft lights near the camera (`src/client/CityLight/Spill.luau`).
 
+## Cyberpunk buildings, by day
+
+A plaster box with a grid of windows does not read as cyberpunk, however many signs it gets. It has to be cyberpunk by shape, material and scale in daylight. The curved city does this with two kits: `tools/sweep/parts/towers` above y 70 and `tools/sweep/street` below it, joined by `tools/sweep/cyber.luau`. Company colours and each lot's tower type are in `tools/sweep/look.luau`.
+
+- **Cut and stack.** A tower is several masses, not one extrusion: a dark recessed waist above the street zone, then masses that hang out, split round a slot, step down or stack as shifted boxes. Neighbours differ.
+- **Dark, matte, cool walls** with one second material as whole blocks. Sunlit walls lean teal in the source, because the low sun turns neutral colours brown. No plaster orange, no brick weave, no pale concrete.
+- **Slots, not holes.** Long bands of dark glass or tall bays, with blank zones between. Each tower keeps its own rhythm. A lit slot has a real room behind it.
+- **One huge name upright and one mark** per tower, in pairs of tubes (a single thin tube vanishes across the plaza).
+- **Close the sky.** Closed bridges between towers and over streets, at different heights. They are not playable.
+- **The street storey is another building:** flush up to run height in a cool tone lighter than the tower, with large joints, shutters, recessed shops and doors; canopies, blades and tube pictures on dark boxes above it. Company marks are thin tubes, never flat lit plates.
+- **Pads stay clear:** no mass, sign or canopy in front of a portal pad.
+
 ## The look in short
 
 A rainy vertical voxel megacity, always at night. Simple blocks, sophisticated light.
