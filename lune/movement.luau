@@ -1901,6 +1901,7 @@ do
 		assert(not brushes(depth), `a {depth} deep rib read as a post`)
 	end
 	assert(meets(4, true).normal == V(0, 0, 1), "what sticks out further than relief is a face of its own")
+	assert(brushes(4), "and is not caught just before")
 	-- A wall bent 10 degrees a joint (a curved pad) is followed round, with and without a relief
 	-- reading, and a portal in it is passed unless the runner steers in.
 	local bent = V(-1, 0, 0)
@@ -1932,7 +1933,6 @@ do
 	end
 	assert(open(V(0, 0, -1)) == runNormal, "a portal in the run wall ended a passing run")
 	assert(open((V(1, 0, -0.5)).Unit) == nil, "steering into the portal holds on to the wall")
-	assert(brushes(4), "and is not caught just before")
 end
 -- The relief reading: how far the first solid or tagged surface sticks out of the run wall.
 do
