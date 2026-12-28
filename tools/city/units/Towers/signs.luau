@@ -380,12 +380,22 @@ local FRONTS: { [string]: { side: string, name: number, blade: number, rooms: { 
 function Signs.front(k: Kit.Kit, rect: { number }, tower: string)
 	local plan = FRONTS[tower]
 	local frame, half = Common.face(k, rect, plan.side)
+	local before = {}
+	for _, item in k.unit:GetDescendants() do
+		before[item] = true
+	end
 	local within = half - 12
 	Signs.name(k, frame, tower, math.clamp(plan.name, -within, within), 90, plan.colour)
 	Signs.blade(k, frame, math.clamp(plan.blade, -(half - 7), half - 7), 96, 110, plan.colour)
 	for i = 1, #plan.rooms, 2 do
 		local u = math.clamp(plan.rooms[i], -(half - plan.wide / 2 - 3), half - plan.wide / 2 - 3)
 		Signs.lounge(k, frame, u, plan.rooms[i + 1], plan.wide)
+	end
+	-- Marked: the falling tower (tools/destruction/tower) has no recorded way down for these.
+	for _, item in k.unit:GetDescendants() do
+		if not before[item] and item:IsA("BasePart") then
+			item:SetAttribute("Front", true)
+		end
 	end
 end
 
@@ -434,7 +444,7 @@ function Signs.build(k: Kit.Kit, frame: any, name: string, at: number, y0: numbe
 					-- A hair longer than the upright tubes are wide, so that no sides share a plane at the corners.
 					local u0, u1 =
 						left + (c - 1) * cell - THICK / 2 - 0.03, left + (e - 1) * cell + THICK / 2 + 0.03
-					put("Marks", "tube", u0, u1, v - THICK / 2, v + THICK / 2, 1, 1.45 + deep, rgb, line)
+					put("Marks", "tube", u0, u1, v - THICK / 2, v + THICK / 2, 1, 1.45 + deep, rgb, line):SetAttribute("Front", true)
 				end
 				c = math.max(e, c + 1)
 			end
@@ -451,7 +461,7 @@ function Signs.build(k: Kit.Kit, frame: any, name: string, at: number, y0: numbe
 					local u = left + edge * cell
 					local v0, v1 =
 						up - (e - 1) * cell - THICK / 2 - 0.03, up - (r - 1) * cell + THICK / 2 + 0.03
-					put("Marks", "tube", u - THICK / 2, u + THICK / 2, v0, v1, 1, 1.5 + deep, rgb, line)
+					put("Marks", "tube", u - THICK / 2, u + THICK / 2, v0, v1, 1, 1.5 + deep, rgb, line):SetAttribute("Front", true)
 				end
 				r = math.max(e, r + 1)
 			end
