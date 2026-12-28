@@ -1,154 +1,77 @@
 --!strict
--- The column in the middle: a dark ribbed core with light climbing it, clear in front of its four gates, and on top the
--- projector of the holographic fish (src/client/HoloFish). It also dresses the sunken plaza and the two flights (Plaza.luau).
+-- The column in the middle: one big dark block with a plain stepped foot, a cap, and on top two steps and the square
+-- emitter of the holographic fish (src/client/HoloFish). It is whole and flat, with a deep groove under each cap that
+-- holds one thin line of light running all round it.
+-- It also calls the dressing of the sunken plaza and the two flights (Plaza.luau) and the light and steam under the
+-- roof (Air.luau).
+local Air = require("./Air")
 local Kit = require("../../kit")
 local Layout = require("../../layout")
-local Machine = require("./Machine")
 local Palette = require("../../palette")
 local Plaza = require("./Plaza")
 
-local CORE = { 58, 62, 74 }
-local RIB = { 92, 98, 112 }
-local TEAL = { 40, 150, 170 }
+local BODY = { 70, 78, 96 }
+local BACK = { 27, 31, 42 } -- in the groove and on the upper step
+local CAP = { 112, 120, 136 }
+-- A light is a small bright core in a dim rim, set deep, so that it shows on the walls round it.
+local RIM = { 34, 76, 88 }
+local CORE = { 164, 222, 228 } -- pale: it only ever sits on a thin tube
+local CAST = { 96, 206, 224 }
+local BEAM = { 40, 150, 170 }
 
 return function(k: Kit.Kit)
-	local cos, sin, rad = math.cos, math.sin, math.rad
+	local rad = math.rad
 	local PLAZA, RING, UNDER = Layout.PLAZA, Layout.RING, Layout.UNDER
 	local box, part, CF, V, I, r = k.box, k.part, k.CF, k.V, k.I, k.r
 	local metal = { material = "Metal" }
-	local thin = { material = "Metal", solid = false, shadow = false }
+	local rim = { material = "SmoothPlastic", solid = false, shadow = false }
 	local function lit(p: any, role: string, at: number)
 		p:AddTag("CityHologram")
 		p:SetAttribute("Glow", role)
 		p:SetAttribute("At", at % 1)
 	end
+	local function solid(name: string, half: number, y0: number, y1: number, rgb: { number })
+		box("Column", name, -half, y0, -half, half, y1, half, rgb, metal)
+	end
 
-	box("Column", "column", -12, PLAZA, -12, 12, 58, 12, CORE, metal)
-	-- Ribs. On the faces with gates (north and south) they stop short of the frames.
-	local free = { { PLAZA, 58 } }
-	local gated = { { PLAZA + 17, RING - 1 }, { RING + 17, 58 } }
+	-- The block is whole and flat; a deep groove under each cap holds one light that runs all round it.
+	local from = PLAZA
+	for _, groove in { { low = UNDER - 8.4, high = UNDER - 4 }, { low = RING + 16.8, high = RING + 21.2 } } do
+		local mid = (groove.low + groove.high) / 2
+		solid("column", 12, from, groove.low, BODY)
+		solid("groove", 9.2, groove.low, groove.high, BACK)
+		lit(box("Column", "light rim", -9.4, mid - 1.3, -9.4, 9.4, mid + 1.3, 9.4, RIM, rim), "band", 0)
+		local core = box("Glow", "light", -9.45, mid - 0.1, -9.45, 9.45, mid + 0.1, 9.45, CORE, Palette.GLOW)
+		lit(core, "band", 0)
+		for _, face in { "Left", "Right", "Front", "Back" } do
+			k.effect(core, "SurfaceLight", {
+				Face = r.Enum.NormalId[face],
+				Color = k.C.fromRGB(CAST[1], CAST[2], CAST[3]),
+				Brightness = 2,
+				Range = 6,
+				Angle = 160,
+				Shadows = false,
+			})
+		end
+		solid("cap", 13.8, groove.high, groove.high + 3.2, CAP)
+		from = groove.high + 3.2
+	end
+	-- Feet in two deep steps on the faces without gates.
 	for _, side in { -1, 1 } do
-		for _, z in { -10.6, 10.6 } do
-			for _, span in free do
-				box("Column", "rib", side * 12, span[1], z - 0.7, side * 12.6, span[2], z + 0.7, RIB, thin)
-			end
-		end
-		for _, x in { -10.6, -6, 0, 6, 10.6 } do
-			for _, span in gated do
-				box("Column", "rib", x - 0.7, span[1], side * 12, x + 0.7, span[2], side * 12.6, RIB, thin)
-			end
-		end
-	end
-	-- Light bands climb the column between the ribs: the client sends a wave up them.
-	local bands = { -20, -13, -6, 1, 8, 15, 22, 55 }
-	for n, y in bands do
-		for _, side in { -1, 1 } do
-			for _, z in { -8.6, 8.6 } do
-				lit(
-					box(
-						"Glow",
-						"band",
-						side * 12,
-						y,
-						z - 1.5,
-						side * 12.2,
-						y + 0.45,
-						z + 1.5,
-						TEAL,
-						Palette.GLOW
-					),
-					"band",
-					-n / 9
-				)
-				if y > PLAZA + 17 or y < PLAZA then
-					lit(
-						box(
-							"Glow",
-							"band",
-							z - 1.5,
-							y,
-							side * 12,
-							z + 1.5,
-							y + 0.45,
-							side * 12.2,
-							TEAL,
-							Palette.GLOW
-						),
-						"band",
-						-n / 9
-					)
-				end
-			end
-		end
-	end
-	-- A smooth steel collar where the column passes the underside of the upper city.
-	for _, y in { UNDER - 4, 56.3 } do
-		for _, side in { -1, 1 } do
-			box("Column", "collar", side * 12, y, -13.4, side * 13.4, y + 1.4, 13.4, Palette.STEEL, thin)
-			box("Column", "collar", -12, y + 0.02, side * 12, 12, y + 1.42, side * 13.4, Palette.STEEL, thin)
+		for _, base in { PLAZA, RING } do
+			box("Column", "foot", side * 12, base - 0.1, -12, side * 14.6, base + 2, 12, CAP, metal)
+			box("Column", "foot", side * 12, base + 2, -12, side * 13.3, base + 4.4, 12, BODY, metal)
 		end
 	end
 
-	-- The projector: a stepped crown, four lens arms and the iris under its turning ring.
-	box("Column", "projector", -10.5, 58, -10.5, 10.5, 60, 10.5, Palette.DARK2, metal)
-	box("Column", "projector", -8, 60, -8, 8, 61.6, 8, Palette.STEEL, metal)
-	box("Column", "projector", -5.5, 61.6, -5.5, 5.5, 63, 5.5, Palette.DARK2, metal)
-	for i = 0, 3 do
-		local a = rad(i * 90 + 45)
-		local out = V.new(cos(a), 0, sin(a))
-		local foot, tip = V.new(0, 60.5, 0) + out * 10, V.new(0, 67.5, 0) + out * 11.5
-		part(
-			"Column",
-			"lens arm",
-			{ 1.2, 1.2, (tip - foot).Magnitude },
-			CF.lookAt((foot + tip) / 2, tip),
-			RIB,
-			thin
-		)
-		local head = CF.lookAt(tip, V.new(0, 108, 0))
-		part("Column", "lens head", { 2.8, 2.8, 2.6 }, head, Palette.DARK2, thin)
-		lit(
-			part("Glow", "lens", { 1.7, 1.7, 0.4 }, head * CF.new(0, 0, -1.5), { 90, 214, 230 }, Palette.GLOW),
-			"iris",
-			i / 4
-		)
-	end
-	for i, d in { 8.4, 5.4, 2.6 } do
-		local disc = part(
-			"Glow",
-			"iris",
-			{ 0.3, d, d },
-			CF.new(0, 63 + i * 0.2, 0) * CF.Angles(0, 0, rad(90)),
-			if i == 2 then Palette.DARK2 else { 110, 224, 236 },
-			{
-				material = if i == 2 then "Metal" else "Neon",
-				shape = "Cylinder",
-				solid = false,
-				shadow = false,
-			}
-		)
-		if i ~= 2 then
-			lit(disc, "iris", 0)
-		end
-	end
-	local ring = k.mover(
-		"Iris ring",
-		CF.new(0, 64.6, 0),
-		{ { "spin", Seconds = 18, Step = 30 } },
-		{ far = true, range = 700 }
-	)
-	for i = 0, 11 do
-		local cf = CF.new(0, 64.6, 0) * CF.Angles(0, rad(i * 30), 0) * CF.new(6.4, 0, 0)
-		part(
-			ring,
-			"iris tooth",
-			{ 0.7, 0.7, 2.2 },
-			cf,
-			if i % 3 == 0 then { 150, 232, 242 } else RIB,
-			{ material = if i % 3 == 0 then "Neon" else "Metal", solid = false, shadow = false }
-		)
-	end
-	-- The cone of light from the iris up towards the little world.
+	-- The projector: two more steps and a square emitter.
+	local crown = RING + 24.4
+	solid("projector", 9.5, crown, crown + 2.4, BODY)
+	solid("projector", 6, crown + 2.4, 63.2, BACK)
+	lit(box("Column", "emitter rim", -3.8, 63.2, -3.8, 3.8, 63.5, 3.8, RIM, rim), "emitter", 0)
+	lit(box("Glow", "emitter", -1.8, 63.5, -1.8, 1.8, 63.8, 1.8, CORE, Palette.GLOW), "emitter", 0)
+
+	-- The cone of light from the emitter up towards the little world.
 	local beam = k.mover(
 		"Beam",
 		CF.new(0, 64, 0),
@@ -160,7 +83,7 @@ return function(k: Kit.Kit)
 		"beam holder",
 		{ 1, 1, 1 },
 		CF.new(0, 64, 0),
-		TEAL,
+		BEAM,
 		{ clear = 1, solid = false, shadow = false }
 	)
 	local function attach(y: number): any
@@ -192,11 +115,11 @@ return function(k: Kit.Kit)
 		"projector lamp",
 		{ 0.5, 0.5, 0.5 },
 		CF.new(0, 66, 0),
-		TEAL,
+		BEAM,
 		{ clear = 1, solid = false, shadow = false }
 	)
 	k.light(lamp, { 120, 226, 240 }, 30, 1.2)
 
-	Machine(k)
+	Air(k)
 	Plaza(k)
 end

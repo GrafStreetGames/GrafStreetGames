@@ -46,4 +46,24 @@ for _, mode in { "rifle", "sidearm", "bullpup" } do
 		end
 	end
 end
+-- A missed frame or corrected deadline must never replay the hand catch.
+for _, fps in { 30, 60, 120, 144 } do
+	for _, duration in { 0.12, 0.16, 0.22, 0.24, 0.28, 0.35 } do
+		local phase = 0
+		for frame = 1, fps do
+			local swap = math.min(1, frame / (fps * duration))
+			local nextPhase = motion.drawPhase(phase, swap, 1 / fps, duration, 0.78, 0.46, false)
+			assert(nextPhase >= phase and nextPhase <= 1)
+			if swap == 1 then
+				assert(nextPhase >= 0.78)
+			else
+				assert(nextPhase < 0.78)
+			end
+			phase = nextPhase
+		end
+		assert(phase == 1)
+	end
+end
+assert(motion.drawPhase(0.48, 0.2, 1 / 60, 0.22, 0.78, 0.46, false) == 0.48)
+assert(motion.drawPhase(0.48, nil, 1 / 60, 0.22, 0.78, 0.46, true) == 1)
 print("Motion checks passed")
