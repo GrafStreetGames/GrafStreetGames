@@ -423,6 +423,21 @@ function Check.run(models: { any }): ({ string }, { string })
 	if over > #spots * 0.25 then
 		fail(`{over} of {#spots} promenade spots see over 300, the most is a quarter`)
 	end
+	-- The outer streets, the same way at one spot every 16 studs.
+	local far, farthest = 0, nil :: Views.Sight?
+	for _, sight in Views.sample(Views.field(models, 32.5), 244, 640, 16, 2) do
+		if sight.length > far then
+			far, farthest = sight.length, sight
+		end
+	end
+	if far > 370 and farthest then
+		fail(
+			`a view of {math.round(far)} on the outer streets at {math.round(farthest.x)}, {math.round(
+				farthest.z
+			)} towards {farthest.degrees} degrees, the most is 370`
+		)
+	end
+	table.insert(notes, `outer streets: longest view {math.round(far)}`)
 	table.insert(
 		notes,
 		`promenade: longest view {math.round(longest)}, {over} of {#spots} spots see over 300`
