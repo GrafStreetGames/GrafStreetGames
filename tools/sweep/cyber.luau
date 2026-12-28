@@ -247,6 +247,13 @@ end
 -- `k` is a kit on the team's own model, which `team.build` has filled.
 function Cyber.join(k: any, model: any, layout: any, own: string)
 	local lots = layout.lots(own)
+	-- The plaza's own two names hang where the tower kit puts its names: they give way.
+	for _, unit in model:GetChildren() do
+		local signs = if own == "a" then unit:FindFirstChild("signs") else nil
+		if signs then
+			signs:Destroy()
+		end
+	end
 	for seed, lot in lots do
 		if not takes(layout, lot) then
 			continue

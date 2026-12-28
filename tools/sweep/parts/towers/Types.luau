@@ -176,7 +176,8 @@ function Types.SHOULDER(p: Plan)
 		else { T, T - 0.5 * U }
 	for i = 1, n do
 		local high = tops[i]
-		local d = if i <= 2 then 6 else 0
+		-- The first column stays back, or it hides half of each letter on the fin beside it.
+		local d = if i == 2 then 6 else 0
 		local mass = add(
 			p,
 			i,
@@ -194,7 +195,7 @@ function Types.SHOULDER(p: Plan)
 	table.insert(p.signs, function()
 		put(p, 1)("fin", x1 - 4, 84, z0, x1, T + 32, z1, "bone")
 	end)
-	local zc = (z0 + z1) / 2
+	local zc = col.front - 8
 	for _, s in { 1, -1 } do
 		local x = if s > 0 then x1 else x1 - 4
 		upright(p, col.frame * CF(x, 0, zc) * Angles(0, -s * math.pi / 2, 0), 0, 96, T + 24)

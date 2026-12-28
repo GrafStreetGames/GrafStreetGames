@@ -281,6 +281,27 @@ function Street.front(k: any, frame: any, spec: Spec): number
 		return c.parts
 	end
 
+	-- The ring street lies in the towers' shade: a flush line of light under the course washes its wall and road, so
+	-- that a figure is seen there. Nothing stands proud of the wall.
+	if spec.use == "street" then
+		for _, x in if spec.width > 24 then { -spec.width / 4, spec.width / 4 } else { 0 } do
+			local wash = Wall.box(
+				c,
+				"street wash",
+				x - 4,
+				x + 4,
+				45.2,
+				45.5,
+				-0.2,
+				0.06,
+				Wall.colours.line,
+				nil,
+				accent
+			)
+			c.k.light(wash, { 214, 232, 255 }, 34, 2.4)
+		end
+	end
+
 	local canopy = if spec.canopy ~= nil then spec.canopy else spec.seed % 2 == 1
 	local canopyY = if spec.floors then 56 else 48
 	if pad then
