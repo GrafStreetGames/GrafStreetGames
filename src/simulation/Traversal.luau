@@ -5,7 +5,15 @@ local up = Vector3.yAxis
 local x, z = Vector3.xAxis, Vector3.zAxis
 local Traversal = {}
 
-local function ledge(root: BasePart, sole: number, wish: Vector3, params: RaycastParams): Vector3?
+type WayThrough = (hit: RaycastResult) -> boolean
+
+local function ledge(
+	root: BasePart,
+	sole: number,
+	wish: Vector3,
+	params: RaycastParams,
+	isWayThrough: WayThrough?
+): Vector3?
 	if wish.Magnitude < config.MantleApproach then
 		return nil
 	end
@@ -14,7 +22,7 @@ local function ledge(root: BasePart, sole: number, wish: Vector3, params: Raycas
 	local radius = math.max(root.Size.X, root.Size.Z) * 0.5
 	local face =
 		workspace:Raycast(feet + up * config.MantleMinHeight, dir * (radius + config.MantleReach), params)
-	if not face or math.abs(face.Normal.Y) > config.WallMaxUpDot then
+	if not face or math.abs(face.Normal.Y) > config.WallMaxUpDot or (isWayThrough and isWayThrough(face)) then
 		return nil
 	end
 	local inward = -(face.Normal - up * face.Normal.Y).Unit
@@ -80,9 +88,10 @@ function Traversal.Probe(
 	last: Vector3,
 	runNormal: Vector3,
 	jumpPressed: boolean,
-	travel: Vector3?
+	travel: Vector3?,
+	isWayThrough: WayThrough? -- whether a hit is an open portal, which is no wall
 ): (Vector3?, Vector3?, number?, Vector3?)
-	local target = if jumpPressed then ledge(root, sole, wish, params) else nil
+	local target = if jumpPressed then ledge(root, sole, wish, params, isWayThrough) else nil
 	local best: Vector3? = nil
 	local bestAlignment = math.huge
 	local nearest = math.huge
@@ -110,7 +119,11 @@ function Traversal.Probe(
 		local hit = workspace:Raycast(root.Position, dir * (halfWidth(dir) + config.WallReach), params)
 		if hit and math.abs(hit.Normal.Y) <= config.WallMaxUpDot then
 			local h = (hit.Normal - up * hit.Normal.Y).Unit
-			if h:Dot(last) < config.SameWallDot and h:Dot(dir) < -0.5 then
+			if
+				h:Dot(last) < config.SameWallDot
+				and h:Dot(dir) < -0.5
+				and not (isWayThrough and isWayThrough(hit))
+			then
 				local outside = root.Position + runNormal * (halfWidth(runNormal) + config.WallRunSample)
 				local nextFace = workspace:Raycast(outside, dir * (hit.Distance + config.WallReach), params)
 				if nextFace and nextFace.Normal:Dot(h) >= config.SameWallDot then
@@ -124,10 +137,17 @@ function Traversal.Probe(
 		local reach = halfWidth(runNormal) + config.WallReach + config.WallHoldReach
 		local function sample(offset: Vector3): (number?, Vector3?)
 			local hit = workspace:Raycast(root.Position + offset, -runNormal * reach, params)
-			if hit and hit.Normal:Dot(runNormal) >= config.SameWallDot then
-				return hit.Distance, (hit.Normal - up * hit.Normal.Y).Unit
+			if not hit or hit.Normal:Dot(runNormal) < config.SameWallDot then
+				return nil, nil
 			end
-			return nil, nil
+			-- A run carries on past a portal in its own wall, unless the runner steers in.
+			local isEntering = wish:Dot(runNormal) <= -config.PortalSteerIn
+				and isWayThrough
+				and isWayThrough(hit)
+			if isEntering then
+				return nil, nil
+			end
+			return hit.Distance, (hit.Normal - up * hit.Normal.Y).Unit
 		end
 		-- The face's own normal, so a wall bent a few degrees at a time (a curved portal pad) is followed round: the
 		-- tolerance holds per joint, not from where the run began.
@@ -154,7 +174,12 @@ function Traversal.Probe(
 			-- The face already being run on holds a little further: turning the body changes its
 			-- width, and a catch at the edge of reach must not drop and count as a second run.
 			local held = h:Dot(runNormal) >= config.SameWallDot
-			if h:Dot(last) < config.SameWallDot and (held or hit.Distance <= reach) then
+			local isPassing = held and wish:Dot(h) > -config.PortalSteerIn
+			if
+				h:Dot(last) < config.SameWallDot
+				and (held or hit.Distance <= reach)
+				and (isPassing or not (isWayThrough and isWayThrough(hit)))
+			then
 				-- Stay on the current face at corners, then favor travel along a wall over an end cap.
 				local current = h:Dot(runNormal) >= config.SameWallDot and wish:Dot(h) <= config.WallRunIntent
 				local alignment = if current then -1 else math.abs(h:Dot(wish))

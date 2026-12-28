@@ -54,7 +54,7 @@ Two voxel fish with long soft fins swim over the plaza, at the height of the tow
 
 `lune run map-check` tests these on the baked file.
 
-**Portals today.** Only parts tagged `PortalWall` take them (`RequireMarkedWalls` in `src/shared/Config/Portals.luau`), and in the city those are the 24 gate panels. `lune run map-check` checks that nothing else carries the tag, and none inside a base; `tests/portals/GateChecks.luau` tries the placement code on all panels, base walls, gate frames, ordinary walls and the map walls. An opening aimed low drops onto the floor in front, by up to `FloorSnap` studs. The server puts the wall behind each panel into the portals' collision group. Floors take no portals; ceilings only where a pad was built on them (see Portal pads) and under the shuttles when switched on (see Portals on shuttles). The portal code's note on streaming maps (arrival areas must be loaded) is not handled: two players were only tried as simulated clients without lag, and never shooting each other through portals.
+**Portals today.** Only parts tagged `PortalWall` take them (`RequireMarkedWalls` in `src/shared/Config/Portals.luau`), and in the city those are the 24 gate panels. `lune run map-check` checks that nothing else carries the tag, and none inside a base; `tests/portals/GateChecks.luau` tries the placement code on all panels, base walls, gate frames, ordinary walls and the map walls. An opening aimed low drops onto the floor in front, by up to `FloorSnap` studs. The server puts the wall behind each panel into the portals' collision group. Floors take no portals; ceilings only where a pad was built on them (see Portal pads) and under the shuttles when switched on (see Portals on shuttles). The portal code's note on streaming maps (arrival areas must be loaded) is not handled: two players were only tried as simulated clients, up to about 100 ms of lag, also shooting each other through a pair (`tests/portals/ShotChecks`). Where the floor ends at a gate panel, `MapRules` carries it on under the panel, or whoever comes out has nothing to stand on for a step.
 
 **What a new bake needs on each gate panel:** tags `PortalSurface` and `PortalWall`, collision and queries on, anchored, and the attributes `Front`, `Width`, `Height` (12.5), `Pair`, `Moving = false` and `ClearDepth`. Without them that city has no working gates. Room walls tagged `PortalWall` will take portals too; the count of 24 in `map-check` then has to change on purpose.
 
@@ -94,6 +94,7 @@ The fourth argument is the height, the fifth the direction up the surface (nil f
 - A straight stretch is one part, not several.
 - Every piece needs something solid behind it, in the portals' collision group at run time (`MapRules` does this for a map's panels), and 6 free studs in front.
 - Sizes from about 14 x 12 to 80 x 28. Flush with the wall, never on breakable walls.
+- A pad taller than 14.5 gets a larger, slower, softer pattern (`NORMAL_HEIGHT` and `BROAD_*` in `src/shared/Config/PortalSurface.luau`).
 - Ceilings and ramp undersides take portals only as pads. Reaching one is a single step, as under a shuttle. Surfaces facing up more than 15 degrees take none.
 
 **Placing.** A portal lies flat on one piece. Near a joint or an edge it slides to the nearest place that fits, on the piece aimed at, else a neighbour, at most `PadSlide` studs from the aim. Two fit side by side on a 14 wide piece only when the first is near an edge.
@@ -186,6 +187,10 @@ Portals under the shuttles ride along with them. **Off** (`UndersidePortals` in 
 - The portal part gets `Rides` (the panel's name) and `RideOffset`; `PortalRegistry` puts it where the panel is now.
 
 Looking into the upright end of a pair shows the live view from under the shuttle (straight down when you look level). A portal under a shuttle shows only its disc. At most one view from a flying exit is live at a time.
+
+Seen in Studio with the switch on, one player, 100 ms: placed from the floor under all four shuttles with F and G, then 10 scripted trips each way on the loop and cross routes (the body is set below the portal with an upward speed; 40 trips on the client and on the server). Not tried: flying in by keys, two players, shooting through a shuttle pair, 200 ms, frame time.
+
+**Open decision before switching on:** coming out under a shuttle drops you to whatever is below, often a long way (from the loop, often the under streets). Either only carry a player where a floor is near below the exit (this would refuse many cross-route exits), or come out on the deck.
 
 Not built: the live view into a portal under a shuttle, the 0.15 s camera ease (the look changes at once), and upright side panels.
 
