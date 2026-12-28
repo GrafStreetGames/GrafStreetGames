@@ -16,9 +16,9 @@ Use one named solid per line ending in a normalized RGB color. A name such as `B
 
 ## Style budget
 
-The guns are few, clean shapes: chamfered boxes and octagons, four base colours (body, dark, bare metal for the bolt, one accent) plus the five orange charge cells. No screws, vents, rails, ribs, panel lines or text.
+Build each silhouette from chamfered boxes and octagons. Cluster smaller details around functional parts and leave broad panels clear. Use up to four base colours (body, dark, bare metal for the bolt, one accent) plus the five orange charge cells.
 
-- At most 28 shapes and 900 triangles (Vesper and Breaker 1,100), at most 13 parts in `_Field`.
+- Each first-person model allows up to 48 shapes and 2,200 triangles, including the grip and five charge cells. Keep the `_Field` fallback at 13 parts or fewer.
 - Use one bevel segment. `forge` lights the chamfers of shapes that have a `bevel`: strongly on `Metal`, faintly on `SmoothPlastic`.
 - Nothing may show inside the sight window when aimed, including parts that run forward from the sight.
 - Set `color(...)` as the source value: `Metal` is brightened by the build, `SmoothPlastic` is kept exactly.
