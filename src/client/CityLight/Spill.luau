@@ -168,14 +168,20 @@ end
 
 local wanted: { [BasePart]: true } = {}
 
--- `tier` is the graphics tier.
-function Spill.step(step: number, camera: Camera, tier: number)
+-- `tier` is the graphics tier. `jumped`: the camera is somewhere else at once, so the lights are too, without a fade.
+function Spill.step(step: number, camera: Camera, tier: number, jumped: boolean)
+	if jumped then
+		waited = rule.every
+		for _, slot in slots do
+			slot.source, slot.strength, slot.light.Enabled = nil, 0, false
+		end
+	end
 	waited += step
 	if waited >= rule.every then
 		waited = 0
 		wanted = choose(camera, rule.count[tier])
 	end
-	local change = step / rule.fade
+	local change = if jumped then 1 else step / rule.fade
 	for _, slot in slots do
 		local source = slot.source
 		if not source then
