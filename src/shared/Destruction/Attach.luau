@@ -6,6 +6,7 @@
 -- piece into a piece that names it in `RestsOn`. So a block hangs on what it really touches, never on a
 -- neighbour it does not name. The unbreakable pieces are the frame. A piece that names nothing stands on its
 -- own lowest face.
+local ChunkPlan = require("./ChunkPlan")
 local VoxelCut = require("./VoxelCut")
 
 export type Piece = {
@@ -18,6 +19,16 @@ export type Piece = {
 export type Fragment = { piece: number, boxes: { number } } -- indices into `pieces` and its `boxes`
 
 local Attach = {}
+
+-- Whether two boxes could share anything: overlapping or touching.
+local function near(a: VoxelCut.Box, b: VoxelCut.Box): boolean
+	return a.x <= b.x + b.sx
+		and b.x <= a.x + a.sx
+		and a.y <= b.y + b.sy
+		and b.y <= a.y + a.sy
+		and a.z <= b.z + b.sz
+		and b.z <= a.z + a.sz
+end
 
 -- The connected groups of blocks that nothing holds. Each group lies in one piece.
 function Attach.loose(pieces: { Piece }): { Fragment }
@@ -40,6 +51,12 @@ function Attach.loose(pieces: { Piece }): { Fragment }
 			end
 		end
 		stands[p] = not named
+	end
+
+	-- A block is only compared with the blocks of a piece it is near at all: the frame reaches most of them.
+	local around: { VoxelCut.Box } = {}
+	for p, piece in pieces do
+		around[p] = ChunkPlan.bounds(piece.boxes)
 	end
 
 	local held: { { boolean } } = {}
@@ -71,6 +88,9 @@ function Attach.loose(pieces: { Piece }): { Fragment }
 			end
 		end
 		for _, q in above[p] do
+			if not near(box, around[q]) then
+				continue
+			end
 			for i, other in pieces[q].boxes do
 				if not held[q][i] and VoxelCut.touching(box, other) then
 					hold(q, i)
