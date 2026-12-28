@@ -73,9 +73,9 @@ CityLight.day = {
 
 if sweep then
 	local lighting = CityLight.day.lighting
-	lighting.Ambient = rgb(0.62, 0.64, 0.7)
-	lighting.OutdoorAmbient = rgb(0.74, 0.78, 0.86)
-	lighting.ExposureCompensation = 0.15
+	lighting.Ambient = rgb(0.72, 0.75, 0.82)
+	lighting.OutdoorAmbient = rgb(0.84, 0.89, 0.98)
+	lighting.ExposureCompensation = -0.08
 end
 
 CityLight.under = {

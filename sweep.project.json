@@ -100,18 +100,18 @@
         "GeographicLatitude": 23.5,
         "Brightness": 4.2,
         "Ambient": [
-          0.62,
-          0.64,
-          0.7
+          0.72,
+          0.75,
+          0.82
         ],
         "OutdoorAmbient": [
-          0.74,
-          0.78,
-          0.86
+          0.84,
+          0.89,
+          0.98
         ],
         "EnvironmentDiffuseScale": 0.15,
         "EnvironmentSpecularScale": 0.6,
-        "ExposureCompensation": 0.15,
+        "ExposureCompensation": -0.08,
         "ShadowSoftness": 0.12,
         "FogColor": [
           0.5,
