@@ -162,8 +162,10 @@ return function(k: Kit.Kit)
 		local back = cz - way * H
 		local hz0, hz1 = math.min(back, edge), math.max(back, edge)
 		local past = edge + way * 3
-		carve(V.new(hx0, 0.9, math.min(back, past)), V.new(hx1, 12, math.max(back, past)))
-		carve(V.new(mx - H, 0.9, cz - H), V.new(mx + H, top, cz + H))
+		-- Screens in the hall's wall lose a hair less than their frames, so that no two cuts lie in one plane.
+		local back_ = { ["alive back"] = 0.05 }
+		carve(V.new(hx0, 0.9, math.min(back, past)), V.new(hx1, 12, math.max(back, past)), nil, back_)
+		carve(V.new(mx - H, 0.9, cz - H), V.new(mx + H, top, cz + H), nil, back_)
 
 		-- A hair inside the tower's own corners, so that no two faces share a plane.
 		rx0, rz0, rx1, rz1 = rx0 + 0.04, rz0 + 0.04, rx1 - 0.04, rz1 - 0.04

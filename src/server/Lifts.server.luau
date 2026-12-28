@@ -172,8 +172,8 @@ local function add(model: Instance)
 				if up then
 					local gallery, roof = #lift.stops - 1, #lift.stops
 					local others = false
-					for stop in lift.calls do
-						if stop ~= gallery and stop ~= roof then
+					for other in lift.calls do
+						if other ~= gallery and other ~= roof then
 							others = true
 						end
 					end

@@ -91,7 +91,7 @@ local function set(prompt: ProximityPrompt, enabled: boolean, object: string?)
 	end
 end
 
-local function update(model: Instance, lift: Lift, root: BasePart?, sole: number)
+local function update(lift: Lift, root: BasePart?, sole: number)
 	local floor = lift.floor
 	if not floor then
 		return
@@ -248,7 +248,7 @@ RunService.PreRender:Connect(function()
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local root = if found and found:IsA("BasePart") and humanoid and humanoid.Health > 0 then found else nil
 	local sole = if root and humanoid then humanoid.HipHeight + root.Size.Y / 2 else 0
-	for model, lift in lifts do
-		update(model, lift, root, sole)
+	for _, lift in lifts do
+		update(lift, root, sole)
 	end
 end)
