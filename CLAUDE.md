@@ -6,6 +6,8 @@ Design around voxels: worlds, models and any destruction (the ground is smooth).
 
 For any visual work (maps, models, props, weapons, characters, effects, UI), read `docs/ART_DIRECTION.md` first. It is the only style guide. `docs/CITY_EXAMPLE.md` explains the example scene built in that style (not the final map).
 
+**The map:** `default.project.json` builds the curved city (`docs/MAP_SWEEP.md`, attribute `Map` = `Sweep`, still a greybox). The old city (`docs/MAP.md`) is `lune run place old-city` and `lune run serve old-city`. `sweep.project.json` is the same as the default, under the name open branches use: change both, `lune run check` fails when they differ.
+
 ## Always work in a worktree
 
 Never edit or commit in the main clone. One task = one worktree = one branch = one PR.
