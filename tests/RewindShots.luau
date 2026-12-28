@@ -134,8 +134,18 @@ shared.PortalState = function()
 	}
 end
 local Ballistics = load("src/simulation/Combat/Ballistics.luau")
-local Rewind =
-	load("src/simulation/Combat/Rewind.luau", { script = { Parent = { Ballistics = Ballistics } } })
+-- No lift cars here.
+local lifts = {
+	cars = function()
+		return {}
+	end,
+	cast = function()
+		return nil
+	end,
+}
+local Rewind = load("src/simulation/Combat/Rewind.luau", {
+	script = { Parent = { Ballistics = Ballistics, Parent = { Lifts = lifts } } },
+})
 
 -- One player, a single 2 x 4 x 2 part, walking along X at 30 studs a second, 20 studs down -Z.
 local character = {}
