@@ -8,6 +8,9 @@ export type Profile = {
 	raiseSpeed: number,
 	lift: number,
 	weight: number,
+	-- Rearward impulse in studs, then its decay rate in inverse seconds.
+	travel: number,
+	travelRecovery: number,
 }
 
 local profiles: { [string]: Profile } = {
@@ -18,6 +21,8 @@ local profiles: { [string]: Profile } = {
 		raiseSpeed = 16,
 		lift = 3.5,
 		weight = 1,
+		travel = 0.056,
+		travelRecovery = 14,
 	},
 	Zip = {
 		pattern = { -0.25, 0.4, -0.52, -0.65, 0.25, 0.68, 0.46, -0.1 },
@@ -26,6 +31,8 @@ local profiles: { [string]: Profile } = {
 		raiseSpeed = 22,
 		lift = 3,
 		weight = 0.78,
+		travel = 0.035,
+		travelRecovery = 20,
 	},
 	Breaker = {
 		pattern = { -0.16, 0.19, -0.1 },
@@ -34,6 +41,8 @@ local profiles: { [string]: Profile } = {
 		raiseSpeed = 13,
 		lift = 2.5,
 		weight = 1.25,
+		travel = 0.19,
+		travelRecovery = 10,
 	},
 	Vesper = {
 		pattern = { 0.09, -0.08 },
@@ -42,6 +51,8 @@ local profiles: { [string]: Profile } = {
 		raiseSpeed = 10,
 		lift = 2,
 		weight = 1.4,
+		travel = 0.16,
+		travelRecovery = 8,
 	},
 	Cadence = {
 		pattern = { 0.06, 0.31, -0.24 },
@@ -50,6 +61,8 @@ local profiles: { [string]: Profile } = {
 		raiseSpeed = 15,
 		lift = 3.8,
 		weight = 1.05,
+		travel = 0.046,
+		travelRecovery = 15,
 	},
 	Beacon = {
 		pattern = { 0.21, -0.24, 0.15, -0.32 },
@@ -58,6 +71,8 @@ local profiles: { [string]: Profile } = {
 		raiseSpeed = 24,
 		lift = 6.2,
 		weight = 0.72,
+		travel = 0.086,
+		travelRecovery = 18,
 	},
 }
 
@@ -67,8 +82,12 @@ return {
 	cameraAttack = 74,
 	modelAttack = 145,
 	modelRecovery = 19,
+	travelAttack = 215,
+	adsTravel = 0.48,
 	maxPitch = 85,
 	adsLift = 0.32,
+	raiseGain = 2.63,
+	bankGain = 35,
 	walkSpeed = 16,
 	strafeRoll = 6.5,
 	airTravel = 0.085,
