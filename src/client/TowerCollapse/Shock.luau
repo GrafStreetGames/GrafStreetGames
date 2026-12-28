@@ -2,7 +2,6 @@
 -- What the fall sounds and feels like: creak, tears, strike booms that arrive late from far off, a long rumble,
 -- and a small camera shake that fades with distance. The shake is taken off again before the camera next
 -- updates, so it never moves the aim the game reads.
-local ContentProvider = game:GetService("ContentProvider")
 local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -49,16 +48,6 @@ function Shock.new(bands: { TowerModel.Band }, strikes: { [string]: number })
 		wire.SourceInstance, wire.TargetInstance = listener, output
 		wire.Parent = output
 	end
-
-	task.spawn(function()
-		local ids = {}
-		for _, id in Config.sounds :: { [string]: string } do
-			if id ~= "" then
-				table.insert(ids, id)
-			end
-		end
-		ContentProvider:PreloadAsync(ids)
-	end)
 
 	local function play(c: Cue)
 		local id = (Config.sounds :: { [string]: string })[c.sound]

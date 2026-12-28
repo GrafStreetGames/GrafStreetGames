@@ -35,15 +35,15 @@ function Rubble.new(
 	end
 	standIns.Parent = workspace
 
-	-- The ground under a point: fixed city or heap, never a rail, a cable or a vehicle.
-	local function floorUnder(x: number, fromY: number, z: number): number
+	-- A ray against what a lump may come to rest on: fixed city or heap, never a rail, a cable or a vehicle.
+	local function cast(from: Vector3, along: Vector3): RaycastResult?
 		local params = RaycastParams.new()
 		params.FilterType = Enum.RaycastFilterType.Exclude
 		params.FilterDescendantsInstances = ignore
 		params.RespectCanCollide = true
 		local city = workspace:FindFirstChild("City")
 		for _ = 1, 12 do
-			local hit = workspace:Raycast(Vector3.new(x, fromY, z), Vector3.new(0, -600, 0), params)
+			local hit = workspace:Raycast(from, along, params)
 			if not hit then
 				break
 			end
@@ -57,11 +57,11 @@ function Rubble.new(
 					and math.min(math.max(size.X, size.Y), math.max(size.Z, size.Y)) >= 3
 				)
 			if fixed then
-				return hit.Position.Y
+				return hit
 			end
 			params:AddToFilter(part)
 		end
-		return 0
+		return nil
 	end
 
 	local gravity = Config.rubbleGravity
@@ -90,20 +90,24 @@ function Rubble.new(
 		local function place(t: number): Vector3
 			return from + speed * t - Vector3.new(0, gravity * t * t / 2, 0)
 		end
-		-- the floor where it comes down, not where it is after some fixed time
-		local floor, lands = 28, 0
-		for _ = 1, 3 do
-			local rise = math.max(from.Y - floor, 0)
-			lands = (speed.Y + math.sqrt(speed.Y * speed.Y + 2 * gravity * rise)) / gravity
-			local land = place(lands)
-			floor = floorUnder(land.X, math.max(from.Y, floor + 40), land.Z)
+		-- followed along its arc until it hits something, then settled straight down onto what is there
+		local lands, point = 0, from
+		while lands < 6 do
+			local nextPoint = place(lands + 0.12)
+			local hit = cast(point, nextPoint - point)
+			lands += 0.12
+			if hit then
+				point = hit.Position + (if hit.Normal.Y < 0.6 then hit.Normal * 2 else Vector3.zero)
+				break
+			end
+			point = nextPoint
 		end
-		local rise = math.max(from.Y - floor, 0)
-		lands = (speed.Y + math.sqrt(speed.Y * speed.Y + 2 * gravity * rise)) / gravity
-		local land = place(lands)
+		local down = cast(point + Vector3.yAxis, Vector3.new(0, -600, 0))
+		local floor = if down then down.Position.Y else 0
+		local land = Vector3.new(point.X, floor, point.Z)
 		local rest = CFrame.new(land.X, floor + size.Y * 0.42, land.Z)
 			* CFrame.Angles(
-				random:NextNumber(-0.15, 0.15),
+				random:NextNumber(-0.1, 0.1),
 				random:NextNumber(0, math.pi * 2),
 				random:NextNumber(-0.15, 0.15)
 			)
