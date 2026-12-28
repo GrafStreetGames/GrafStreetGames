@@ -163,10 +163,10 @@ local function tools(k: Kit.Kit, frame: any, s: Style)
 		return part(group, name, { x1 - x0, y1 - y0, z1 - z0 }, at, rgb, strength, options)
 	end
 
-	local wallOpt = { material = s.wallMaterial, shine = 0.02 } :: Kit.Options
+	local wallOpt = { material = s.wallMaterial, shine = 0 } :: Kit.Options
 	local upperOpt = { material = s.upperMaterial } :: Kit.Options
-	local floorOpt = { material = s.floorMaterial, shine = 0.07 } :: Kit.Options
-	local stoneOpt = { material = s.stoneMaterial, shine = 0.08 } :: Kit.Options
+	local floorOpt = { material = s.floorMaterial, shine = 0.04 } :: Kit.Options
+	local stoneOpt = { material = s.stoneMaterial, shine = 0.03 } :: Kit.Options
 	local metalOpt = { material = "Metal" } :: Kit.Options
 	local woodOpt = { material = "Wood" } :: Kit.Options
 	local glassOpt = { material = "Glass", clear = 0.82, shadow = false } :: Kit.Options
@@ -238,7 +238,7 @@ local function tools(k: Kit.Kit, frame: any, s: Style)
 				"step",
 				{ wide - 1.6, i - 0.5 - bottom, tread },
 				CF.lookAt(mid, mid + d),
-				s.stone,
+				s.upper,
 				"reinforced",
 				{ material = s.stoneMaterial, solid = false }
 			)
@@ -671,7 +671,7 @@ function Headquarters.lobby(k: Kit.Kit, frame: any, options: Options): Room
 			balcony - 2,
 			s.inlay,
 			nil,
-			{ material = s.floorMaterial, solid = false, shadow = false, shine = 0.08 }
+			{ material = s.floorMaterial, solid = false, shadow = false, shine = 0 }
 		)
 
 		-- Ceiling, with the stair well up to the next floor and the lift shaft.
@@ -1040,7 +1040,19 @@ function Headquarters.floor(k: Kit.Kit, frame: any, options: Options): Room
 			for _, r in
 				rest({ -inner, 1, inner, back }, { well, { -shaft - WALL, coreFront, shaft + WALL, back } })
 			do
-				box("Slabs", "floor finish", r[1], r[3], 0, CARPET, r[2], r[4], s.floor, "normal", o.floor)
+				box(
+					"Slabs",
+					"floor finish",
+					r[1],
+					r[3],
+					0,
+					CARPET,
+					r[2],
+					r[4],
+					s.floor,
+					"normal",
+					{ material = s.floorMaterial }
+				)
 			end
 		end
 		way("stair", hw - 12, 3, back - 4.5)
