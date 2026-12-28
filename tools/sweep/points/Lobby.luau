@@ -70,15 +70,16 @@ local HALLS: { [string]: Hall } = {
 		{ 68, 92, 78 },
 		{ 48, 68, 58 }
 	),
+	-- E's floor, stone and galleries are near black: any paler red reads as salmon, too close to the pads' pink.
 	E = hall(
 		"CALDUS",
 		{ 108, 46, 48 },
-		{ 88, 66, 68 },
-		{ 170, 56, 48 },
-		{ 138, 92, 90 },
-		{ 56, 30, 34 },
-		{ 100, 62, 62 },
-		{ 78, 46, 48 }
+		{ 46, 32, 34 },
+		{ 104, 30, 30 },
+		{ 54, 46, 48 },
+		{ 30, 20, 22 },
+		{ 48, 30, 32 },
+		{ 36, 24, 26 }
 	),
 }
 
@@ -112,6 +113,7 @@ function Lobby.centre(k: any, frame: any, name: string)
 	end
 	-- One great cube standing on a corner of its own square, on a low plinth, a line of light round its middle.
 	t.box("Centre", "plinth", -10, 10, 0, 2, -10, 10, s.stone, "reinforced", t.opt.stone)
+	-- Matte and dark: bright metal blew out to a white slab under the lamps.
 	local turn = CF.Angles(0, math.rad(45), 0)
 	for _, piece in { { 2, 9 }, { 11.4, 8.6 } } do
 		t.part(
@@ -119,9 +121,9 @@ function Lobby.centre(k: any, frame: any, name: string)
 			"block",
 			{ 12, piece[2], 12 },
 			CF.new(0, piece[1] + piece[2] / 2, 0) * turn,
-			s.metal,
+			{ 66, 58, 62 },
 			"reinforced",
-			t.opt.metal
+			t.opt.stone
 		)
 	end
 	t.part("Centre", "joint light", { 10.6, 0.4, 10.6 }, CF.new(0, 11.2, 0) * turn, s.accent, nil, t.opt.neon)
