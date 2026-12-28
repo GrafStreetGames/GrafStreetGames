@@ -30,11 +30,11 @@ Wall.colours = {
 	-- The same band on a face the sun never reaches.
 	runShade = colour({ 112, 144, 160 }, SMOOTH, 0),
 	-- Above the seam at BAND the wall is dark: a whole pale wall reads as plaster.
-	runHigh = colour({ 44, 68, 80 }, SMOOTH, 0.02),
+	runHigh = colour({ 44, 68, 80 }, "Fabric", 0),
 	runHighShade = colour({ 66, 96, 110 }, SMOOTH, 0.02),
 	shutterShade = colour({ 88, 118, 132 }, "Metal", 0.02),
 	fieldShade = colour({ 96, 128, 142 }, SMOOTH, 0),
-	coal = colour({ 46, 68, 76 }, "Metal", 0.04),
+	coal = colour({ 46, 68, 76 }, "Fabric", 0),
 	shutter = colour({ 54, 80, 90 }, "Metal", 0.03),
 	field = colour({ 64, 90, 100 }, SMOOTH, 0),
 	slate = colour({ 98, 106, 118 }, SMOOTH, 0.05),

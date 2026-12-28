@@ -248,11 +248,14 @@ end
 function Cyber.join(k: any, model: any, layout: any, own: string)
 	local lots = layout.lots(own)
 	-- The plaza's own two names hang where the tower kit puts its names: they give way.
-	for _, unit in model:GetChildren() do
-		local signs = if own == "a" then unit:FindFirstChild("signs") else nil
-		if signs then
-			signs:Destroy()
+	local boards = {}
+	for _, item in model:GetDescendants() do
+		if own == "a" and item.Name == "signs" then
+			table.insert(boards, item)
 		end
+	end
+	for _, item in boards do
+		item:Destroy()
 	end
 	for seed, lot in lots do
 		if not takes(layout, lot) then
