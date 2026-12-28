@@ -241,7 +241,30 @@ end
 local NEAR = 0.02 -- planes closer than this flicker
 local LEAST = 0.2 -- square studs that one sees
 
-function Clip.flicker(parts: { P }): { Finding }
+-- A baked part as plain numbers.
+function Clip.of(item: any, unit: string, owner: any?): P
+	local cf, size, colour = item.CFrame, item.Size, item.Color
+	local p, r, u, l = cf.Position, cf.RightVector, cf.UpVector, cf.LookVector
+	local shape = if item.ClassName == "Part" then item.Shape.Name else "Block"
+	return Clip.make({
+		at = { p.X, p.Y, p.Z },
+		size = { size.X, size.Y, size.Z },
+		r = { r.X, r.Y, r.Z },
+		u = { u.X, u.Y, u.Z },
+		b = { -l.X, -l.Y, -l.Z },
+		wedge = item.ClassName == "WedgePart",
+		round = shape == "Ball" or shape == "Cylinder",
+		solid = item.CanCollide,
+		clear = item.Transparency,
+		look = `{floor(colour.R * 255 + 0.5)},{floor(colour.G * 255 + 0.5)},{floor(colour.B * 255 + 0.5)} {item.Material.Name}`,
+		name = item.Name,
+		unit = unit,
+		owner = owner,
+	})
+end
+
+-- `hit` hears of every pair found, with the two parts and the way their faces point.
+function Clip.flicker(parts: { P }, hit: ((P, P, { number }) -> ())?): { Finding }
 	local seen: { P } = {}
 	for _, p in parts do
 		if p.clear < 0.95 and not p.round then
@@ -376,6 +399,9 @@ function Clip.flicker(parts: { P }): { Finding }
 				local first, second = p, q
 				if second.name < first.name then
 					first, second = q, p
+				end
+				if hit then
+					hit(p, q, n)
 				end
 				table.insert(found, {
 					unit = first.unit,

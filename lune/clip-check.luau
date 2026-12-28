@@ -61,26 +61,7 @@ local function walk(item: any, unit: string, group: Clip.Group?)
 		end
 	end
 	if item:IsA("BasePart") then
-		local cf, size, colour = item.CFrame, item.Size, item.Color
-		local p, r, u, l = cf.Position, cf.RightVector, cf.UpVector, cf.LookVector
-		local shape = if item.ClassName == "Part" then item.Shape.Name else "Block"
-		local made = Clip.make({
-			at = { p.X, p.Y, p.Z },
-			size = { size.X, size.Y, size.Z },
-			r = { r.X, r.Y, r.Z },
-			u = { u.X, u.Y, u.Z },
-			b = { -l.X, -l.Y, -l.Z },
-			wedge = item.ClassName == "WedgePart",
-			round = shape == "Ball" or shape == "Cylinder",
-			solid = item.CanCollide,
-			clear = item.Transparency,
-			look = `{math.floor(colour.R * 255 + 0.5)},{math.floor(colour.G * 255 + 0.5)},{math.floor(
-				colour.B * 255 + 0.5
-			)} {item.Material.Name}`,
-			name = item.Name,
-			unit = unit,
-			owner = group,
-		})
+		local made = Clip.of(item, unit, group)
 		table.insert(parts, made)
 		if group then
 			table.insert(group.parts, made)

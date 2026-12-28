@@ -88,7 +88,7 @@ The server favours the shooter: a hit is judged against where the other player w
 
 | Question | Default |
 |---|---|
-| Favour the shooter, and for how long at most | Yes, 0.30 s (about 0.16 s at no ping). Someone can be hit that long after reaching cover: 8 studs at a walk, 12 at a sprint |
+| Favour the shooter, and for how long at most | Yes, 0.37 s (0.30, plus the 0.07 s later that others are now drawn; about 0.23 s at no ping, estimated). Someone can be hit that long after reaching cover: 10 studs at a walk, 15 at a sprint |
 | Lead a moving player for bullet flight | Yes. Bullets still take time to arrive |
 | Hit someone who has just gone through a portal | No |
 | A barrier or wall that stands now stops a shot aimed before it stood | Yes |

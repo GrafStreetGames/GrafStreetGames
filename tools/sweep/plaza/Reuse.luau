@@ -119,6 +119,24 @@ local function openMouths(city: any)
 	end
 end
 
+-- The old end walls of the rifts stop about 2 studs short of the last piece of the parapet beside them, a slot one can
+-- fall through. Each grows by CLOSE towards that piece.
+local CLOSE = 2.4
+
+local function closeRifts(city: any)
+	for _, part in city:GetDescendants() do
+		if part:IsA("BasePart") and part.Name == "rift edge" and math.abs(part.Size.X - 30) < 0.1 then
+			local at = part.CFrame.Position
+			local a = math.atan2(at.Z, at.X)
+			-- The parapet goes on at smaller angles from the walls at 34 and 214 degrees, at larger ones from the others.
+			local side = if math.round(math.deg(a)) % 180 == 34 then -1 else 1
+			local along = r.Vector3.new(-math.sin(a), 0, math.cos(a)) * side
+			part.Size = part.Size + r.Vector3.new(0, 0, CLOSE)
+			part.CFrame += along * (CLOSE / 2)
+		end
+	end
+end
+
 -- Today's middle block, roof, inner ring, sunken floor and under layer, out of the baked City.
 return function(k: any)
 	local city = r.deserializeModel(fs.readFile("assets/maps/City.rbxm"))[1] :: any
@@ -180,6 +198,7 @@ return function(k: any)
 		return far <= 300 or trim(part)
 	end)
 	openMouths(city)
+	closeRifts(city)
 	for _, child in city:GetChildren() do
 		child.Parent = k.unit
 	end
