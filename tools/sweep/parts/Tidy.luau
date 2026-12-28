@@ -19,7 +19,12 @@ local function kept(part: any): boolean
 	if part.ClassName ~= "Part" or part.Shape.Name ~= "Block" then
 		return true
 	end
-	if part:HasTag("PortalSurface") or part:HasTag("WallRun") or part.Name == "Run" or part.Name == "pad backing" then
+	if
+		part:HasTag("PortalSurface")
+		or part:HasTag("WallRun")
+		or part.Name == "Run"
+		or part.Name == "pad backing"
+	then
 		return true
 	end
 	if string.find(part.Name, "breakable") then
@@ -28,7 +33,12 @@ local function kept(part: any): boolean
 	local above = part.Parent
 	while above do
 		local name = above.Name
-		if string.match(name, "^P%d+t?$") or string.match(name, "^P%d+t? ") or string.match(name, "^R1t?/") or string.match(name, "^break ") then
+		if
+			string.match(name, "^P%d+t?$")
+			or string.match(name, "^P%d+t? ")
+			or string.match(name, "^R1t?/")
+			or string.match(name, "^break ")
+		then
 			return true
 		end
 		above = above.Parent
