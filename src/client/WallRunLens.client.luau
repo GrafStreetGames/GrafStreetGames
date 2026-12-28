@@ -8,19 +8,15 @@ local RunService = game:GetService("RunService")
 
 local TAGS = { "WallRelief", "WallDeep" }
 local CELL = 16
--- Where the camera and the gun are, in the camera's space, and the room each point needs.
-local POINTS = {
-	Vector3.new(0, 0, 0),
-	Vector3.new(0, 0, -1),
-	Vector3.new(0.7, -0.7, -1.6),
-	Vector3.new(-0.6, -0.8, -1.4),
-	Vector3.new(0.5, -0.5, -2.8),
-}
-local ROOM = 0.6
+-- Room the camera keeps, and the gun and arms keep from their own bounds.
+local ROOM, GAP = 0.6, 0.1
+type Box = { at: CFrame, half: Vector3, room: number }
+-- A hidden piece stays hidden this long after it was last in the way, so that its edge never flickers.
+local LINGER = 0.2
 local cells: { [Vector3]: { [BasePart]: true } } = {}
 local moving: { [BasePart]: true } = {}
 local filed: { [BasePart]: { Vector3 } } = {}
-local hidden: { [BasePart]: true } = {}
+local hidden: { [BasePart]: number } = {} -- when it may show again
 
 local function cellOf(at: Vector3): Vector3
 	return Vector3.new(at.X // CELL, at.Y // CELL, at.Z // CELL)
@@ -38,7 +34,14 @@ local function mover(part: BasePart): boolean
 end
 
 local function add(item: Instance)
-	if not item:IsA("BasePart") or filed[item] or moving[item] or item.Transparency >= 0.99 then
+	-- Never anything solid: cover must not vanish on one client only.
+	if
+		not item:IsA("BasePart")
+		or filed[item]
+		or moving[item]
+		or item.Transparency >= 0.99
+		or item.CanCollide
+	then
 		return
 	end
 	if mover(item) then
@@ -73,46 +76,68 @@ local function remove(item: Instance)
 	filed[part], moving[part], hidden[part] = nil, nil, nil
 end
 
-local function inside(part: BasePart, at: Vector3): boolean
-	local p, half = part.CFrame:PointToObjectSpace(at), part.Size / 2
-	return (p - p:Max(-half):Min(half)).Magnitude < ROOM
+-- True when the box (centre, half extents) comes within `room` of the part's box.
+local function meets(part: BasePart, box: CFrame, half: Vector3, room: number): boolean
+	local at = part.CFrame:ToObjectSpace(box)
+	local reach = at.RightVector:Abs() * half.X + at.UpVector:Abs() * half.Y + at.LookVector:Abs() * half.Z
+	local apart = at.Position:Abs() - part.Size / 2 - reach
+	return apart:Max(Vector3.zero).Magnitude < room and apart.X < room and apart.Y < room and apart.Z < room
+end
+
+local function reachOf(box: CFrame, half: Vector3): Vector3
+	return box.RightVector:Abs() * half.X + box.UpVector:Abs() * half.Y + box.LookVector:Abs() * half.Z
 end
 
 local function update()
 	local camera = workspace.CurrentCamera
-	local near: { [BasePart]: true } = {}
+	local now = os.clock()
 	if camera then
-		local view = camera:GetRenderCFrame()
-		for _, offset in POINTS do
-			local at = view:PointToWorldSpace(offset)
-			local low, high = cellOf(at - Vector3.one * ROOM), cellOf(at + Vector3.one * ROOM)
-			for i = low.X, high.X do
-				for j = low.Y, high.Y do
-					for k = low.Z, high.Z do
-						for part in cells[Vector3.new(i, j, k)] or {} do
-							if not near[part] and inside(part, at) then
-								near[part] = true
-							end
-						end
+		-- The eye, and every drawn part of the gun and the arms where the viewmodel has just put them.
+		local boxes: { Box } = { { at = camera:GetRenderCFrame(), half = Vector3.zero, room = ROOM } }
+		for _, item in camera:GetDescendants() do
+			if
+				item:IsA("BasePart")
+				and item.Transparency < 0.99
+				and item.LocalTransparencyModifier < 0.99
+			then
+				table.insert(boxes, { at = item.CFrame, half = item.Size / 2, room = GAP })
+			end
+		end
+		local low, high = Vector3.one * math.huge, -Vector3.one * math.huge
+		for _, box in boxes do
+			local reach = reachOf(box.at, box.half) + Vector3.one * box.room
+			low, high = low:Min(box.at.Position - reach), high:Max(box.at.Position + reach)
+		end
+		local near: { [BasePart]: true } = table.clone(moving)
+		local from, to = cellOf(low), cellOf(high)
+		for i = from.X, to.X do
+			for j = from.Y, to.Y do
+				for k = from.Z, to.Z do
+					for part in cells[Vector3.new(i, j, k)] or {} do
+						near[part] = true
 					end
 				end
 			end
-			for part in moving do
-				if not near[part] and inside(part, at) then
-					near[part] = true
+		end
+		local middle, size = (low + high) / 2, (high - low) / 2
+		for part in near do
+			-- First against all of it at once: nearly every part in these cells is nowhere close.
+			if meets(part, CFrame.new(middle), size, ROOM) then
+				for _, box in boxes do
+					if meets(part, box.at, box.half, box.room) then
+						hidden[part] = now + LINGER
+						part.LocalTransparencyModifier = 1
+						break
+					end
 				end
 			end
 		end
 	end
-	for part in hidden do
-		if not near[part] then
+	for part, till in hidden do
+		if now >= till then
 			part.LocalTransparencyModifier = 0
 			hidden[part] = nil
 		end
-	end
-	for part in near do
-		part.LocalTransparencyModifier = 1
-		hidden[part] = true
 	end
 end
 
