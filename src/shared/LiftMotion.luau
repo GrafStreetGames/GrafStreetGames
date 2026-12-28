@@ -28,6 +28,21 @@ function LiftMotion.rescue(over: Vector3, feet: number, half: number, height: nu
 	return nil
 end
 
+-- Where "down" in the car goes: home, or from there and below to the lowest stop.
+function LiftMotion.down(at: number, home: number): number
+	return if at > home then home else 1
+end
+
+-- The stops "up" also opens at for a moment on its way from `at` to the top: those between home and the top that lie
+-- ahead. In the towers that is the gallery.
+function LiftMotion.passes(at: number, home: number, top: number): { number }
+	local list = {}
+	for stop = math.max(at, home) + 1, top - 1 do
+		table.insert(list, stop)
+	end
+	return list
+end
+
 function LiftMotion.travelTime(distance: number, rule: Rule): number
 	local d = math.abs(distance)
 	local ramp = rule.speed * rule.speed / rule.accel

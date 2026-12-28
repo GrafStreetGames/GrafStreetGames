@@ -24,6 +24,8 @@ PhysicsService:CollisionGroupSetCollidable(GUARD, Config.group, false)
 
 type Lift = {
 	stops: { number },
+	names: { string },
+	home: number,
 	floor: BasePart,
 	calls: { [number]: number },
 	pass: { [number]: boolean }, -- stops it only opens at for a moment
@@ -113,6 +115,7 @@ local function add(model: Instance)
 	if type(name) ~= "string" then
 		return
 	end
+	local stops, names, home = Config.read(model)
 	local floor: BasePart? = nil
 	for _, item in model:GetDescendants() do
 		if item:IsA("BasePart") and item:GetAttribute("LiftState") then
@@ -120,11 +123,13 @@ local function add(model: Instance)
 		end
 	end
 	assert(floor, `lift {name} has no floor`)
-	floor:SetAttribute("From", Config.street)
-	floor:SetAttribute("To", Config.street)
+	floor:SetAttribute("From", home)
+	floor:SetAttribute("To", home)
 	floor:SetAttribute("LeaveAt", 0)
 	local lift: Lift = {
-		stops = Config.stops(name),
+		stops = stops,
+		names = names,
+		home = home,
 		floor = floor,
 		calls = {},
 		pass = {},
@@ -147,7 +152,7 @@ local function add(model: Instance)
 		local stop = item:GetAttribute("LiftCall")
 		local button = item:GetAttribute("LiftButton")
 		if type(stop) == "number" then
-			local made = prompt(item, "Call lift", Config.names[stop])
+			local made = prompt(item, "Call lift", names[stop])
 			made.RequiresLineOfSight = true
 			table.insert(lift.labels, { prompt = made, stop = stop })
 			made.Triggered:Connect(function(player)
@@ -182,20 +187,22 @@ local function add(model: Instance)
 				end
 				local at: number = state(lift).to
 				if up then
-					local gallery, roof = #lift.stops - 1, #lift.stops
+					local top = #lift.stops
 					local others = false
 					for other in lift.calls do
-						if other ~= gallery and other ~= roof then
+						if other ~= top and not (other > lift.home and other < top) then
 							others = true
 						end
 					end
-					if at < gallery and not others then
-						call(lift, gallery)
-						lift.pass[gallery] = true
+					if not others then
+						for _, pass in LiftMotion.passes(at, lift.home, top) do
+							call(lift, pass)
+							lift.pass[pass] = true
+						end
 					end
-					call(lift, roof)
+					call(lift, top)
 				else
-					call(lift, if at > Config.street then Config.street else 1)
+					call(lift, LiftMotion.down(at, lift.home))
 				end
 			end)
 		end
@@ -214,8 +221,8 @@ RunService.PostSimulation:Connect(function()
 			-- Back at the street with no calls, so the rebuilt tower has it there.
 			table.clear(lift.calls)
 			table.clear(lift.pass)
-			lift.floor:SetAttribute("From", Config.street)
-			lift.floor:SetAttribute("To", Config.street)
+			lift.floor:SetAttribute("From", lift.home)
+			lift.floor:SetAttribute("To", lift.home)
 			lift.floor:SetAttribute("LeaveAt", 0)
 			continue
 		end
@@ -266,7 +273,7 @@ RunService.PostSimulation:Connect(function()
 		-- Someone waiting elsewhere shortens the stand. Where the trip only passes, its own end is not waiting.
 		local waiting = false
 		for stop in lift.calls do
-			if not (lift.pass[at] and stop == #lift.stops) then
+			if not (lift.pass[at] and (stop == #lift.stops or lift.pass[stop])) then
 				waiting = true
 			end
 		end
@@ -279,8 +286,8 @@ RunService.PostSimulation:Connect(function()
 		lift.pass[at] = nil
 		local nextStop = LiftMotion.choose(at, lift.way, lift.calls, now, Config)
 		if not nextStop then
-			if at ~= Config.street and now > math.max(arrive, lift.usedAt) + Config.park then
-				nextStop = Config.street
+			if at ~= lift.home and now > math.max(arrive, lift.usedAt) + Config.park then
+				nextStop = lift.home
 			else
 				continue
 			end

@@ -25,7 +25,7 @@ Lifts.hole = 5.5 -- half the shaft
 Lifts.height = 9 -- clear inside the car and of every door
 Lifts.doorHalf = 4
 
-Lifts.street = 2 -- the stop the car parks at
+Lifts.street = 2 -- the stop the car parks at, in the towers
 Lifts.names = { "Under", "Street", "Gallery", "Roof" }
 -- Which sides of the shaft open at each stop: "o" away from the tower's centre, "i" towards it.
 Lifts.doors = { { "o" }, { "o", "i" }, { "i" }, { "i" } }
@@ -37,6 +37,22 @@ Lifts.towers = {
 	TESSUM = { side = -1, at = 36, roof = 340.4, gallery = 326 },
 	BRISK = { side = 1, at = 36, roof = 300.4, gallery = 286 },
 }
+
+-- The heights of a lift's stops, their names and the stop it parks at. A lift placed by tools/sweep/parts/Lift carries
+-- them on its model; the four towers are listed here.
+function Lifts.read(model: Instance): ({ number }, { string }, number)
+	local heights = model:GetAttribute("Stops")
+	if type(heights) ~= "string" then
+		return Lifts.stops(model:GetAttribute("Lift") :: string), Lifts.names, Lifts.street
+	end
+	local stops = {}
+	for _, y in string.split(heights, ",") do
+		table.insert(stops, tonumber(y) :: number)
+	end
+	return stops,
+		string.split(model:GetAttribute("Names") :: string, ","),
+		model:GetAttribute("Home") :: number
+end
 
 function Lifts.stops(name: string): { number }
 	local t = (Lifts.towers :: any)[name]
