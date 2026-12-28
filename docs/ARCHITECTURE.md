@@ -26,6 +26,8 @@ Taken from Roblox's best practices (December 2026). Change one through a PR that
 
 **Wall runs over relief.** The run reads non-solid wall relief through the `WallProbe` collision group on client and server alike; limits for what may stick out of a run face are in `docs/MAP.md` ("Relief on walls"). Hiding pieces at the camera is client-only and never touches anything solid.
 
+**Drawing other players.** Their root reaches the client in steps (about every other frame) and Luau reads it as it arrived, so `src/client/RemoteBody` draws each between those positions, a little in the past (`Shared/RemoteMotion`, `Config/RemoteSmoothing`). `ViewClock` reports that same moment, so the server judges hits where bodies were shown. Keep the two on one clock.
+
 ## Portal sheets
 
 Every part tagged `PortalWall` shows a sheet, drawn only on the client (`src/client/Effects/PortalSheets`, numbers in `Config/PortalSurface.luau`). It follows a part that moves and works on any face, down included. It has no collision or queries.

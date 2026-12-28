@@ -3,6 +3,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config.HitRewind)
+local RemoteBody = require(script.Parent.Parent.RemoteBody)
 
 local age: number? = nil -- how old the newest server state is, averaged
 local frame: number? = nil -- length of a rendered frame, averaged
@@ -22,5 +23,6 @@ return function(context: Instance, dt: number)
 	local newest = average(age, time() - serverTime)
 	local length = average(frame, dt)
 	age, frame = newest, length
-	source:Fire(time() - newest - Config.RenderFrames * length)
+	-- Smoothed bodies are drawn at a moment of our own choosing: report that one, so hits are judged there.
+	source:Fire(RemoteBody.viewTime() or time() - newest - Config.RenderFrames * length)
 end
