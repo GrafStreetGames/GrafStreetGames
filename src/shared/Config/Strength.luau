@@ -19,6 +19,9 @@ local Strength = {
 	-- A support the fall limits hold back stops at this share of its pool, so it still takes work afterwards
 	reserve = 0.1,
 	sag = 0.5, -- studs a `SagsWith` floor tile drops when that support is lost
+	held = { 40, 42, 48 }, -- colour of a support the fall limits hold back
+	-- The bent bar a destroyed pillar leaves: how thick, and how far its knee is out of line
+	stump = { thick = 0.8, bend = 1.2 },
 
 	-- What a Burst grenade does to buildings
 	burst = {
