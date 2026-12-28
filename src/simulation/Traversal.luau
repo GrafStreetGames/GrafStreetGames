@@ -96,11 +96,15 @@ function Traversal.Gaps(
 	params: RaycastParams
 ): { { at: number, gap: number } }
 	local position = root.Position
-	local bottom = position.Y - sole + 0.6 + math.clamp(vy * 0.15, -2, 0)
-	local top = position.Y + 2.6 + math.clamp(vy * 0.15, 0, 2)
+	local low, high = position.Y - sole + 0.6, position.Y + 2.6
 	local start = position + normal * (START_OUT - wallDistance)
 	local function window(from: number, to: number): number?
 		local length = to - from
+		-- As high and as low as the body can be by the time it gets there: what a rising run is about to
+		-- meet is seen far off, not when it is already beside the head.
+		local ahead = math.max(to, 0) / config.WallRunSpeed + 0.15
+		local bottom = low + math.clamp(vy * ahead, -4, 0)
+		local top = high + math.min(math.max(vy, config.WallRunLift) * ahead, 5)
 		local centre = start + dir * ((from + to) / 2)
 		centre = Vector3.new(centre.X, (bottom + top) / 2, centre.Z)
 		local box = CFrame.fromMatrix(centre, dir, up)

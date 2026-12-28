@@ -147,6 +147,7 @@ type Config = {
 	read WallHoverNear: number,
 	read WallHoverLead: number,
 	read WallHoverEase: number,
+	read WallHoverBrake: number,
 	read WallRunIntent: number,
 	read WallRunLookAway: number,
 	read WallMaxUpDot: number,
@@ -508,6 +509,19 @@ local function wallDrive(s: Snapshot, n: Snapshot, f: Frame, wish: Vector3, c: C
 	-- the plain pull onto the wall.
 	local out, urgent = side(speed)
 	local most = if urgent or not f.gaps then c.WallRunAccel else c.WallHoverEase
+	-- A quick dodge holds its speed until it is nearly there and then stops at once: easing off early
+	-- would leave the body short, and late would throw the run off the wall.
+	local drift = velocity:Dot(h)
+	if drift > 0 and out < drift then
+		most = c.WallRunAccel -- stopping an outward move is never left to the easing
+	end
+	if drift > c.WallHoverOut and out < drift then
+		most = c.WallHoverBrake
+		if out > 0 then
+			-- `out` asks to arrive in WallHoverTime: this is the speed that can still stop in that distance.
+			out = math.min(drift, math.sqrt(c.WallHoverBrake * out * c.WallHoverTime))
+		end
+	end
 	local inward = math.clamp((out - velocity:Dot(h)) / f.dt, -most, most)
 	local vy = f.velocity.Y
 	local lift = c.WallRunLift * climb(chain, c)

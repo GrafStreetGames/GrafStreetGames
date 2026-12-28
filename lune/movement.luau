@@ -753,7 +753,7 @@ for _, hz in { 30, 60, 120 } do
 				s.RunUntil, s.WallSeenUntil = 0, -1
 			end
 			local first, least, most, sideways, always = math.huge, math.huge, -math.huge, 0, true
-			local quick = 0
+			local quick, furthest = 0, 0
 			local untils = s.RunUntil
 			for _ = 1, math.floor((o.time or 1.2) * hz + 0.5) do
 				local result = Rules.Step(s, {
@@ -783,6 +783,7 @@ for _, hz in { 30, 60, 120 } do
 				most = math.max(most, clearance)
 				-- `quick` counts from the first step, `side` and clearance once the start is past.
 				quick = math.max(quick, math.abs(velocity.X))
+				furthest = math.max(furthest, out)
 				if t > 0.5 then
 					least = math.min(least, clearance)
 					sideways = math.max(sideways, math.abs(velocity.X))
@@ -798,6 +799,7 @@ for _, hz in { 30, 60, 120 } do
 				most = most,
 				side = sideways,
 				quick = quick,
+				furthest = furthest,
 				run = always,
 			}
 		end
@@ -860,6 +862,11 @@ for _, hz in { 30, 60, 120 } do
 				return if z >= ahead then 3 else 0
 			end, { fresh = true, time = (ahead - 0.5) / 48 })
 			assert(at.run and at.out >= 3.5, `only {at.out} out after {ahead} studs`)
+			-- And does not overshoot off the wall past a narrow one.
+			local post = sim(function(z: number): number
+				return if z >= ahead and z < ahead + 1.5 then 3 else 0
+			end, { fresh = true, time = 0.8 })
+			assert(post.furthest <= config.WallHoldDistance - 0.1, `thrown {post.furthest} off the wall`)
 		end
 		-- A kick leaves at the same speed from a flat wall and from over deep relief.
 		local function kickFrom(gap: number)

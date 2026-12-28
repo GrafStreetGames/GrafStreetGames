@@ -107,6 +107,7 @@ return table.freeze({
 	WallHoverNear = 12,
 	WallHoverLead = 1,
 	WallHoverEase = 60,
+	WallHoverBrake = 500,
 	-- Openings in the wall up to this long are run across.
 	WallGapBridge = 5,
 	WallRunIntent = 0.4,
