@@ -290,7 +290,7 @@ local Destruction = {
 			aim = 8,
 			width = 5,
 			height = 7,
-			lintel = { 0, 0.5, 1.5, 2.5, 3.5 },
+			lintel = { 0, 1, 2, 3, 4.5 },
 			lowStumps = { 0, 0, 1 }, -- what stays beside the passage, low and high in turn
 			highStumps = { 2.5, 3.5, 5 },
 			sideColumns = { 2, 2 },
@@ -301,7 +301,7 @@ local Destruction = {
 			shardWidths = { 1.5, 2, 3 },
 			shardHeights = { 1.5, 2, 3, 5, 6 },
 			shifts = { -0.5, -0.3, 0.3, 0.45 },
-			shades = { 0.72, 0.85, 1, 1.18 }, -- of the wall's colour; over 1 is lighter
+			shades = { 0.85, 0.92, 1, 1.1 }, -- of the wall's colour; over 1 is lighter
 			moved = 0.55,
 			-- A blast that does not open the wall yet (a first grenade): blocks round the hit sink in and darken.
 			crack = {
@@ -309,17 +309,17 @@ local Destruction = {
 				widths = { 1.5, 2 },
 				heights = { 1.5, 2, 3 },
 				shifts = { -0.8, -0.6, -0.4, 0.35 },
-				shades = { 0.5, 0.65, 0.8, 1.2 },
+				shades = { 0.85, 0.9, 1, 1.1 },
 				moved = 0.8,
 			},
 		},
 		-- Its rubble, over `debris` below: more of it, mixed, wider spread, and it stays.
 		debris = {
-			bigCount = 3,
+			bigCount = 2,
 			maxMedium = 4,
 			minSmall = 6,
 			maxSmall = 9,
-			bigSizes = { { 5, 1.5, 1.5 }, { 6, 1, 2 }, { 3, 2.5, 2.5 }, { 3.5, 2, 3 } },
+			bigSizes = { { 5, 1, 2 }, { 6, 1, 1.5 }, { 3, 2, 2.5 }, { 4.5, 1.5, 2 } },
 			mediumSizes = { { 2.5, 1.5, 1.5 }, { 2, 2, 2 }, { 3.5, 1, 1.5 } },
 			smallSizes = { { 1, 1, 1 }, { 1.5, 1, 1 }, { 1.5, 1.5, 1.5 }, { 1, 0.5, 1.5 } },
 			near = 2,
