@@ -495,7 +495,10 @@ function DestructionChunks.WakeNear(low: Vector3, high: Vector3, cause: Cause?, 
 		if chunk and chunk ~= except and not seen[chunk] then
 			seen[chunk] = true
 			if chunk.phase == "resting" then
-				chunk.fall.cause = cause
+				-- Nobody behind the wake (a pane that just gave way): whoever brought it down stays.
+				if cause then
+					chunk.fall.cause = cause
+				end
 				wake(chunk)
 			end
 		end
@@ -835,7 +838,9 @@ local function prepareStorey(
 		for _, other in standing do
 			if ChunkPlan.overlaps(item, other) and other.part.CanCollide then
 				local rest = ChunkPlan.subtract(item, other)
-				if DestructionBody.affordable(budget, #rest - 1) then
+				if not DestructionBody.affordable(budget, #rest - 1) then
+					DestructionBody.refuse()
+				else
 					local storey = storeys[item]
 					for _, new in DestructionBody.replace(budget, list, item, origin, rest, {}, nil) do
 						storeys[new] = storey
@@ -864,7 +869,9 @@ local function prepareStorey(
 				return DestructionBody.affordable(budget, added)
 			end
 		)
-		if kept and broken then
+		if not (kept and broken) then
+			DestructionBody.refuse()
+		else
 			local storey = storeys[item]
 			for _, new in DestructionBody.replace(budget, list, item, origin, kept, broken, nil) do
 				storeys[new] = storey

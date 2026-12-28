@@ -30,6 +30,7 @@ local STEPS = {
 	{ "turned lifts", "lune", { "run", "tests/LiftTurned.luau" } },
 	{ "three points", "lune", { "run", "tests/ThreePoints.luau" } },
 	{ "destruction tests", "lune", { "run", "test-destruction" } },
+	{ "breakable tests", "lune", { "run", "test-breakable" } },
 	{ "strength tests", "lune", { "run", "test-strength" } },
 	{ "rubble damage tests", "lune", { "run", "test-rubble-damage" } },
 	{ "city", "lune", { "run", "test-city" } },

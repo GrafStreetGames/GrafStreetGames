@@ -10,6 +10,7 @@ local Cyber = require("../tools/sweep/cyber")
 local Geometry = require("../tools/city/geometry")
 local Kit = require("../tools/city/kit")
 local Layout = require("../tools/sweep/layout")
+local PadField = require("../tools/sweep/parts/PadField")
 local SignUnit = require("../tools/city/parts/SignUnit")
 
 local TEAMS = {
@@ -36,6 +37,8 @@ for _, team in TEAMS do
 		local kit = Kit.new(`{team.name}_greybox`, model)
 		team.build(kit, Layout.lots(team.own), Layout)
 		Cyber.join(Kit.new(`{team.name}_cyber`, model), model, Layout, team.own)
+		-- After the whole team and its fronts: the pads' plain fields are cut out of whatever stands there.
+		PadField.clear(kit, model, Layout.pads())
 		table.insert(built, { name = team.name, model = model, path = path })
 	end
 	if model then

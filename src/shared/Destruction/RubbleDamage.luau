@@ -79,6 +79,11 @@ function RubbleDamage.newFall(cause: Cause?): Fall
 	}
 end
 
+-- Whether two changes were made by the same player (or both by nobody).
+function RubbleDamage.sameCause(a: Cause?, b: Cause?): boolean
+	return (if a then a.who else nil) == (if b then b.who else nil)
+end
+
 -- Rubble hurts enemies and whoever caused it, never the teammates of whoever caused it.
 function RubbleDamage.mayHurt(cause: Cause?, who: any, team: any?): boolean
 	if not cause or cause.who == who or cause.team == nil then

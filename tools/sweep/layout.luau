@@ -580,6 +580,7 @@ local Layout = {
 		-- High on the building sides (P9 to P14), each on a flat stretch: see the table in docs/MAP_SWEEP.md.
 		{
 			id = "P9",
+			field = true,
 			own = "a",
 			on = "R3",
 			points = { { -15.0, 164.8 }, { -39.8, 160.6 }, { -63.6, 152.8 }, { -86.0, 141.4 } },
@@ -588,6 +589,7 @@ local Layout = {
 		},
 		{
 			id = "P10",
+			field = true,
 			own = "b",
 			on = "C",
 			points = { { 397.1, 0.8 }, { 383.9, 25.5 } },
@@ -596,14 +598,16 @@ local Layout = {
 		},
 		{
 			id = "P11",
+			field = true,
 			own = "b",
 			on = "D",
-			points = { { 208.3, -360.6 }, { 213.5, -336.5 }, { 216.7, -312.1 } },
+			points = { { 208.8, -360.7 }, { 213.9, -336.6 }, { 217.2, -312.1 } },
 			y = 46,
 			high = 30,
 		},
 		{
 			id = "P12",
+			field = true,
 			own = "b",
 			on = "V1",
 			points = { { 170.8, -290.5 }, { 167.7, -323.8 }, { 160.6, -356.4 } },
@@ -612,14 +616,16 @@ local Layout = {
 		},
 		{
 			id = "P13",
+			field = true,
 			own = "b",
 			on = "N4",
-			points = { { 66.1, -504.2 }, { 37.7, -523.1 } },
+			points = { { 65.7, -503.8 }, { 37.5, -522.6 } },
 			y = 46,
 			high = 40,
 		},
 		{
 			id = "P14",
+			field = true,
 			own = "b",
 			on = "N2",
 			points = { { 35.0, -310.3 }, { 28.0, -333.7 }, { 17.0, -355.6 } },
