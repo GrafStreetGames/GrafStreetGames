@@ -134,8 +134,8 @@ local cinder = fish(
 		{ 2.4, 3, -2.5 },
 	},
 	-- Green stays low: orange Neon burns to yellow.
-	{ rgb = { 170, 34, 14 }, clear = 0.08 },
-	{ rgb = { 236, 84, 40 }, clear = 0 },
+	{ rgb = { 146, 28, 12 }, clear = 0.08 },
+	{ rgb = { 196, 56, 24 }, clear = 0.05 },
 	{ { 255, 96, 44 }, { 255, 176, 104 } },
 	{
 		-- tail, an upright fork
@@ -200,9 +200,9 @@ local rime = fish(
 		{ 3.5, 4.5, -3.2 },
 		{ 2.2, 3, -2 },
 	},
-	{ rgb = { 30, 110, 165 }, clear = 0.65 },
-	{ rgb = { 150, 218, 240 }, clear = 0.15 },
-	{ { 170, 228, 250 }, { 70, 160, 235 } },
+	{ rgb = { 24, 88, 148 }, clear = 0.7 },
+	{ rgb = { 72, 154, 208 }, clear = 0.35 },
+	{ { 112, 190, 232 }, { 45, 128, 214 } },
 	{
 		-- tail, splayed as an X so that it is a fish from below too
 		{
@@ -247,7 +247,7 @@ HoloFish.fish = { cinder = cinder, rime = rime }
 HoloFish.calmPath = { points = inner, period = 64, samples = 1200, bankSmooth = 10 }
 HoloFish.order = { "cinder", "rime" }
 
-HoloFish.collar = { segment = 3, long = 1.6, rgb = { 255, 190, 130 }, clear = 0 } -- Cinder's only marking
+HoloFish.collar = { segment = 3, long = 1.6, rgb = { 222, 122, 70 }, clear = 0 } -- Cinder's only marking
 HoloFish.eye =
 	{ segment = 2, y = 1.3, size = 2.6, pupil = 1.3, rgb = { 235, 240, 235 }, dark = { 20, 14, 14 } }
 HoloFish.cap = { thick = 2.4, small = 1.5, tall = 7, width = 0.62 } -- back and belly slabs: the bright rim
@@ -273,7 +273,7 @@ HoloFish.beam = {
 	segments = 12,
 	lowSegments = 6,
 	emission = 0.3,
-	brightness = 1.2,
+	brightness = 1,
 	clear = { 0.1, 0.3, 0.95 }, -- root, middle, tip
 }
 
