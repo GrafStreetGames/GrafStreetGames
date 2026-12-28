@@ -28,11 +28,11 @@ return function(k: Kit.Kit, t: Layout.Tower)
 	Family.stack(k, t, shaft, {
 		{ top = 200, inset = { 0, 0, 0, 0 }, slot = true },
 		{ top = 290, inset = { 5, 0, 5, 0 }, slot = true },
-		{ top = 356, inset = { 7, 7, 7, 7 } },
-	}, c.glow, 1, "-x")
-	local top = Family.inset(shaft, { 7, 7, 7, 7 })
-	block("ORVANE", "cap edge", centre, 40, 355.7, 359, WHITE, FAR)
-	block("ORVANE", "cap", centre, 30, 359, 367, CAPGREY, FAR)
+		{ top = 356, inset = { 7, 7, 0, 7 } },
+	}, c.glow, 1, "+x")
+	local top = Family.inset(shaft, { 7, 7, 0, 7 })
+	block("ORVANE", "cap edge", centre, 24, 355.7, 359, WHITE, FAR)
+	block("ORVANE", "cap", centre, 20, 359, 367, CAPGREY, FAR)
 	local y = 351
 
 	-- A lit edge under the cap, and the one picture sign, towards the south for the north tower.
