@@ -8,6 +8,8 @@ local r = require("@lune/roblox")
 
 local Frame = require("./frame")
 local Kit = require("../city/kit")
+local Look = require("./look")
+local Picture = require("./street/Picture")
 local Plan = require("./breakable/plan")
 local Wall = require("./street/Wall")
 
@@ -149,6 +151,8 @@ local function piece(k: any, lot: any, i: number)
 		local warm = not lot.up and i == (if side == lot.lobby then lot.n else 2)
 
 		-- A field's blocks, cut where the colour behind a figure changes.
+		-- How far the field being built stands behind the frame's face.
+		local back = 0
 		local function wall(put: any, name: string, x0: number, x1: number, y0: number, y1: number)
 			if x1 - x0 < 0.01 or y1 - y0 < 0.01 then
 				return
@@ -165,7 +169,17 @@ local function piece(k: any, lot: any, i: number)
 			do
 				local top = math.min(y1, band[1] :: number)
 				if top > y then
-					put(name, x0, y, z(0), x1, top, z(THICK), Wall.sided(lit, band[2] :: Tone), "concrete")
+					put(
+						name,
+						x0,
+						y,
+						z(back),
+						x1,
+						top,
+						z(back + THICK),
+						Wall.sided(lit, band[2] :: Tone),
+						"concrete"
+					)
 					y = top
 				end
 			end
@@ -198,6 +212,18 @@ local function piece(k: any, lot: any, i: number)
 				local look = Wall.sided(lit, band[2] :: Tone)
 				static("wall", x0, y, z(0), x1, band[1], z(THICK), look.rgb, { material = look.material })
 				y = band[1] :: number
+			end
+		end
+		-- The company's signs on the plaza front, on what never breaks: the tall blade on the post at the hall's
+		-- corner and the mark flat over the door. A low building has no blade, and one mark (street kit, `low`).
+		if side == "in" and s ~= 0 then
+			local company = Look.companies[Look.lots[lot.id].company :: string]
+			local c = Wall.context(k, frame, "breakable static", hi - lo, i)
+			if lot.up then
+				Picture.blade(c, -s * (-a * 1 + POST / 2), 50.5, 19.5, 5, company.tube)
+			end
+			if lot.up or i == 1 then
+				Picture.mark(c, company.mark, company.tube, -3 * s, 38.1, 3.9, 0.1)
 			end
 		end
 		margin(lo, a - POST)
@@ -259,6 +285,8 @@ local function piece(k: any, lot: any, i: number)
 		-- The fields.
 		for n, storey in STOREYS do
 			local y0, y1 = storey[1], storey[2]
+			-- Above run height the whole field sits back, so that posts and floor edges stand out as a grid.
+			back = if n == 3 then 1.5 else 0
 			if n == 1 and closed then
 				continue
 			end
@@ -300,32 +328,47 @@ local function piece(k: any, lot: any, i: number)
 					local o1 = mid + wide / 2
 					local p0, p1 = 58, 66
 					around(put, "wall", x0, x1, y0, y1, o0, o1, p0, p1)
-					put("reveal", o0 - 0.5, p0, z(THICK), o0, p1, z(3), deep, "concrete")
-					put("reveal", o1, p0, z(THICK), o1 + 0.5, p1, z(3), deep, "concrete")
-					put("reveal", o0, p1, z(THICK), o1, p1 + 0.5, z(3), deep, "concrete")
-					put("reveal", o0, p0 - 0.5, z(THICK), o1, p0, z(3), deep, "concrete")
+					put("reveal", o0 - 0.5, p0, z(back + THICK), o0, p1, z(back + 3), deep, "concrete")
+					put("reveal", o1, p0, z(back + THICK), o1 + 0.5, p1, z(back + 3), deep, "concrete")
+					put("reveal", o0, p1, z(back + THICK), o1, p1 + 0.5, z(back + 3), deep, "concrete")
+					put("reveal", o0, p0 - 0.5, z(back + THICK), o1, p0, z(back + 3), deep, "concrete")
 					put(
 						"bay back",
 						o0 - 0.5,
 						p0 - 0.5,
-						z(3),
+						z(back + 3),
 						o1 + 0.5,
 						p1 + 0.5,
-						z(4),
+						z(back + 4),
 						tone(colours.fieldShade.rgb, "SmoothPlastic"),
 						"concrete"
 					)
-					local lamp =
-						put("bay lamp", mid - 2, p1 - 0.5, z(2), mid + 2, p1, z(3), neon, "cladding", true)
+					local lamp = put(
+						"bay lamp",
+						mid - 2,
+						p1 - 0.5,
+						z(back + 2),
+						mid + 2,
+						p1,
+						z(back + 3),
+						neon,
+						"cladding",
+						true
+					)
 					k.light(lamp, LAMP, 16, 1.4)
 				elseif (n == 2 and (side == "in" or c == 2)) or (n == 3 and c == 2) then
-					local wide = if side == "in" then 6 else 7
+					local wide = if side == "in" then 8 else 7
 					local o0, o1 = mid - wide / 2, mid + wide / 2
-					-- Set back from y 46 up: the sill is where the wall run ends.
-					local p0 = if n == 2 then 46 else 60
-					local p1 = p0 + 6
+					-- Set back from y 46 up, where the wall run ends: dark sides 1.5 deep, the glass behind them.
+					local p0 = if n == 2 then 46 else 59
+					local p1 = p0 + 7
 					around(put, "wall", x0, x1, y0, y1, o0, o1, p0, p1)
-					put("glass", o0, p0, z(1.5), o1, p1, z(THICK), glass, "glass")
+					local near, far = z(back + THICK), z(back + 3.5)
+					put("reveal", o0 - 0.5, p0, near, o0, p1, far, deep, "concrete")
+					put("reveal", o1, p0, near, o1 + 0.5, p1, far, deep, "concrete")
+					put("reveal", o0, p1, near, o1, p1 + 0.5, far, deep, "concrete")
+					put("reveal", o0, p0 - 0.5, near, o1, p0, far, deep, "concrete")
+					put("glass", o0 - 0.5, p0, far, o1 + 0.5, p1, z(back + 4), glass, "glass")
 				else
 					wall(put, "wall", x0, x1, y0, y1)
 				end
