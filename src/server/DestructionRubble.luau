@@ -38,7 +38,14 @@ export type Burst = {
 	rules: any?, -- `Config.jagged.debris`: a jagged wall's rubble
 }
 -- An opening in the world: its middle, the way through it (away from the blast) and along it.
-type Opening = { centre: Vector3, through: Vector3, along: Vector3, halfWidth: number, depth: number }
+type Opening = {
+	centre: Vector3,
+	through: Vector3,
+	along: Vector3,
+	halfWidth: number,
+	depth: number,
+	lane: number?,
+}
 type Look = { color: Color3, material: Enum.Material, variant: string, mat: string }
 type Flying = {
 	structure: string,
@@ -95,7 +102,9 @@ local function mayBlock(at: Vector3, size: Vector3): boolean
 	for _, opening in openings do
 		local d = at - opening.centre
 		local spot = { u = d:Dot(opening.along), v = d:Dot(opening.through) }
-		if math.abs(d.Y) < 8 and Debris.blocks(spot, reach, opening.halfWidth, opening.depth) then
+		if
+			math.abs(d.Y) < 8 and Debris.blocks(spot, reach, opening.halfWidth, opening.lane or opening.depth)
+		then
 			return false
 		end
 	end
@@ -285,6 +294,8 @@ function DestructionRubble.Burst(burst: Burst)
 	end)
 	local centre = burst.origin:PointToWorldSpace(weighed / volume)
 	local opening = openingOf(burst, centre)
+	-- A jagged wall's passage is kept clear as far out as rubble is thrown, not only in the wall itself.
+	opening.lane = if own and burst.door then use.far + 1 else nil
 	if burst.door then
 		table.insert(openings, opening)
 		-- What lay here already goes, or it would stand in the new doorway.
