@@ -144,5 +144,55 @@ return function(Rules: any): { [string]: () -> () }
 		end
 	end
 
+	local rotation = { sets = { { "A", "B", "C" }, { "D", "B", "E" } }, every = 300, warning = 30 }
+	local names = { "A", "B", "C", "D", "E" }
+
+	local function set(elapsed: number): string
+		return table.concat(Rules.turn(rotation, elapsed, 900).open, "")
+	end
+
+	cases["open points change set every interval, the first set first"] = function()
+		assert(set(0) == "ABC" and set(299.9) == "ABC")
+		assert(set(300) == "DBE" and set(599.9) == "DBE")
+		assert(set(600) == "ABC" and set(900) == "ABC", "the last tick keeps its set")
+		assert(set(299.99999999) == "DBE", "a float just short of the change counts")
+	end
+
+	cases["the next set is announced in the warning time, and not at the match's end"] = function()
+		assert(Rules.turn(rotation, 269.9, 900).upcoming == nil)
+		local soon = Rules.turn(rotation, 270, 900)
+		assert(table.concat(soon.upcoming, "") == "DBE" and soon.nextAt == 300)
+		assert(Rules.turn(rotation, 300, 900).upcoming == nil)
+		assert(table.concat(Rules.turn(rotation, 580, 900).upcoming, "") == "ABC")
+		assert(Rules.turn(rotation, 880, 900).upcoming == nil)
+	end
+
+	cases["a closing point loses owner and a capture in progress, B keeps both"] = function()
+		local objectives =
+			{ held("North"), Rules.newObjective(), held("South"), Rules.newObjective(), held("North") }
+		objectives[2] = held("South")
+		Rules.stepObjective(objectives[2], 1, 0, 3, capture)
+		Rules.stepObjective(objectives[1], 0, 1, 3, capture)
+		local b, progress = objectives[2], objectives[2].progress
+		Rules.applyOpen(objectives, names, { "D", "B", "E" })
+		assert(objectives[2] == b and b.owner == "South" and b.progress == progress)
+		for _, index in { 1, 3 } do
+			assert(objectives[index].owner == "" and objectives[index].progress == 0)
+		end
+		assert(objectives[5].owner == "North", "an open point is left alone")
+	end
+
+	cases["closed points give no score"] = function()
+		local objectives = { held("North"), held("North"), held("North"), held("South"), held("South") }
+		Rules.applyOpen(objectives, names, { "D", "B", "E" })
+		local owners = {}
+		for index, objective in objectives do
+			owners[index] = objective.owner
+		end
+		local score = Rules.newScore()
+		Rules.stepScore(score, owners, 2, { every = 2 })
+		assert(score.north == 1 and score.south == 2)
+	end
+
 	return cases
 end

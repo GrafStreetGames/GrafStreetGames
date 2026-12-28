@@ -14,6 +14,9 @@ local State = require(script.Parent.State)
 local Objectives = {}
 
 local states: { MatchRules.Objective } = {}
+-- Maps without a rotation (the old city) have every point open for good.
+local rotation: MatchRules.Rotation? = (Layout :: any).Rotation
+local open: { string } = {}
 
 function Objectives.names(): { string }
 	local names = {}
@@ -34,6 +37,7 @@ end
 local function publish(index: number, north: number, south: number)
 	local objective, child = states[index], State.folder:FindFirstChild(Layout.Zones[index].name)
 	if child then
+		State.write(child, "Open", table.find(open, Layout.Zones[index].name) ~= nil)
 		State.write(child, "Owner", objective.owner)
 		State.write(child, "Progress", math.round(objective.progress * 100) / 100)
 		State.write(child, "Contested", objective.contested)
@@ -42,7 +46,29 @@ local function publish(index: number, north: number, south: number)
 	end
 end
 
+-- Opens the points of this moment, `elapsed` live seconds into a match of `total` (0 before it starts), and announces
+-- the next ones. NextOpen is their names with spaces between, "" while there is nothing to announce.
+function Objectives.turn(elapsed: number, total: number)
+	if not rotation then
+		return
+	end
+	local turn = MatchRules.turn(rotation, elapsed, total)
+	State.set("NextOpen", if turn.upcoming then table.concat(turn.upcoming, " ") else "")
+	-- Live seconds; the match turns it into server time.
+	State.set("NextIn", if turn.nextAt then math.ceil(turn.nextAt - elapsed - 0.001) else 0)
+	if turn.open ~= open then
+		open = turn.open
+		MatchRules.applyOpen(states, Objectives.names(), open)
+		for index in Layout.Zones do
+			publish(index, 0, 0)
+		end
+	end
+end
+
 function Objectives.reset()
+	open = if rotation then rotation.sets[1] else Objectives.names()
+	State.set("NextOpen", "")
+	State.set("NextIn", 0)
 	for index in Layout.Zones do
 		states[index] = MatchRules.newObjective()
 		publish(index, 0, 0)
@@ -52,6 +78,9 @@ end
 -- One tick of capture. Dead and protected players count for nothing.
 function Objectives.step(dt: number)
 	for index, zone in Layout.Zones do
+		if not table.find(open, zone.name) then
+			continue
+		end
 		local inside: { [string]: { Player } } = { North = {}, South = {} }
 		for _, player in Players:GetPlayers() do
 			local character = player.Character
