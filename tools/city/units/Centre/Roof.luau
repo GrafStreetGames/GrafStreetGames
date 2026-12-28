@@ -6,7 +6,6 @@
 local Kit = require("../../kit")
 local Layout = require("../../layout")
 local Palette = require("../../palette")
-local Version = require("./Version")
 
 local HUB = 19 -- the round steel floor about the column, permanent footing for the gates on it
 local OUT, MID = 41, 29
@@ -43,49 +42,10 @@ return function(k: Kit.Kit)
 
 	-- Solid steel: the hub round the column.
 	cells(2, -22, -22, 22, 22, function(x, z)
-		local whole = Version ~= "C" and not (abs(x) < 12 and abs(z) < 12)
-		return radius(x, z) < HUB - 0.3 and whole and "hub"
+		return radius(x, z) < HUB - 0.3 and not (abs(x) < 12 and abs(z) < 12) and "hub"
 	end, function(_, x0, z0, x1, z1)
 		box("GlassRoof", "steel", x0, RING - 1.25, z0, x1, RING - 0.25, z1, STEEL, { material = "Metal" })
 	end)
-	if Version == "C" then
-		-- Glass right through the middle, over two strong girders that cross on the column.
-		cells(12, -24, -24, 4, 4, function(x, z)
-			return radius(x, z) < HUB and `{x} {z}`
-		end, function(_, x0, z0, x1, z1)
-			local w, d = x1 - x0 - GAP * 2, z1 - z0 - GAP * 2
-			local at = CF.new((x0 + x1) / 2, PANE, (z0 + z1) / 2)
-			pane(part("GlassRoof", "pane", { w, 0.1, d }, at, TINT, glass))
-		end)
-		for _, v in { -12, 0, 12 } do
-			local wide = if v == 0 then 1.6 else 0.9
-			local far = if v == 0 then HUB else 16
-			box(
-				"GlassRoof",
-				"girder",
-				-far,
-				RING - 1.3,
-				v - wide / 2,
-				far,
-				RING - 0.15,
-				v + wide / 2,
-				STEEL,
-				metal
-			)
-			box(
-				"GlassRoof",
-				"girder",
-				v - wide / 2,
-				RING - 1.32,
-				-far,
-				v + wide / 2,
-				RING - 0.17,
-				far,
-				STEEL,
-				metal
-			)
-		end
-	end
 
 	-- The web. Its bars cover the gaps between the panes, from above and from below.
 	local function bar(
