@@ -1,5 +1,9 @@
 # Arena movement specification
 
+> **Surface handling.** A wall run aims for 0.42 studs of clearance beyond the root half-width. A missed side probe needs matching support 0.55 studs ahead and behind to bridge a seam. A forward obstruction must continue out from the wall to qualify as a corner. Otherwise the runner loses the incoming velocity component and drops. All obstacles retain their normal physics.
+>
+> Holding Ctrl while accelerating into sprint can queue a slide up to 0.15 seconds early. A continuing slide tolerates small upward bumps with walkable ground within 0.36 studs of the soles. On exit, continuing straight blends back to running speed over 0.16 seconds. Releasing movement or reversing still brakes normally.
+
 > **Wall-run feel and firm movement, 2026-12-27.** This supersedes the wall numbers below. Values live in `MovementConfig` and `WallRunEffects`. Practice lane: `lune run wallrun_greybox` builds `build/wallrun-feel.rbxl` with `WallRunLane_greybox` beside the firing range.
 >
 > - A first run ramps from the speed it was entered with to 48 studs/s over 0.6 s, lifts at up to 12, then sags under 14 to 30 studs/s² (more the longer it lasts), capped at 14 down. It lasts 1.5 s. A fresh run needs the feet 2 studs off the floor. Holding slide refuses or drops a run.

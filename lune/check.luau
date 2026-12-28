@@ -14,18 +14,24 @@ if not fs.isFile(TYPES_PATH) then
 end
 
 local STEPS = {
-	{ "format", "stylua", { "--check", "src", "lune", "tests", "tools/destruction", "tools/city" } },
+	{
+		"format",
+		"stylua",
+		{ "--check", "src", "lune", "tests", "tools/destruction", "tools/city", "tools/sweep" },
+	},
 	{ "lint", "selene", { "src" } },
 	{ "unit tests", "lune", { "run", "test" } },
 	{ "weapon art", "lune", { "run", "tests/WeaponArt.luau" } },
 	{ "portal placement", "lune", { "run", "tests/PortalPlacement.luau" } },
 	{ "flat portals", "lune", { "run", "tests/FlatPortals.luau" } },
 	{ "destruction tests", "lune", { "run", "test-destruction" } },
+	{ "strength tests", "lune", { "run", "test-strength" } },
 	{ "rubble damage tests", "lune", { "run", "test-rubble-damage" } },
 	{ "city", "lune", { "run", "test-city" } },
 	{ "clip rules", "lune", { "run", "test-clip" } },
 	{ "sky traffic", "lune", { "run", "test-sky" } },
 	{ "map", "lune", { "run", "map-check" } },
+	{ "curved city", "lune", { "run", "sweep-check" } },
 	{ "destruction map contract", "lune", { "run", "destruction-check" } },
 	{ "destruction contract tests", "lune", { "run", "test-destruction-check" } },
 	{ "simulation services", "lune", { "run", "test-services" } },

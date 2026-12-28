@@ -1,7 +1,7 @@
 --!strict
 -- The air over the city (src/client/CityMotion/Sky*): flying craft, steam from roof vents, small lights deep in the
 -- rifts and an airship far out. Cosmetic and client only. Plain data, because lune/test-sky.luau reads it too.
--- Heights are chosen to stay above the hologram or fish over the plaza and clear of the towers.
+-- Heights are chosen to stay above the two fish over the plaza (their fins reach y 121) and clear of the towers.
 
 local SkyTraffic = {}
 
@@ -10,7 +10,7 @@ local SkyTraffic = {}
 SkyTraffic.lanes = {
 	-- East and west past the middle, through the gap between the northern and southern towers.
 	{
-		y = 118,
+		y = 142,
 		corner = 40,
 		speed = 34,
 		craft = 4,
@@ -18,7 +18,7 @@ SkyTraffic.lanes = {
 	},
 	-- North and south, between the western and eastern towers, the other way round.
 	{
-		y = 141,
+		y = 164,
 		corner = 40,
 		speed = 44,
 		craft = 6,

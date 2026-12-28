@@ -1,8 +1,9 @@
 --!strict
 --!native
 --!optimize 2
--- The holographic fish over the plaza. Its parts are made here, on the client, so streaming leaves no gaps and the bake
--- carries nothing. Nothing collides, can be hit or casts a shadow; the server clock puts it in the same place for all.
+-- The two holographic fish over the plaza. Their parts and beams are made here, on the client, so streaming leaves no
+-- gaps and the bake carries nothing. Nothing collides, can be hit or casts a shadow; the server clock puts them in the
+-- same place for all (but for those with reduced motion, who see no dive).
 local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -11,24 +12,41 @@ local Workspace = game:GetService("Workspace")
 local Body = require("./Body")
 local Config =
 	require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("HoloFish"))
+local Fins = require("./Fins")
 local Path = require("./Path")
 local Ripple = require("./Ripple")
 
 -- Only where the city is: other places built from this project have no plaza to swim over.
-if not Workspace:WaitForChild("City", 10) then
+local Current = require(ReplicatedStorage.Shared.Config.Maps.Current)
+if Current.Off.HoloFish or not Workspace:WaitForChild("City", 10) then
 	return
 end
 
-local path = Path.new(Config)
 local folder = Instance.new("Folder")
 folder.Name = "HoloFish"
 folder.Parent = Workspace
 
+local function color(rgb: { number }, level: number?): Color3
+	local l = level or 1
+	return Color3.fromRGB(rgb[1] * l, rgb[2] * l, rgb[3] * l)
+end
+
+local function makePart(name: string): Part
+	local part = Instance.new("Part")
+	part.Name = name
+	part.Anchored, part.CanCollide, part.CanTouch, part.CanQuery = true, false, false, false
+	part.CastShadow = false
+	part.Material = Enum.Material.Neon
+	part.Transparency = 1
+	part.Parent = folder
+	return part
+end
+
 type Item = {
-	part: BasePart,
-	kind: string,
-	seg: number,
-	look: string,
+	part: Part,
+	color: Color3,
+	rim: boolean, -- caps, eyes and collar stay as the outline
+	base: number, -- transparency in the open
 	size: Vector3,
 	line: number, -- 0 solid fish, 1 line drawing
 	wantClear: number,
@@ -36,51 +54,112 @@ type Item = {
 	clear: number,
 	level: number,
 }
+type Strand = {
+	beam: Beam,
+	from: Attachment,
+	to: Attachment,
+	strand: Fins.Strand,
+}
+type Carrier = {
+	part: Part,
+	group: Fins.Group,
+	strands: { Strand },
+	line: number,
+	shown: number, -- the transparency step last written, 1 to 5
+	dim: boolean,
+}
+type Fish = {
+	name: string,
+	def: any,
+	items: { Item },
+	flanks: { BasePart }, -- by segment
+	carriers: { Carrier },
+	frames: { Body.Frame },
+	path: Path.Path,
+	folded: number, -- the tuck, in twentieths, the attachments were last placed for
+	colors: { ColorSequence },
+	middle: Vector3,
+	close: boolean, -- some part of it is within `fair.within` of the camera
+}
 
-local items: { Item } = {}
+-- Five ready-made strand transparencies, from the open fish to the faintest outline.
+local fades: { NumberSequence } = {}
+for step = 0, 4 do
+	local keys = {}
+	for i, clear in Config.beam.clear do
+		table.insert(
+			keys,
+			NumberSequenceKeypoint.new((i - 1) / 2, 1 - (1 - clear) * (1 - Config.fair.strands * step / 4))
+		)
+	end
+	fades[step + 1] = NumberSequence.new(keys)
+end
+
+local paths: { [string]: Path.Path } = {}
+for name, def in Config.fish :: { [string]: any } do
+	paths[name] = Path.new(def.path)
+end
+local calmPath = Path.new(Config.calmPath)
+
+local fishes: { Fish } = {}
+-- Poses are worked out `Config.rate` times a second; the frames between blend from one pose to the next.
 local parts: { BasePart } = {}
+local before: { CFrame } = {}
+local after: { CFrame } = {}
 local cframes: { CFrame } = {}
-local frames: { Body.Frame } = {}
+local items: { Item } = {} -- every fish's, for the write limit
 
-local colours: { [string]: Color3 } = {}
-for name, look in Config.looks do
-	colours[name] = Color3.fromRGB(look.rgb[1], look.rgb[2], look.rgb[3])
-end
-
-local function make(kind: string, seg: number, size: Vector3, look: string): Item
-	local part = Instance.new("Part")
-	part.Name = kind
-	part.Anchored, part.CanCollide, part.CanTouch, part.CanQuery = true, false, false, false
-	part.CastShadow = false
-	part.Material = Enum.Material.Neon
-	part.Color = colours[look]
-	part.Transparency = 1
-	part.Size = size
-	part.Parent = folder
-	local item: Item = {
-		part = part,
-		kind = kind,
-		seg = seg,
-		look = look,
-		size = size,
-		line = 0,
-		wantClear = 1,
-		wantLevel = 1,
-		clear = 1,
-		level = 1,
+for _, name in Config.order do
+	local def = (Config.fish :: any)[name]
+	local from, to = def.strand[1], def.strand[2]
+	local fish: Fish = {
+		name = name,
+		def = def,
+		items = {},
+		flanks = {},
+		carriers = {},
+		frames = {},
+		path = paths[name],
+		folded = 0,
+		colors = {
+			ColorSequence.new(color(from), color(to)),
+			ColorSequence.new(color(from, Config.night), color(to, Config.night)),
+		},
+		middle = Vector3.new(0, 100, 0),
+		close = false,
 	}
-	table.insert(items, item)
-	return item
+	for _, group in Fins.groups(Config, def) do
+		local part = makePart("tips")
+		part.Size = Vector3.one * 0.2
+		local carrier: Carrier =
+			{ part = part, group = group, strands = {}, line = 0, shown = 1, dim = false }
+		for _, strand in group.strands do
+			local beam = Instance.new("Beam")
+			local a, b = Instance.new("Attachment"), Instance.new("Attachment")
+			beam.Attachment0, beam.Attachment1 = a, b
+			beam.Width0, beam.Width1 = Config.beam.width0, Config.beam.width1
+			beam.Segments = Config.beam.segments
+			beam.FaceCamera = true
+			beam.LightInfluence = 0
+			beam.LightEmission = Config.beam.emission
+			beam.Brightness = Config.beam.brightness
+			beam.Color = fish.colors[1]
+			beam.Transparency = fades[1]
+			b.Parent = part
+			beam.Parent = folder
+			table.insert(carrier.strands, { beam = beam, from = a, to = b, strand = strand })
+		end
+		table.insert(fish.carriers, carrier)
+	end
+	table.insert(fishes, fish)
 end
 
-local holder = Instance.new("Part")
-holder.Name = "light"
-holder.Anchored, holder.CanCollide, holder.CanTouch, holder.CanQuery = true, false, false, false
-holder.Transparency, holder.Size = 1, Vector3.one
-holder.Parent = folder
+local holder = makePart("light")
+holder.Size = Vector3.one
 local light = Instance.new("PointLight")
-light.Color = Color3.fromRGB(Config.light.rgb[1], Config.light.rgb[2], Config.light.rgb[3])
+light.Color = color(Config.light.rgb)
 light.Range, light.Brightness, light.Shadows = Config.light.range, Config.light.bright, false
+light.Enabled = false
 light.Parent = holder
 
 local gameSettings = UserSettings():GetService("UserGameSettings")
@@ -89,61 +168,158 @@ local function isLow(): boolean
 	return level ~= Enum.SavedQualitySetting.Automatic and level.Value <= Config.lowQuality
 end
 
--- What the emitters below share while one update is built.
 local count = 0
-local now, clock, dt = 0, 0, 0
+local clock, dt = 0, 0
 local eye = Vector3.zero
 local calm, low = false, false
-local flickerAt, flickerShows = -10, false
-local scanAt = -10
-local echoShows = 0
 
-local function emit(kind: string, seg: number, cf: CFrame, size: Vector3, look: string)
+local function lookOf(fish: Fish, look: string): (Color3, number, boolean)
+	if look == "eye" then
+		return color(Config.eye.rgb), 0, true
+	elseif look == "pupil" then
+		return color(Config.eye.dark), 0, true
+	elseif look == "scan" then
+		return color(fish.def.looks.edge.rgb), Config.scan.clear, false
+	end
+	local of = fish.def.looks[look]
+	return color(of.rgb), of.clear, look == "edge"
+end
+
+local function add(part: BasePart, cf: CFrame)
 	count += 1
-	local item = items[count] or make(kind, seg, size, look)
-	if (size - item.size).Magnitude > Config.resize then
-		item.size = size
-		item.part.Size = size
-	end
-
-	local base = Config.looks[look]
-	local bright = look == "edge" or look == "window" or look == "eye"
-	local clear: number, level = base.clear, 1
-	local shown = true
-	if kind == "echo" then
-		shown = echoShows > 0
-		clear = 1 - (1 - clear) * echoShows
-	elseif kind ~= "fish" then
-		shown = not low
-		if kind == "trail" then
-			clear = math.min(0.9, 0.15 + seg * 0.028)
-		end
-	end
-
-	local position = cf.Position
-	local fair = Config.fair
-	local see = if position.Y < fair.below or (position - eye).Magnitude < fair.within then 1 else 0
-	item.line += math.clamp(see - item.line, -dt / fair.over, dt / fair.over)
-	clear += (math.max(clear, if bright then fair.edge else fair.body) - clear) * item.line
-
-	if kind == "fish" then
-		if bright and scanAt >= seg and scanAt < seg + Config.scan.wide then
-			level = Config.scan.gain
-		end
-		if flickerShows and seg >= flickerAt and seg < flickerAt + Config.flicker.segments then
-			cf += cf.RightVector * Config.flicker.slip
-			clear = math.min(1, clear + Config.flicker.fade)
-		end
-	end
 	if not calm and Ripple.busy() then
 		cf += Ripple.offset(Config, cf.Position, clock)
 	end
-	-- Neon still glows when see-through, so a line drawing is dimmed as well.
-	level *= 1 - (1 - fair.dim) * item.line
-	item.wantClear = if shown then clear else 1
-	item.wantLevel = level
-	parts[count] = item.part
-	cframes[count] = cf
+	parts[count], after[count] = part, cf
+end
+
+local function body(fish: Fish)
+	local index = 0
+	Body.pose(Config, fish.def, fish.frames, function(seg, cf, size, look)
+		index += 1
+		local item = fish.items[index]
+		if not item then
+			local tint, clear, rim = lookOf(fish, look)
+			local part = makePart(look)
+			part.Color = tint
+			part.Size = size
+			item = {
+				part = part,
+				color = tint,
+				rim = rim,
+				base = clear,
+				size = size,
+				line = 0,
+				wantClear = clear,
+				wantLevel = 1,
+				clear = 1,
+				level = 1,
+			}
+			fish.items[index] = item
+			table.insert(items, item)
+			if look == "flank" then
+				fish.flanks[seg] = part
+			end
+		end
+		if (size - item.size).Magnitude > Config.resize then
+			item.size = size
+			item.part.Size = size
+		end
+
+		local position = cf.Position
+		local fair = Config.fair
+		local far = (position - eye).Magnitude
+		local see = if position.Y < fair.below or far < fair.within then 1 else 0
+		item.line += math.clamp(see - item.line, -dt / fair.over, dt / fair.over)
+		local faint = item.base
+		if item.rim then
+			local nearer = math.clamp((fair.within - far) / (fair.within - fair.closest), 0, 1)
+			faint = math.max(faint, fair.edge + (fair.edgeClosest - fair.edge) * nearer)
+		else
+			faint = math.max(faint, if fish.close then fair.body else fair.fill)
+		end
+		item.wantClear = item.base + (faint - item.base) * item.line
+		-- Neon still glows when see-through, so a line drawing is dimmed as well.
+		local night = if position.Y < Config.light.below then Config.night else 1
+		item.wantLevel = night * (1 - (1 - fair.dim) * item.line)
+		add(item.part, cf)
+	end)
+end
+
+local function fins(fish: Fish, nose: number, t: number)
+	local tuck = fish.frames[1].tuck
+	local step = math.floor(tuck * 20 + 0.5)
+	local refold = step ~= fish.folded or fish.carriers[1].strands[1].from.Parent == nil
+	fish.folded = step
+	local scale = 1 - Config.shrink * step / 20
+	for _, carrier in fish.carriers do
+		local cf =
+			Fins.pose(Config, fish.def, carrier.group, fish.path, nose, t, tuck, if calm then 0.4 else 1)
+		add(carrier.part, cf)
+		if refold then
+			local middle = Fins.fold(Config, carrier.group.middle, step / 20)
+			for _, s in carrier.strands do
+				local strand = s.strand
+				local ring = fish.def.body[strand.seg]
+				local _, top, bottom = Body.caps(Config, ring)
+				local flank = fish.flanks[strand.seg]
+				local out, back = Fins.aims(Config, strand)
+				local root = Vector3.new(
+					strand.root.X,
+					strand.root.Y - (top + bottom) / 2,
+					strand.root.Z - (strand.seg - 0.5) * fish.def.segment
+				) * scale
+				-- A beam bends along its attachments' X axis.
+				s.from.CFrame = CFrame.fromMatrix(root, out.Unit, out.Unit:Cross(Vector3.xAxis).Unit)
+				s.from.Parent = flank
+				s.to.CFrame = CFrame.fromMatrix(
+					Fins.fold(Config, strand.tip, step / 20) - middle,
+					back.Unit,
+					Vector3.yAxis
+				)
+				s.beam.CurveSize0, s.beam.CurveSize1 = out.Magnitude * scale, back.Magnitude * scale
+			end
+		end
+
+		local fair = Config.fair
+		local position = cf.Position
+		local see = if position.Y < fair.below
+				or (position - eye).Magnitude < fair.within
+				or fish.close
+			then 1
+			else 0
+		carrier.line += math.clamp(see - carrier.line, -dt / fair.over, dt / fair.over)
+		local shown = math.floor(carrier.line * 4 + 0.5) + 1
+		if shown ~= carrier.shown then
+			carrier.shown = shown
+			for _, s in carrier.strands do
+				s.beam.Transparency = fades[shown]
+			end
+		end
+		local dim = position.Y < Config.light.below
+		if dim ~= carrier.dim then
+			carrier.dim = dim
+			for _, s in carrier.strands do
+				s.beam.Color = fish.colors[if dim then 2 else 1]
+			end
+		end
+	end
+end
+
+local lowDone = false
+local function quality()
+	if low == lowDone then
+		return
+	end
+	lowDone = low
+	for _, fish in fishes do
+		for _, carrier in fish.carriers do
+			for _, s in carrier.strands do
+				s.beam.Enabled = not low or s.strand.index % 2 == 0
+				s.beam.Segments = if low then Config.beam.lowSegments else Config.beam.segments
+			end
+		end
+	end
 end
 
 local nextWrite = 1
@@ -159,25 +335,67 @@ local function write()
 		end
 		local item = items[at]
 		local want = item.wantClear
-		if math.abs(want - item.clear) > Config.step or (want ~= item.clear and (want == 1 or want == 0)) then
+		if
+			math.abs(want - item.clear) > Config.step
+			or (want ~= item.clear and (want == item.base or want == 0))
+		then
 			item.clear = want
 			item.part.Transparency = want
 			written += 1
 		end
 		if math.abs(item.wantLevel - item.level) > Config.step then
 			item.level = item.wantLevel
-			local c = colours[item.look]
-			local l = item.level
+			local c, l = item.color, item.level
 			item.part.Color = Color3.new(math.min(1, c.R * l), math.min(1, c.G * l), math.min(1, c.B * l))
 			written += 1
 		end
 	end
 end
 
-local last = 0
-local middle = Vector3.new(0, 100, 0)
+local posed, asked, gap = 0, -1, 1 / Config.rate
+local spines: { Body.Frame } = {}
 -- Average script time of a frame in milliseconds, written on the script once a second, to be read while testing.
-local spent, ran, since = 0, 0, os.clock()
+local spent, posing, ran, since = 0, 0, 0, os.clock()
+
+-- One pose, for the moment `ahead` seconds from now.
+local function pose(ahead: number)
+	local now = (Workspace:GetServerTimeNow() + ahead) % Config.wrap
+	local wave = if calm then 0.4 else 1
+	local noses = {}
+	table.clear(spines)
+	for i, fish in fishes do
+		fish.path = if calm and fish.name == "rime" then calmPath else paths[fish.name]
+		local period = if fish.path == calmPath then Config.calmPath.period else fish.def.path.period
+		noses[i] = Path.distance(fish.path, (now + fish.def.lead) % period)
+		Body.spine(Config, fish.def, fish.path, noses[i], now, wave, fish.frames)
+		fish.middle = fish.frames[4].cf.Position
+		fish.close = false
+		for _, frame in fish.frames do
+			table.insert(spines, frame)
+			if (frame.cf.Position - eye).Magnitude < Config.fair.within + 8 then
+				fish.close = true
+			end
+		end
+	end
+	if not calm then
+		Ripple.step(Config, spines, clock)
+	end
+
+	table.move(after, 1, #after, 1, before)
+	count = 0
+	for i, fish in fishes do
+		body(fish)
+		fins(fish, noses[i], now)
+		if fish.name == "rime" then
+			local at = fish.frames[Config.light.segment].cf
+			light.Enabled = at.Position.Y < Config.light.below
+			count += 1
+			parts[count], after[count] = holder, at
+		end
+	end
+	quality()
+	write()
+end
 
 local function update()
 	local camera = Workspace.CurrentCamera
@@ -185,60 +403,54 @@ local function update()
 		return
 	end
 	clock = os.clock()
-	local to = middle - camera.CFrame.Position
-	local far = to.Magnitude
-	local behind = far > 90 and to:Dot(camera.CFrame.LookVector) < 0
-	low = isLow()
-	local rate = if behind or far > Config.mid then 15 elseif far > Config.near or low then 30 else 0
-	if rate > 0 and clock - last < 1 / rate then
+	eye = camera.CFrame.Position
+	if clock - asked > 0.5 then
+		asked = clock
+		low = isLow()
+		calm = GuiService.ReducedMotionEnabled
+	end
+	local far, behind = math.huge, true
+	for _, fish in fishes do
+		local to = fish.middle - eye
+		far = math.min(far, to.Magnitude)
+		behind = behind and to.Magnitude > 90 and to:Dot(camera.CFrame.LookVector) < 0
+	end
+	local rate = if behind or low or far > Config.mid then 15 else Config.rate
+
+	local fresh = clock - posed >= gap
+	if fresh then
+		dt = math.min(0.25, clock - posed)
+		posed, gap = clock, 1 / rate
+		local start = os.clock()
+		pose(gap)
+		posing += os.clock() - start
+	end
+	-- Blending is only worth it close enough to see the steps.
+	if far <= Config.near and not behind and not low then
+		local f = math.clamp((clock - posed) / gap, 0, 1)
+		for i = 1, #parts do
+			local a, b = before[i], after[i]
+			cframes[i] = if a then a:Lerp(b, f) else b
+		end
+	elseif fresh then
+		table.move(after, 1, #after, 1, cframes)
+	else
 		return
 	end
-	dt = math.min(0.25, clock - last)
-	last = clock
-
-	eye = camera.CFrame.Position
-	calm = GuiService.ReducedMotionEnabled
-	now = Workspace:GetServerTimeNow() % 86400
-	local lap = now % Config.period
-	local scan, flicker = Config.scan, Config.flicker
-	scanAt = if calm then -10 else (now % scan.every) / scan.every * (#Config.body + scan.wide) - scan.wide
-	local turn = now // flicker.every
-	local starts = Body.noise(turn, 4) * (flicker.every - flicker.long)
-	local into = now % flicker.every - starts
-	flickerShows = not calm and into >= 0 and into < flicker.long
-	flickerAt = math.floor(Body.noise(turn, 5) * (#Config.body - flicker.segments))
-	echoShows = Body.echoShows(Config, lap)
-
-	Body.spine(Config, path, now, if calm then 0.4 else 1, frames)
-	if not calm then
-		Ripple.step(Config, frames, clock)
-	end
-	middle = frames[10].cf.Position
-
-	count = 0
-	Body.pose(Config, frames, now, if calm then 0 else 1, emit)
-	Body.trail(Config, path, now, emit)
-	Body.followers(Config, path, now, if calm then 0.4 else 1, emit)
-	Body.echo(Config, now, emit)
-
-	local at = frames[Config.light.frame + 1].cf
-	count += 1
-	parts[count], cframes[count] = holder, at
-	light.Brightness = if at.Position.Y < Config.light.below then Config.light.low else Config.light.bright
 	Workspace:BulkMoveTo(parts, cframes, Enum.BulkMoveMode.FireCFrameChanged)
-	write()
 end
 
 RunService.PreRender:Connect(function()
-	local before = os.clock()
+	local start = os.clock()
 	debug.profilebegin("HoloFish")
 	update()
 	debug.profileend()
-	spent += os.clock() - before
+	spent += os.clock() - start
 	ran += 1
 	if os.clock() - since >= 1 then
 		script:SetAttribute("Milliseconds", spent / ran * 1000)
-		script:SetAttribute("Parts", #items)
-		spent, ran, since = 0, 0, os.clock()
+		script:SetAttribute("PoseMilliseconds", posing / ran * 1000)
+		script:SetAttribute("Parts", #parts)
+		spent, posing, ran, since = 0, 0, 0, os.clock()
 	end
 end)

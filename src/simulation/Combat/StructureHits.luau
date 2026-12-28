@@ -12,8 +12,24 @@ export type Hit = {
 
 local LIMIT = 600
 
+export type Blast = { attacker: Player, position: Vector3 }
+
 local StructureHits = {}
 local queue: { Hit } = {}
+local blasts: { Blast } = {}
+
+-- A grenade going off.
+function StructureHits.blast(attacker: Player, position: Vector3)
+	if #blasts < LIMIT then
+		table.insert(blasts, { attacker = attacker, position = position })
+	end
+end
+
+function StructureHits.drainBlasts(): { Blast }
+	local taken = blasts
+	blasts = {}
+	return taken
+end
 
 function StructureHits.queue(
 	attacker: Player,

@@ -23,8 +23,8 @@ CityHologram.waves = {
 	line = { laps = 0.16, width = 0.2, gain = 0.5 },
 } :: { [string]: { laps: number, width: number, gain: number } }
 
--- The emitter flares while the holographic fish (Config/HoloFish) dives through the projector's light: seconds of its lap.
-CityHologram.flare = { period = 80, from = 2, to = 6, gain = 1.4 }
+-- The emitter flares while the blue fish (Config/HoloFish, rime) dives through the light: seconds of its cycle.
+CityHologram.flare = { period = 512, from = 409, to = 414, gain = 1.4 }
 
 CityHologram.fade = 1.6 -- seconds from one state into the next
 CityHologram.rate = 20 -- updates a second

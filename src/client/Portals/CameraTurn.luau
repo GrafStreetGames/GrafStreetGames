@@ -29,7 +29,9 @@ local CameraTurn = {}
 local turnedRoot: BasePart? = nil
 local turnedYaw = 0
 local turnedTrips = 0
-local before: CFrame? = nil -- the look before the last trip that set it, in case that trip is rolled back
+-- The look before the last trip that set it, and that trip's number, in case that very trip is rolled back.
+local before: CFrame? = nil
+local beforeTrips = 0
 
 local own: CFrame? = nil -- the camera's real CFrame while another is being drawn
 
@@ -55,12 +57,15 @@ function CameraTurn.update()
 	local yaw = (portalState(root):GetAttribute("PortalYaw") :: number?) or 0
 	local trips = (portalState(root):GetAttribute("PortalTrips") :: number?) or 0
 	local face = (portalState(root):GetAttribute("PortalFace") :: Vector3?) or Vector3.zero
+	if root ~= turnedRoot then
+		before = nil -- a look from an earlier life is never restored
+	end
 	-- Out of a pair with an end facing down the look is set, not turned.
 	if root == turnedRoot and trips > turnedTrips and face ~= Vector3.zero then
 		local camera = workspace.CurrentCamera
-		before = camera.CFrame.Rotation
+		before, beforeTrips = camera.CFrame.Rotation, trips
 		camera.CFrame = CFrame.lookAlong(camera.CFrame.Position, face)
-	elseif root == turnedRoot and trips < turnedTrips and before then
+	elseif root == turnedRoot and trips < turnedTrips and before and trips < beforeTrips then
 		local camera = workspace.CurrentCamera
 		camera.CFrame = CFrame.new(camera.CFrame.Position) * before
 		before = nil

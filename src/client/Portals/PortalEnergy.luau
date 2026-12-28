@@ -1,12 +1,15 @@
 --!strict
 --!native
--- The moving energy of a portal, drawn as meshes whose points, colours and transparency change every frame:
--- a ring, and a disc that fills the opening when there is no view through it.
+--!optimize 2
+-- The moving liquid of a placed portal, in the slot's colour: a smooth band of light that flows round the oval with a
+-- pale thin core, two layers at different speeds and a few licks running out into the pad, and a rolling fill for
+-- when there is no view through. Nothing turns about the middle.
 -- Every portal with the same end shares the same two meshes, so ten portals cost no more to animate than one.
 --
 -- EditableMesh needs "Enable Mesh / Image APIs" switched on in a published experience's settings.
 
 local AssetService = game:GetService("AssetService")
+local GuiService = game:GetService("GuiService")
 
 local Config = game:GetService("ReplicatedStorage").Shared.Config
 local PortalView = require(Config.PortalView)
@@ -16,260 +19,212 @@ export type Slot = "A" | "B"
 export type Energy = {
 	content: Content,
 	-- How far the middle of the mesh stands in front of the wall. Transparent things are drawn in order of distance to
-	-- their middle, so this puts the ring over the disc, and both over the view.
+	-- their middle, so this puts the band over the disc, and both over the view.
 	lift: number,
 	animate: (time: number) -> (),
 }
 
 local PortalEnergy = {}
 
--- The meshes' own size around an opening of Portals.Size: it leaves room for the halo and the longest licks.
+-- The meshes' own size around an opening of Portals.Size: it leaves room for the licks.
 PortalEnergy.Extent = Vector3.new(Portals.Size.X + 6, Portals.Size.Y + 6, 1.6)
 
 local HALF = Portals.Size / 2
 local RING_LIFT, DISC_LIFT = 0.75, 0.4
 local TAU = math.pi * 2
-local RING_STEPS = 120
-local DISC_STEPS, DISC_ROWS = 72, 18
+local ANGLES = 88 -- points round the oval
+local DISC_COLUMNS, DISC_ROWS = 14, 20
+local SHADES = 32
+local sin = math.sin
 
-local WHITE = Color3.new(1, 1, 1)
-
--- One value on a grid that wraps around, `rows` out from the centre by `steps` around.
-type Grid = {
+type Mesh = {
+	content: Content,
 	positions: { Vector3 },
 	colors: { Color3 },
 	alphas: { number },
-	content: Content,
 	flush: () -> (),
 }
 
--- `strips` lists which neighbouring rows are joined.
-local function newGrid(rows: number, steps: number, strips: { number }): Grid
-	local mesh = AssetService:CreateEditableMesh()
-	local count = rows * steps
-	local positions: { Vector3 }, colors: { Color3 }, alphas: { number } = {}, {}, table.create(count, 0)
+-- A strip of `rows` x `columns` points, each with its own colour and transparency. `closed` joins the last column to
+-- the first. Every `bands` rows start a new strip, not joined to the one before.
+local function newMesh(rows: number, columns: number, closed: boolean, bands: { number }): Mesh
+	local growing = AssetService:CreateEditableMesh()
+	local count = rows * columns
+	local positions: { Vector3 }, colors: { Color3 }, alphas: { number } = {}, {}, {}
 	for index = 1, count do
-		-- Spread out at first: triangles without area are refused.
-		local row, step = (index - 1) // steps, (index - 1) % steps
-		local angle = step / steps * TAU
-		positions[index] = Vector3.new(math.cos(angle), math.sin(angle), 0) * (row + 1) * 0.1
-		colors[index] = WHITE
+		positions[index], colors[index], alphas[index] = Vector3.zero, Color3.new(1, 1, 1), 0
 	end
-	-- Four invisible corners keep the mesh's bounds, and so its scale, fixed while everything else moves.
+	-- Four invisible corners keep the mesh's bounds, and so its scale, fixed.
 	local half = PortalEnergy.Extent / 2
+	local all = table.clone(positions)
 	for _, corner in
 		{ Vector3.new(-1, -1, -1), Vector3.new(1, -1, 1), Vector3.new(1, 1, -1), Vector3.new(-1, 1, 1) }
 	do
-		table.insert(positions, corner * half)
-		table.insert(colors, WHITE)
-		table.insert(alphas, 0)
+		table.insert(all, corner * half)
 	end
-	local vertices = (mesh :: any):BatchAdd(Enum.MeshAttribute.Vertex, positions) :: { number }
-	local colorIds = (mesh :: any):BatchAdd(Enum.MeshAttribute.Color, colors, alphas) :: { number }
+	local allColors, allAlphas = table.clone(colors), table.clone(alphas)
+	for index = count + 1, #all do
+		allColors[index], allAlphas[index] = Color3.new(), 0
+	end
+	local vertices = (growing :: any):BatchAdd(Enum.MeshAttribute.Vertex, all) :: { number }
+	local colorIds = (growing :: any):BatchAdd(Enum.MeshAttribute.Color, allColors, allAlphas) :: { number }
 	local function triangle(a: number, b: number, c: number)
-		local face = mesh:AddTriangle(vertices[a], vertices[b], vertices[c])
-		mesh:SetFaceColors(face, { colorIds[a], colorIds[b], colorIds[c] })
+		local face = growing:AddTriangle(vertices[a], vertices[b], vertices[c])
+		growing:SetFaceColors(face, { colorIds[a], colorIds[b], colorIds[c] })
 	end
-	for _, row in strips do
-		for step = 0, steps - 1 do
-			local nextStep = (step + 1) % steps
-			local inner, outer = row * steps + 1, (row + 1) * steps + 1
-			triangle(inner + step, inner + nextStep, outer + nextStep)
-			triangle(inner + step, outer + nextStep, outer + step)
+	local row = 0
+	for _, band in bands do
+		for inner = row, row + band - 2 do
+			for column = 0, columns - (if closed then 1 else 2) do
+				local a = inner * columns + column + 1
+				local b = inner * columns + (column + 1) % columns + 1
+				triangle(a, a + columns, b + columns)
+				triangle(a, b + columns, b)
+			end
 		end
+		row += band
 	end
 	triangle(count + 1, count + 2, count + 3)
 	triangle(count + 1, count + 3, count + 4)
-	-- A mesh that can still grow is charged at the largest size against the memory every EditableMesh on this client
-	-- shares, which leaves none for the weapons. One of fixed size only pays for what it
-	-- holds. The points and colours keep their IDs.
-	local growing = mesh
-	mesh = AssetService:CreateEditableMeshAsync(Content.fromObject(growing), { FixedSize = true })
+	-- A mesh of fixed size only pays for what it holds against the memory every EditableMesh on this client shares.
+	local mesh = AssetService:CreateEditableMeshAsync(Content.fromObject(growing), { FixedSize = true })
 	growing:Destroy()
+	local points, tints = table.create(count, 0), table.create(count, 0)
+	for index = 1, count do
+		points[index], tints[index] = vertices[index], colorIds[index]
+	end
 	return {
+		content = Content.fromObject(mesh),
 		positions = positions,
 		colors = colors,
 		alphas = alphas,
-		content = Content.fromObject(mesh),
 		flush = function()
-			(mesh :: any):BatchSetValues(vertices, positions);
-			(mesh :: any):BatchSetValues(colorIds, colors);
-			(mesh :: any):BatchSetValues(colorIds, alphas)
+			local any = mesh :: any
+			any:BatchSetValues(points, positions)
+			any:BatchSetValues(tints, colors)
+			any:BatchSetValues(tints, alphas)
 		end,
 	}
 end
 
--- Points around the opening's edge at even distances, and which way is out at each. Spacing them by angle instead would
--- make the energy race past the top and bottom of an oval.
-local RIM: { Vector3 }, OUT: { Vector3 } = {}, {}
-do
-	local FINE = 2048
-	local function edge(index: number): Vector3
-		local angle = index / FINE * TAU
-		return Vector3.new(math.cos(angle) * HALF.X, math.sin(angle) * HALF.Y, 0)
+local function ramp(from: Color3, to: Color3): { Color3 }
+	local steps = {}
+	for index = 0, SHADES do
+		steps[index + 1] = from:Lerp(to, index / SHADES)
 	end
-	local lengths = { [0] = 0 }
-	for index = 1, FINE do
-		lengths[index] = lengths[index - 1] + (edge(index) - edge(index - 1)).Magnitude
-	end
-	local index = 0
-	for step = 0, RING_STEPS - 1 do
-		while lengths[index] < lengths[FINE] * step / RING_STEPS do
-			index += 1
-		end
-		local point = edge(index)
-		RIM[step] = point
-		OUT[step] = Vector3.new(point.X / HALF.X ^ 2, point.Y / HALF.Y ^ 2, 0).Unit
-	end
+	return steps
 end
 
--- Rows of the ring, from the inside out. Each layer is its own strip at its own depth, which gives the parallax.
-local FILM, BODY, VEIL, HALO, CORE, STRANDS = 0, 3, 8, 11, 14, 19
-local STRAND_COUNT = 3
-local RING_ROWS = STRANDS + STRAND_COUNT * 3
-local RING_STRIPS = { 0, 1, 3, 4, 5, 6, 8, 9, 11, 12, 14, 15, 16, 17 }
-for strand = 0, STRAND_COUNT - 1 do
-	table.insert(RING_STRIPS, STRANDS + strand * 3)
-	table.insert(RING_STRIPS, STRANDS + strand * 3 + 1)
+local function shade(steps: { Color3 }, value: number): Color3
+	return steps[(math.clamp(value, 0, 1) * SHADES + 0.5) // 1 + 1]
 end
+
+local function calmly(time: number): number
+	return if GuiService.ReducedMotionEnabled then time * PortalView.CalmSpeed else time
+end
+
+-- The band's rows from inside to outside, then the second, thinner layer.
+local LIP, LIP_MIDDLE, EDGE, CORE, OUTER, HALO, TIP = 0, 1, 2, 3, 4, 5, 6
+local UNDER, OVER, ABOVE = 7, 8, 9
 
 function PortalEnergy.ring(slot: Slot): Energy
 	local look = if slot == "A" then PortalView.EndA else PortalView.EndB
-	local grid = newGrid(RING_ROWS, RING_STEPS, RING_STRIPS)
-	local positions, colors, alphas = grid.positions, grid.colors, grid.alphas
-	local flow, surges = look.Flow, look.Surges
-	local deep, body, hot = look.Deep, look.Body, look.Hot
+	local flow = look.Flow
+	local body = ramp(look.Deep, look.Body)
+	local hot = ramp(look.Body, look.Hot)
+	local mesh = newMesh(10, ANGLES, true, { 7, 3 })
+	local positions, colors, alphas = mesh.positions, mesh.colors, mesh.alphas
 
-	local function animate(time: number)
-		for step = 0, RING_STEPS - 1 do
-			local angle = step / RING_STEPS * TAU
-			-- The same directions carried round by the flow, so shapes travel along the rim.
-			local near, far = angle - flow * time * 1.1, angle - flow * time * 1.9
-			local nearX, nearY = math.cos(near), math.sin(near)
-			local farX, farY = math.cos(far), math.sin(far)
-
-			-- End B gathers into surges with thin stretches between them. End A stays whole.
-			local surge = 1
-			if surges > 0 then
-				local wave = 0.5 + 0.5 * math.cos(surges * (angle - flow * time * 1.4))
-				surge = 0.06 + 0.94 * wave * wave * (3 - 2 * wave)
-			end
-			local slow = math.noise(nearX * 1.7, nearY * 1.7, time * 0.35)
-			local quick = math.noise(farX * 4.2, farY * 4.2, time * 0.9)
-			local fine = math.noise(farX * 9, farY * 9, time * 1.6)
-			local lick = math.max(0, 0.3 + slow * 0.9 + quick * 0.9) * surge
-			local lick2 = math.max(0, 0.25 - slow * 0.8 + fine * 1.1) * surge
-			local streak = math.clamp(0.5 + fine * 1.4, 0, 1) * surge
-
-			local function put(row: number, out: number, depth: number, color: Color3, alpha: number)
-				-- Energy further out trails behind the flow, so licks are swept back along the rim.
-				local back = -flow * math.max(0, out - 0.3) * 0.28 * RING_STEPS / TAU
-				local whole = math.floor(back)
-				local from, to = (step + whole) % RING_STEPS, (step + whole + 1) % RING_STEPS
-				local rim = RIM[from]:Lerp(RIM[to], back - whole)
-				local outward = OUT[from]:Lerp(OUT[to], back - whole)
-				local index = row * RING_STEPS + step + 1
-				positions[index] = rim + outward * out + Vector3.new(0, 0, RING_LIFT - depth)
-				colors[index] = color
-				alphas[index] = alpha
-			end
-
-			-- A thin liquid film hugging the inside of the rim.
-			put(FILM, -0.5 - quick * 0.5, 0.1, deep, 0)
-			put(FILM + 1, -0.16 - quick * 0.2, 0.12, body, 0.2 * surge + 0.04)
-			put(FILM + 2, 0, 0.14, body, 0.6)
-
-			-- Layers inside one mesh are drawn in no fixed order, so the ones that must stand out don't sit over each other.
-			-- The tube of the rim: dark enough inside that the strands stand out against it.
-			put(BODY, 0.16, 0.12, body, 0.55)
-			put(BODY + 1, 0.23, 0.18, deep:Lerp(body, streak), 0.7)
-			put(BODY + 2, 0.33 + 0.05 * quick, 0.18, deep:Lerp(body, 1 - streak), 0.65)
-			put(BODY + 3, 0.44 + lick * 0.4, 0.14, body, 0.2 + 0.4 * surge)
-			put(BODY + 4, 0.6 + lick * 1.35, 0.05, deep, 0)
-
-			put(VEIL, 0.2, 0.42, body, 0)
-			put(VEIL + 1, 0.26 + lick2 * 0.3, 0.5 + 0.15 * fine, body:Lerp(hot, 0.4), 0.55 * lick2)
-			put(VEIL + 2, 0.4 + lick2 * 1.1, 0.36, body, 0)
-
-			put(HALO, 0.16, 0.02, body, 0.5)
-			put(HALO + 1, 1 + lick * 0.3, 0.02, deep, 0.2)
-			put(HALO + 2, 2.5, 0.02, deep, 0)
-
-			-- The hot line at the very edge of the opening. Nothing else reaches into its band.
-			local heat = surge
-			local edge = 0.07 + 0.02 * quick + 0.02 * fine
-			local thick = 0.03 + 0.03 * heat * math.clamp(0.6 + quick + fine, 0, 1)
-			local glow = body:Lerp(hot, heat)
-			put(CORE, -0.15, 0.2, body, 0.35)
-			put(CORE + 1, edge - thick, 0.24, glow, 1)
-			put(CORE + 2, edge + thick, 0.24, glow, 1)
-			put(CORE + 3, 0.17, 0.2, body, 0.8)
-			put(CORE + 4, 0.2, 0.2, body, 0)
-
-			-- Bright strands braided around the rim, each passing in front of and behind the others.
-			for strand = 0, STRAND_COUNT - 1 do
-				local twist = TAU * strand / STRAND_COUNT + look.Twists * angle - flow * time * 3 + slow * 1.5
-				local round = math.sin(twist)
-				local center = 0.36 + 0.14 * math.cos(twist) + 0.04 * quick
-				local depth = 0.3 + 0.14 * round
-				local front = 0.5 + 0.5 * round
-				local width = (0.035 + 0.045 * front + 0.05 * math.max(0, fine)) * (0.35 + 0.65 * surge)
-				local shine = (0.25 + 0.75 * front) * (0.25 + 0.75 * surge)
-				local row = STRANDS + strand * 3
-				put(row, center - width, depth, body, 0)
-				put(row + 1, center, depth, body:Lerp(hot, shine), 0.3 + 0.7 * shine)
-				put(row + 2, center + width, depth, body, 0)
-			end
-		end
-		grid.flush()
+	local angles, ovals, normals = {}, {}, {}
+	for column = 1, ANGLES do
+		local angle = (column - 1) / ANGLES * TAU
+		local x, y = math.cos(angle) * HALF.X, math.sin(angle) * HALF.Y
+		angles[column] = angle
+		ovals[column] = Vector2.new(x, y)
+		normals[column] = Vector2.new(x / HALF.X ^ 2, y / HALF.Y ^ 2).Unit
 	end
 
-	return { content = grid.content, lift = RING_LIFT, animate = animate }
-end
+	local function animate(now: number)
+		local t = calmly(now) * flow
+		for column = 1, ANGLES do
+			local angle, oval, normal = angles[column], ovals[column], normals[column]
+			local function put(row: number, out: number, z: number, color: Color3, alpha: number)
+				local index = row * ANGLES + column
+				local at = oval + normal * out
+				positions[index] = Vector3.new(at.X, at.Y, z)
+				colors[index], alphas[index] = color, alpha
+			end
+			-- Soft waves of changing thickness, about 0.2 to 0.7 studs.
+			local width = 0.45 + 0.17 * sin(3 * angle - 2.3 * t) + 0.09 * sin(5 * angle + 1.4 * t)
+			-- A few licks that run outwards into the pad and die.
+			local lick = math.max(0, sin(4 * angle - 1.9 * t) * sin(3 * angle + 1.1 * t) - 0.45) / 0.55
+			local bright = 0.5 + 0.5 * sin(2 * angle - 3.4 * t + sin(5 * angle + t))
+			local z = RING_LIFT - 0.25
 
-local DISC_TWIST = 2.6 -- radians the currents wind round between the rim and the middle
+			put(LIP, -0.6 - 0.14 * sin(7 * angle - 3 * t), z, look.Body, 0)
+			put(
+				LIP_MIDDLE,
+				-0.24 - 0.08 * sin(5 * angle + 2.2 * t),
+				z,
+				shade(hot, bright * 0.4),
+				0.22 + 0.16 * bright
+			)
+			put(EDGE, -0.03, z, shade(body, 0.75 + 0.25 * bright), 1)
+			put(CORE, width * 0.38, z + 0.01, shade(hot, 0.55 + 0.45 * bright), 1)
+			put(OUTER, width, z, shade(body, 0.55 + 0.45 * bright), 0.97)
+			put(HALO, width + 0.22 + 0.7 * lick, z, shade(body, 0.35 + 0.5 * lick), 0.3 + 0.55 * lick)
+			put(TIP, width + 0.55 + 1.5 * lick, z, look.Deep, 0)
+
+			-- The second layer: a thinner ribbon that runs faster and weaves over the first.
+			local weave = width * 0.6 + 0.2 * sin(4 * angle - 4.1 * t) + 0.08 * sin(9 * angle - 5.3 * t)
+			local strength = 0.5 + 0.5 * sin(3 * angle - 5 * t + 1.7)
+			put(UNDER, weave - 0.16, z + 0.02, look.Body, 0)
+			put(OVER, weave, z + 0.03, shade(hot, 0.3 + 0.6 * strength), 0.25 + 0.6 * strength)
+			put(ABOVE, weave + 0.2, z + 0.02, look.Body, 0)
+		end
+		mesh.flush()
+	end
+
+	return { content = mesh.content, lift = RING_LIFT, animate = animate }
+end
 
 function PortalEnergy.disc(slot: Slot): Energy
 	local look = if slot == "A" then PortalView.EndA else PortalView.EndB
-	local strips = {}
-	for row = 0, DISC_ROWS - 2 do
-		table.insert(strips, row)
-	end
-	local grid = newGrid(DISC_ROWS, DISC_STEPS, strips)
-	local positions, colors, alphas = grid.positions, grid.colors, grid.alphas
-	local flow, deep, body, hot = look.Flow, look.Deep, look.Body, look.Hot
-	local dark = deep:Lerp(Color3.new(), 0.6)
+	local flow = look.Flow
+	local dark = look.Deep:Lerp(Color3.new(), 0.55)
+	local low, high = ramp(dark, look.Deep), ramp(look.Deep, look.Body)
+	local columns, rows = DISC_COLUMNS + 1, DISC_ROWS + 1
+	local mesh = newMesh(rows, columns, false, { rows })
+	local positions, colors, alphas = mesh.positions, mesh.colors, mesh.alphas
 
-	local function animate(time: number)
-		for row = 0, DISC_ROWS - 1 do
-			local out = (row + 0.04) / (DISC_ROWS - 1 + 0.04)
-			for step = 0, DISC_STEPS - 1 do
-				-- The mesh itself is wound, so its edges run along the currents and don't cut across them.
-				local along = step / DISC_STEPS * TAU
-				local angle = along + flow * ((1 - out) * DISC_TWIST + time * 0.5)
-				local x, y = math.cos(along) * (0.4 + out), math.sin(along) * (0.4 + out)
-				local swell = math.noise(x * 1.6, y * 1.6, time * 0.3 - out)
-				local current = 0.5 + 0.5 * math.sin(3 * along + swell * 7 - time * 0.9)
-				local ripple = math.noise(x * 3.4 + swell, y * 3.4, time * 0.7 - out * 2)
-				local crest = math.clamp(current * current * 0.8 + ripple * 0.7 + swell * 0.3, 0, 1)
-				local color = if crest < 0.4
-					then dark:Lerp(deep, crest * 2.5)
-					elseif crest < 0.8 then deep:Lerp(body, (crest - 0.4) * 2.5)
-					else body:Lerp(hot, (crest - 0.8) * 2)
-				local index = row * DISC_STEPS + step + 1
-				positions[index] = Vector3.new(
-					math.cos(angle) * out * HALF.X,
-					math.sin(angle) * out * HALF.Y,
-					DISC_LIFT - 0.08 - 0.35 * crest * out * (1 - out * 0.6)
-				)
-				colors[index] = color
-				alphas[index] = 1
-			end
+	-- A square grid folded onto the oval, so the points are spread evenly and none of them is a centre.
+	for row = 0, DISC_ROWS do
+		for column = 0, DISC_COLUMNS do
+			local u, v = column / DISC_COLUMNS * 2 - 1, row / DISC_ROWS * 2 - 1
+			local x = u * math.sqrt(1 - v * v / 2)
+			local y = v * math.sqrt(1 - u * u / 2)
+			local index = row * columns + column + 1
+			positions[index] = Vector3.new(x * HALF.X, y * HALF.Y, DISC_LIFT - 0.3)
+			alphas[index] = 1
 		end
-		grid.flush()
 	end
 
-	return { content = grid.content, lift = DISC_LIFT, animate = animate }
+	local function animate(now: number)
+		local t = calmly(now)
+		for index, at in positions do
+			local x, y = at.X * flow, at.Y
+			local bent = 0.9 * sin(0.5 * y + 0.7 * t)
+			local swell = sin(0.8 * x - 0.4 * y - 1.6 * t + bent)
+				+ 0.45 * sin(1.3 * x + 0.9 * y - 2.4 * t)
+				+ 0.3 * sin(0.4 * x - 1.3 * y - t + bent)
+			local level = math.clamp((swell + 1.5) / 3, 0, 1)
+			level *= level
+			colors[index] = if level < 0.4 then shade(low, level / 0.4) else shade(high, (level - 0.4) / 0.6)
+		end
+		mesh.flush()
+	end
+
+	return { content = mesh.content, lift = DISC_LIFT, animate = animate }
 end
 
 return PortalEnergy
