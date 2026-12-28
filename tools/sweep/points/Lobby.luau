@@ -11,58 +11,24 @@ type Rgb = { number }
 
 local Lobby = {}
 
--- Pale stone, so that a player in dark clothes reads against it at 60 studs.
-local function style(
-	accent: Rgb,
-	wall: Rgb,
-	floor: Rgb,
-	inlay: Rgb,
-	stone: Rgb,
-	ceiling: Rgb
-): Headquarters.Style
+-- The tower kit's cool greys (tools/sweep/look.luau). Only the company's thin tubes and the wood of the desks are
+-- warm or coloured; the lamps are white and there are enough of them to see an enemy across the hall.
+local function style(accent: Rgb): Headquarters.Style
 	local s = table.clone(Headquarters.styles.ORVANE)
-	s.accent, s.wall, s.upper, s.floor, s.inlay, s.stone, s.ceiling =
-		accent, wall, wall, floor, inlay, stone, ceiling
-	s.metal = { 200, 204, 212 }
-	s.light = { 255, 232, 204 }
+	s.accent = accent
+	s.wall, s.upper, s.floor = { 98, 106, 118 }, { 98, 106, 118 }, { 108, 114, 124 }
+	s.inlay, s.stone, s.ceiling = { 60, 66, 78 }, { 120, 126, 136 }, { 84, 88, 100 }
+	s.metal = { 152, 160, 174 }
+	s.light = { 224, 234, 255 }
 	s.bright = 1
 	return s
 end
 
 local STYLES: { [string]: Headquarters.Style } = {
-	-- A: orange on warm sandstone. C: cyan on cool grey. D: green on pale slate. E: red on rose stone.
-	A = style(
-		{ 255, 150, 30 },
-		{ 158, 142, 122 },
-		{ 126, 112, 98 },
-		{ 196, 116, 34 },
-		{ 150, 134, 120 },
-		{ 130, 96, 70 }
-	),
-	C = style(
-		{ 40, 200, 240 },
-		{ 138, 150, 166 },
-		{ 108, 118, 132 },
-		{ 38, 138, 172 },
-		{ 126, 138, 158 },
-		{ 118, 100, 86 }
-	),
-	D = style(
-		{ 80, 232, 164 },
-		{ 142, 156, 148 },
-		{ 112, 124, 118 },
-		{ 48, 146, 108 },
-		{ 128, 146, 138 },
-		{ 116, 100, 82 }
-	),
-	E = style(
-		{ 255, 84, 62 },
-		{ 162, 142, 138 },
-		{ 124, 108, 108 },
-		{ 182, 64, 52 },
-		{ 150, 126, 124 },
-		{ 114, 88, 76 }
-	),
+	A = style({ 255, 150, 30 }),
+	C = style({ 40, 200, 240 }),
+	D = style({ 80, 232, 164 }),
+	E = style({ 255, 84, 62 }),
 }
 
 -- What stands in the middle, told apart from any door.
@@ -113,6 +79,18 @@ function Lobby.lamp(
 )
 	local s = STYLES[name]
 	Headquarters.tools(k, frame, s).lamp(x, y, z, size, range, bright, false, drop)
+end
+
+-- A thin line of the company's colour round a column, in a dark groove, with a pale core.
+function Lobby.band(put: any, x: number, z: number, half: number, y: number, accent: Rgb)
+	local neon = { material = "Neon", solid = false, shadow = false }
+	local function wrap(name: string, out: number, high: number, rgb: Rgb, options: any)
+		local r = half + out
+		put(name, x - r, y - high / 2, z - r, x + r, y + high / 2, z + r, rgb, options)
+	end
+	wrap("groove", 0.05, 0.7, { 24, 26, 34 }, { material = "SmoothPlastic", solid = false })
+	wrap("light", 0.09, 0.18, accent, neon)
+	wrap("light core", 0.11, 0.06, { 236, 244, 255 }, neon)
 end
 
 -- A reception desk, `wide` by `deep`: cover by architecture.

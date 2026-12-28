@@ -16,7 +16,7 @@ local Halls = {}
 
 type Rgb = { number }
 
-local METAL: Rgb, DECK: Rgb, RAIL: Rgb = { 152, 158, 168 }, { 116, 110, 102 }, { 96, 100, 112 }
+local METAL: Rgb, DECK: Rgb, RAIL: Rgb = { 152, 158, 168 }, { 104, 110, 120 }, { 84, 88, 100 }
 local SMOOTH = { material = "SmoothPlastic" }
 local NEON = { material = "Neon", solid = false, shadow = false }
 local DOOR_HIGH = 11
@@ -101,17 +101,17 @@ local function front(
 				Facade.TONES.coal.deep
 			)
 		end
-		Facade.tube(
-			k,
-			face,
-			group,
-			x - 6.4,
-			low + DOOR_HIGH - 0.35,
-			x + 6.4,
-			low + DOOR_HIGH - 0.1,
-			0.5,
-			accent
+		put(
+			"recess",
+			x - 6.6,
+			low + DOOR_HIGH - 0.7,
+			0.3,
+			x + 6.6,
+			low + DOOR_HIGH,
+			1.7,
+			Facade.TONES.coal.deep
 		)
+		Facade.neon(k, face, group, x - 6, low + DOOR_HIGH - 0.45, x + 6, low + DOOR_HIGH - 0.27, 0.3, accent)
 	end
 end
 
@@ -296,7 +296,7 @@ local function straight(k: any, lot: any, name: string, seed: number)
 				{ material = "Metal" },
 				"reinforced"
 			)
-			put("column band", x - 3.7, 39.2, z - 3.7, x + 3.7, 39.6, z + 3.7, accent, NEON)
+			Lobby.band(put, x, z, 3.5, 39.4, accent)
 		end
 	end
 	for _, side in { -1, 1 } do
@@ -328,7 +328,7 @@ local function straight(k: any, lot: any, name: string, seed: number)
 
 	-- Roof with a hatch in one corner, and the lamps under it.
 	local hx, hz = hw - 9, hl - 9
-	local wood = { material = "Wood" }
+	local wood = SMOOTH
 	put("roof", -hw + 2, 54, -hl + 2, hx - 5, 57, hl - 2, style.ceiling, wood)
 	put("roof", hx + 5, 54, -hl + 2, hw - 2, 57, hl - 2, style.ceiling, wood)
 	put("roof", hx - 5, 54, -hl + 2, hx + 5, 57, -hz - 5, style.ceiling, wood)
@@ -336,7 +336,7 @@ local function straight(k: any, lot: any, name: string, seed: number)
 	-- Great lamps over the floor, small ones under the gallery and over it: an enemy is seen at 60 studs.
 	for _, x in { -30, 0, 30 } do
 		for _, z in { -18, 18 } do
-			Lobby.lamp(k, mid, name, x, 54, z, 6, 56, 1.1, 8)
+			Lobby.lamp(k, mid, name, x, 54, z, 6, 56, 1.3, 8)
 		end
 	end
 	for _, x in { -42, -14, 14, 42 } do
@@ -475,7 +475,7 @@ local function arc(k: any, lot: any, name: string, seed: number)
 		for j = 1, 5 do
 			local a, b = r0 + 2 + (r1 - r0 - 4) * (j - 1) / 5, r0 + 2 + (r1 - r0 - 4) * j / 5
 			local half = Frame.chord(b, step) / 2
-			put("roof", -half, 84, a, half, 87, b, style.ceiling, { material = "Wood" })
+			put("roof", -half, 84, a, half, 87, b, style.ceiling, SMOOTH)
 		end
 		if i == 2 then
 			-- The lift against the back street's wall, to both galleries.
@@ -510,7 +510,7 @@ local function arc(k: any, lot: any, name: string, seed: number)
 		end
 		-- Great lamps hung low into the open hall, and a few under the roof for the bridge and galleries.
 		for _, z in { h0 + 17, h1 - 17 } do
-			Lobby.lamp(k, frame, name, if i == 3 then 10 else 0, 84, z, 6, 60, 1.8, 37)
+			Lobby.lamp(k, frame, name, if i == 3 then 10 else 0, 84, z, 6, 60, 1.3, 37)
 		end
 		-- The letter on the upper gallery's edge, facing across the hall: every door looks at one.
 		if i == 2 or i == 4 then
@@ -540,7 +540,7 @@ local function arc(k: any, lot: any, name: string, seed: number)
 			for _, z in { h0 + 4, h1 - 22 } do
 				local x = if i == 2 then -10 else 10
 				put("column", x - 3, 28, z - 3, x + 3, 84, z + 3, style.stone, SMOOTH, "reinforced")
-				put("column band", x - 3.2, 55, z - 3.2, x + 3.2, 55.4, z + 3.2, accent, NEON)
+				Lobby.band(put, x, z, 3, 55.2, accent)
 			end
 		end
 		if i == 3 then
