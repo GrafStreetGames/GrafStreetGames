@@ -259,7 +259,7 @@ return function(k: Kit.Kit)
 			box("lift hall fin", from, 1, z - 0.6, to, 12, z + 0.6, DARK)
 		end
 		for _, x in { hx0 + 0.15, hx1 - 0.15 } do
-			glow("lift hall line", x - 0.15, 9, hz0 + 0.5, x + 0.15, 9.4, hz1 - 0.5)
+			glow("lift hall line", x - 0.08, 9, hz0 + 0.5, x + 0.08, 9.16, hz1 - 0.5)
 		end
 		lamp((hx0 + hx1) / 2, 11.6, cz, accent, 15)
 		sign(V.new((hx0 + hx1) / 2, 10.45, edge - way * 0.1), V.new(0, 0, way), 1.6)
@@ -416,7 +416,9 @@ return function(k: Kit.Kit)
 					sign(V.new(out - into * 0.1, y + H9 + 2.5, cz), V.new(-into, 0, 0), 1.4)
 				end
 				-- The call panel beside the door, off the way in: a large square button and what the car is doing.
-				local z0, z1 = cz + D + 1, cz + D + 2.8
+				-- On the side towards the mouth of the hall below: the other side of the door is solid there.
+				local z0 = if way > 0 then cz + D + 1 else cz - D - 2.8
+				local z1 = z0 + 1.8
 				box("lift call post", x, y, z0 + 0.6, x - into * 0.3, y + 2, z1 - 0.6, DARK, "Metal", false)
 				local post = box("lift call", x, y + 2, z0, x - into * 0.4, y + 5.6, z1, DARK, "Metal", false)
 				post:SetAttribute("LiftCall", stop.index)
