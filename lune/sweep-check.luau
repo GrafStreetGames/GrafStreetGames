@@ -5,6 +5,7 @@ local process = require("@lune/process")
 local r = require("@lune/roblox")
 
 local Check = require("../tools/sweep/check")
+local checkPads = require("../tools/city/check/Pads")
 
 local models = {}
 for _, name in { "Plaza", "Avenue", "Points" } do
@@ -19,6 +20,12 @@ if #models == 0 then
 	return
 end
 local failures, notes = Check.run(models)
+-- The form of the bent pads, the same rules as on the live map (see map-check).
+for _, model in models do
+	checkPads(model, function(part, message)
+		table.insert(failures, `{message} ({part:GetFullName()})`)
+	end)
+end
 for _, note in notes do
 	print(note)
 end
