@@ -16,6 +16,19 @@ return function(pose)
 		}
 	end
 	return {
+		["reversing movement under a fixed aim keeps the torso steady"] = function()
+			local s = sample("Walk")
+			local first = pose.body(s)
+			for _, yaw in { 90, -90, 180 } do
+				s.root = CFrame.Angles(0, math.rad(yaw), 0)
+				local target = pose.body(s)
+				local previous = pose.rebaseRoot(first.Root, CFrame.identity, s.root)
+				local blended = s.root * previous:Lerp(target.Root, 0.5) * target.Waist
+				local expected = first.Root * first.Waist
+				assert(blended.LookVector:Dot(expected.LookVector) > 0.9999)
+				assert((blended.Position - expected.Position).Magnitude < 0.001)
+			end
+		end,
 		["sprint drives a longer stride and more torso rotation than walking"] = function()
 			local run = pose.body(sample("Sprint"))
 			local walk = pose.body(sample("Walk"))

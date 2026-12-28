@@ -29,3 +29,17 @@ Each team's `init.luau` calls `parts/Greybox.luau` for what it has not built yet
 The other files of `tools/sweep` are shared: ask before changing them. Team a writes its own reuse of today's centre
 (`Greybox.plaza` has a plain version of it). The closing wall round the under layer stands at radius 310, outside the
 under-street pads.
+
+## Measuring
+
+`lune run tools/sweep/measure/export`, then `python tools/sweep/measure/sight.py` (long views) and
+`python tools/sweep/measure/sun.py 103 163` (sun on the promenade). Both need numpy. On the first greybox:
+
+| | Measured | Goal |
+|---|---|---|
+| Promenade in the low sun | 29 % | 25 or more |
+| Promenade views over 300 | 1.3 % | 1 or less |
+| Ring floor at 42, views over 300 | 1.0 % | 1 or less |
+| Streets, longest 1 % of views | over 278 | under 300 |
+
+The plan's hole finder (unbuilt spots) is not ported.
