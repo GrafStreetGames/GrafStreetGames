@@ -137,6 +137,10 @@ local function blast(attacker: Player, position: Vector3)
 			continue
 		end
 		local class = classOf(piece, DestructionBody.matOf(part))
+		local role = (piece:GetAttribute("Role") :: string?) or "wall"
+		if class == "reinforced" and not Strength.targetable(role) then
+			continue
+		end
 		local at = nearest(part, position)
 		local distance = (at - position).Magnitude
 		if class == "unbreakable" or distance > reach[class] then

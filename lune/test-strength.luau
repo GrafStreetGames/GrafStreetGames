@@ -86,12 +86,12 @@ end
 
 -- The design's tables: seconds for 1 and 5 players. An opening is 3 weak bites or 5 normal ones.
 local TABLE: { [string]: { number } } = {
-	Relay = { 5, 1, 44, 7, 227, 44, 304, 60 },
-	Zip = { 5, 1, 50, 9, 255, 50, 340, 68 },
-	Breaker = { 4, 1, 50, 8, 253, 50, 338, 67 },
-	Vesper = { 7, 1, 71, 12, 365, 71, 489, 97 },
-	Cadence = { 6, 1, 55, 11, 278, 55, 370, 73 },
-	Beacon = { 7, 1, 65, 13, 328, 65, 437, 87 },
+	Relay = { 5, 1, 21, 3, 227, 44, 304, 60 },
+	Zip = { 5, 1, 24, 5, 255, 50, 340, 68 },
+	Breaker = { 4, 1, 24, 3, 253, 50, 338, 67 },
+	Vesper = { 7, 1, 34, 5, 365, 71, 489, 97 },
+	Cadence = { 6, 1, 27, 5, 278, 55, 370, 73 },
+	Beacon = { 7, 1, 32, 6, 328, 65, 437, 87 },
 }
 local needs = { 3 * Rules.bites.weak.points, 5 * Rules.bites.normal.points, Rules.floorPool, Rules.pool }
 local block = 7 * Rules.pool
@@ -162,6 +162,23 @@ do
 	for _, id in after({ "p11" }) do
 		check(not id:match("^p2"), "a lost pillar does not take the one above")
 	end
+	for _, id in after({ "c11", "c12", "c13", "c14" }) do
+		check(not id:match("^[cpr]%d") and not id:match("^w"), `the ground core gone leaves {id} standing`)
+	end
+	check(not Strength.targetable("ring") and Strength.targetable("core"), "the frame takes no damage")
+	-- A storey fall is what the limits hold back: the seventh support of ten, not the first six.
+	local function fells(gone: { string }, last: string): boolean
+		local copy = {}
+		for _, piece in pieces do
+			local one = table.clone(piece)
+			one.dead = table.find(gone, piece.id) ~= nil or nil
+			table.insert(copy, one)
+		end
+		return Support.fells(copy, last, Config)
+	end
+	check(not fells({ "p11", "p12", "p13", "p14", "p15" }, "p16"), "the sixth support is no fall")
+	table.remove(six)
+	check(fells(six, "c11"), "the seventh is")
 end
 
 print(`{checks - failures} of {checks} checks passed`)

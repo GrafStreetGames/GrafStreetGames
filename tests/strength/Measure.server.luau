@@ -61,6 +61,11 @@ local function shoot(player: Player, gun: string, target: string, model: Model)
 		while time() < due do
 			task.wait()
 		end
+		-- A round reset puts a fresh copy in its place: nothing about this one is worth recording.
+		if not model.Parent then
+			warn(`HELD {gun} {target}: aborted, the target was replaced`)
+			return
+		end
 		local part, at = aim(model, target)
 		if not part then
 			break
@@ -90,11 +95,24 @@ local function shoot(player: Player, gun: string, target: string, model: Model)
 	)
 end
 
-workspace:SetAttribute("DestructionNoFallLimits", true)
 workspace:GetAttributeChangedSignal("Measure"):Connect(function()
+	local on = workspace:GetAttribute("Measure") == true
+	workspace:SetAttribute("DestructionNoFallLimits", on or nil)
 	local player = Players:GetPlayers()[1]
-	if not player or not workspace:GetAttribute("Measure") then
+	if not player or not on then
 		return
+	end
+	-- The warm-up ends with a reset, which would replace the targets half way.
+	local match = ReplicatedStorage:FindFirstChild("MatchState")
+	if match and match:GetAttribute("Phase") ~= "Live" then
+		warn("Measure: wait for the live round, then set Measure again")
+		workspace:SetAttribute("Measure", false)
+		return
+	end
+	for name in workspace:GetAttributes() do
+		if name:sub(1, 5) == "Held_" then
+			workspace:SetAttribute(name, nil)
+		end
 	end
 	for _, gun in GUNS do
 		for _, target in TARGETS do

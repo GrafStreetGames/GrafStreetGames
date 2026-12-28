@@ -31,17 +31,19 @@ A breakable piece has a `Strength` attribute. The numbers are in `Config/Strengt
 | Class | For | Takes | Wear forgotten |
 |---|---|---|---|
 | `weak` | shop fronts, thin panels | 120 a bite (glass and signs 30), hole radius 3 | 30 s |
-| `normal` | walls, plain floors | 600 a bite, hole radius 2 | 60 s |
-| `reinforced` | pillar, core panel, ring girder 20,000; reinforced floor bay 15,000 | one pool per piece, never voxel-cut; `Toughness` overrides it | until reset |
+| `normal` | walls, plain floors | 300 a bite, hole radius 2 | 60 s |
+| `reinforced` | pillar, core panel 20,000; reinforced floor bay 15,000 | one pool per piece, never voxel-cut; `Toughness` overrides it | until reset |
 | `unbreakable` | ground, deck, foundations | nothing | |
 
 - Without `Strength`: `foundation` or `Unbreakable` is unbreakable, roles `pier`, `core` and `ring` are reinforced, everything else is normal. Glass and sign parts are always weak.
 - A reinforced piece drops two `Cladding` blocks at 67 %, all of them at 33 %, and falls at 0. A floor tile with `SagsWith = <PieceId>` drops half a stud when that support goes.
-- Supports are `pier` and `core` pieces. A storey, and all above, falls when under 40 % of its supports stand. A `ring` girder hung from the core holds the pillars above, so a local fall stays local.
-- Whole storeys fall only from 3:00 of a round, 120 s apart, one `tower` and two `building` structures a match. Too early, the deciding support holds at 1 point; quota used up, the structure gets `Held`. `CanFall = false` never falls. `workspace.DestructionNoFallLimits` turns the timing and quota off (test places).
-- A Burst grenade cuts a radius 5 hole in weak parts, puts 300 wear on normal ones (two on a spot open them) and takes 600 from one reinforced piece in line of sight. It only touches `MapStructure` pieces.
+- Supports are `pier` and `core` pieces. A storey, and all above, falls when under 40 % of its supports stand. The `ring` girder is a dark frame resting on the core and pillars of its storey; it holds the supports above, takes no damage and only falls with its storey. So a support above falls only in a storey fall, and a local fall stays local. Outer walls rest on the frame below them.
+- Whole storeys fall only from 3:00 of a round, 120 s apart, one `tower` and two `building` structures a match. A hit that would bring a storey down too early, or over the quota, leaves the support at a tenth of its pool instead (over the quota the structure also gets `Held`, which changes nothing else). `CanFall = false` never falls. `workspace.DestructionNoFallLimits` turns the timing and quota off (test places).
+- A Burst grenade cuts a radius 5 hole in weak parts, puts 150 wear on normal ones (two on a spot open them) and takes 600 from one reinforced piece in line of sight. It only touches `MapStructure` pieces.
 - `DestructionService.HitSupport` and `OnSupportLost` are the way in for anything else that hurts or watches supports.
-- A map opts into the layout rules of `tools/destruction/check.luau` with `Reinforced = true` on the structure. Control rooms are tagged `ControlRoom` and `RoomEntry` with a shared `RoomId`.
+- A map opts into the layout rules of `tools/destruction/check.luau` with `Reinforced = true` on the structure. It asserts that taking supports above costs 120,000 points or more, that nothing is left hanging after any two supports, and that every storey can be got into (open air only, climbing not checked). Control rooms are tagged `ControlRoom` and `RoomEntry` with a shared `RoomId`.
+
+**Reading strength.** Reinforced: dark steel corners the full height, a 2-high steel foot and head, dark block faces; all flush. Normal: pale flat blocks. Weak: the palest panels and glass. The frame is the dark stone of the ground: nothing to shoot. Map layouts follow this.
 
 ## A tower coming down (test place only, off in the match)
 

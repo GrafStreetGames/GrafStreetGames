@@ -46,21 +46,7 @@ local function mostDamage(tally: { [Player]: number }, last: Player?): Player?
 	return if best and best.Parent == Players then best else last
 end
 
--- Would losing this piece bring a whole storey down?
-local function fellsStorey(all: { Support.Piece }, lost: Support.Piece): boolean
-	local copy = {}
-	for _, piece in all do
-		local one = table.clone(piece)
-		if piece == lost then
-			one.remaining = 0
-		end
-		table.insert(copy, one)
-	end
-	local _, storey = Support.evaluate(copy, Config)
-	return storey ~= nil
-end
-
--- Takes `points` from a piece's pool. Nil: the support is held and takes no wear.
+-- Takes `points` from a piece's pool. Nil: it takes no wear (the frame, or a support held back by the limits).
 function DestructionStrength.hit(
 	model: Model,
 	piece: Instance,
@@ -69,7 +55,7 @@ function DestructionStrength.hit(
 	points: number,
 	attacker: Player?
 ): Outcome?
-	if model:GetAttribute("Held") then
+	if not Strength.targetable(data.role) then
 		return nil
 	end
 	local kind = (model:GetAttribute("Kind") :: string?) or "building"
@@ -84,7 +70,8 @@ function DestructionStrength.hit(
 		return nil
 	end
 	local left = current.left - points
-	if left <= 0 and fellsStorey(all, data) then
+	-- The limits only hold back the hit that would bring a storey down; everything else breaks as usual.
+	if left <= 0 and Support.fells(all, data.id, Config) then
 		local allowed: string = "yes"
 		if model:GetAttribute("CanFall") == false then
 			allowed = "never"
@@ -97,23 +84,28 @@ function DestructionStrength.hit(
 				falls[kind] or 0
 			)
 		end
-		if allowed == "never" then
-			model:SetAttribute("Held", true)
-			return nil
-		elseif allowed == "wait" then
-			left = 1 -- stands as bare steel until the limits allow it
+		if allowed ~= "yes" then
+			if allowed == "never" then
+				model:SetAttribute("Held", true)
+			end
+			-- Stands as bare steel with a reserve, and never heals.
+			left = math.min(current.left, current.full * Rules.reserve)
+			if left == current.left then
+				return nil
+			end
 		else
 			falls[kind] = (falls[kind] or 0) + 1
 			lastFall = time()
 		end
 	end
+	left = math.max(left, 0)
 	if attacker then
 		local tally = tallies[model] or {}
 		tallies[model] = tally
-		tally[attacker] = (tally[attacker] or 0) + math.min(points, current.left)
+		tally[attacker] = (tally[attacker] or 0) + current.left - left
 	end
 	local was = current.stage
-	current.left = math.max(left, 0)
+	current.left = left
 	current.stage = Strength.stage(Rules, current.left, current.full)
 	return { stage = current.stage, was = was, killer = mostDamage(tallies[model] or {}, attacker) }
 end

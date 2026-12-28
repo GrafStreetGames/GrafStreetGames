@@ -9,11 +9,12 @@ local STOREY, CLEAR, STOREYS = 14, 11, 3
 -- name = { Mat, Color, Material }
 local LOOKS: { [string]: { any } } = {
 	steel = { "steel", { 58, 62, 72 }, "Metal" },
-	concrete = { "concrete", { 182, 176, 166 }, "Concrete" },
-	wall = { "concrete", { 160, 150, 138 }, "Concrete" },
+	armour = { "concrete", { 96, 92, 90 }, "Concrete" }, -- the faces of reinforced pieces
+	wall = { "concrete", { 204, 196, 180 }, "Concrete" },
 	floor = { "concrete", { 128, 126, 124 }, "Concrete" },
-	pale = { "cladding", { 218, 208, 188 }, "SmoothPlastic" },
+	pale = { "cladding", { 234, 226, 208 }, "SmoothPlastic" },
 	glass = { "glass", { 120, 180, 200 }, "Glass" },
+	frame = { "concrete", { 46, 48, 56 }, "Slate" }, -- the ring girder: looks like, and is, nothing to shoot
 	deck = { "concrete", { 46, 48, 56 }, "Slate" }, -- unbreakable: seamless dark stone
 }
 
@@ -81,17 +82,22 @@ local function foundation(model: any, origin: any, width: number, depth: number)
 	end
 end
 
--- A 5 x 5 reinforced pillar: a 3 x 3 steel core, a plate at foot and head, eight concrete blocks between.
+-- A 5 x 5 reinforced pillar, all flush: a foot and a head of steel 2 high, steel corners the full height, a
+-- 3 x 3 steel core, and eight dark blocks between the corners that fall off as it is worn.
 local function pillar(made: any, origin: any, x: number, y: number, z: number, height: number)
-	box(made, origin, "steel", { x + 1, y + 1, z + 1, x + 4, y + height - 1, z + 4 })
-	box(made, origin, "steel", { x, y, z, x + 5, y + 1, z + 5 })
-	box(made, origin, "steel", { x, y + height - 1, z, x + 5, y + height, z + 5 })
-	local middle = y + math.floor(height / 2)
-	for _, tier in { { y + 1, middle }, { middle, y + height - 1 } } do
+	local low, high = y + 2, y + height - 2
+	box(made, origin, "steel", { x, y, z, x + 5, low, z + 5 })
+	box(made, origin, "steel", { x, high, z, x + 5, y + height, z + 5 })
+	box(made, origin, "steel", { x + 1, low, z + 1, x + 4, high, z + 4 })
+	for _, at in { { 0, 0 }, { 4, 0 }, { 0, 4 }, { 4, 4 } } do
+		box(made, origin, "steel", { x + at[1], low, z + at[2], x + at[1] + 1, high, z + at[2] + 1 })
+	end
+	local middle = low + math.floor((high - low) / 2)
+	for _, tier in { { low, middle }, { middle, high } } do
 		for _, side in
 			{
-				{ 0, 0, 5, 1 },
-				{ 0, 4, 5, 5 },
+				{ 1, 0, 4, 1 },
+				{ 1, 4, 4, 5 },
 				{ 0, 1, 1, 4 },
 				{ 4, 1, 5, 4 },
 			}
@@ -99,7 +105,7 @@ local function pillar(made: any, origin: any, x: number, y: number, z: number, h
 			local block = box(
 				made,
 				origin,
-				"concrete",
+				"armour",
 				{ x + side[1], tier[1], z + side[2], x + side[3], tier[2], z + side[4] }
 			)
 			block:SetAttribute("Cladding", true)
@@ -107,7 +113,8 @@ local function pillar(made: any, origin: any, x: number, y: number, z: number, h
 	end
 end
 
--- A 3 stud thick panel with a 1 stud steel border: a steel plate in the middle, concrete on both faces.
+-- A 3 stud thick panel framed in steel (2 high at foot and head when upright, 1 elsewhere): a steel plate in the
+-- middle, dark blocks on both faces.
 -- `thin` is the axis through the panel (1 x, 2 y, 3 z), `long` the axis its two blocks a face are split along.
 local function panel(made: any, origin: any, low: { number }, high: { number }, thin: number, long: number)
 	local short = 6 - thin - long
@@ -129,15 +136,16 @@ local function panel(made: any, origin: any, low: { number }, high: { number }, 
 	local t0, t1 = low[thin], high[thin]
 	local l0, l1 = low[long], high[long]
 	local s0, s1 = low[short], high[short]
-	part("steel", t0, t1, l0, l1, s0, s0 + 1)
-	part("steel", t0, t1, l0, l1, s1 - 1, s1)
-	part("steel", t0, t1, l0, l0 + 1, s0 + 1, s1 - 1)
-	part("steel", t0, t1, l1 - 1, l1, s0 + 1, s1 - 1)
-	part("steel", t0 + 1, t1 - 1, l0 + 1, l1 - 1, s0 + 1, s1 - 1)
+	local edge = if short == 2 then 2 else 1
+	part("steel", t0, t1, l0, l1, s0, s0 + edge)
+	part("steel", t0, t1, l0, l1, s1 - edge, s1)
+	part("steel", t0, t1, l0, l0 + 1, s0 + edge, s1 - edge)
+	part("steel", t0, t1, l1 - 1, l1, s0 + edge, s1 - edge)
+	part("steel", t0 + 1, t1 - 1, l0 + 1, l1 - 1, s0 + edge, s1 - edge)
 	local middle = math.floor((l0 + l1) / 2)
 	for _, face in { { t0, t0 + 1 }, { t1 - 1, t1 } } do
 		for _, half in { { l0 + 1, middle }, { middle, l1 - 1 } } do
-			part("concrete", face[1], face[2], half[1], half[2], s0 + 1, s1 - 1):SetAttribute(
+			part("armour", face[1], face[2], half[1], half[2], s0 + edge, s1 - edge):SetAttribute(
 				"Cladding",
 				true
 			)
@@ -231,27 +239,29 @@ function Strongblock.build(options: { id: string, origin: any, objective: boolea
 			panel(made, origin, { c[1], y, c[2] }, { c[3], deck, c[4] }, 4 - along, along)
 		end
 
-		-- The ring girder, hung from the core, with a tile over every pillar.
-		local ring = piece(model, `r{storey}`, "ring", storey, {
-			`c{storey}1`,
-			`c{storey}2`,
-			`c{storey}3`,
-			`c{storey}4`,
-		})
+		-- The ring girder, the frame on the core and the pillars, with a tile over every pillar.
+		local holds = {}
+		for i = 1, 4 do
+			table.insert(holds, `c{storey}{i}`)
+		end
+		for i = 1, #PILLARS do
+			table.insert(holds, `p{storey}{i}`)
+		end
+		local ring = piece(model, `r{storey}`, "ring", storey, holds)
 		for i, at in PILLARS do
-			box(ring, origin, "steel", { at[1], deck, at[2], at[1] + 5, top, at[2] + 5 }):SetAttribute(
+			box(ring, origin, "frame", { at[1], deck, at[2], at[1] + 5, top, at[2] + 5 }):SetAttribute(
 				"SagsWith",
 				`p{storey}{i}`
 			)
 		end
 		for _, z in { 0, 39 } do
-			box(ring, origin, "steel", { 5, deck, z, 19.5, top, z + 5 })
-			box(ring, origin, "steel", { 24.5, deck, z, 39, top, z + 5 })
+			box(ring, origin, "frame", { 5, deck, z, 19.5, top, z + 5 })
+			box(ring, origin, "frame", { 24.5, deck, z, 39, top, z + 5 })
 		end
 		for _, x in { 0, 39 } do
-			box(ring, origin, "steel", { x, deck, 5, x + 5, top, 39 })
+			box(ring, origin, "frame", { x, deck, 5, x + 5, top, 39 })
 		end
-		box(ring, origin, "steel", { 16, deck, 16, 28, top, 28 })
+		box(ring, origin, "frame", { 16, deck, 16, 28, top, 28 })
 
 		for i, b in BAYS do
 			local under = { `p{storey}{b[5]}`, `p{storey}{b[6]}`, `c{storey}{b[7]}` }
@@ -259,7 +269,13 @@ function Strongblock.build(options: { id: string, origin: any, objective: boolea
 			local function floor(x0: number, z0: number, x1: number, z1: number)
 				box(made, origin, "floor", { x0, deck + 1, z0, x1, top, z1 })
 			end
-			if storey == 1 and i == 5 then
+			if storey == 2 and i == 2 then
+				-- The hatch to the top storey, over the head of the stair.
+				floor(22, 5, 30, 16)
+				floor(38, 5, 39, 16)
+				floor(30, 5, 38, 8)
+				floor(30, 14, 38, 16)
+			elseif storey == 1 and i == 5 then
 				-- The way into the control room from below: a 6 x 8 hatch.
 				floor(5, 16, 8, 28)
 				floor(14, 16, 16, 28)
@@ -278,19 +294,19 @@ function Strongblock.build(options: { id: string, origin: any, objective: boolea
 			end
 		end
 
-		-- Walls stand on the floor under them.
-		local function span(i: number, bay: number): any
-			local under = if storey == 1 then { "f" } else { `b{below}{bay}` }
+		-- The outer walls stand on the frame of the storey below.
+		local function span(i: number): any
+			local under = if storey == 1 then { "f" } else { `r{below}` }
 			return piece(model, `w{storey}{i}`, "wall", storey, under)
 		end
 		local door = function(from: number)
 			return if storey <= 2 then { from, from + 6, 9 } else nil
 		end
-		local north = span(1, 1)
+		local north = span(1)
 		wall(north, origin, "wall", 1, 0, 2, 5, 19.5, y, door(9))
-		wall(span(2, 2), origin, "wall", 1, 0, 2, 24.5, 39, y, nil)
+		wall(span(2), origin, "wall", 1, 0, 2, 24.5, 39, y, nil)
 		for i, x in { { 5, 19.5 }, { 24.5, 39 } } do
-			local made = span(2 + i, 2 + i)
+			local made = span(2 + i)
 			if storey == 1 then
 				-- A shop front: one stud of glass between pale panels.
 				made:SetAttribute("Strength", "weak")
@@ -301,8 +317,8 @@ function Strongblock.build(options: { id: string, origin: any, objective: boolea
 				wall(made, origin, "wall", 1, 42, 2, x[1], x[2], y, nil)
 			end
 		end
-		wall(span(5, 5), origin, "wall", 3, 0, 2, 5, 39, y, if storey == 2 then { 19, 25, 9 } else nil)
-		local east = span(6, 6)
+		wall(span(5), origin, "wall", 3, 0, 2, 5, 39, y, if storey == 2 then { 19, 25, 9 } else nil)
+		local east = span(6)
 		if storey == 1 then
 			east:SetAttribute("Strength", "weak")
 			wall(east, origin, "pale", 3, 43, 1, 5, 39, y, nil)
@@ -310,6 +326,22 @@ function Strongblock.build(options: { id: string, origin: any, objective: boolea
 			wall(east, origin, "wall", 3, 42, 2, 5, 39, y, nil)
 		end
 	end
+
+	-- Two chunky stairs of seven 2-high steps, each up into a hatch: into the control room and on to the top.
+	local function stair(id: string, storey: number, under: string, step: (number) -> { number })
+		local made = piece(model, id, "stair", storey, { under })
+		local y = 1 + (storey - 1) * STOREY
+		for k = 1, 7 do
+			local at = step(k)
+			box(made, origin, "floor", { at[1], y, at[2], at[3], y + 2 * k, at[4] })
+		end
+	end
+	stair("t1", 1, "f", function(k)
+		return { 8, 10 + 2 * k, 14, 12 + 2 * k }
+	end)
+	stair("t2", 2, "b12", function(k)
+		return { 22 + 2 * k, 8, 24 + 2 * k, 14 }
+	end)
 
 	-- The control room is the second storey.
 	local room = Instance.new("Folder")
@@ -332,6 +364,7 @@ function Strongblock.build(options: { id: string, origin: any, objective: boolea
 	marker("EntryNorth", { "RoomEntry", "RubbleFree" }, { 9, y, 0, 15, y + 9, 5 })
 	marker("EntryWest", { "RoomEntry", "RubbleFree" }, { 0, y, 19, 5, y + 9, 25 })
 	marker("EntryBelow", { "RoomEntry", "RubbleFree" }, { 8, y - 4, 18, 14, y + 1, 26 })
+	marker("EntryAbove", { "RoomEntry", "RubbleFree" }, { 30, y + CLEAR, 8, 38, y + STOREY + 2, 14 })
 	return model, room
 end
 

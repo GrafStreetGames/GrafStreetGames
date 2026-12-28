@@ -26,6 +26,12 @@ function Strength.classOf(strength: unknown, role: string, unbreakable: boolean)
 	return if SUPPORTS[role] then "reinforced" else "normal"
 end
 
+-- May damage take this piece down? The ring girder is the frame that holds the supports above it, so it only
+-- falls with its storey.
+function Strength.targetable(role: string): boolean
+	return role ~= "ring"
+end
+
 -- One part of a piece: glass and signs are weak wherever they sit, unless nothing can break them.
 function Strength.partClass(piece: Class, mat: string): Class
 	if piece ~= "unbreakable" and (mat == "glass" or mat == "sign") then
