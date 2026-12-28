@@ -4,7 +4,9 @@ local fs = require("@lune/fs")
 local process = require("@lune/process")
 local r = require("@lune/roblox")
 
+local BreakCheck = require("../tools/sweep/breakable/check")
 local Check = require("../tools/sweep/check")
+local Layout = require("../tools/sweep/layout")
 local checkPads = require("../tools/city/check/Pads")
 
 local models = {}
@@ -26,6 +28,9 @@ for _, model in models do
 		table.insert(failures, `{message} ({part:GetFullName()})`)
 	end)
 end
+local breaking, told = BreakCheck.run(models, Layout)
+table.move(breaking, 1, #breaking, #failures + 1, failures)
+table.move(told, 1, #told, #notes + 1, notes)
 -- A neon sign is one electrical unit: any part of it can be shot, and everything that shines in it goes dark.
 local Names = require("../src/shared/Signs/Names")
 local circuits, ids = 0, {}

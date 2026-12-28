@@ -5,6 +5,7 @@ local fs = require("@lune/fs")
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
 
+local Breakable = require("../tools/sweep/breakable")
 local Budget = require("../tools/sweep/budget")
 local Cyber = require("../tools/sweep/cyber")
 local Geometry = require("../tools/city/geometry")
@@ -40,6 +41,8 @@ for _, team in TEAMS do
 		Cyber.join(Kit.new(`{team.name}_cyber`, model), model, Layout, team.own)
 		-- After the whole team and its fronts: the pads' plain fields are cut out of whatever stands there.
 		PadField.clear(kit, model, Layout.pads())
+		-- After that, so that no field cuts into a breakable piece; sweep-check finds it if the two meet.
+		Breakable.join(model, Layout, team.own)
 		table.insert(built, { name = team.name, model = model, path = path })
 	end
 	if model then

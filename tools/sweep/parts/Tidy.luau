@@ -14,7 +14,7 @@ local PASSES = 4
 
 local Tidy = {}
 
--- Portal pads and their backing, run walls and glass that breaks stay exactly as built. R1 and R1t are being rebuilt.
+-- Portal pads and their backing, run walls and glass that breaks stay exactly as built. what can break (R1, R1t) is held together by touching.
 local function kept(part: any): boolean
 	if part.ClassName ~= "Part" or part.Shape.Name ~= "Block" then
 		return true
@@ -28,7 +28,7 @@ local function kept(part: any): boolean
 	local above = part.Parent
 	while above do
 		local name = above.Name
-		if string.match(name, "^P%d+t?$") or string.match(name, "^P%d+t? ") or string.match(name, "^R1t?/") then
+		if string.match(name, "^P%d+t?$") or string.match(name, "^P%d+t? ") or string.match(name, "^R1t?/") or string.match(name, "^break ") then
 			return true
 		end
 		above = above.Parent

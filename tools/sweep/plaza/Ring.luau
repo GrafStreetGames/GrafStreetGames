@@ -14,6 +14,7 @@ local Glass = require("../parts/Glass")
 local Headquarters = require("../../city/parts/Headquarters")
 local Lift = require("../parts/Lift")
 local Look = require("../look")
+local Plan = require("../breakable/plan")
 local RunWall = require("../parts/RunWall")
 
 local V, CF = r.Vector3, r.CFrame
@@ -256,6 +257,9 @@ local function endRoom(k: any, b: any, lot: any, i: number)
 	local inside = 2
 	-- Ground: doors of 10 on both fronts, and a baffle so that no line runs from glass to glass.
 	for _, side in { "in", "out" } do
+		if Plan.open(lot.id, i, side) then
+			continue -- tools/sweep/breakable draws it
+		end
 		local at = if side == "in" then -3 * s else s
 		b.holed(i, side, LOW, MID, at, DOOR, 0, 10, tone.wall, 2)
 		-- A lit head inside the opening, so that the way in is seen from across the plaza.
@@ -275,7 +279,9 @@ local function endRoom(k: any, b: any, lot: any, i: number)
 		b.bay(i, side, HIGH, ROOF, tone.wall, b.next01() < 0.5, false)
 	end
 	local edge = b.w1
-	put("baffle", s * 4, LOW, 36, -s * (b.half("in", 36) - 0.5), MID - 1, 37.5, tone.trim)
+	-- Under the breakable floor bay it stops at the bay.
+	local head = if Plan.floors(lot.id, i) then MID - 1.5 else MID - 1
+	put("baffle", s * 4, LOW, 36, -s * (b.half("in", 36) - 0.5), head, 37.5, tone.trim)
 	-- End wall inside the slanted head.
 	put("end wall", s * (edge - 1), LOW, inside, s * edge, ROOF, DEPTH - inside, tone.trim)
 	-- Stairs and the two upper floors with their wells.
@@ -295,13 +301,24 @@ local function endRoom(k: any, b: any, lot: any, i: number)
 	-- The side towards the hall follows the joint, so that no floor pokes through into it.
 	local joint = lot.a0 + (if i == 1 then 1 else lot.n - 1) * lot.step
 	local edgeways = Frame.put(k, Frame.at(lot.c, joint) * CF.new(0, 0, lot.r0), group)
+	local breaks = Plan.floors(lot.id, i)
+	-- A breakable front has the frame's floor edge, 4 deep, where these would begin.
+	if breaks then
+		inside = 4
+	end
 	for f, y in { MID, HIGH } do
 		local z0, z1 = flights[f].z, flights[f].z + 26
 		local function slab(x0, x1, from, to)
 			put("floor", s * x0, y - 1.5, from, s * x1, y, to, FLOOR)
 		end
 		edgeways("floor", 0, y - 1.5, inside, s * 7, y, DEPTH - inside, FLOOR)
-		slab(-12, sx0, inside, DEPTH - inside)
+		if breaks then
+			-- What the bays between s * -5 and s * 8 leave.
+			slab(-12, -5, inside, DEPTH - inside)
+			slab(8, sx0, inside, DEPTH - inside)
+		else
+			slab(-12, sx0, inside, DEPTH - inside)
+		end
 		slab(sx0, sx1, inside, z0)
 		slab(sx0, sx1, z1, DEPTH - inside)
 		put("rail", s * sx0, y, z0, s * (sx0 + 0.6), y + 3, z1 - 8, tone.trim)
@@ -310,7 +327,11 @@ local function endRoom(k: any, b: any, lot: any, i: number)
 	put("ceiling", s * -12, ROOF - 1, inside, s * edge, ROOF, DEPTH - inside, tone.trim)
 	-- One long desk for cover on each upper floor, and a lamp on every floor.
 	for f, y in { LOW, MID, HIGH } do
-		if f > 1 then
+		-- With breakable floors the desks, and the lamps that hang under them, belong to the bays.
+		if breaks and f < 3 then
+			continue
+		end
+		if f > 1 and not breaks then
 			put("desk", -s * 8, y, 20 + f * 6, s * 2, y + 3.4, 23 + f * 6, THING[1])
 		end
 		-- Flat under what is over it: the next floor's slab, or the ceiling under the roof.
@@ -382,8 +403,9 @@ local function corridor(k: any, b: any, lot: any, bridged: boolean)
 	for i = 2, lot.n - 1 do
 		local put = b.putter(i, "out")
 		local w = b.half("out", 6)
-		put("floor", -w, MID - 1.5, 2, w, MID, 10, FLOOR)
-		put("ceiling", -w, HIGH - 1, 2, w, HIGH, 10, tone.trim)
+		local from = if Plan.open(lot.id, i, "out") then 4 else 2
+		put("floor", -w, MID - 1.5, from, w, MID, 10, FLOOR)
+		put("ceiling", -w, HIGH - 1, from, w, HIGH, 10, tone.trim)
 		for _, y in { LOW, MID } do
 			local under = if y == LOW then MID - 1.5 else HIGH - 1
 			local lamp = put("lamp", -3, under - 0.25, 3, 3, under, 5, WARM, {
@@ -402,6 +424,9 @@ end
 local function backFronts(k: any, b: any, lot: any, pad: any, side: string, bridged: boolean)
 	local tone = b.tone
 	for i = 2, lot.n - 1 do
+		if Plan.open(lot.id, i, side) then
+			continue
+		end
 		local covered = pad and (#pad.points > 2 or i == 3)
 		local y0 = if covered then pad.y else nil
 		local y1 = if covered then pad.y + pad.high else nil
