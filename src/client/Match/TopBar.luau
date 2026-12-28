@@ -225,7 +225,7 @@ function TopBar.new(state: Folder, tapped: () -> ())
 		nextBox.Visible = phase == "Live" and type(upcoming) == "string" and upcoming ~= ""
 		if nextBox.Visible then
 			local seconds = (state:GetAttribute("NextIn") :: number?) or 0
-			nextText.Text = `NEXT  {(upcoming :: string):gsub(" ", "  ")}  IN {seconds}`
+			nextText.Text = `NEXT  {upcoming :: string}  IN {seconds} S`
 			nextScale.Scale = size
 			nextBox.Position =
 				UDim2.new(0.5, 0, 0, top + 4 + (Config.height + if below.Visible then 40 else 0) * size)
