@@ -19,18 +19,17 @@ local PIER = 1.5
 type Pick = { side: string, i: number, at: { { number } }, part: number?, post: number? }
 -- A third of S4's long side, between its piers. In the corner thirds the end face's pier stands in at the outer end.
 local FIRST, LAST = { { -11, 0 }, { 0, 12.5 } }, { { -12.5, 0 }, { 0, 11 } }
-local SHORT = { { 0, 11 } } -- the foot bridge's girder lands on the other half
 local PICKS: { [string]: { Pick } } = {
 	S4 = {
-		{ side = "in", i = 1, part = 1, at = FIRST },
-		{ side = "in", i = 1, part = 3, at = SHORT },
+		-- (On the inner side the gallery stairs stand behind the corner halves.)
+		{ side = "in", i = 1, part = 1, at = { { 0, 12.5 } } },
 		{ side = "out", i = 1, part = 1, at = FIRST },
 		{ side = "out", i = 1, part = 3, at = LAST },
 	},
 	-- The hall's stairs run along its ends, 2.5 in from the face: thinner posts there.
 	V2 = {
-		-- (End 0 broken gave a view of 383 along the outer streets.)
-		{ side = "end", i = 1, at = { { -24, -10 }, { 10, 24 } }, post = 0.5 },
+		-- (End 0 broken gave a view of 383 along the outer streets; the stair stands behind the rest of end 1.)
+		{ side = "end", i = 1, at = { { -24, -10 } }, post = 0.5 },
 	},
 	V1 = {
 		{ side = "end", i = 0, at = { { -9, 5 }, { 9, 23 } } },

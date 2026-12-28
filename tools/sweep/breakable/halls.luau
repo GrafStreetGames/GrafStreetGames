@@ -23,7 +23,7 @@ local STRAIGHT: { [number]: { { number } } } = {
 -- D and E, per piece and side: the pieces without a door. Piece 2's far side has the lift behind it.
 local ARC: { [string]: { [number]: { { number } } } } = {
 	["in"] = { [3] = { { -10, 10 } }, [5] = { { -10, 10 } } },
-	out = { [4] = { { -14, 0 }, { 0, 14 } } },
+	out = { [4] = { { -10, 10 } } },
 }
 
 local function stretches(list: { { number } }): { Adopt.Stretch }
