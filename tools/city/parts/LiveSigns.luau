@@ -23,6 +23,7 @@ export type Options = {
 	-- A panel: its size.
 	wide: number?,
 	high: number?,
+	thick: number?, -- and the width of its tubes, for one seen from far
 }
 
 local BOARD = { 16, 15, 22 }
@@ -150,6 +151,14 @@ local DRAWN: { { { number } } } = {
 
 -- The second colour of a picture.
 local PARTNER: { [string]: string } = { amber = "teal", pink = "amber", mint = "white", white = "orange" }
+
+-- The faces of a blade: which way its two sides look, by the face of the wall it stands on.
+local SIDES = {
+	["+z"] = { "-x", "+x" },
+	["-z"] = { "+x", "-x" },
+	["+x"] = { "+z", "-z" },
+	["-x"] = { "-z", "+z" },
+}
 
 local LiveSigns = {}
 
@@ -480,7 +489,7 @@ function LiveSigns.place(k: any, kind: Kind, at: Mount, options: Options?): any
 					run[j + 2] * hu,
 					run[j + 3] * hv,
 					0,
-					0.2,
+					o.thick or 0.2,
 					i,
 					if run[1] == 2 then second else nil,
 					0.84 + (n % 6) * 0.012
@@ -517,16 +526,14 @@ function LiveSigns.place(k: any, kind: Kind, at: Mount, options: Options?): any
 		for letter = 1, #word do
 			local rows = assert(LETTERS[string.sub(word, letter, letter)], `no letter in {word}`)
 			local top = h / 2 - 0.7 - (letter - 1) * 6 * size
+			-- The same joined strokes as on a shop sign, on the two faces that look along the street.
+			local own, wall = at, flat
 			for _, side in { -1, 1 } do
-				local near, far = math.min(side * 0.3, side * 0.55), math.max(side * 0.3, side * 0.55)
-				-- On a face that looks along the street: the same cells, joined by tubes.
-				pixels(rows, -1.5 * size, top, size, 0, function(u0, v0, u1, v1)
-					-- Turned with the side, so that it reads rightwards from either one.
-					local a, b = mid - u0 * side, mid - u1 * side
-					local lo, hi = math.min(a, b) + 0.2, math.max(a, b) - 0.2
-					local t0, t1 = math.min(near, far), math.min(near, far) + 0.2
-					tube(t0, (v0 + v1) / 2 - 0.1, lo, t1, (v0 + v1) / 2 + 0.1, hi, letter)
-				end)
+				local x, y, z = world(side * 0.3, 0, mid)
+				at = { face = (SIDES :: any)[own.face][(side + 3) / 2], x = x, y = y, z = z }
+				flat = at.face == "+z" or at.face == "-z"
+				drawn(rows, -1.5 * size, top, size, 0.09, 0.16, letter)
+				at, flat = own, wall
 			end
 		end
 		tube(-0.1, -h / 2 + 0.2, d1 + 0.1, 0.1, h / 2 - 0.2, d1 + 0.3, 0)
@@ -632,72 +639,26 @@ function LiveSigns.place(k: any, kind: Kind, at: Mount, options: Options?): any
 		end
 	end
 
-	-- The wet floor under the city shows each sign as a long, narrow, broken streak along the street. It goes out
-	-- with the sign.
+	-- A wet patch under each low sign: dark and smooth, flush with the road. No painted reflection: the sign's own
+	-- light (CityLight/Spill) puts its colour on it, and goes out with the sign.
 	if k.unit.Name == "Under" and at.y < 30 then
 		local x, _, z = world(0, 0, if kind == "panel" then 0 else OUT + 1)
-		-- A hung sign looks down the street; a sign on a wall runs along it.
-		local alongX = if kind == "panel" then not flat else flat
 		local seed = math.floor(math.abs(at.x) * 7 + math.abs(at.z) * 3)
-		local width = math.clamp(wide * 0.6, 1.6, 4.5)
-		local sheet = k.part(
-			"LiveSigns",
-			"streak",
-			{ width, 0.02, 34 },
-			k.CF.new(x, 0.07 + (seed % 9) * 0.004, z) * k.CF.Angles(0, if alongX then math.pi / 2 else 0, 0),
-			BOARD,
-			{ material = "SmoothPlastic", shadow = false, clear = 1 }
-		)
-		sheet.CanCollide, sheet.CanTouch, sheet.CanQuery = false, false, false
-		sheet.Parent = circuit
-		parts += 1
-		local gui = k.I.new("SurfaceGui")
-		gui.Face = k.r.Enum.NormalId.Top
-		gui.LightInfluence, gui.Brightness = 0, 2
-		gui.SizingMode, gui.PixelsPerStud = k.r.Enum.SurfaceGuiSizingMode.PixelsPerStud, PIXELS
-		gui.MaxDistance = 220
-		local shade = k.C.fromRGB(
-			math.min(255, colour[1] * 1.5),
-			math.min(255, colour[2] * 1.5),
-			math.min(255, colour[3] * 1.5)
-		)
-		-- A soft column of three widths, broken by short ripples where the tile joints catch it. The canvas runs
-		-- along the street in x and across it in y.
-		local function pane(x: number, y: number, long: number, across: number, faint: number, turn: number)
-			local piece = k.I.new("Frame")
-			piece.AnchorPoint = k.r.Vector2.new(0.5, 0.5)
-			piece.Position = k.r.UDim2.fromScale(x, y)
-			piece.Size = k.r.UDim2.fromScale(long, across)
-			piece.BorderSizePixel = 0
-			piece.BackgroundColor3 = shade
-			piece.BackgroundTransparency = faint
-			local soft = k.I.new("UIGradient")
-			soft.Rotation = turn
-			soft.Transparency = k.r.NumberSequence.new({
-				k.r.NumberSequenceKeypoint.new(0, 1),
-				k.r.NumberSequenceKeypoint.new(0.5, 0),
-				k.r.NumberSequenceKeypoint.new(1, 1),
-			})
-			soft.Parent = piece
-			piece.Parent = gui
-		end
-		for _, across in { 0.75, 0.45, 0.18 } do
-			pane(0.5, 0.5, 0.95, across, 0.85, 0)
-		end
-		for i = 4, 16 do
-			local jitter = (seed + i * 5) % 7
-			local place = (i - 10) * 0.058 + (jitter - 3) * 0.008
-			pane(
-				0.5 + place,
-				0.5 + (jitter - 3) * 0.05,
-				0.012 + (jitter % 3) * 0.007,
-				0.25 + jitter * 0.09,
-				math.min(0.94, 0.62 + math.abs(place) * 0.8),
-				90
+		for i = 1, 2 do
+			local n = seed + i * 11
+			local wet = k.part(
+				"LiveSigns",
+				"wet patch",
+				{ 1.2 + n % 4 * 0.6, 0.02, 1.6 + n % 5 * 0.7 },
+				k.CF.new(x + (n % 7 - 3) * 0.7, 0.002 + n % 5 * 0.0013, z + (i - 1.5) * 3 + (n % 3 - 1) * 0.5),
+				{ 22, 25, 34 },
+				{ material = "SmoothPlastic", shadow = false }
 			)
+			wet.CanCollide, wet.CanTouch, wet.CanQuery = false, false, false
+			wet.Reflectance = 0.08
+			parts += 1
+			wet.Parent = circuit
 		end
-		gui.Parent = sheet
-		glow(gui, 0)
 	end
 
 	circuit:SetAttribute(Names.id, id)

@@ -146,6 +146,15 @@ local function pick(p: any): number
 	return math.floor(math.abs(at.X) * 7 + at.Y * 13 + math.abs(at.Z) * 3) % 10
 end
 
+-- The same, for a whole run of panes: one stretch of one floor, both halves alike.
+local function room(p: any): number
+	local at = p.CFrame.Position
+	local run = math.floor(math.abs(at.X) / 16) * 7
+		+ math.floor(at.Y / 10) * 13
+		+ math.floor(math.abs(at.Z) / 16) * 3
+	return run % 10
+end
+
 local function off(p: any, rgb: Rgb, class: string)
 	p.Material = r.Enum.Material.SmoothPlastic
 	paint(p, rgb)
@@ -235,7 +244,8 @@ function Glow.apply(p: any, unit: string, piece: string)
 		paint(p, capped(rgb, FILL))
 	elseif class == "tower pane" then
 		-- One in seven is a lit room; the rest is glass.
-		if pick(p) < 2 and long < 9 then
+		-- Lit in runs: neighbours on one floor share their light.
+		if room(p) < 3 and long < 9 then
 			paint(p, { 108, 88, 66 })
 			class = "window"
 		else
@@ -268,12 +278,12 @@ function Glow.apply(p: any, unit: string, piece: string)
 		-- A sign's tube keeps the width it was drawn with (some go right through their board).
 		paint(p, Glow.tubes[hueName(rgb)])
 	else
-		local lies = name == "pad line" or name == "light line"
+		local lies = name == "pad line" or name == "light line" or name == "way line"
 		local far = unit == "Towers" and y > 60
 		slim(
 			p,
 			if far then Glow.far elseif y > 50 or long > 20 then Glow.wide else Glow.thin,
-			if lies then 0.19 else nil,
+			if name == "way line" then 0.12 elseif lies then 0.19 else nil,
 			lies
 		)
 		local tone = hueName(rgb)
@@ -292,6 +302,34 @@ function Glow.apply(p: any, unit: string, piece: string)
 		paint(p, pale)
 	end
 	p:SetAttribute("GlowClass", class)
+end
+
+-- Once the whole city stands: goods of a room behind a closed shutter would stick out through its slats.
+function Glow.finish(model: any)
+	local shutters = {}
+	for _, p in model:GetDescendants() do
+		if p:IsA("BasePart") and p:GetAttribute("GlowClass") == "shutter" and p.Name ~= "slat" then
+			table.insert(shutters, p)
+		end
+	end
+	for _, p in model:GetDescendants() do
+		if not (p:IsA("BasePart") and p.Name == "goods") then
+			continue
+		end
+		for _, shutter in shutters do
+			local at = shutter.CFrame:PointToObjectSpace(p.CFrame.Position)
+			local size = shutter.Size
+			local thinX = size.X < size.Z
+			if
+				math.abs(at.Y) < size.Y / 2
+				and math.abs(if thinX then at.Z else at.X) < (if thinX then size.Z else size.X) / 2
+				and math.abs(if thinX then at.X else at.Z) < 0.4
+			then
+				p.Parent = nil
+				break
+			end
+		end
+	end
 end
 
 return Glow

@@ -81,6 +81,7 @@ for _, item in root:GetDescendants() do
 		item:SetAttribute("ClearDepth", Geometry.clearDepth(solids, item, 60))
 	end
 end
+Glow.finish(root)
 fs.writeFile(output, roblox.serializeModel({ root }))
 print(
 	`{output}: {total.parts} parts, {total.lights} lights, {total.shadows} with shadows, {total.moving} moving parts`

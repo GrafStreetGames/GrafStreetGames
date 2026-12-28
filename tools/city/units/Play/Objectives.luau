@@ -40,7 +40,7 @@ return function(k: Kit.Kit)
 					{ 170, 130, 84 },
 					GLOW
 				)
-				k.light(lens, { 255, 172, 96 }, 22, 3)
+				k.light(lens, { 255, 172, 96 }, 18, 1.8)
 			end
 		end
 		label(name, o[1], if name == "B" then 84 else UP + 40, 0, 18, { 255, 206, 70 }, 1400)
