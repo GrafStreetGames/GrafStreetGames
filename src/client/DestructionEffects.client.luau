@@ -163,6 +163,14 @@ event.OnClientEvent:Connect(function(kind: string, data: any)
 			)
 			chip(data.position, size, colorOf(mat), random, burst(random, 22), floor)
 		end
+	elseif kind == "deflect" then
+		-- Glances off: a few thin pale sparks, no dust and no broken chips.
+		local random = Random.new(data.seed)
+		local floor = floorBelow(data.position)
+		for _ = 1, 5 do
+			local size = Vector3.new(0.12, 0.12, random:NextNumber(0.6, 1.2))
+			chip(data.position, size, Color3.fromRGB(235, 230, 215), random, burst(random, 34), floor)
+		end
 	elseif kind == "crumbs" then
 		crumbs(data.position, data.size, data.mat, Random.new(data.seed))
 	elseif kind == "impact" then

@@ -47,6 +47,7 @@ type State = {
 	dirty: boolean,
 	cause: Cause?, -- who changed it last: answers for what gives way next
 	gone: boolean, -- reset: ignore anything still waiting for it
+	bars: { [number]: { BasePart } }, -- what destroyed pillars left standing, by storey
 }
 type Job = {
 	state: State?,
@@ -195,6 +196,7 @@ local function load(model: Model): State?
 		model = model,
 		parent = parent,
 		backup = backup,
+		bars = {},
 		origin = origin,
 		kind = (model:GetAttribute("Kind") :: string?) or "building",
 		pieces = pieces,
@@ -395,7 +397,7 @@ local function keepJoints(state: State, floors: { Item }, items: { Item }, store
 end
 
 -- The failing pieces hand their own parts over to chunks.
-local function collapse(state: State, ids: { string })
+local function collapse(state: State, ids: { string }, down: number?)
 	DestructionBody.causer = if state.cause then state.cause.who else nil
 	local items: { Item }, storeys: { [Item]: number } = {}, {}
 	local floors: { Item } = {}
@@ -422,7 +424,17 @@ local function collapse(state: State, ids: { string })
 		end
 	end
 	nextSeed += 1
-	DestructionChunks.Prepare(state.id, state, state.origin, items, storeys, standing, nextSeed, state.cause)
+	DestructionChunks.Prepare(
+		state.id,
+		state,
+		state.origin,
+		items,
+		storeys,
+		standing,
+		nextSeed,
+		state.cause,
+		down
+	)
 end
 
 local function settle(state: State)
@@ -434,9 +446,19 @@ local function settle(state: State)
 	for _, piece in state.order do
 		table.insert(pieces, piece.data)
 	end
-	local ids = Support.evaluate(pieces, Config)
+	local ids, down = Support.evaluate(pieces, Config)
+	if down then
+		for storey, bars in state.bars do
+			if storey >= down then
+				for _, bar in bars do
+					bar:Destroy()
+				end
+				state.bars[storey] = nil
+			end
+		end
+	end
 	if #ids > 0 then
-		collapse(state, ids)
+		collapse(state, ids, down)
 	end
 end
 
@@ -654,6 +676,70 @@ end
 
 local sparkAt: { [Instance]: number } = {}
 
+-- Hits that do nothing (the frame, a support the fall limits hold) glance off; the others chip.
+local function spark(piece: Instance, part: BasePart, position: Vector3, glance: boolean)
+	if os.clock() - (sparkAt[piece] or 0) > 0.15 then
+		sparkAt[piece] = os.clock()
+		send(if glance then "deflect" else "hit", {
+			position = position,
+			radius = 0.5,
+			mats = { matOf(part) },
+			seed = math.random(1, 1e6),
+		})
+	end
+end
+
+-- A held support looks seized: dark chequer plate, unlike any stage of damage.
+local function seize(piece: PieceState)
+	for _, item in piece.solids do
+		item.part.Material = Enum.Material.DiamondPlate
+		item.part.Color = Color3.fromRGB(Rules.held[1], Rules.held[2], Rules.held[3])
+	end
+end
+
+-- A destroyed pillar leaves its bent steel core behind, so the corner above does not seem to float. It is no
+-- part of any piece and touches nothing; it goes when its storey falls, or at a reset.
+local function leaveCore(state: State, piece: PieceState)
+	local low: Vector3 = Vector3.one * math.huge
+	local high: Vector3 = -low
+	local core: Item? = nil
+	for _, item in piece.solids do
+		local corner = Vector3.new(item.x, item.y, item.z)
+		low = low:Min(corner) :: Vector3
+		high = high:Max(corner + Vector3.new(item.sx, item.sy, item.sz)) :: Vector3
+		if
+			not core
+			or item.sx * item.sy * item.sz > (core :: Item).sx * (core :: Item).sy * (core :: Item).sz
+		then
+			core = item
+		end
+	end
+	if not core then
+		return
+	end
+	local middle = (low + high) / 2
+	local foot = Vector3.new(middle.X, low.Y, middle.Z)
+	local head = Vector3.new(middle.X, high.Y - Rules.sag, middle.Z)
+	local knee = foot:Lerp(head, 0.45) + Vector3.new(Rules.stump.bend, 0, Rules.stump.bend / 2)
+	local bars = state.bars[piece.data.storey] or {}
+	state.bars[piece.data.storey] = bars
+	for _, ends in { { foot, knee }, { knee, head } } do
+		local from, to = state.origin:PointToWorldSpace(ends[1]), state.origin:PointToWorldSpace(ends[2])
+		local bar = Instance.new("Part")
+		bar.Name = "BentCore"
+		bar.Anchored = true
+		bar.CanCollide = false
+		bar.CanQuery = false
+		bar.CanTouch = false
+		bar.Material = core.part.Material
+		bar.Color = core.part.Color
+		bar.Size = Vector3.new(Rules.stump.thick, Rules.stump.thick, (to - from).Magnitude + 0.4)
+		bar.CFrame = CFrame.lookAt((from + to) / 2, to, state.origin.RightVector)
+		bar.Parent = state.model
+		table.insert(bars, bar)
+	end
+end
+
 -- `points` of damage to the reinforced piece that `part` belongs to.
 function DestructionService.HitSupport(part: BasePart, points: number, attacker: Player?, position: Vector3)
 	if not enabled or resetting or not (points > 0) then
@@ -674,22 +760,29 @@ function DestructionService.HitSupport(part: BasePart, points: number, attacker:
 	if not state or not piece or piece.data.dead or piece.class ~= "reinforced" then
 		return
 	end
-	-- A few chips where it is hit, so that it is seen to take damage (or, held, only to spark).
-	if os.clock() - (sparkAt[pieceModel] or 0) > 0.15 then
-		sparkAt[pieceModel] = os.clock()
-		send("hit", { position = position, radius = 0.5, mats = { matOf(part) }, seed = math.random(1, 1e6) })
+	if not Strength.targetable(piece.data.role) then
+		spark(pieceModel, part, position, true)
+		return
 	end
 	local all: { Support.Piece } = {}
 	for _, other in state.order do
 		table.insert(all, other.data)
 	end
 	local outcome = DestructionStrength.hit(model, pieceModel, piece.data, all, points, attacker)
+	local held = pieceModel:GetAttribute("Held") == true
+	spark(pieceModel, part, position, held)
 	if not outcome then
+		if held then
+			seize(piece)
+		end
 		return
 	end
 	local cause = if outcome.killer then DestructionPlayers.causeOf(outcome.killer) else nil
 	if outcome.stage == 3 then
 		DestructionBody.causer = if cause then cause.who else nil
+		if piece.data.role == "pier" then
+			leaveCore(state, piece)
+		end
 		burstMiddle(piece)
 		send(
 			"hit",
@@ -711,6 +804,9 @@ function DestructionService.HitSupport(part: BasePart, points: number, attacker:
 		end
 	elseif outcome.stage > outcome.was then
 		showStage(state, piece, outcome.stage, position, cause)
+	end
+	if held and outcome.stage < 3 then
+		seize(piece)
 	end
 end
 
