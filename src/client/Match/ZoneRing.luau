@@ -5,8 +5,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config.Match)
-local Layout = require(ReplicatedStorage.Shared.Config.Maps.CityMatch)
-local Map = require(ReplicatedStorage.Shared.Config.Maps.City)
+local Layout = require(ReplicatedStorage.Shared.Config.Maps.Current).Match
+local Map = require(ReplicatedStorage.Shared.Config.Maps.Current).Bounds
 local MatchRules = require(ReplicatedStorage.Shared.MatchRules)
 
 local ZoneRing = {}

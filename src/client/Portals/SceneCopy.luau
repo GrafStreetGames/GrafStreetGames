@@ -40,6 +40,8 @@ type View = {
 	mustChoose: boolean,
 	isFull: boolean, -- something new found no room
 	chosenAt: number,
+	chosenFrom: Vector3, -- where the exit was then
+	limit: number, -- copies it may hold
 }
 
 local SceneCopy = {}
@@ -205,6 +207,8 @@ function SceneCopy.new(targets: { ViewportFrame }): SceneCopy
 			mustChoose = false,
 			isFull = false,
 			chosenAt = 0,
+			chosenFrom = Vector3.zero,
+			limit = PortalView.MaxCopies,
 		}
 	end
 
@@ -312,7 +316,7 @@ end
 function SceneCopy._put(self: SceneCopy, item: Scenery, index: number)
 	local view = self.views[index]
 	local source = item.source
-	if item.copies[index] or view.count >= PortalView.MaxCopies or not self:_belongs(item, view) then
+	if item.copies[index] or view.count >= view.limit or not self:_belongs(item, view) then
 		return
 	end
 	local still = PortalLook.still(source)
@@ -352,12 +356,25 @@ function SceneCopy._put(self: SceneCopy, item: Scenery, index: number)
 end
 
 -- Points a view at an exit. Copies the old exit had in common stay; the rest go once the new ones are in.
--- `hidden` is the exit portal's own look.
-function SceneCopy.look(self: SceneCopy, index: number, exit: CFrame, hidden: Instance?)
+-- `hidden` is the exit portal's own look. `isRiding` is for an exit under a shuttle, which moves every frame: the
+-- view stays up, and what to copy is chosen again only now and then.
+function SceneCopy.look(self: SceneCopy, index: number, exit: CFrame, hidden: Instance?, isRiding: boolean?)
 	local view = self.views[index]
 	if view.exit == exit and view.hidden == hidden then
 		return
 	end
+	if isRiding and view.exit and view.hidden == hidden then
+		view.exit = exit
+		if
+			(exit.Position - view.chosenFrom).Magnitude > PortalView.RidingStep
+			and os.clock() - view.chosenAt > PortalView.RidingPause
+		then
+			view.lamps = ViewLighting.lampsNear(self.lights, exit)
+			view.mustChoose = true
+		end
+		return
+	end
+	view.limit = if isRiding then PortalView.RidingCopies else PortalView.MaxCopies
 	view.exit, view.hidden, view.ready = exit, hidden, false
 	view.queue = {}
 	for _, descendant in if hidden then hidden:GetDescendants() else {} do
@@ -372,6 +389,7 @@ function SceneCopy._choose(self: SceneCopy, index: number)
 	local view = self.views[index]
 	local exit = view.exit :: CFrame
 	view.mustChoose, view.isFull, view.chosenAt = false, false, os.clock()
+	view.chosenFrom = exit.Position
 
 	-- Sorted by whole widths of distance, which is close enough and takes one pass.
 	local buckets: { { Scenery } } = {}
@@ -388,7 +406,7 @@ function SceneCopy._choose(self: SceneCopy, index: number)
 		end
 	end
 	local queue: { Scenery } = {}
-	local room = PortalView.MaxCopies - PortalView.SpareCopies
+	local room = view.limit - PortalView.SpareCopies
 	local chosen: { [Scenery]: true } = {}
 	view.chosen = chosen
 	for bucket = 0, PortalView.Detail do
@@ -408,7 +426,7 @@ function SceneCopy._choose(self: SceneCopy, index: number)
 		end
 	end
 	view.queue = {}
-	local isFull = #queue + #spare > PortalView.MaxCopies
+	local isFull = #queue + #spare > view.limit
 	if not isFull then
 		table.move(spare, 1, #spare, 1, view.queue)
 	end
@@ -461,7 +479,7 @@ function SceneCopy._build(self: SceneCopy)
 				self.find[part] = item
 				for index, view in self.views do
 					self:_put(item, index)
-					view.isFull = view.isFull or view.count >= PortalView.MaxCopies
+					view.isFull = view.isFull or view.count >= view.limit
 				end
 			end
 		end
@@ -511,7 +529,7 @@ function SceneCopy._build(self: SceneCopy)
 		for index, view in self.views do
 			if not self:_belongs(item, view) then
 				self:_drop(item, index)
-			elseif view.ready and view.count < PortalView.MaxCopies - PortalView.SpareCopies then
+			elseif view.ready and view.count < view.limit - PortalView.SpareCopies then
 				self:_put(item, index)
 			end
 		end

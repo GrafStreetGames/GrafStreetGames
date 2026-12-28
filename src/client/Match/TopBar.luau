@@ -7,7 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config.Match).TopBar
-local Layout = require(ReplicatedStorage.Shared.Config.Maps.CityMatch)
+local Layout = require(ReplicatedStorage.Shared.Config.Maps.Current).Match
 local MatchRules = require(ReplicatedStorage.Shared.MatchRules)
 local Style = require(script.Parent.Style)
 local UiTheme = require(script.Parent.Parent.UiTheme)
@@ -53,9 +53,11 @@ function TopBar.new(state: Folder, tapped: () -> ())
 	local theirs, theirsName = score(258, "Theirs")
 
 	local badges: { Badge } = {}
+	-- The badges sit in a row round the middle of the bar, however many zones the map has.
 	for index, zone in Layout.Zones do
+		local x = 180 + (index - (#Layout.Zones + 1) / 2) * 32
 		local box = Style.box(bar, zone.name, 21, 21, Style.ink)
-		Style.at(box, 180 + (index - 2) * 32, 46, 0.5, 0.5)
+		Style.at(box, x, 46, 0.5, 0.5)
 		box.ClipsDescendants = true
 		local half = Style.box(box, "Half", 11, 21, Style.white)
 		local letter = Style.text(box, "Letter", 13, true)
@@ -63,7 +65,7 @@ function TopBar.new(state: Folder, tapped: () -> ())
 		letter.Text = zone.name
 		letter.ZIndex = 2
 		local notch = Style.box(bar, zone.name .. "Notch", 14, 3, Style.cyan)
-		Style.at(notch, 180 + (index - 2) * 32, 59, 0.5, 0)
+		Style.at(notch, x, 59, 0.5, 0)
 		table.insert(badges, {
 			name = zone.name,
 			box = box,
