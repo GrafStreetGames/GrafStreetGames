@@ -10,6 +10,7 @@ export type Rules = {
 	share: number,
 	minVolume: number,
 	bigFrom: number,
+	twoBigFrom: number,
 	maxBig: number,
 	maxSmall: number,
 	bigSizes: { Size },
@@ -55,7 +56,7 @@ function Debris.pieces(taken: number, rules: Rules, random: Random): { Piece }
 		return sizes[math.min(math.floor(random() * #sizes) + 1, #sizes)]
 	end
 	-- How many vary from blast to blast, or every hole would leave the same litter.
-	local bigs = if taken >= rules.bigFrom then 1 + math.floor(random() * rules.maxBig) else 0
+	local bigs = if taken >= rules.twoBigFrom then 2 elseif taken >= rules.bigFrom then 1 else 0
 	local smalls = 1 + math.floor(random() * rules.maxSmall)
 	local big = 0
 	while big < math.min(bigs, rules.maxBig) and left > 6 do

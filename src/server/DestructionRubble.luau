@@ -266,6 +266,9 @@ function DestructionRubble.Burst(burst: Burst)
 		end
 		local size = Vector3.new(piece.size[1], piece.size[2], piece.size[3])
 		local spot = Debris.spot(piece.size, opening.halfWidth, rules, number)
+		if piece.big then -- one flies on, the other drops back: both sides of the wall see what happened
+			spot.v = if i == 1 then math.abs(spot.v) else -math.abs(spot.v)
+		end
 		local height = math.max(centre.Y, burst.position.Y + 1)
 		local side = math.sign(spot.v) * (opening.depth + 0.3)
 		local start = Vector3.new(centre.X, height, centre.Z) + opening.through * side
