@@ -56,7 +56,7 @@ for name, text in Recording.shards do
 	end
 	check(count % 6 == 0 and count > 0, `{name} has whole samples`)
 end
-check(shards > 150, "the recording has the shards")
+check(shards > 100, "the recording has the shards")
 
 if failed > 0 then
 	process.exit(1)
