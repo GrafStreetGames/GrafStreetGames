@@ -39,6 +39,7 @@ local STEPS = {
 	{ "map", "lune", { "run", "map-check" } },
 	{ "wall relief rules", "lune", { "run", "test-relief" } },
 	{ "curved city", "lune", { "run", "sweep-check" } },
+	{ "sign parts", "lune", { "run", "sign-check" } },
 	{ "curved city fish", "lune", { "run", "sweep-fish" } },
 	{ "project files", "lune", { "run", "project-check" } },
 	{ "destruction map contract", "lune", { "run", "destruction-check" } },
