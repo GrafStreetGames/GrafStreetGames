@@ -46,7 +46,7 @@ These are decisions, not working features. `main` has an [example scene](CITY_EX
 The [greybox map](MAP.md) uses these. **Nobody has decided them.**
 
 - Objectives A and C are on the upper level and B is below.
-- There are 12 gate pairs.
+- There are 56 portal spots, 28 in each half, mirrored, 10 of them 22 wide. A spot is a flat sheet on a wall; players link any two they like (the codes and twins are only names). List in `tools/city/plan.json`.
 - The glass roof over the middle starts closed. The greybox still has 12 of its 60 panes open.
 
 ### The match (working assumption)
@@ -94,7 +94,7 @@ The server favours the shooter: a hit is judged against where the other player w
 
 ### Proposed interfaces from the map work
 
-Neither is final. The map carries both tags. The map's own server rules (`src/server/MapRules.server.luau`) read `PortalSurface` to open the wall behind each gate panel. The portal code reads a tag of its own, `PortalWall`, and only parts with it take portals; gate panels carry it.
+Neither is final. The map carries both tags. The map's own server rules (`src/server/MapRules.server.luau`) read `PortalSurface` to open the wall behind each spot panel. The portal code reads a tag of its own, `PortalWall`, and only parts with it take portals; spot panels carry it.
 
 - **For the portals lane:** a portal spot is a flat part tagged `PortalSurface`, with attributes for size, front and clear depth. Spots with `Moving = true` move on a server timetable, so a placed portal has to follow them (not built).
 - **For the movement lane:** `WallRun` is the proposed tag for wall-run faces. The movement now on `main` runs on any upright surface and does not read it.
@@ -104,9 +104,8 @@ Neither is final. The map carries both tags. The map's own server rules (`src/se
 The code uses these. **Nobody has decided them.** Each is open.
 
 - Shots pass through everybody's portals (`ShotsThrough` in `src/shared/Config/Portals.luau`).
-- A taken gate stays taken: the first portal keeps its place.
+- A taken spot stays taken: the first portal keeps its place.
 - Building interiors other than bases may have portal spots, where the map tags one.
-- Gates 7 and 8 stay where they are, though shots through them reach the base doorways.
 
 ## Working assumptions: loadouts
 

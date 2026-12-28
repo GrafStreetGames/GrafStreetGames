@@ -10,7 +10,7 @@ North is -z. The south half is the north half turned by 180 degrees. Distances a
 |---|---|
 | 58 to 80 | Shuttles (58 on the round loop, 74 on the two crossing routes) |
 | 40 | Raised terraces and the two high walks |
-| 36 | Inner ring around the glass roof. Gate pair 1 and 2 on the column |
+| 36 | Inner ring around the glass roof. Portal spots B1 and B2 on the column |
 | 28 | Upper level, in daylight: the promenade, streets, courts A and C, both bases |
 | 0 | Under layer: the old streets, lit by work lamps |
 | -8 | Gallery around the sunken plaza |
@@ -20,7 +20,7 @@ North is -z. The south half is the north half turned by 180 degrees. Distances a
 The rifts have a parapet 3 studs high, lit on top, on every edge of the under layer that drops into them.
 
 - **Objectives:** B is on the plaza floor in the middle, A (west) and C (east) are on the upper courts at x = ±384, open to the street below. The match captures them: the zones are in `src/shared/Config/Maps/CityMatch.luau`, and the painted ring (parts named `A`, `B`, `C` in a folder called `Objectives`) fills with the capturing team's colour.
-- **Working assumptions, not decided:** A and C above with B below, 12 gate pairs, and a glass roof that starts closed (the greybox still has 12 of 60 panes open).
+- **Working assumptions, not decided:** A and C above with B below, 56 portal spots, and a glass roof that starts closed (the greybox still has 12 of 60 panes open).
 - **Bases:** north and south ends (z = ±450), two storeys, 15 neutral spawns each, facing the plaza. The match switches them off and makes its own 15 team pads per base (`Config/Maps/CityMatch.luau`).
 - **Ways between levels:** stairs in wells, stairs to the gallery and plaza, two long flights through the open gap, the tunnel ramps, the court openings, open panes in the glass roof and the rifts.
 - **Towers:** four dark monoliths on the plaza's edge, 360 to 410 studs high, with deep fins and closed wall. Each is told apart by its crown (two slants, ring and mast, crane, sails), its colour of light and one picture sign with its name, facing the plaza side. TESSUM carries whole amber window bands towards the plaza. Heights are visual only; `top` in `tools/city/plan.json` is the old value.
@@ -45,27 +45,27 @@ A see-through voxel fish, 84 studs long, swims round the plaza on an 80 s lap: h
 
 `lune run map-check` tests these on the baked file.
 
-**Portals today.** Only parts tagged `PortalWall` take them (`RequireMarkedWalls` in `src/shared/Config/Portals.luau`), and in the city those are the 24 gate panels. `lune run map-check` checks that nothing else carries the tag, and none inside a base; `tests/portals/GateChecks.luau` tries the placement code on all panels, base walls, gate frames, ordinary walls and the map walls. An opening aimed low drops onto the floor in front, by up to `FloorSnap` studs. The server puts the wall behind each panel into the portals' collision group. Floor and ceiling surfaces take no portals, except the shuttle undersides when switched on (see Portals on shuttles). The portal code's note on streaming maps (arrival areas must be loaded) is not handled: two players were only tried as simulated clients without lag, and never shooting each other through portals.
+**Portals today.** Only parts tagged `PortalWall` take them (`RequireMarkedWalls` in `src/shared/Config/Portals.luau`), and in the city those are the 56 spot panels. `lune run map-check` checks that nothing else carries the tag, and none inside a base; `tests/portals/GateChecks.luau` tries the placement code on all panels, base walls, ordinary walls and the map walls. An opening aimed low drops onto the floor in front, by up to `FloorSnap` studs. The server puts the wall behind each panel into the portals' collision group. Floor and ceiling surfaces take no portals, except the shuttle undersides when switched on (see Portals on shuttles). The portal code's note on streaming maps (arrival areas must be loaded) is not handled: two players were only tried as simulated clients without lag, and never shooting each other through portals.
 
-**What a new bake needs on each gate panel:** tags `PortalSurface` and `PortalWall`, collision and queries on, anchored, and the attributes `Front`, `Width`, `Height` (12.5), `Pair`, `Moving = false` and `ClearDepth`. Without them that city has no working gates. Room walls tagged `PortalWall` will take portals too; the count of 24 in `map-check` then has to change on purpose.
+**What a new bake needs on each spot panel:** tags `PortalSurface` and `PortalWall`, collision and queries on, anchored, and the attributes `Front`, `Width`, `Height` (12.5), `Pair`, `Moving = false` and `ClearDepth`. Without them that city has no working spots. Room walls tagged `PortalWall` will take portals too; the count in `map-check` then has to change on purpose.
 
 **Shots go through portals**, in both directions of a linked pair, up to `MaxShotHops`, with the gun's range counted over the whole flight. Whose portals let them through is `ShotsThrough` (today everyone's, as with walking).
 
 | Tag | On | Attributes |
 |---|---|---|
-| `PortalSurface` | One flat part per gate panel (12 gates on two levels) and under each of 4 shuttles. Gate panels also carry `PortalWall`, the tag the portal code reads | `Front` (unit vector out of the face), `Width`, `Height`, `ClearDepth` (free studs in front, measured at bake, at most 60), `Pair`, `Moving` |
+| `PortalSurface` | One flat part per portal spot (56) and under each of 4 shuttles. Spot panels also carry `PortalWall`, the tag the portal code reads | `Front` (unit vector out of the face), `Width`, `Height`, `ClearDepth` (free studs in front, measured at bake, at most 60), `Pair`, `Moving`; spots also `Spot` (code), `Twin`, `Level` |
 | `WallRun` | One flat, invisible marker flush on each run face, 12 high, from 1 above its floor. It does not collide and cannot be queried | `Front` (unit vector out of the wall), `Level` (`under` or `upper`) |
 
-- `Pair`: 1 to 12 are the gate numbers; a gate's upper and under panel share one, and the sign over it shows the way to the other. 13 and 14 are the two shuttle routes. What a pair *means* is for the portals lane: nothing here assumes it limits where portals go.
+- `Pair`: one number per twin pair of spots (1 to 12 and 15 to 30); A1's twin is C1, B1's is B2. 13 and 14 are the two shuttle routes. What a pair *means* is for the portals lane: nothing here assumes it limits where portals go.
 - `Moving = true` is set under the shuttles, which fly (see below). Nothing in the air marks their routes (owner's decision): the shuttles and their boarding places show where they go.
-- Gate panels collide. Shuttle panels do not collide but can be queried: bullets hit them, rays that respect collision (the portal code's) pass through.
+- Spot panels collide. Shuttle panels do not collide but can be queried: bullets hit them, rays that respect collision (the portal code's) pass through.
 - `WallRun` markers and the two yellow strips on each run are only markers: the building behind is what stops bodies, shots and portals. Probe for that face.
 
 ## Shots and players
 
 | Part of the map | Stops players | Stops shots |
 |---|---|---|
-| Walls, floors, parapets, stair flanks, gate frames, planters, columns | yes | yes |
+| Walls, floors, parapets, stair flanks, planters, columns | yes | yes |
 | Glass roof panes and floor grates (`Breakable` marks the panes for later) | yes | yes |
 | Visible stair steps (players and shots meet the smooth slope just above) | the slope | the slope |
 | Lamps, neon, signs, shop glass, trees, the holographic fish, markers (wall-run markers too) | no | no |
@@ -129,13 +129,17 @@ These are nominal values from the configured speeds on straight, level paths, no
 ## Known issues
 
 - **Shuttle undersides take a portal only with the switch on**, and nothing else follows a moving wall. The upright panels on the shuttle sides are untagged.
-- **A portal on an ordinary wall** can no longer happen with marked walls on. It opens only the part its rays hit, so a tagged wall with another solid part just behind it needs that part in the portals' collision group, as `MapRules` does for the gate panels.
+- **A portal on an ordinary wall** can no longer happen with marked walls on. It opens only the part its rays hit, so a tagged wall with another solid part just behind it needs that part in the portals' collision group, as `MapRules` does for the spot panels.
 - Shuttles fly and carry riders (`src/simulation/Shuttles.luau`). With the merged movement code, a solo player stood on the `loop east` deck for 30 s and drifted at most 0.74 studs. Jumping on a deck, the two crossing shuttles and two players are untested.
-- **Gates run short.** There are 24 panels for up to 60 portals, and one in the middle of a 14-wide panel leaves no room for a second (6.5 each). A few living players can hold the gates; portals close when their owner dies or leaves (`CloseOnOwnerDeath`). Open for the team: replace the portal in the way.
-- **Gates 7 and 8 look into the base doorways**, and shots now go through them. From gate 7 both doors of the north base are in clear sight 68 studs away, and from gate 8 both south doors at 49 (rays against collidable parts). The spawn pads stay hidden behind the lobby wall. Left for the layout work.
+- **Spots and portals.** 56 panels for up to 60 portals; the ten 22-wide ones take two. Six wrong shots still leave more openings than players can use.
+- **Portals beside wall runs** have not been played: an open one may swallow a runner.
 - The south reaches B about 1.5 s sooner than the north, the open ground around the terraces is exposed, and under-layer sight lines are long (earlier review, not re-measured here).
 - Enemies can walk or portal into a base. Spawns only have short protection and a pad choice away from them.
 - No destruction tags yet. Frame rate and streaming in a published place are untested.
+
+## Portal spots
+
+One list, `spots` in `tools/city/plan.json` (north half; the other half is turned by 180 degrees). `position` is the middle of the foot of the sheet on the wall face. `tools/city/units/Play/Spots.luau` builds panel, wall field and code; `tools/city/spots.luau` then gives the field the building's colour and cuts away what any generator left in the field or 12 studs in front (`SPOT_LOG=1 lune run city` lists it), and pulls apart faces that ended in one plane. Levels: floor spots on the street, plaza, ring or upper floor, and high spots with the sill at 41.5, reached by a jump with jetpack, out of which you drop 13.5.
 
 ## Portals on shuttles (built, switched off)
 

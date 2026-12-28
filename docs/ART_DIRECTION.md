@@ -17,7 +17,7 @@ One fixed sun for both levels, due west and 21 degrees high (`ClockTime` 16.6, `
 - Streets and near roofs mostly in cool dark shade, warm sun on edges and top faces, long shadows.
 - A pale gold sky near the sun, teal away from it; teal-blue haze that lifts the blacks far away and separates the towers in layers. It is an `Atmosphere`: `Decay` stays bluer than `Color`, and too much `Haze` with `Glare` burns out the view into the sun.
 - Filmic contrast, muted colours with few strong ones. Signs and windows still glow, because the shade is dark enough.
-- Values: walls, bands, cornices and fascias are dark (brightness about 100 of 255), paving is lighter than any wall (about 140 to 160), and only rims, copings, parapets and gate frames stay pale. `tools/city/units/Upper/Tone.luau` sets this for the upper level.
+- Values: walls, bands, cornices and fascias are dark (brightness about 100 of 255), paving is lighter than any wall (about 140 to 160), and only rims, copings, parapets and the edge lines of portal spots stay pale. `tools/city/units/Upper/Tone.luau` sets this for the upper level.
 - Skyline beyond the map: a dark near row against pale far rows, clustered heights, and a gap due west (and due east) for the sun.
 - At most four trees; roofs carry machines, tanks, dishes, pipes and masts.
 - In play the client blends to the under layer's night by the camera's height (y 16 to 31): low `Brightness`, a blue `Atmosphere` and blue `Clouds` turn the same sky into night. Rain, ripples, drips and haze puffs are below; dust in the sun is above.
@@ -276,11 +276,12 @@ Our own hover vehicles, in 0.5 blocks: a dark body with a broken outline, a colo
 
 ## Portal spots
 
-A portal spot is a **place on a wall where a player may put a portal**. It is not a portal, so an unused spot doesn't glow violet.
+A portal spot is a **place on a wall where a player may put a portal**: the liquid violet sheet, lying flat on the face of the wall like a large panel mounted on it. One structure everywhere, so that players learn it.
 
-- Leave a clear flat wall, about 14 wide and 12 high, and 12 studs of free ground in front. No pipes, ledges, signs or cables. The `portals` lane decides the final size and makes the surface.
-- Mark it by its build: thin inward steps, trims, bolts, and a thin pale light line. It should look made for its wall.
-- An **open** portal is a liquid energy wave that rolls across the whole sheet, edge to edge, with layers, parallax and real relief. Violet light spills on the steps and floor.
+- Sheet 12.5 high, 14 or 22 wide (22 takes two portals), standing on the floor or with its sill on the high line (41.5). The solid panel stands at most 0.1 off the wall and the waves at most 0.4, so a wall run carries over its edge.
+- One thin pale edge line, small L corner marks, and the spot's code (A1, B7) painted on the wall beside a top corner. No frame, step, lintel, recess or tube. Relief comes from the waves in the sheet.
+- Behind it one plain closed field of the building's wall, and nothing in that field or 12 studs in front: no window, sign, pipe, ledge, fascia or planter.
+- An **open** portal is a liquid energy wave that rolls across the whole sheet, edge to edge, with layers, parallax and real relief. Violet light spills on the wall and floor.
 - **Don't** centre anything: no swirl, vortex, radial pulse or centre glow, including while opening and closing.
 - **Don't** use chunky frames.
 
@@ -357,7 +358,7 @@ Ask for screenshots from fixed cameras, without UI. The reviewer isn't the perso
 - [ ] **Windows and signs:** crisp, in runs, no two neighbours alike. Nothing strobes.
 - [ ] **Smooth things are smooth:** haze, rain, clouds, trails, glow.
 - [ ] **Ground:** no mirrored copies below it.
-- [ ] **Portal spots:** flat, clear and recognisable, without violet.
+- [ ] **Portal spots:** flat on the wall, clear and recognisable: the violet sheet, one pale line, the code.
 - [ ] **Build:** no flickering faces, parts locked, decoration without collision, within budget.
 - [ ] **Honest:** seen in game, not only in the tool. The PR says what wasn't tested, and placeholders are labelled.
 
