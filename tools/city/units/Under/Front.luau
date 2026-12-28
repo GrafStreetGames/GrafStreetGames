@@ -17,7 +17,7 @@ local ICONS = { "cup", "fish", "drop", "bolt", "moon" }
 local GLASS, DARK, DOOR = { 30, 40, 52 }, { 16, 15, 22 }, { 52, 48, 62 }
 
 -- `passages`: stretches along the wall where a way out of a shop comes through it.
-return function(k: Kit.Kit, run: Shared.Bay, shops: { Shop }, body: Rgb, passages: { { number } })
+return function(k: Kit.Kit, run: Shared.Bay, shops: { Shop }, dado: Rgb, body: Rgb, passages: { { number } })
 	local DEEP, TOP = Smooth.DEEP, Layout.UNDER - 0.13
 	local hash = Shared.hash
 	local a0, a1 = run.at - run.wide / 2 + 0.05, run.at + run.wide / 2 - 0.05
@@ -113,6 +113,25 @@ return function(k: Kit.Kit, run: Shared.Bay, shops: { Shop }, body: Rgb, passage
 			end)
 		end
 	end
+	-- Narrow windows at eye height where the wall would be blank: lit slots behind glass that is level with the wall.
+	local n = 0
+	for at = a0 + 3.5, a1 - 3, 8 do
+		n += 1
+		if hole(at - 1.3, at + 1.3, 3, 8.6) then
+			local lit = LIT[(n % 3) + 1]
+			if hash(at, run.plane + 3) < 0.6 then
+				glow("window", at - 1.3, at + 1.3, 3, 8.6, 0, 0.14, Shared.dim(lit))
+			else
+				on("window", at - 1.3, at + 1.3, 3, 8.6, 0, 0.14, DARK)
+			end
+			on("glazing", at - 1.3, at + 1.3, 3, 8.6, DEEP - 0.16, DEEP - 0.06, GLASS, {
+				material = "Glass",
+				clear = 0.7,
+				shine = 0.1,
+				shadow = false,
+			})
+		end
+	end
 	-- Small windows between the signs, and a calm row of tall ones above the run height.
 	local m = 0
 	for at = a0 + 6, a1 - 4, 11 do
@@ -147,10 +166,11 @@ return function(k: Kit.Kit, run: Shared.Bay, shops: { Shop }, body: Rgb, passage
 	end
 	local bands = {
 		{ -0.1, 1.3, Shared.FOOT },
-		{ 1.3, 10.4, body },
+		{ 1.3, Shared.DADO_TOP, dado },
+		{ Shared.DADO_TOP, 10.4, body },
 		{ 10.4, 11.4, Shared.CONCRETE },
-		{ 11.4, 18.2, shade(0.82) },
-		{ 18.2, TOP, shade(0.66) },
+		{ 11.4, 18.2, body },
+		{ 18.2, TOP, shade(0.75) },
 	}
 	for _, band in bands do
 		local y0, y1 = band[1] :: number, band[2] :: number

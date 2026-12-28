@@ -358,7 +358,8 @@ return function(k: Kit.Kit)
 					table.insert(passages, { h[along], h[along + 2] })
 				end
 			end
-			Front(k, run, list, FAMILY[math.floor((run.block - 1) / 2) % #FAMILY + 1].rgb, passages)
+			local family = math.floor((solids[run.block] - 1) / 2) % #FAMILY + 1
+			Front(k, run, list, Shared.DADO[family], FAMILY[family].rgb, passages)
 			continue
 		end
 

@@ -16,11 +16,9 @@ function Allow.joint(kind: string, p: any, q: any, other: string?): boolean
 	if other == kind and (kind == "person" or p.unit == q.unit) then
 		return true
 	end
-	-- A bracket, leg or post is a fixing: its end runs into what holds it.
-	for _, word in { "bracket$", "leg$", "post$" } do
-		if string.find(p.name, word) then
-			return true
-		end
+	-- A shop sign's mount sits behind the board, against the fascia it is screwed to.
+	if p.name == "sign bracket" and q.name == "fascia" then
+		return true
 	end
 	-- Leaves, water and light are soft.
 	return q.name == "leaves"
@@ -59,6 +57,10 @@ end
 -- Openings in a deck that are meant: boxes {x0, z0, x1, z1, level}.
 local OPENINGS: { { number } } = {}
 function Allow.gap(x: number, level: number, z: number): boolean
+	-- The glass roof of the centre is meant to have open seams between panes, steel and collar.
+	if level == 36 and x * x + z * z < 44 * 44 then
+		return true
+	end
 	for _, o in OPENINGS do
 		if level == o[5] and x >= o[1] and x <= o[3] and z >= o[2] and z <= o[4] then
 			return true
