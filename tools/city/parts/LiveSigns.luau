@@ -639,28 +639,6 @@ function LiveSigns.place(k: any, kind: Kind, at: Mount, options: Options?): any
 		end
 	end
 
-	-- A wet patch under each low sign: dark and smooth, flush with the road. No painted reflection: the sign's own
-	-- light (CityLight/Spill) puts its colour on it, and goes out with the sign.
-	if k.unit.Name == "Under" and at.y < 30 then
-		local x, _, z = world(0, 0, if kind == "panel" then 0 else OUT + 1)
-		local seed = math.floor(math.abs(at.x) * 7 + math.abs(at.z) * 3)
-		for i = 1, 2 do
-			local n = seed + i * 11
-			local wet = k.part(
-				"LiveSigns",
-				"wet patch",
-				{ 1.2 + n % 4 * 0.6, 0.02, 1.6 + n % 5 * 0.7 },
-				k.CF.new(x + (n % 7 - 3) * 0.7, 0.034 + n % 5 * 0.0013, z + (i - 1.5) * 3 + (n % 3 - 1) * 0.5),
-				{ 22, 25, 34 },
-				{ material = "SmoothPlastic", shadow = false }
-			)
-			wet.CanCollide, wet.CanTouch, wet.CanQuery = false, false, false
-			wet.Reflectance = 0.08
-			parts += 1
-			wet.Parent = circuit
-		end
-	end
-
 	circuit:SetAttribute(Names.id, id)
 	circuit:SetAttribute(Names.kind, kind)
 	circuit:SetAttribute(Names.pattern, pattern)

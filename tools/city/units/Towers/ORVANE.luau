@@ -57,8 +57,8 @@ return function(k: Kit.Kit, t: Layout.Tower)
 	-- A large picture sign over the lobby, on the front towards the plaza.
 	do
 		local b = t.box
-		local at = { face = "+z" :: "+z", x = (b[1] + b[3]) / 2 + -24, y = Layout.UP + 21, z = b[4] + 1 }
-		LiveSigns.place(k, "panel", at, { colour = "cyanHot", wide = 18, high = 11, thick = 0.25 })
+		local at = { face = "+z" :: "+z", x = (b[1] + b[3]) / 2 + -24, y = Layout.UP + 22, z = b[4] + 1 }
+		LiveSigns.place(k, "panel", at, { colour = "cyanHot", wide = 24, high = 14, thick = 0.26 })
 	end
 
 	block("ORVANE", "mast foot", centre, 8, y + 15, y + 22, CAPGREY, FAR)

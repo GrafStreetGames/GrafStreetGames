@@ -282,7 +282,11 @@ function Glow.apply(p: any, unit: string, piece: string)
 		local far = unit == "Towers" and y > 60
 		slim(
 			p,
-			if far then Glow.far elseif y > 50 or long > 20 then Glow.wide else Glow.thin,
+			if far
+				then Glow.far
+				elseif name == "way line" then 0.12
+				elseif y > 50 or long > 20 then Glow.wide
+				else Glow.thin,
 			if name == "way line" then 0.12 elseif lies then 0.19 else nil,
 			lies
 		)
@@ -299,7 +303,8 @@ function Glow.apply(p: any, unit: string, piece: string)
 		then
 			pale = { 150, 130, 100 }
 		end
-		paint(p, pale)
+		-- A line in the floor stays under the signs.
+		paint(p, if name == "way line" then { 84, 128, 136 } else pale)
 	end
 	p:SetAttribute("GlowClass", class)
 end
