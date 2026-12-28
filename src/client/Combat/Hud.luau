@@ -1,7 +1,4 @@
 --!strict
-local Viewmodel = require(script.Parent.Viewmodel)
-local weaponAttribute = require(script.Parent.WeaponAttributes)
-
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
@@ -9,15 +6,21 @@ local UserInputService = game:GetService("UserInputService")
 local Accuracy = require(ReplicatedStorage.Shared.Config.Accuracy)
 local Combat = require(ReplicatedStorage.Shared.Config.Combat)
 local Loadout = require(ReplicatedStorage.Shared.Config.Loadout)
+local SoloView = require(script.Parent.Parent.SoloView)
+local UiTheme = require(script.Parent.Parent.UiTheme)
+local Viewmodel = require(script.Parent.Viewmodel)
+local weaponAttribute = require(script.Parent.WeaponAttributes)
 type Weapon = Combat.Weapon
 
 local Hud = {}
-local ink = Color3.fromRGB(11, 19, 29)
-local white = Color3.fromRGB(247, 252, 255)
-local muted = Color3.fromRGB(177, 197, 209)
-local mint = Color3.fromRGB(84, 242, 206)
-local amber = Color3.fromRGB(255, 196, 84)
-local red = Color3.fromRGB(255, 86, 83)
+local Colors = UiTheme.Colors
+local ink = Colors.Ink
+local white = Colors.White
+local muted = Colors.Muted
+local mint = Colors.Cyan
+local lime = Colors.Lime
+local amber = Colors.Orange
+local red = Colors.Coral
 local center = Vector2.new(0.5, 0.5)
 
 local function box(parent: Instance, name: string, width: number, height: number, color: Color3): Frame
@@ -44,11 +47,11 @@ local function label(
 	text.Position = UDim2.fromOffset(x, y)
 	text.Size = UDim2.fromOffset(width, size + 4)
 	text.BackgroundTransparency = 1
-	text.Font = Enum.Font.GothamBold
+	text.Font = UiTheme.Fonts.Label
 	text.TextSize = size
 	text.TextColor3 = white
 	text.TextStrokeColor3 = ink
-	text.TextStrokeTransparency = 0.45
+	text.TextStrokeTransparency = 0.5
 	text.Text = ""
 	text.Parent = parent
 	return text
@@ -109,28 +112,42 @@ local function build(playerGui: PlayerGui, root: BasePart)
 	gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
 	gui.ResetOnSpawn = false
 
-	local strip = box(gui, "Status", 340, 56, ink)
-	strip.BackgroundTransparency = 0.18
+	local strip = box(gui, "Status", 360, 62, Colors.Navy)
 	strip.AnchorPoint = Vector2.new(0.5, 1)
 	strip.Position = UDim2.new(0.5, 0, 1, -16)
+	local stripBorder = UiTheme.stylePanel(strip, mint, 0.16, 6, 1.8)
+	local stripBrackets = UiTheme.brackets(strip, mint, 8, 2, 3)
+	local stripTop = UiTheme.topBar(strip, mint, 2)
 	local scale = Instance.new("UIScale")
 	scale.Parent = strip
-	local hp = label(strip, "Health", 53, 25, 64, 31)
-	local unit = label(strip, "Unit", 96, 29, 26, 13)
+	local hp = label(strip, "Health", 54, 27, 72, 32)
+	hp.Font = UiTheme.Fonts.Header
+	local unit = label(strip, "Unit", 101, 31, 26, 12)
+	unit.Font = UiTheme.Fonts.Header
 	unit.Text = "HP"
-	local weapon = label(strip, "Weapon", 170, 17, 110, 17)
-	local hint = label(strip, "Slots", 170, 38, 110, 13)
+	local weapon = label(strip, "Weapon", 180, 19, 120, 16)
+	weapon.Font = UiTheme.Fonts.Header
+	local hint = label(strip, "Slots", 180, 41, 120, 12)
 	hint.TextColor3 = muted
-	local gadget = label(strip, "Gadget", 170, -18, 110, 14)
-	gadget.TextStrokeTransparency = 0.4
-	local ammo = label(strip, "Magazine", 254, 25, 56, 31)
-	local reserve = label(strip, "Reserve", 303, 29, 50, 15)
+	local gadget = label(strip, "Gadget", 180, -18, 130, 13)
+	gadget.TextColor3 = mint
+	gadget.TextStrokeTransparency = 0.35
+	local ammo = label(strip, "Magazine", 268, 27, 62, 32)
+	ammo.Font = UiTheme.Fonts.Header
+	local reserve = label(strip, "Reserve", 318, 31, 52, 14)
 	reserve.TextColor3 = muted
-	local healthBar = box(strip, "HealthBar", 94, 4, mint)
-	healthBar.Position = UDim2.fromOffset(16, 46)
-	local ammoBar = box(strip, "AmmoBar", 94, 4, white)
-	ammoBar.Position = UDim2.fromOffset(230, 46)
-	local status = label(strip, "Reload", 170, -16, 200, 16)
+	local healthTrack = box(strip, "HealthTrack", 98, 6, Colors.Track)
+	healthTrack.Position = UDim2.fromOffset(18, 49)
+	UiTheme.corner(healthTrack, 2)
+	local healthBar = box(healthTrack, "HealthBar", 98, 6, lime)
+	UiTheme.corner(healthBar, 2)
+	local ammoTrack = box(strip, "AmmoTrack", 98, 6, Colors.Track)
+	ammoTrack.Position = UDim2.fromOffset(244, 49)
+	UiTheme.corner(ammoTrack, 2)
+	local ammoBar = box(ammoTrack, "AmmoBar", 98, 6, mint)
+	UiTheme.corner(ammoBar, 2)
+	local status = label(strip, "Reload", 180, -18, 200, 15)
+	status.Font = UiTheme.Fonts.Header
 	status.TextColor3 = amber
 
 	local pivot = box(gui, "Aim", 0, 0, ink)
@@ -193,6 +210,10 @@ local function build(playerGui: PlayerGui, root: BasePart)
 		gui = gui,
 		root = root,
 		scale = scale,
+		stripBorder = stripBorder,
+		stripBrackets = stripBrackets,
+		stripTop = stripTop,
+		stripAccent = mint,
 		hp = hp,
 		unit = unit,
 		healthBar = healthBar,
@@ -246,11 +267,11 @@ local function updateStatus(ui: View, weapon: Weapon, now: number)
 	local reserve = (weaponAttribute(root, "CombatReserve") :: number?) or weapon.reserve
 	local remaining = ((weaponAttribute(root, "CombatReloadUntil") :: number?) or 0) - now
 	local fraction = math.clamp(health / Combat.MaxHealth, 0, 1)
-	local healthColor = if fraction <= 0.25 then red else mint
+	local healthColor = if fraction <= 0.25 then red elseif fraction <= 0.5 then amber else lime
 	ui.hp.Text = tostring(math.ceil(health))
 	ui.unit.TextColor3 = healthColor
 	ui.healthBar.BackgroundColor3 = healthColor
-	ui.healthBar.Size = UDim2.fromOffset(94 * fraction, 4)
+	ui.healthBar.Size = UDim2.fromOffset(98 * fraction, 6)
 	ui.weapon.Text = string.upper(weapon.name)
 	-- With a loadout the hint names the other weapon and how to take it out.
 	local character = root.Parent
@@ -291,20 +312,32 @@ local function updateStatus(ui: View, weapon: Weapon, now: number)
 	end
 	ui.ammo.Text = tostring(ammo)
 	ui.reserve.Text = if Loadout.InfiniteReserve then "/ ∞" else `/ {reserve}`
-	ui.ammo.TextColor3 = if ammo <= weapon.magazine * 0.2 then amber else white
+	local lowAmmo = ammo <= weapon.magazine * 0.2
+	ui.ammo.TextColor3 = if ammo == 0 then red elseif lowAmmo then amber else white
 	if remaining > 0 then
 		ui.status.Text = "RELOADING"
+		ui.status.TextColor3 = amber
 		ui.ammoBar.BackgroundColor3 = amber
-		ui.ammoBar.Size = UDim2.fromOffset(94 * math.clamp(1 - remaining / weapon.reloadTime, 0, 1), 4)
+		ui.ammoBar.Size = UDim2.fromOffset(98 * math.clamp(1 - remaining / weapon.reloadTime, 0, 1), 6)
 	else
-		ui.ammoBar.BackgroundColor3 = ui.ammo.TextColor3
-		ui.ammoBar.Size = UDim2.fromOffset(94 * math.clamp(ammo / weapon.magazine, 0, 1), 4)
+		ui.ammoBar.BackgroundColor3 = if ammo == 0 then red elseif lowAmmo then amber else mint
+		ui.ammoBar.Size = UDim2.fromOffset(98 * math.clamp(ammo / weapon.magazine, 0, 1), 6)
 		ui.status.Text = if ammo > 0
 			then ""
 			elseif reserve <= 0 and not Loadout.InfiniteReserve then "OUT OF AMMO"
 			elseif input == Enum.PreferredInput.KeyboardAndMouse then "[R]  RELOAD"
 			elseif input == Enum.PreferredInput.Gamepad then "[X]  RELOAD"
 			else "RELOAD"
+		ui.status.TextColor3 = if ammo == 0 then red else amber
+	end
+	local stripAccent = if fraction <= 0.25 then red elseif remaining > 0 or lowAmmo then amber else mint
+	if stripAccent ~= ui.stripAccent then
+		ui.stripAccent = stripAccent
+		local parts: { Frame } = { ui.stripTop }
+		for _, b in ui.stripBrackets do
+			table.insert(parts, b)
+		end
+		UiTheme.tint(stripAccent, ui.stripBorder, parts, 0.12)
 	end
 end
 
@@ -323,6 +356,9 @@ local function fadeMark(arm: Frame, amount: number)
 end
 
 local function updateAim(ui: View, camera: Camera, weapon: Weapon, dt: number)
+	local preview = SoloView.active()
+	ui.dot.Visible = not preview
+	ui.halo.Visible = not preview
 	local shot = (weaponAttribute(ui.root, "CombatShot") :: number?) or 0
 	ui.kick *= math.exp(-Combat.Viewmodel.recovery * dt)
 	if shot > ui.shot then
@@ -378,7 +414,7 @@ local function updateAim(ui: View, camera: Camera, weapon: Weapon, dt: number)
 	end
 	local target = if busy then 1 else 0.32 + 0.68 * aim
 	ui.reticleFade += (target - ui.reticleFade) * (1 - math.exp(-Combat.Viewmodel.aimSpeed * dt))
-	local fade = math.max(ui.reticleFade, light)
+	local fade = if preview then 1 else math.max(ui.reticleFade, light)
 	for _, arm in ui.reticle do
 		arm.bracket.Position = UDim2.fromOffset(arm.side * math.round(radius), 0)
 		fadeMark(arm.bracket, fade)
@@ -459,7 +495,7 @@ function Hud.update(dt: number, camera: Camera, root: BasePart, weapon: Weapon, 
 		return
 	end
 	local size = camera.ViewportSize
-	ui.scale.Scale = math.min(size.X / 370, math.clamp(size.Y / 850, 0.82, 1.35))
+	ui.scale.Scale = math.min(size.X / 390, math.clamp(size.Y / 850, 0.82, 1.35))
 	updateStatus(ui, weapon, now)
 	updateAim(ui, camera, weapon, dt)
 	updateFeedback(ui, camera, now)

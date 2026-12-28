@@ -20,12 +20,13 @@ function WorldMarkers.new(state: Folder)
 	for _, zone in Layout.Zones do
 		local box = Style.box(gui, zone.name, 26, 26)
 		box.AnchorPoint = Vector2.new(0.5, 0.5)
-		local stroke = Style.edge(box, Style.white, 2)
-		local letter = Style.text(box, "Letter", 15)
+		local stroke = Style.edge(box, Style.cyan, 1.8)
+		local letter = Style.text(box, "Letter", 15, true)
 		letter.Size = UDim2.fromScale(1, 1)
 		letter.Text = zone.name
 		local distance = Style.text(box, "Distance", 11)
 		distance.Size = UDim2.fromOffset(60, 14)
+		distance.TextColor3 = Style.white
 		Style.at(distance, 13, 29, 0.5, 0)
 		table.insert(
 			markers,
@@ -74,7 +75,7 @@ function WorldMarkers.new(state: Folder)
 			local fade = if (at - centre).Magnitude < 70 then 0.7 else 0
 			marker.box.BackgroundColor3 = if held then Style.color(owner) else Style.ink
 			marker.box.BackgroundTransparency = math.max(fade, if held then 0.1 else Style.inkFade)
-			marker.stroke.Color = if held then Style.color(owner) else Style.white
+			marker.stroke.Color = if held then Style.color(owner) else Style.cyan
 			marker.stroke.Transparency = fade
 			marker.letter.TextTransparency = fade
 			marker.distance.TextTransparency = fade

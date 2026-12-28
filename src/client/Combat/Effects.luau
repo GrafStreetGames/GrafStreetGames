@@ -12,6 +12,7 @@ local PortalRegistry = require(ReplicatedStorage.Shared.PortalRegistry)
 local PortalShots = require(ReplicatedStorage.Shared.PortalShots)
 local Pose = require(ReplicatedStorage.Shared.AvatarPose)
 local RemoteBody = require(script.Parent.Parent.RemoteBody)
+local SoloView = require(script.Parent.Parent.SoloView)
 local WeaponMotion = require(script.Parent.WeaponMotion)
 local avatar = require(ReplicatedStorage.Shared.Config.Avatar)
 local motionConfig = require(ReplicatedStorage.Shared.Config.WeaponMotion)
@@ -197,11 +198,12 @@ local function equip(root: BasePart, weapon: Weapon, device: AudioDeviceOutput, 
 	if model then
 		local character = root.Parent :: Instance
 		model.Name = "HeldWeapon"
-		model.Parent = character
+		local preview = character == Players.LocalPlayer.Character
+		model.Parent = if preview then workspace.CurrentCamera else character
 		local humanoid = character:FindFirstChildOfClass("Humanoid")
 		local grip = model.PrimaryPart
 		local torso = character:FindFirstChild("UpperTorso")
-		if humanoid and grip and torso and torso:IsA("BasePart") then
+		if not preview and humanoid and grip and torso and torso:IsA("BasePart") then
 			local right, rightHold = reachFor(humanoid, "Right", torso, grip, tuning.hold.rightElbow)
 			if right then
 				table.insert(arms, right)
@@ -616,11 +618,13 @@ local function observe(
 	dt: number
 )
 	local state = shooters[player]
+	local parent = if player == Players.LocalPlayer and torso then camera else root.Parent
 	if
 		not state
 		or state.root ~= root
 		or state.weapon ~= weapon
-		or (state.model ~= nil and state.model.Parent ~= root.Parent)
+		or (state.model ~= nil) ~= (torso ~= nil)
+		or (state.model ~= nil and state.model.Parent ~= parent)
 		or (state.rightTarget ~= nil and state.rightTarget.Parent ~= torso)
 	then
 		if state then
@@ -755,7 +759,10 @@ function Effects.update(root: BasePart?, weapon: Weapon?, muzzle: Vector3?, dt: 
 	end
 	local device = audioOutput(camera)
 	if root and weapon then
-		observe(Players.LocalPlayer, root, weapon, nil, camera, device, muzzle, dt)
+		local display = SoloView.active() and camera:FindFirstChild("VisibleAvatar")
+		local chest = display and display:FindFirstChild("UpperTorso")
+		local preview = if chest and chest:IsA("BasePart") then chest else nil
+		observe(Players.LocalPlayer, root, weapon, preview, camera, device, muzzle, dt)
 	end
 	for _, player in Players:GetPlayers() do
 		local character = player.Character

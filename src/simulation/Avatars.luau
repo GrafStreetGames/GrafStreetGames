@@ -135,9 +135,11 @@ end
 local Avatars = {}
 
 function Avatars.current(player: Player, root: BasePart, dt: number): { [string]: CFrame }?
-	local clock = Storage:FindFirstChild("CombatClock")
-	local stamp = clock and clock:GetAttribute("Time")
-	update(player, dt, if type(stamp) == "number" then stamp else time())
+	if player ~= Players.LocalPlayer then
+		local clock = Storage:FindFirstChild("CombatClock")
+		local stamp = clock and clock:GetAttribute("Time")
+		update(player, dt, if type(stamp) == "number" then stamp else time())
+	end
 	local rig = rigs[player]
 	return if rig and rig.root == root and rig.previous.Root then rig.previous else nil
 end

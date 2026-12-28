@@ -2,6 +2,7 @@
 -- Local, non-queryable engine pods. Keep them under the character for portal views.
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local SoloView = require(script.Parent.SoloView)
 
 local function block(
 	model: Model,
@@ -84,12 +85,15 @@ Players.PlayerRemoving:Connect(stop)
 -- Follow the chest after CombatPresentation updates the visible rig.
 RunService:BindToRenderStep("JetExhaust", Enum.RenderPriority.Character.Value + 1, function()
 	for _, player in Players:GetPlayers() do
-		if player == Players.LocalPlayer then
+		local preview = player == Players.LocalPlayer
+		if preview and not SoloView.active() then
+			stop(player)
 			continue
 		end
 		local c = player.Character
-		local visible = c and c:FindFirstChild("VisibleAvatar")
-		local source = visible or c
+		local parent = if preview then workspace.CurrentCamera else c
+		local visible = parent and parent:FindFirstChild("VisibleAvatar")
+		local source = if preview then visible else visible or c
 		local torso = source and source:FindFirstChild("UpperTorso")
 		local root = c and c:FindFirstChild("HumanoidRootPart")
 		if

@@ -13,15 +13,19 @@ local Config = require(ReplicatedStorage.Shared.Config.Loadout)
 local DeathCard = require(script.Parent.Parent.Match.DeathCard)
 local LoadoutInfo = require(ReplicatedStorage.Shared.LoadoutInfo)
 local Preview = require(script.Parent.Preview)
+local UiTheme = require(script.Parent.Parent.UiTheme)
 
 local player = Players.LocalPlayer
 
-local ink = Color3.fromRGB(11, 19, 29)
-local panelColor = Color3.fromRGB(30, 45, 62)
-local white = Color3.fromRGB(247, 252, 255)
-local muted = Color3.fromRGB(177, 197, 209)
-local mint = Color3.fromRGB(84, 242, 206)
-local grey = Color3.fromRGB(48, 58, 70)
+local Colors = UiTheme.Colors
+local ink = Colors.Navy
+local panelColor = Colors.NavyPanel
+local white = Colors.White
+local muted = Colors.Muted
+local mint = Colors.Cyan
+local lime = Colors.Lime
+local orange = Colors.Orange
+local grey = Colors.Track
 
 local SWING_SPEED = 0.7
 local RESEND_AFTER = 0.5
@@ -61,10 +65,10 @@ local function make(className: string, parent: Instance, properties: { [string]:
 	return instance
 end
 
-local function text(parent: Instance, size: number): TextLabel
+local function text(parent: Instance, size: number, header: boolean?): TextLabel
 	return make("TextLabel", parent, {
 		BackgroundTransparency = 1,
-		Font = Enum.Font.GothamBold,
+		Font = if header then UiTheme.Fonts.Header else UiTheme.Fonts.Label,
 		TextSize = size,
 		TextColor3 = white,
 		TextXAlignment = Enum.TextXAlignment.Left,
@@ -92,12 +96,12 @@ local function button(parent: Instance): TextButton
 	local instance: TextButton = make("TextButton", parent, {
 		BorderSizePixel = 0,
 		AutoButtonColor = false,
-		Font = Enum.Font.GothamBold,
-		TextSize = 16,
+		Font = UiTheme.Fonts.Header,
+		TextSize = 15,
 		TextColor3 = white,
 		Text = "",
 	})
-	make("UICorner", instance, { CornerRadius = UDim.new(0, 4) })
+	make("UICorner", instance, { CornerRadius = UDim.new(0, 5) })
 	local function set(key: string, value: boolean)
 		instance:SetAttribute(key, value)
 		paint(instance, instance:GetAttribute("Base") :: Color3)
@@ -138,7 +142,7 @@ local panel: Frame = make("Frame", gui, {
 	AnchorPoint = Vector2.new(0.5, 0.5),
 	Position = UDim2.fromScale(0.5, 0.5),
 	BackgroundColor3 = ink,
-	BackgroundTransparency = 0.04,
+	BackgroundTransparency = 0.08,
 	BorderSizePixel = 0,
 	SelectionGroup = true,
 	SelectionBehaviorUp = Enum.SelectionBehavior.Stop,
@@ -146,10 +150,14 @@ local panel: Frame = make("Frame", gui, {
 	SelectionBehaviorLeft = Enum.SelectionBehavior.Stop,
 	SelectionBehaviorRight = Enum.SelectionBehavior.Stop,
 })
+UiTheme.stylePanel(panel, mint, 0.08, 6, 2)
+UiTheme.brackets(panel, mint, 12, 2, 4)
+UiTheme.topBar(panel, mint, 3)
 local scale: UIScale = make("UIScale", panel, {})
 
-local heading = text(panel, 24)
+local heading = text(panel, 24, true)
 heading.Text = "LOADOUT"
+heading.TextColor3 = mint
 
 -- Modal frees the mouse from the first-person lock while the panel is open.
 local close = button(panel)
@@ -166,32 +174,36 @@ local standard = text(panel, 14)
 standard.TextColor3 = muted
 
 local viewport: ViewportFrame = make("ViewportFrame", panel, {
-	BackgroundColor3 = panelColor,
+	BackgroundColor3 = Colors.Track,
 	BorderSizePixel = 0,
-	Ambient = Color3.fromRGB(150, 160, 175),
+	Ambient = Color3.fromRGB(150, 175, 200),
 	LightColor = white,
 	LightDirection = Vector3.new(-1, -1, -0.4),
 })
-local title = text(panel, 30)
-local tags = text(panel, 14)
+UiTheme.corner(viewport, 5)
+UiTheme.stroke(viewport, mint, 1.2, 0.4)
+local title = text(panel, 30, true)
+local tags = text(panel, 13, true)
 tags.TextColor3 = mint
-local stats = text(panel, 16)
+local stats = text(panel, 15, true)
 stats.TextXAlignment = Enum.TextXAlignment.Right
-local headline = text(panel, 22)
-local line = text(panel, 16)
+local headline = text(panel, 21, true)
+local line = text(panel, 15)
 line.TextColor3 = muted
-local status = text(panel, 16)
+local status = text(panel, 15)
 status.TextColor3 = muted
 
 local barKeys = { "speed", "rate", "range", "handling" }
 local barNames = { "KILL SPEED", "FIRE RATE", "RANGE", "HANDLING" }
 local bars: { [string]: { name: TextLabel, track: Frame, fill: Frame } } = {}
 for index, key in barKeys do
-	local name = text(panel, 14)
+	local name = text(panel, 13, true)
 	name.Text = barNames[index]
 	name.TextColor3 = muted
-	local track: Frame = make("Frame", panel, { BackgroundColor3 = panelColor, BorderSizePixel = 0 })
-	local fill: Frame = make("Frame", track, { BackgroundColor3 = white, BorderSizePixel = 0 })
+	local track: Frame = make("Frame", panel, { BackgroundColor3 = Colors.Track, BorderSizePixel = 0 })
+	UiTheme.corner(track, 3)
+	local fill: Frame = make("Frame", track, { BackgroundColor3 = mint, BorderSizePixel = 0 })
+	UiTheme.corner(fill, 3)
 	bars[key] = { name = name, track = track, fill = fill }
 end
 
@@ -329,15 +341,16 @@ local function refresh()
 			elseif isHeld then "IN HAND"
 			elseif isNext then "✓ NEXT SPAWN"
 			else ""
-		card.tag.TextColor3 = if isHeld then mint else white
+		card.tag.TextColor3 = if isHeld then lime elseif isNext then orange else white
 		card.edge.Enabled = card.name == viewed
-		paint(card.button, if card.name == viewed then panelColor:Lerp(white, 0.08) else panelColor)
+		card.edge.Color = if isHeld then lime elseif card.name == viewed then mint else orange
+		paint(card.button, if card.name == viewed then panelColor:Lerp(mint, 0.1) else panelColor)
 	end
 
 	local enabled, label = action()
 	commit.Text = label
-	commit.TextColor3 = if enabled then ink else muted
-	paint(commit, if enabled then mint else grey)
+	commit.TextColor3 = if enabled then Colors.Ink else muted
+	paint(commit, if enabled then lime else grey)
 
 	status.Text = if said ~= ""
 		then said

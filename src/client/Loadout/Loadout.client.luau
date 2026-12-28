@@ -8,6 +8,7 @@ local Workspace = game:GetService("Workspace")
 
 local DeathCard = require(script.Parent.Parent.Match.DeathCard)
 local Menu = require(script.Parent.Menu)
+local UiTheme = require(script.Parent.Parent.UiTheme)
 
 local player = Players.LocalPlayer
 
@@ -77,31 +78,32 @@ local following = action(blocking, "Next", { Enum.KeyCode.ButtonR1 })
 local hint = Instance.new("ScreenGui")
 hint.Name = "LoadoutHint"
 hint.ResetOnSpawn = false
+hint.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
 local open = Instance.new("TextButton")
 open.AnchorPoint = Vector2.new(0, 1)
-open.Size = UDim2.fromOffset(196, 44)
-open.BackgroundColor3 = Color3.fromRGB(11, 19, 29)
-open.BackgroundTransparency = 0.18
-open.BorderSizePixel = 0
-open.Font = Enum.Font.GothamBold
-open.TextSize = 14
-open.TextColor3 = Color3.fromRGB(247, 252, 255)
+open.Size = UDim2.fromOffset(186, 40)
+open.Font = UiTheme.Fonts.Header
+open.TextSize = 13
+open.TextColor3 = UiTheme.Colors.White
 open.Selectable = false
 open.Parent = hint
+UiTheme.stylePanel(open, UiTheme.Colors.Cyan, 0.16, 5, 1.5)
+UiTheme.brackets(open, UiTheme.Colors.Cyan, 6, 2, 2)
 -- Reminds a locked player what they have already chosen.
 local pendingLine = Instance.new("TextLabel")
 pendingLine.BackgroundTransparency = 1
 pendingLine.Size = UDim2.fromOffset(300, 18)
-pendingLine.Font = Enum.Font.GothamBold
-pendingLine.TextSize = 14
-pendingLine.TextColor3 = Color3.fromRGB(84, 242, 206)
+pendingLine.Font = UiTheme.Fonts.Header
+pendingLine.TextSize = 12
+pendingLine.TextColor3 = UiTheme.Colors.Orange
+pendingLine.TextStrokeColor3 = UiTheme.Colors.Ink
 pendingLine.TextStrokeTransparency = 0.4
 pendingLine.Text = ""
 pendingLine.Parent = hint
 hint.Parent = player:WaitForChild("PlayerGui")
 
--- How far the button sits above the bottom edge. It moves up over the death card.
-local HINT_BOTTOM = 72
+-- Hugs the bottom-left edge now that MovementHUD sits cleanly above it; lifts over the death card.
+local HINT_BOTTOM = 16
 local raised = HINT_BOTTOM
 
 local function relabel()
@@ -115,12 +117,12 @@ local function relabel()
 		pendingLine.Position = UDim2.new(1, -8, 0, 56)
 		pendingLine.TextXAlignment = Enum.TextXAlignment.Right
 	else
-		-- Clear of the jetpack gauge in the same corner.
-		open.Size = UDim2.fromOffset(196, 44)
+		-- Bottom-left corner below MovementHUD.
+		open.Size = UDim2.fromOffset(186, 40)
 		open.AnchorPoint = Vector2.new(0, 1)
 		open.Position = UDim2.new(0, 16, 1, -raised)
 		pendingLine.AnchorPoint = Vector2.new(0, 1)
-		pendingLine.Position = UDim2.new(0, 16, 1, -raised - 48)
+		pendingLine.Position = UDim2.new(0, 16, 1, -raised - 44)
 		pendingLine.TextXAlignment = Enum.TextXAlignment.Left
 	end
 	open.Text = if input == Enum.PreferredInput.KeyboardAndMouse

@@ -9,6 +9,7 @@ local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
 
 local Style = require(script.Parent.Style)
+local UiTheme = require(script.Parent.Parent.UiTheme)
 
 local player = Players.LocalPlayer
 
@@ -29,15 +30,18 @@ function DeathCard.new()
 	card.AnchorPoint = Vector2.new(0.5, 1)
 	card.Position = UDim2.new(0.5, 0, 1, -16)
 	card.Visible = false
-	Style.edge(card)
+	Style.edge(card, Style.coral, 2)
+	UiTheme.brackets(card, Style.coral, 8, 2, 3)
+	UiTheme.topBar(card, Style.coral, 2)
 	local scale = Style.scaled(card)
-	local title = Style.text(card, "Killer", 20)
+	local title = Style.text(card, "Killer", 21, true)
 	Style.at(title, 0, 6)
-	local detail = Style.text(card, "Detail", 13)
+	local detail = Style.text(card, "Detail", 12)
 	detail.TextColor3 = Style.muted
 	Style.at(detail, 0, 31)
-	local countdown = Style.text(card, "Countdown", 13)
-	Style.at(countdown, 0, 50)
+	local countdown = Style.text(card, "Countdown", 13, true)
+	countdown.TextColor3 = Style.orange
+	Style.at(countdown, 0, 49)
 
 	local api = {}
 

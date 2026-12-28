@@ -1,18 +1,23 @@
 --!strict
--- The look of the match HUD: ink panels, white text, a thin edge. Ink behind every text keeps it readable on the
--- bright level and on the dark one.
+-- The look of the match HUD: translucent dark navy panels, subtle depth gradient, crisp cyan borders,
+-- GothamBlack headers and GothamBold labels.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage.Shared.Config.Match)
+local UiTheme = require(script.Parent.Parent.UiTheme)
 
 local Style = {}
 
-Style.ink = Color3.fromRGB(11, 19, 29)
-Style.white = Color3.fromRGB(247, 252, 255)
-Style.muted = Color3.fromRGB(177, 197, 209)
-Style.inkFade = 0.18
+Style.ink = UiTheme.Colors.Navy
+Style.white = UiTheme.Colors.White
+Style.muted = UiTheme.Colors.Muted
+Style.cyan = UiTheme.Colors.Cyan
+Style.lime = UiTheme.Colors.Lime
+Style.orange = UiTheme.Colors.Orange
+Style.coral = UiTheme.Colors.Coral
+Style.inkFade = UiTheme.PanelTransparency
 
 function Style.color(side: unknown): Color3
 	if side == "North" then
@@ -81,30 +86,28 @@ function Style.box(parent: Instance, name: string, width: number, height: number
 	frame.BorderSizePixel = 0
 	frame.BackgroundColor3 = color or Style.ink
 	frame.BackgroundTransparency = if color then 0 else Style.inkFade
+	if not color then
+		UiTheme.corner(frame, 5)
+		UiTheme.gradient(frame, UiTheme.Colors.NavyTop, UiTheme.Colors.NavyDeep, 90)
+	end
 	frame.Parent = parent
 	return frame
 end
 
 function Style.edge(frame: GuiObject, color: Color3?, thickness: number?): UIStroke
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = color or Style.white
-	stroke.Thickness = thickness or 1
-	stroke.Transparency = if color then 0 else 0.75
-	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	stroke.Parent = frame
-	return stroke
+	return UiTheme.stroke(frame, color or Style.cyan, thickness or 1.5, if color then 0.08 else 0.22)
 end
 
-function Style.text(parent: Instance, name: string, size: number): TextLabel
+function Style.text(parent: Instance, name: string, size: number, header: boolean?): TextLabel
 	local text = Instance.new("TextLabel")
 	text.Name = name
 	text.BackgroundTransparency = 1
 	text.Size = UDim2.new(1, 0, 0, size + 4)
-	text.Font = Enum.Font.GothamBold
+	text.Font = if header then UiTheme.Fonts.Header else UiTheme.Fonts.Label
 	text.TextSize = size
 	text.TextColor3 = Style.white
-	text.TextStrokeColor3 = Style.ink
-	text.TextStrokeTransparency = 0.45
+	text.TextStrokeColor3 = UiTheme.Colors.Ink
+	text.TextStrokeTransparency = 0.5
 	text.TextTruncate = Enum.TextTruncate.AtEnd
 	text.Text = ""
 	text.Parent = parent

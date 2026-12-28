@@ -6,10 +6,11 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
+local Config = require(ReplicatedStorage.Shared.Config.Match).TopBar
 local Layout = require(ReplicatedStorage.Shared.Config.Maps.CityMatch)
 local MatchRules = require(ReplicatedStorage.Shared.MatchRules)
 local Style = require(script.Parent.Style)
-local Config = require(ReplicatedStorage.Shared.Config.Match).TopBar
+local UiTheme = require(script.Parent.Parent.UiTheme)
 
 local player = Players.LocalPlayer
 
@@ -23,19 +24,22 @@ function TopBar.new(state: Folder, tapped: () -> ())
 	local bar = Style.box(gui, "Bar", 360, Config.height)
 	bar.AnchorPoint = Vector2.new(0.5, 0)
 	bar.Position = UDim2.new(0.5, 0, 0, 6)
-	Style.edge(bar)
+	Style.edge(bar, Style.cyan, 1.8)
+	UiTheme.brackets(bar, Style.cyan, 7, 2, 3)
+	UiTheme.topBar(bar, Style.cyan, 2)
 	local scale = Style.scaled(bar)
 
-	local clock = Style.text(bar, "Clock", 13)
-	Style.at(clock, 0, 1)
+	local clock = Style.text(bar, "Clock", 12, true)
+	clock.TextColor3 = Style.cyan
+	Style.at(clock, 0, 3)
 	local function score(x: number, name: string): (TextLabel, TextLabel)
-		local value = Style.text(bar, name, 24)
+		local value = Style.text(bar, name, 25, true)
 		value.Size = UDim2.fromOffset(90, 26)
-		Style.at(value, x, 16)
+		Style.at(value, x, 17)
 		local who = Style.text(bar, name .. "Team", 10)
 		who.Size = UDim2.fromOffset(90, 12)
 		who.TextColor3 = Style.muted
-		Style.at(who, x, 42)
+		Style.at(who, x, 43)
 		return value, who
 	end
 	local mine, mineName = score(12, "Mine")
@@ -47,17 +51,17 @@ function TopBar.new(state: Folder, tapped: () -> ())
 		Style.at(box, 180 + (index - 2) * 40, 34, 0.5, 0.5)
 		box.ClipsDescendants = true
 		local half = Style.box(box, "Half", 14, 28, Style.white)
-		local letter = Style.text(box, "Letter", 16)
+		local letter = Style.text(box, "Letter", 16, true)
 		letter.Size = UDim2.fromScale(1, 1)
 		letter.Text = zone.name
 		letter.ZIndex = 2
-		local notch = Style.box(bar, zone.name .. "Notch", 12, 3, Style.white)
+		local notch = Style.box(bar, zone.name .. "Notch", 14, 3, Style.cyan)
 		Style.at(notch, 180 + (index - 2) * 40, 52, 0.5, 0)
 		table.insert(badges, {
 			name = zone.name,
 			box = box,
 			half = half,
-			stroke = Style.edge(box, Style.white, 2),
+			stroke = Style.edge(box, Style.cyan, 1.8),
 			letter = letter,
 			notch = notch,
 		})
@@ -74,15 +78,17 @@ function TopBar.new(state: Folder, tapped: () -> ())
 		tapped()
 	end)
 
-	local below = Style.box(gui, "Below", 260, 34)
+	local below = Style.box(gui, "Below", 268, 36)
 	below.AnchorPoint = Vector2.new(0.5, 0)
+	Style.edge(below, Style.cyan, 1.5)
 	local belowScale = Style.scaled(below)
-	local notice = Style.text(below, "Notice", 13)
-	Style.at(notice, 0, 2)
-	local track = Style.box(below, "Track", 240, 6, Style.muted)
-	track.BackgroundTransparency = 0.6
-	Style.at(track, 10, 23)
-	local fill = Style.box(track, "Fill", 0, 6, Style.white)
+	local notice = Style.text(below, "Notice", 12, true)
+	Style.at(notice, 0, 3)
+	local track = Style.box(below, "Track", 244, 7, UiTheme.Colors.Track)
+	UiTheme.corner(track, 3)
+	Style.at(track, 12, 23)
+	local fill = Style.box(track, "Fill", 0, 7, Style.cyan)
+	UiTheme.corner(fill, 3)
 
 	local moved, movedUntil = "", 0
 
@@ -112,7 +118,7 @@ function TopBar.new(state: Folder, tapped: () -> ())
 					elseif owner == "" then `{zone.name}  -  CLEARING`
 					else `{zone.name}  -  NEUTRALISING`
 				track.Visible = true
-				fill.Size = UDim2.fromOffset(240 * math.abs(progress), 6)
+				fill.Size = UDim2.fromOffset(244 * math.abs(progress), 7)
 				fill.BackgroundColor3 = Style.color(towards)
 				return true
 			end
@@ -160,7 +166,7 @@ function TopBar.new(state: Folder, tapped: () -> ())
 			local held = owner == "North" or owner == "South"
 			badge.box.BackgroundColor3 = if held then Style.color(owner) else Style.ink
 			badge.box.BackgroundTransparency = if held then 0 else Style.inkFade
-			badge.stroke.Color = if held then Style.color(owner) else Style.white
+			badge.stroke.Color = if held then Style.color(owner) else Style.cyan
 			badge.stroke.Transparency = if contested then pulse * 0.7 else 0
 			badge.letter.TextColor3 = Style.white
 			badge.half.Visible = contested

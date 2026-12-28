@@ -3,6 +3,7 @@
 -- assembly and can ignore joint transforms written by an observing client.
 local Players = game:GetService("Players")
 local Avatars = require(game:GetService("ReplicatedStorage").Simulation.Avatars)
+local SoloView = require(script.Parent.SoloView)
 
 local RemoteBody = {}
 type Link = { parent: BasePart, child: BasePart, from: CFrame, into: CFrame }
@@ -70,6 +71,7 @@ local function create(character: Model, root: BasePart): Body?
 					or child:IsA("WrapLayer")
 					or child:IsA("Bone")
 					or child:IsA("Attachment")
+					or child:IsA("FaceControls")
 				)
 			then
 				child:Destroy()
@@ -117,6 +119,37 @@ local function create(character: Model, root: BasePart): Body?
 			continue
 		end
 		local handle = item:FindFirstChild("Handle")
+		if not handle or not handle:IsA("BasePart") or not handle.Archivable then
+			continue
+		end
+		-- A WrapLayer needs the skinned avatar. Rigidly attaching one to
+		-- the display rig leaves sleeves and trouser legs in the bind pose.
+		if handle:FindFirstChildOfClass("WrapLayer") then
+			body.hidden[handle] = handle.LocalTransparencyModifier
+			continue
+		end
+		local rigid = handle:FindFirstChildOfClass("RigidConstraint")
+		local a = rigid and rigid.Attachment0
+		local b = rigid and rigid.Attachment1
+		if a and b then
+			if b.Parent == handle then
+				a, b = b, a
+			end
+			local target = parts[b.Parent :: BasePart]
+			if target and a.Parent == handle then
+				local accessory = Instance.new("Accessory")
+				accessory.Name = item.Name
+				accessory.AccessoryType = item.AccessoryType
+				local copy = copyPart(handle)
+				copy.Parent = accessory
+				accessory.Parent = model
+				table.insert(
+					body.gear,
+					{ parent = target, child = copy, from = b.CFrame, into = a.CFrame:Inverse() }
+				)
+				continue
+			end
+		end
 		local weld = handle and handle:FindFirstChild("AccessoryWeld")
 		if
 			handle
@@ -143,18 +176,23 @@ local function create(character: Model, root: BasePart): Body?
 	for part in body.hidden do
 		part.LocalTransparencyModifier = 1
 	end
-	model.Parent = character
+	model.Parent = if character == Players.LocalPlayer.Character then workspace.CurrentCamera else character
 	local function changed(item: Instance)
+		if item:IsDescendantOf(model) then
+			return
+		end
 		if
 			item:IsA("Accessory")
 			or item:IsA("CharacterAppearance")
-			or item:IsA("BasePart")
+			or (item:IsA("BasePart") and item.Parent == character)
 			or item.Name == "AccessoryWeld"
+			or item.Name == "AccessoryRigidConstraint"
 		then
 			body.dirty = true
 		end
 	end
-	body.connections = { character.ChildAdded:Connect(changed), character.ChildRemoved:Connect(changed) }
+	body.connections =
+		{ character.DescendantAdded:Connect(changed), character.DescendantRemoving:Connect(changed) }
 	return body
 end
 
@@ -267,7 +305,8 @@ end
 
 function RemoteBody.update(dt: number)
 	for _, player in Players:GetPlayers() do
-		if player == Players.LocalPlayer then
+		if player == Players.LocalPlayer and not SoloView.active() then
+			release(player)
 			continue
 		end
 		local character = player.Character
@@ -288,7 +327,13 @@ function RemoteBody.update(dt: number)
 			continue
 		end
 		local body = bodies[player]
-		if not body or body.root ~= root or body.dirty or not body.model.Parent then
+		if
+			not body
+			or body.root ~= root
+			or body.dirty
+			or not body.model.Parent
+			or (player == Players.LocalPlayer and body.model.Parent ~= workspace.CurrentCamera)
+		then
 			release(player)
 			local created = create(character, root)
 			if not created then
