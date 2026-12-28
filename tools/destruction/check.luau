@@ -384,9 +384,19 @@ local function reinforced(model: any, fail: (string) -> ())
 	for i, a in targets do
 		for j = i, #targets do
 			local b = targets[j]
-			local failed = without(pieces, function(piece)
+			local failed, down = without(pieces, function(piece)
 				return piece.id == a or piece.id == b
 			end)
+			-- The ways up and the reinforced floors stay, as long as no storey falls.
+			for _, id in failed do
+				local role = byId[id].role
+				local floor = (role == "slab" or role == "roof") and classes[id] == "reinforced"
+				local key = `way {id}`
+				if down == nil and (role == "stair" or floor) and not reported[key] then
+					reported[key] = true
+					fail(`{name}: losing {a} and {b} takes {id}, a way up or a reinforced floor`)
+				end
+			end
 			local fallen = { [a] = true, [b] = true }
 			for _, id in failed do
 				fallen[id] = true
@@ -429,7 +439,7 @@ local function reinforced(model: any, fail: (string) -> ())
 		return classes[piece.id] == "weak" or classes[piece.id] == "normal"
 	end)
 	for _, id in soft do
-		if support(byId[id]) then
+		if support(byId[id]) or byId[id].role == "stair" then
 			fail(`{name}: {id} falls without any reinforced piece broken`)
 		end
 	end
