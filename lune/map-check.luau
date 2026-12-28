@@ -178,6 +178,15 @@ for _, found in Relief.uncovered(model, relief) do
 	local at = found.box.min
 	table.insert(failures, `{found.part.Name} near {at[1]}, {at[2]}, {at[3]}: moving relief without its box`)
 end
+for _, found in relief.open do
+	local at = found.box.min
+	table.insert(
+		failures,
+		`{found.part.Name} near {math.round(at[1])}, {math.round(at[2])}, {math.round(at[3])}: {math.round(
+			found.out * 10
+		) / 10} deep and not solid where a run passes (most {Relief.max}: pull it in or make it solid)`
+	)
+end
 for _, found in relief.marked do
 	local at = found.box.min
 	table.insert(

@@ -97,11 +97,60 @@ local function floorUnder(at, x: number, z: number, below: number): number?
 	return best
 end
 
+-- Where a run takes the camera and the arms: this high over a floor, out of doors.
+local RUN_LOW, RUN_HIGH, ROOF = 3, 12, 16
+-- Floors higher than this are out of anyone's reach, and this close to the wall a thing hangs on it.
+-- Further out than HANGS_MOST a thing does not hang on that wall at all.
+local PLAY_TOP, HUNG, LEVEL, HANGS_MOST = 110, 0.4, 0.5, 20
+
+-- The axis along which a thin box lies flat on solids (a painted panel, a ceiling board), if any.
+-- Such dressing sticks out by its thickness only: its long sides are not protrusions.
+local THIN_MOST, FLAT_GAP, FLAT_SHARE = 2, 0.2, 0.55
+local function laid(box: Box, near: { [Box]: true }): number?
+	local axes = { 1, 2, 3 }
+	table.sort(axes, function(i, j)
+		return box.max[i] - box.min[i] < box.max[j] - box.min[j]
+	end)
+	for _, axis in axes do
+		if box.max[axis] - box.min[axis] > THIN_MOST then
+			break
+		end
+		local a, b = axis % 3 + 1, (axis + 1) % 3 + 1
+		local area = (box.max[a] - box.min[a]) * (box.max[b] - box.min[b])
+		for _, way in { 1, -1 } do
+			local covered = 0
+			for solid in near do
+				local touches = if way > 0
+					then solid.min[axis] <= box.max[axis] + FLAT_GAP and solid.max[axis] > box.max[axis]
+					else solid.max[axis] >= box.min[axis] - FLAT_GAP and solid.min[axis] < box.min[axis]
+				if touches then
+					covered += math.max(
+						0,
+						math.min(solid.max[a], box.max[a]) - math.max(solid.min[a], box.min[a])
+					) * math.max(
+						0,
+						math.min(solid.max[b], box.max[b]) - math.max(solid.min[b], box.min[b])
+					)
+				end
+			end
+			if covered >= area * FLAT_SHARE then
+				return axis
+			end
+		end
+	end
+	return nil
+end
+
 -- How far the box sticks out of the upright wall face behind it, if it is on a wall a runner can use.
-local function protrusion(at, box: Box): number?
+local function protrusion(at, box: Box): (number?, boolean)
 	local least: number? = nil
+	local hung = false -- it starts on the face, and is not a thing standing further out
 	local near = around(at, box)
+	local flat = laid(box, near)
 	for _, axis in { 1, 3 } do
+		if flat and axis ~= flat then
+			continue
+		end
 		local across = 4 - axis
 		for _, way in { 1, -1 } do
 			local tip = if way > 0 then box.max[axis] else -box.min[axis]
@@ -145,13 +194,13 @@ local function protrusion(at, box: Box): number?
 					not inside(at, point[1], y, point[3])
 					and (not floor or (box.max[2] - floor >= LOW and box.min[2] - floor <= HIGH))
 				then
-					least = out
+					least, hung = out, tail <= face + HUNG
 					break
 				end
 			end
 		end
 	end
-	return least
+	return least, hung
 end
 
 -- The space a moving group sweeps. Travelling groups (drones, shuttles) fly clear of the walls.
@@ -205,12 +254,67 @@ local function swept(group: any): Box?
 	return all
 end
 
-export type Found = { part: any, box: Box, out: number }
+-- Something whose front is level with a solid beside it fills a gap in that front (a lintel, a shutter,
+-- a fin between two bays): it sticks out of nothing.
+local function level(at, box: Box): boolean
+	local near = around(at, box)
+	for _, axis in { 1, 3 } do
+		local across = 4 - axis
+		for _, way in { 1, -1 } do
+			local tip = if way > 0 then box.max[axis] else -box.min[axis]
+			for b in near do
+				local front = if way > 0 then b.max[axis] else -b.min[axis]
+				if
+					math.abs(front - tip) <= LEVEL
+					and math.min(b.max[across], box.max[across]) - math.max(b.min[across], box.min[across]) > -1
+					and math.min(b.max[2], box.max[2]) - math.max(b.min[2], box.min[2]) > -1
+				then
+					return true
+				end
+			end
+		end
+	end
+	return false
+end
+
+-- The boxes here are world-aligned, so a turned piece reads far deeper than it is and is not judged.
+local function square(part: any): boolean
+	if not part:IsA("BasePart") then
+		return false
+	end
+	local right = part.CFrame.RightVector
+	return math.max(math.abs(right.X), math.abs(right.Y), math.abs(right.Z)) > 0.999
+end
+
+local function exposed(at, box: Box): boolean
+	local x, z = (box.min[1] + box.max[1]) / 2, (box.min[3] + box.max[3]) / 2
+	local floor = floorUnder(at, x, z, box.min[2] + 1)
+	if not floor or floor > PLAY_TOP or box.min[2] - floor > RUN_HIGH or box.max[2] - floor < RUN_LOW then
+		return false
+	end
+	for _, b in at(x, z) do
+		local over = b.min[2] - floor
+		if
+			x >= b.min[1]
+			and x <= b.max[1]
+			and z >= b.min[3]
+			and z <= b.max[3]
+			and over > 1
+			and over <= ROOF
+		then
+			return false -- a room
+		end
+	end
+	return true
+end
+
+export type Found = { part: any, box: Box, out: number, open: boolean? }
 export type Scan = {
 	static: { Found }, -- to be tagged
 	movers: { Found }, -- each needs a tagged box over what it sweeps
 	deep: { Found }, -- deeper than relief: must become solid or move
 	marked: { Found }, -- too deep on a marked run face
+	open: { Found }, -- deeper than relief where a run passes out of doors: must be pulled in
 }
 
 function Relief.scan(model: any): Scan
@@ -238,11 +342,12 @@ function Relief.scan(model: any): Scan
 		end
 	end
 	local at = index(solids)
-	local scan: Scan = { static = {}, movers = {}, deep = {}, marked = {} }
+	local scan: Scan = { static = {}, movers = {}, deep = {}, marked = {}, open = {} }
 	local function sort(list: { Found }, part: any, box: Box)
-		local out = protrusion(at, box)
+		local out, hung = protrusion(at, box)
 		if out then
-			local found = { part = part, box = box, out = out }
+			local open = hung and out > Relief.max + 1e-3 and out <= HANGS_MOST and not level(at, box)
+			local found = { part = part, box = box, out = out, open = open }
 			table.insert(if out > Relief.max + 1e-3 then scan.deep else list, found)
 		end
 		for _, marker in markers do
@@ -281,6 +386,11 @@ function Relief.scan(model: any): Scan
 		local found = scan.deep[i]
 		if signs[found.part.Parent] then
 			table.insert(scan.static, table.remove(scan.deep, i))
+		end
+	end
+	for _, found in scan.deep do
+		if found.open and square(found.part) and exposed(at, found.box) then
+			table.insert(scan.open, found)
 		end
 	end
 	for _, group in groups do

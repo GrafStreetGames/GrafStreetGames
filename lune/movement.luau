@@ -933,6 +933,22 @@ for _, hz in { 30, 60, 120 } do
 		wallRun.accel.Z > 0 and wallRun.accel.Y > 0 and wallRun.accel.Y < -gravity.Y,
 		"run accelerates along the wall under reduced gravity"
 	)
+	-- A 3 deep frame just ahead: the run waits until it is past. Trim, a far frame, or relief that goes
+	-- on for good does not hold a run up.
+	local function meets(gaps)
+		return run({ air = true, wallNormal = h, wish = along, velocity = along * 48, gaps = gaps }).next.State
+	end
+	local clear, frame = { at = 16, gap = 1.4 }, -1.6
+	assert(meets({ { at = 4, gap = frame }, clear }) ~= "WallRun", "caught in front of a deep frame")
+	assert(meets({ { at = 4, gap = 0.6 }, clear }) == "WallRun", "trim holds nothing up")
+	assert(
+		meets({ { at = 24, gap = frame }, { at = 32, gap = 1.4 } }) == "WallRun",
+		"a far frame is eased round"
+	)
+	assert(
+		meets({ { at = 0, gap = frame }, { at = 16, gap = frame } }) == "WallRun",
+		"a long ledge still runs"
+	)
 	assert(
 		run({ air = true, wallNormal = h, wish = along, velocity = along * 7.99 }).next.State ~= "WallRun",
 		"insufficient tangent speed"

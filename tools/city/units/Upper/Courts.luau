@@ -622,7 +622,7 @@ return function(k: Kit.Kit)
 			end
 		end
 		local function balcony(w, a0, a1, y, unit)
-			on(w, "Courts", "balcony", a0, a1, y, y + 0.9, -0.17, 3.8, Lib.EDGE, Lib.SOFT)
+			on(w, "Courts", "balcony", a0, a1, y, y + 0.9, -0.17, 3.1, Lib.EDGE, Lib.SOFT)
 			on(
 				w,
 				"Courts",
@@ -649,16 +649,16 @@ return function(k: Kit.Kit)
 				theme.frame,
 				Lib.SOFT
 			)
-			on(w, "Courts", "balcony glass", a0 + 0.1, a1 - 0.1, y + 0.9, y + 3.1, 3.5, 3.7, theme.glass, {
+			on(w, "Courts", "balcony glass", a0 + 0.1, a1 - 0.1, y + 0.9, y + 3.1, 2.8, 3, theme.glass, {
 				material = "Glass",
 				clear = 0.45,
 				solid = false,
 				shadow = false,
 			})
 			for _, e in { a0, a1 - 0.2 } do
-				on(w, "Courts", "balcony side", e, e + 0.2, y + 0.9, y + 3.1, -0.11, 3.5, theme.frame, decor)
+				on(w, "Courts", "balcony side", e, e + 0.2, y + 0.9, y + 3.1, -0.11, 3, theme.frame, decor)
 			end
-			on(w, "Courts", "balcony rail", a0, a1, y + 3.1, y + 3.45, 3.4, 3.85, theme.frame, decor)
+			on(w, "Courts", "balcony rail", a0, a1, y + 3.1, y + 3.45, 2.75, 3.15, theme.frame, decor)
 			if unit then
 				-- a cooling unit with its grille and a small dish
 				on(

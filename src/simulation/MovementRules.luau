@@ -385,6 +385,24 @@ function Rules.Hover(gaps: Gaps, speed: number, c: Config): (number, boolean)
 	return v, urgent
 end
 
+-- True when something close ahead sticks out too far to be cleared even at the fastest dodge, and the
+-- wall is clear again behind it: a new run waits until it is past, instead of catching and clipping it.
+local function tooLate(gaps: Gaps, speed: number, c: Config): boolean
+	local caught = false
+	for _, stretch in gaps do
+		local far = c.WallClear - stretch.gap
+		if far <= c.WallHoverShallow then
+			if caught then
+				return true
+			end
+		elseif stretch.at < c.WallHoverNear then
+			local time_ = math.max(0, stretch.at - c.WallHoverLead) / math.max(speed, 1)
+			caught = caught or far > c.WallHoverUrgent * time_
+		end
+	end
+	return false
+end
+
 -- Returns the run force and, at an inner corner, the one-shot turn onto the new face.
 local function wallDrive(s: Snapshot, n: Snapshot, f: Frame, wish: Vector3, c: Config): (Vector3?, Vector3?)
 	local face = f.wallNormal
@@ -474,6 +492,9 @@ local function wallDrive(s: Snapshot, n: Snapshot, f: Frame, wish: Vector3, c: C
 		and look.Magnitude > 1e-3
 		and look.Unit:Dot(dir) < c.WallRunEntryLook
 	then
+		return nil, nil
+	end
+	if fresh and not corner and f.gaps and tooLate(f.gaps, speed, c) then
 		return nil, nil
 	end
 	local goal = math.min(c.WallRunSpeed + c.WallRunChainSpeed * chain, c.WallRunChainMax)
