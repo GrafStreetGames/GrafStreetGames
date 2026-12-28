@@ -1,5 +1,5 @@
 --!strict
--- TESSUM, north-east: the family tower in amber. Two blades with a gap between them, bridges and a lit lift in it.
+-- TESSUM, north-east: the family tower in amber. Two blades with a gap between them, bridges in it.
 local Common = require("./common")
 local Family = require("./family")
 local Kit = require("../../kit")
@@ -37,7 +37,7 @@ return function(k: Kit.Kit, t: Layout.Tower)
 		2,
 		{ corner = corner, amber = warm }
 	)
-	Family.shaft(k, { rect[1] + 5, rect[2], g0, rect[4] }, 224, 340, c.glow, 12, { amber = warm })
+	Family.shaft(k, { rect[1], rect[2], g0, rect[4] }, 224, 340, c.glow, 12, { amber = warm })
 	Family.shaft(
 		k,
 		{ g1, rect[2], rect[3], rect[4] },
@@ -160,47 +160,8 @@ return function(k: Kit.Kit, t: Layout.Tower)
 		end
 	end
 
-	-- The lift between two guide rails, and a counterweight on each side that goes the other way.
-	for _, z in { cz - 9.2, cz + 9.2 } do
-		k.box("TESSUM", "guide rail", cx - 0.5, 88, z - 0.5, cx + 0.5, 290, z + 0.5, STEEL, FAR)
-		for y = 112, 272, 40 do
-			k.box("Gap", "rail tie", g0 - 0.6, y, z - 0.3, g1 + 0.6, y + 0.6, z + 0.3, STEEL, Common.METAL)
-		end
-		k.box("TESSUM", "rail head", g0 - 0.6, 290, z - 1, g1 + 0.6, 292, z + 1, BRONZE, FAR)
-	end
-	local ride = { { "lift", Studs = 170, Seconds = 22, Wait = 5 } }
-	local lift = k.mover("Tessum lift", CF.new(cx, 94, cz), ride, Common.SEEN)
-	k.box(lift, "cabin floor", g0 + 2, 89, cz - 8, g1 - 2, 91, cz + 8, BRONZE, Common.METAL)
-	k.box(
-		lift,
-		"cabin glass",
-		g0 + 2.6,
-		91,
-		cz - 7.4,
-		g1 - 2.6,
-		101,
-		cz + 7.4,
-		AMBER,
-		{ material = "Neon", solid = false, shadow = false, clear = 0.1 }
-	)
-	k.box(lift, "cabin roof", g0 + 2, 101, cz - 8, g1 - 2, 104, cz + 8, BRONZE, Common.METAL)
-	for _, x in { g0 + 2.4, cx, g1 - 2.4 } do
-		for _, z in { cz - 7.7, cz + 7.7 } do
-			k.box(lift, "cabin bar", x - 0.35, 91, z - 0.35, x + 0.35, 101, z + 0.35, BLACK, Common.METAL)
-		end
-	end
-	k.box(lift, "cabin lamp", cx - 1.5, 88.4, cz - 1.5, cx + 1.5, 89, cz + 1.5, AMBER, Common.LINE)
-	local down = { { "lift", Studs = -146, Seconds = 22, Wait = 5 } }
-	for index, z in { cz - 13, cz + 13 } do
-		local weight = k.mover(`Tessum counterweight {index}`, CF.new(cx, 262, z), down, Common.SEEN)
-		k.box(weight, "counterweight", cx - 3, 256, z - 1.6, cx + 3, 268, z + 1.6, STEEL, Common.METAL)
-		k.box(weight, "weight mark", cx - 3.3, 261, z - 1.9, cx + 3.3, 263, z + 1.9, c.glow, Common.LINE)
-		k.box("Gap", "weight cable", cx - 0.2, 88, z - 0.2, cx + 0.2, 290, z + 0.2, BLACK, Common.METAL)
-		k.box("Gap", "weight head", g0 - 0.6, 290, z - 0.8, g1 + 0.6, 291.4, z + 0.8, STEEL, Common.METAL)
-	end
-
 	-- The one picture sign, on the higher blade towards the plaza (towards the south for the north tower).
-	local frame = Common.face(k, { rect[1] + 5, rect[2], g0, rect[4] }, "+z")
+	local frame = Common.face(k, { rect[1], rect[2], g0, rect[4] }, "+z")
 	Signs.build(k, frame, t.name, 0, 250)
 	-- A large picture sign over the lobby, on the front towards the plaza.
 	do

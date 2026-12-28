@@ -12,6 +12,30 @@ export type Band = { name: string, fall: TowerFall.Band, z: number, shards: { Sh
 
 local TowerModel = {}
 
+export type Solid = { at: CFrame, size: Vector3 } -- `at` from the shard's solid middle
+
+-- The parts of a shard that stop players and bullets: what the recorder drops and what lies in the heap.
+function TowerModel.solids(config: any, band: Band, shard: Shard): { Solid }
+	local base = CFrame.new(band.fall.x, band.fall.y, band.z)
+	local out = {}
+	for _, part in shard.model:GetDescendants() do
+		if
+			part:IsA("BasePart")
+			and part:GetAttribute("Bit") ~= true
+			and part.Transparency < 0.9
+			and part.Material ~= Enum.Material.Neon
+			and part.Name ~= "fin"
+			and part.Size.X * part.Size.Y * part.Size.Z >= config.solidVolume
+		then
+			table.insert(
+				out,
+				{ at = shard.offset:Inverse() * base:ToObjectSpace(part.CFrame), size = part.Size }
+			)
+		end
+	end
+	return out
+end
+
 function TowerModel.read(tower: Instance): { Band }
 	local bands = {}
 	for _, child in tower:GetChildren() do

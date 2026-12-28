@@ -29,4 +29,6 @@ return {
 	},
 	-- Last: it also hangs what the others built into the wind.
 	{ name = "Motion", pieces = { "Shuttles", "Lanes", "Water", "Wind" } },
+	-- Very last: it cuts the lifts' shafts out of what stands there.
+	{ name = "Lifts", pieces = { "Shaft" } },
 } :: { Unit }
