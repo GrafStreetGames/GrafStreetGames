@@ -7,6 +7,7 @@ local Kit = require("../../kit")
 local Layout = require("../../layout")
 local Palette = require("../../palette")
 local Site = require("./Site")
+local Smooth = require("../../smooth")
 
 local APART = 46 -- studs between two of them
 local DARK = { 26, 30, 40 }
@@ -46,6 +47,9 @@ return function(k: Kit.Kit, site: Site.Site)
 			if abs(axis - run.at) < 3 and along > run.from - 8 and along < run.to + 8 then
 				return true
 			end
+		end
+		if Smooth.at(p.X, p.Z) then
+			return true
 		end
 		return Layout.gateZone(p.X + out.X * 2, p.Z + out.Z * 2, 6)
 	end
