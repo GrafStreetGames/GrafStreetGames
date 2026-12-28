@@ -332,7 +332,38 @@ local function strike(player: Player, root: BasePart)
 	end
 end
 
+-- Practice bots are hurt by falling rubble too: they stand in for enemies. Their health is an attribute.
+local function strikeBots()
+	for _, bot in workspace:GetChildren() do
+		if not bot:IsA("Model") or not bot:GetAttribute("PracticeIndex") then
+			continue
+		end
+		local root = bot.PrimaryPart
+		local hp = root and root:GetAttribute("CombatHealth")
+		if not root or type(hp) ~= "number" or hp <= 0 then
+			continue
+		end
+		local size = PLAYER + Vector3.one * RubbleRules.reach * 2
+		for _, part in workspace:GetPartBoundsInBox(CFrame.new(root.Position), size, rubble()) do
+			local chunk = DestructionChunks.OwnerOf(part)
+			if chunk and chunk.phase == "moving" then
+				local at = part.CFrame:PointToObjectSpace(root.Position)
+				local half = part.Size / 2
+				local away = root.Position - part.CFrame:PointToWorldSpace(at:Max(-half):Min(half))
+				local share = RubbleDamage.strike(chunk.fall, bot, away.X, away.Y, away.Z, RubbleRules, nil)
+				if share > 0 then
+					root:SetAttribute("CombatHealth", math.max(hp - share * CombatConfig.MaxHealth, 0))
+					break
+				end
+			end
+		end
+	end
+end
+
 function DestructionPlayers.Step(delta: number)
+	if Config.rubbleHurtsPlayers then
+		strikeBots()
+	end
 	local boxes = {}
 	for _, chunk in DestructionChunks.Moving() do
 		if not anyoneNear(chunk.root.Position) then

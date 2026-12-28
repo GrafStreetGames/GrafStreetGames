@@ -28,6 +28,7 @@ local Strength = {
 		weakRadius = 5, -- hole
 		weakReach = 5, -- studs from the blast to the part
 		normalPoints = 150, -- wear, so two on one spot make a hole
+		spot = 5, -- two thrown grenades never lie as close together as two bullets hit
 		normalRadius = 3,
 		normalReach = 4,
 		reinforcedPoints = 600, -- to the nearest reinforced piece in line of sight

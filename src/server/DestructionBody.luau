@@ -27,6 +27,15 @@ export type Cut = {
 	seed: number,
 	allow: ((part: BasePart) -> boolean)?, -- parts this cut may touch; nil: all of them
 	clear: VoxelCut.Box?, -- emptied exactly, on top of the hole: a doorway
+	taken: { Taken }?, -- filled with what solid blocks lost, for the rubble a blast throws
+}
+export type Taken = {
+	centre: Vector3, -- structure space, of the block it came out of
+	volume: number,
+	color: Color3,
+	material: Enum.Material,
+	variant: string,
+	mat: string,
 }
 
 local DestructionBody = {}
@@ -200,6 +209,29 @@ function DestructionBody.replace(
 	return out
 end
 
+-- Notes what `item` is about to lose: everything but the `left` boxes.
+local function note(cut: Cut, item: Item, left: { { VoxelCut.Box } })
+	local part = item.part
+	local taken = cut.taken
+	if not taken or not item.solid or not part.CanCollide or part.Transparency >= 0.5 then
+		return
+	end
+	local volume = item.sx * item.sy * item.sz
+	for _, boxes in left do
+		volume -= VoxelCut.volume(boxes)
+	end
+	if volume > 0 then
+		table.insert(taken, {
+			centre = Vector3.new(item.x + item.sx / 2, item.y + item.sy / 2, item.z + item.sz / 2),
+			volume = volume,
+			color = part.Color,
+			material = part.Material,
+			variant = part.MaterialVariant,
+			mat = DestructionBody.matOf(part),
+		})
+	end
+end
+
 local function cutItem(
 	budget: Budget,
 	list: { Item },
@@ -252,6 +284,7 @@ local function cutItem(
 			kept = {}
 		end
 	end
+	note(cut, item, { kept, rim })
 	DestructionBody.replace(budget, list, item, origin, kept, rim, made)
 	return true
 end
@@ -281,6 +314,7 @@ local function clearBox(
 		return false
 	end
 	for _, trim in trims do
+		note(cut, trim.item, { trim.rest })
 		if #trim.rest == 0 then
 			DestructionBody.remove(budget, list, trim.item)
 		else

@@ -16,6 +16,7 @@ local DestructionBody = require(script.Parent.DestructionBody)
 local DestructionChunks = require(script.Parent.DestructionChunks)
 local DestructionPanes = require(script.Parent.DestructionPanes)
 local DestructionPlayers = require(script.Parent.DestructionPlayers)
+local DestructionRubble = require(script.Parent.DestructionRubble)
 local DestructionStrength = require(script.Parent.DestructionStrength)
 local Remotes = require(ReplicatedStorage.Shared.Destruction.Remotes)
 local RubbleDamage = require(ReplicatedStorage.Shared.Destruction.RubbleDamage)
@@ -55,6 +56,8 @@ type State = {
 	gone: boolean, -- reset: ignore anything still waiting for it
 	bars: { [number]: { BasePart } }, -- what destroyed pillars left standing, by storey
 }
+-- One blast, over all the pieces it cuts: its rubble is thrown once, when the last of them is done.
+type Burst = DestructionRubble.Burst & { left: number }
 type Job = {
 	state: State?,
 	piece: PieceState?,
@@ -66,6 +69,7 @@ type Job = {
 	maxRank: number?, -- strongest class this cut may touch
 	cause: Cause?,
 	clear: VoxelCut.Box?, -- a doorway, in the structure's own space
+	burst: Burst?,
 }
 
 -- A doorway to open with a bite: which structure, and the box in its space.
@@ -371,6 +375,15 @@ local function extentIn(origin: CFrame, box: VoxelCut.Box): (Vector3, Vector3)
 	return low :: Vector3, high :: Vector3
 end
 
+-- Cracks near a new hole go: some of what they were painted on is gone.
+local function unscar(state: State, piece: PieceState, centre: Vector3, reach: number)
+	for _, item in table.clone(piece.loose) do
+		if item.part:GetAttribute("Scar") and DestructionBody.touchesSphere(item, centre, reach) then
+			DestructionBody.remove(state, piece.loose, item)
+		end
+	end
+end
+
 local function run(job: Job)
 	DestructionBody.causer = if job.cause then job.cause.who else nil
 	if job.chunk then
@@ -393,6 +406,7 @@ local function run(job: Job)
 			return Strength.rank(Strength.partClass(piece.class, matOf(part))) <= maxRank
 		end,
 		clear = job.clear,
+		taken = if job.burst then job.burst.taken else nil,
 	}
 	local changed = DestructionBody.cut(state, piece.solids, state.origin, cut, made)
 	changed = DestructionBody.cut(state, piece.loose, state.origin, cut, made) or changed
@@ -406,6 +420,7 @@ local function run(job: Job)
 		end
 		state.dirty = true
 		state.cause = job.cause
+		unscar(state, piece, cut.centre, job.radius * Config.radiusScaleMax + Config.scar.reach)
 		-- Rubble leaning on what was just removed may move now.
 		local reach = job.radius * Config.radiusScaleMax
 		local c = cut.centre
@@ -559,6 +574,13 @@ local function step(delta: number)
 			end
 			run(job)
 		end
+		local burst = job.burst
+		if burst then
+			burst.left -= 1
+			if burst.left == 0 and not (state and state.gone) then
+				DestructionRubble.Burst(burst)
+			end
+		end
 	end
 	for _, state in states do
 		if state.dirty and state.queued == 0 then
@@ -566,6 +588,7 @@ local function step(delta: number)
 		end
 	end
 	DestructionChunks.Step(delta, os.clock() + Config.workSeconds)
+	DestructionRubble.Step()
 	DestructionPlayers.Step(delta)
 end
 
@@ -603,7 +626,8 @@ function DestructionService.Damage(
 	power: number,
 	attacker: Player?,
 	maxClass: string?,
-	door: Door?
+	door: Door?,
+	blasted: boolean? -- a rocket or a grenade: what it takes out is thrown as rubble
 )
 	if not enabled or resetting then
 		return
@@ -618,6 +642,7 @@ function DestructionService.Damage(
 	local seed = nextSeed
 	local cause = if attacker then DestructionPlayers.causeOf(attacker) else nil
 	local mats: { string }, seenMats: { [string]: boolean } = {}, {}
+	local burst: Burst? = nil
 
 	for _, model in structuresNear(position, radius * Config.radiusScaleMax) do
 		local state = load(model)
@@ -658,6 +683,26 @@ function DestructionService.Damage(
 				end
 			end
 			if hit then
+				if blasted then
+					if not burst then
+						burst = {
+							left = 0,
+							structure = state.id,
+							origin = state.origin,
+							position = position,
+							radius = radius,
+							door = clear,
+							cause = cause,
+							seed = seed,
+							taken = {},
+						}
+					end
+					local one = burst :: Burst
+					one.left += 1
+					if clear and not one.door then
+						one.structure, one.origin, one.door = state.id, state.origin, clear
+					end
+				end
 				state.queued += 1
 				table.insert(jobs, {
 					state = state,
@@ -669,6 +714,7 @@ function DestructionService.Damage(
 					maxRank = maxRank,
 					cause = cause,
 					clear = clear,
+					burst = burst,
 				})
 			end
 		end
@@ -694,6 +740,131 @@ function DestructionService.Damage(
 
 	DestructionPanes.blast(position, radius, attacker)
 	send("hit", { position = position, radius = radius, mats = mats, seed = seed })
+end
+
+-- Cracks on the face of a wall a blast has worn but not opened, on the side it came from. They are details of
+-- the piece: a later hole takes them, a fall carries them, and a reset restores the wall without them.
+function DestructionService.Scar(part: BasePart, at: Vector3, from: Vector3)
+	if not enabled or resetting then
+		return
+	end
+	local parent: Instance? = part.Parent
+	local below: Instance? = nil
+	while parent and not parent:HasTag("MapStructure") do
+		below, parent = parent, parent.Parent
+	end
+	if not parent or not parent:IsA("Model") or not below then
+		return
+	end
+	local state = load(parent :: Model)
+	local id = (below :: Instance):GetAttribute("PieceId")
+	local piece = if state and type(id) == "string" then state.pieces[id] else nil
+	if not state or not piece or piece.data.dead or piece.data.role ~= "wall" then
+		return
+	end
+	local look = Config.scar
+	local bounds = piece.bounds
+	local alongX = bounds.sz <= bounds.sx
+	local hit = state.origin:PointToObjectSpace(at)
+	local source = state.origin:PointToObjectSpace(from)
+	-- The face towards the blast, and the two directions on it.
+	local middle = if alongX then bounds.z + bounds.sz / 2 else bounds.x + bounds.sx / 2
+	local side = if (if alongX then source.Z else source.X) >= middle then 1 else -1
+	local function backing(u: number, y: number): (Item?, number)
+		for _, item in piece.solids do
+			local low = if alongX then item.x else item.z
+			local wide = if alongX then item.sx else item.sz
+			if
+				u >= low
+				and u <= low + wide
+				and y >= item.y
+				and y <= item.y + item.sy
+				and item.part.Transparency < 0.5
+			then
+				local near = if alongX then item.z else item.x
+				local deep = if alongX then item.sz else item.sx
+				return item, if side > 0 then near + deep else near
+			end
+		end
+		return nil, 0
+	end
+	local function strip(u0: number, y0: number, u1: number, y1: number)
+		local u, y = (u0 + u1) / 2, (y0 + y1) / 2
+		local item, face = backing(u, y)
+		local first, f0 = backing(u0, y0)
+		local last, f1 = backing(u1, y1)
+		if not item or not first or not last or f0 ~= face or f1 ~= face then
+			return
+		end
+		local long, tall = math.max(math.abs(u1 - u0), look.width), math.max(math.abs(y1 - y0), look.width)
+		local thick = look.proud + 0.05
+		local out = face + side * (look.proud - thick / 2)
+		local size = if alongX then Vector3.new(long, tall, thick) else Vector3.new(thick, tall, long)
+		local centre = if alongX then Vector3.new(u, y, out) else Vector3.new(out, y, u)
+		local crack = Instance.new("Part")
+		crack.Name = "Crack"
+		crack.Anchored = true
+		crack.CanCollide, crack.CanQuery, crack.CanTouch, crack.CastShadow = false, false, false, false
+		crack.Material = item.part.Material
+		crack.Color = item.part.Color:Lerp(Color3.new(), 1 - look.shade)
+		crack.Size = size
+		crack.CFrame = state.origin * CFrame.new(centre)
+		crack:SetAttribute("Mat", matOf(item.part))
+		crack:SetAttribute("Detail", true)
+		crack:SetAttribute("Scar", true)
+		crack.Parent = item.part.Parent
+		state.touched = true
+		DestructionBody.adjust(state, 1)
+		table.insert(piece.loose, {
+			x = centre.X - size.X / 2,
+			y = centre.Y - size.Y / 2,
+			z = centre.Z - size.Z / 2,
+			sx = size.X,
+			sy = size.Y,
+			sz = size.Z,
+			part = crack,
+			solid = false,
+		})
+	end
+	local u = math.round((if alongX then hit.X else hit.Z) * 2) / 2
+	-- The wall's foot when the blast lay low.
+	local y = math.round(math.max(hit.Y, bounds.y + 1) * 2) / 2
+	for _, item in piece.loose do
+		if item.part:GetAttribute("Scar") then
+			local c = item.part.Position
+			if (c - at).Magnitude < 2 then
+				return -- cracked here already
+			end
+		end
+	end
+	-- Stepped cracks running out from where the blast struck, a few studs up: square blocks, as the voxels are.
+	local random = Random.new(nextSeed + math.floor(u * 7))
+	local cy = y + look.up
+	local turn = random:NextNumber(0, math.pi * 2)
+	local function along(length: number, share: number): number
+		return math.round(length * share * 2) / 2
+	end
+	for ray = 1, look.rays do
+		local angle = turn + ray * math.pi * 2 / look.rays + random:NextNumber(-0.3, 0.3)
+		local du, dy = math.cos(angle), math.sin(angle)
+		local u0, y0 = u, cy
+		for _ = 1, 2 do
+			local long = random:NextNumber(0.8, 1.7)
+			local u1, y1 = u0 + along(long, du), y0 + along(long, dy)
+			-- Along the longer way first, then the shorter: a step.
+			if math.abs(du) > math.abs(dy) then
+				strip(u0, y0, u1, y0)
+				strip(u1, y0, u1, y1)
+			else
+				strip(u0, y0, u0, y1)
+				strip(u0, y1, u1, y1)
+			end
+			u0, y0 = u1, y1
+		end
+	end
+	-- The chip at the middle.
+	strip(u - 0.5, cy, u + 0.5, cy)
+	strip(u, cy - 0.5, u, cy + 0.5)
 end
 
 -- The doorway a rocket at `position` opens in the wall that `part` belongs to, if it is one and was hit low.
@@ -971,6 +1142,7 @@ local function resetOnce()
 			table.insert(touched, state)
 		end
 	end
+	DestructionRubble.Reset()
 	DestructionChunks.ResetStructure(nil)
 	DestructionPanes.reset()
 	DestructionStrength.reset()
@@ -1022,6 +1194,9 @@ function DestructionService.Stats(): { [string]: number }
 	stats.extraParts = DestructionBody.extraParts()
 	stats.jobs = #jobs
 	stats.refused = DestructionBody.refused()
+	for key, value in DestructionRubble.Stats() do
+		stats[key] = value
+	end
 	return stats
 end
 
@@ -1060,6 +1235,7 @@ function DestructionService.Start()
 	end
 	folder.Parent = ReplicatedStorage
 	DestructionChunks.Start(send)
+	DestructionRubble.Start(send)
 	holdBackStages()
 	DestructionPanes.start(send, function(low: Vector3, high: Vector3, by: Player?)
 		DestructionChunks.WakeNear(low, high, if by then DestructionPlayers.causeOf(by) else nil)

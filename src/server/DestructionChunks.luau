@@ -60,6 +60,8 @@ export type Chunk = {
 	sunkCheck: number, -- when to look again whether it went into the ground
 	volume: number, -- colliding studs, kept up to date by `weld`
 	fall: RubbleDamage.Fall,
+	debris: boolean?, -- thrown out of a wall by a blast (DestructionRubble): never cut into more
+	litter: boolean?, -- ... and too small to block anybody: no collision, no queries
 }
 type Work = { structure: string, thread: thread }
 type LateHit = {
@@ -459,8 +461,17 @@ local function firmUp(deadline: number)
 	end
 end
 
+-- Set by DestructionRubble: a small piece lost what it lay on.
+DestructionChunks.onLitterWoken = nil :: ((chunk: Chunk) -> ())?
+
 -- Lets a chunk go soon: `Step` frees it within the moving cap and the time budget. Until then it stays solid.
 local function wake(chunk: Chunk)
+	if chunk.litter then
+		if DestructionChunks.onLitterWoken then
+			DestructionChunks.onLitterWoken(chunk)
+		end
+		return
+	end
 	chunk.phase = "waiting"
 	chunk.breakUp = false
 	chunk.releaseAt = time()
@@ -494,7 +505,7 @@ function DestructionChunks.WakeNear(low: Vector3, high: Vector3, cause: Cause?, 
 		local chunk = if part.Parent then byModel[part.Parent :: Instance] else nil
 		if chunk and chunk ~= except and not seen[chunk] then
 			seen[chunk] = true
-			if chunk.phase == "resting" then
+			if chunk.phase == "resting" and not chunk.litter then
 				-- Nobody behind the wake (a pane that just gave way): whoever brought it down stays.
 				if cause then
 					chunk.fall.cause = cause
@@ -503,6 +514,71 @@ function DestructionChunks.WakeNear(low: Vector3, high: Vector3, cause: Cause?, 
 			end
 		end
 	end
+	-- Small pieces cannot be queried.
+	for _, chunk in table.clone(chunks) do
+		if chunk.litter and chunk ~= except then
+			local at = chunk.root.Position
+			if
+				at.X > low.X
+				and at.X < high.X
+				and at.Y > low.Y
+				and at.Y < high.Y + 1
+				and at.Z > low.Z
+				and at.Z < high.Z
+			then
+				wake(chunk)
+			end
+		end
+	end
+end
+
+-- A piece of rubble that lands where the server planned it and lies there: one block, resting from the start.
+-- A blast or a lost floor can move it like any chunk, but it is never cut into more.
+function DestructionChunks.Lay(structure: string, part: BasePart, solid: boolean, cause: Cause?): Chunk?
+	local size = part.Size
+	part.Anchored = true
+	part.CanCollide, part.CanQuery, part.CanTouch = solid, solid, false
+	part.CastShadow = solid
+	local item: Item = {
+		x = -size.X / 2,
+		y = -size.Y / 2,
+		z = -size.Z / 2,
+		sx = size.X,
+		sy = size.Y,
+		sz = size.Z,
+		part = part,
+		solid = true,
+	}
+	local chunk = create(
+		structure,
+		{ original = 1, parts = 1 },
+		{ item },
+		part.CFrame,
+		0,
+		RubbleDamage.newFall(cause)
+	)
+	if not chunk then
+		return nil
+	end
+	chunk.debris = true
+	chunk.litter = not solid
+	chunk.times = breaking.maxTimes
+	chunk.outside = false
+	chunk.phase = "resting"
+	chunk.firmAt = math.huge
+	weld(chunk)
+	physical(chunk, settings.friction, 1)
+	return chunk
+end
+
+-- Takes a lying piece out of the world, waking what rested on it.
+function DestructionChunks.Remove(chunk: Chunk)
+	if chunk.gone then
+		return
+	end
+	local low, high = DestructionChunks.extentOf(chunk)
+	destroy(chunk)
+	DestructionChunks.WakeNear(low, high + Vector3.yAxis, chunk.fall.cause)
 end
 
 -- Parts that go away as crumbs: they fade on the client.
@@ -734,7 +810,7 @@ function DestructionChunks.Cut(
 	seed: number,
 	cause: Cause?
 )
-	if chunk.gone then
+	if chunk.gone or chunk.debris then
 		return
 	end
 	local origin = frame(chunk)
