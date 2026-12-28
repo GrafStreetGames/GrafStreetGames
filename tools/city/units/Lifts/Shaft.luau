@@ -258,9 +258,6 @@ return function(k: Kit.Kit)
 			local to = from + (if index == 1 then 4 else -4)
 			box("lift hall fin", from, 1, z - 0.6, to, 12, z + 0.6, DARK)
 		end
-		for _, x in { hx0 + 0.15, hx1 - 0.15 } do
-			glow("lift hall line", x - 0.08, 9, hz0 + 0.5, x + 0.08, 9.16, hz1 - 0.5)
-		end
 		lamp((hx0 + hx1) / 2, 11.6, cz, accent, 15)
 		sign(V.new((hx0 + hx1) / 2, 10.45, edge - way * 0.1), V.new(0, 0, way), 1.6)
 
