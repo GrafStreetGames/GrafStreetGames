@@ -22,6 +22,7 @@ local Placement = require(ReplicatedStorage.Simulation.Portals.Placement)
 local Plain = require(script.Plain)
 local PortalHosts = require(ReplicatedStorage.Shared.PortalHosts)
 local PortalMath = require(ReplicatedStorage.Shared.PortalMath)
+local PortalPad = require(ReplicatedStorage.Shared.PortalPad)
 local PortalRegistry = require(ReplicatedStorage.Shared.PortalRegistry)
 local PortalView = require(ReplicatedStorage.Shared.Config.PortalView)
 local Portals = require(ReplicatedStorage.Shared.Config.Portals)
@@ -35,15 +36,23 @@ type Mark = {
 	born: number, -- when the shot lands
 	fullA: number,
 	fullB: number,
-	-- How far the wave from the hit runs: to the farthest corner.
+	-- How far the wave from the hit runs: to the farthest corner, and how long that takes.
 	reach: number,
+	waveTime: number,
 	closed: number?,
 	from: number, -- how open it was when it began to close
 }
 
+-- One pad: a single wall part, or the joined flat pieces of a bent one.
 type Panel = {
+	-- The pad's first piece, which the sheet follows if it moves.
 	anchor: BasePart,
-	wallColor: Color3,
+	pieces: { PortalPad.Piece },
+	wallColors: { Color3 },
+	shape: PortalPad.Shape,
+	-- Where the raking light and the spill stand: the pad's middle, or on a long pad the stretch nearest the player.
+	focus: CFrame,
+	focusGoal: CFrame,
 	-- Sheet space: right and up as seen from the front, Z out of the wall, origin on the wall's face.
 	frame: CFrame,
 	-- The same seen from the anchor, so that the sheet rides a moving part.
@@ -58,7 +67,7 @@ type Panel = {
 	blocked: boolean,
 	folder: Folder,
 	far: MeshPart?,
-	plain: Plain.Plain?,
+	plain: { Plain.Plain }?,
 	marks: { Mark },
 	holes: { Grid.Hole },
 	pulses: { Grid.Pulse },
@@ -94,14 +103,21 @@ type Variants = { grids: { Grid.Grid }, panels: number }
 local BASE = CFrame.new(0, 0, Config.BASE)
 
 local folder: Folder
--- One moving texture for every sheet at rest and one for the sheet aimed at.
-local textures: { calm: Liquid.Liquid, live: Liquid.Liquid }? = nil
-local drawingLive = false
+-- One moving texture for every sheet at rest and one for the sheet aimed at, and the same pair in soft tones for
+-- tall pads.
+type Textures = { calm: Liquid.Liquid, live: Liquid.Liquid, broad: Liquid.Liquid, broadLive: Liquid.Liquid }
+local textures: Textures? = nil
+-- Which of them is being redrawn.
+local drawing: Liquid.Liquid? = nil
+local drawingAt = 0
 -- Single-colour images for roughness and metalness.
 local finish: { roughness: EditableImage, metalness: EditableImage }? = nil
 local plainOnly = false
 
-local panels: { [BasePart]: Panel } = {}
+local panels: { [BasePart]: Panel } = {} -- by first piece
+local byPart: { [BasePart]: Panel } = {}
+-- Parts of bent pads waiting to be put together: all of a pad's pieces can arrive in one go.
+local waiting: { [BasePart]: boolean } = {}
 local panelCount = 0
 local sizes: { [string]: Variants } = {}
 local sizeList: { Variants } = {}
@@ -112,6 +128,8 @@ local clock = 0
 local pickTimer, aimTimer, plainTimer = math.huge, 0, 0
 local frameCount = 0
 local detailTurn, occupiedTurn, farTurn = 0, 0, 0
+-- Turns to skip after drawing a large mesh.
+local owed = 0
 local building = false
 local aimed: Panel? = nil
 
@@ -166,17 +184,22 @@ end
 
 -- Yields.
 local function newSlot(panel: Panel, detailed: boolean): Slot
-	local grid = Grid.new(panel.width, panel.height, if detailed then Config.NEAR_GRID else Config.FAR_GRID)
+	local grid = Grid.new(
+		panel.shape,
+		if detailed then Config.NEAR_CELL else Config.FAR_CELL,
+		if detailed then Config.NEAR_POINTS else Config.FAR_POINTS
+	)
 	local part = Grid.part(grid, "Sheet")
 	Grid.addTint(grid)
 	local maps = assert(textures, "the textures are made first")
-	local look = sheetLook(maps.calm)
+	local broad = grid.scale > 1
+	local look = sheetLook(if broad then maps.broad else maps.calm)
 	look.Parent = part
 	local liveLook: SurfaceAppearance? = nil
 	local rake: Part? = nil
 	local rakeLight: SpotLight? = nil
 	if detailed then
-		liveLook = sheetLook(maps.live)
+		liveLook = sheetLook(if broad then maps.broadLive else maps.live)
 
 		local home = cosmetic("Rake")
 		home.Transparency = 1
@@ -262,6 +285,9 @@ local function draw(slot: Slot, panel: Panel)
 	elseif panel.aim < 0 then
 		glow += (Config.GLOW_IDLE - Config.GLOW_REFUSED) * panel.aim
 	end
+	if slot.grid.scale > 1 then
+		glow *= Config.BROAD_GLOW
+	end
 	slot.look.EmissiveStrength = glow
 	-- A panel with a portal keeps the calm one, so the opening stays the busiest thing on it.
 	local lively = panel.aim > 0 and #panel.marks == 0
@@ -282,8 +308,11 @@ local function place(slot: Slot, panel: Panel)
 		slot.grid.tint.part.CFrame = panel.frame * BASE
 	end
 	if slot.rake then
-		slot.rake.CFrame =
-			CFrame.lookAt(panel.frame:PointToWorldSpace(Config.RAKE_OFFSET), panel.frame.Position)
+		slot.rake.CFrame = CFrame.lookAt(
+			panel.focus:PointToWorldSpace(Config.RAKE_OFFSET),
+			panel.focus.Position,
+			panel.focus.UpVector
+		)
 	end
 end
 
@@ -298,6 +327,14 @@ local function claim(slot: Slot, panel: Panel)
 	draw(slot, panel)
 	slot.part.Parent = panel.folder
 	showFar(panel)
+end
+
+local function plainLook(panel: Panel): { Plain.Plain }
+	local looks = {}
+	for _, piece in panel.pieces do
+		table.insert(looks, Plain.new(piece.part, piece.frame.ZVector, panel.variant * 2.1, panel.folder))
+	end
+	return looks
 end
 
 -- Makes what a panel is missing without stalling the frame: its size's shared meshes, then its far sheet.
@@ -316,16 +353,23 @@ local function build()
 				local variants = sizes[panel.size]
 				if not variants then
 					variants = { grids = {}, panels = 0 }
-					for index = 1, Config.VARIANTS do
-						variants.grids[index] = Grid.new(panel.width, panel.height, Config.FAR_GRID)
+					local large = panel.width * panel.height > Config.LARGE_AREA
+					for index = 1, if large then 1 else Config.VARIANTS do
+						variants.grids[index] = Grid.new(panel.shape, Config.FAR_CELL, Config.FAR_POINTS)
 						Grid.flow(variants.grids[index], clock, Config.RELIEF_FAR, index - 1)
 					end
 					sizes[panel.size] = variants
 					table.insert(sizeList, variants)
 				end
-				local far = Grid.part(variants.grids[panel.variant + 1], "FarSheet")
+				local far = Grid.part(variants.grids[panel.variant % #variants.grids + 1], "FarSheet")
 				far.CFrame = panel.frame * BASE
-				sheetLook(maps.calm).Parent = far
+				local look = sheetLook(maps.calm)
+				if Grid.scale(panel.height) > 1 then
+					look:Destroy()
+					look = sheetLook(maps.broad)
+					look.EmissiveStrength = Config.GLOW_IDLE * Config.BROAD_GLOW
+				end
+				look.Parent = far
 				if panels[anchor] == panel then
 					panel.far = far
 					showFar(panel)
@@ -337,57 +381,75 @@ local function build()
 		building = false
 		if not ok then
 			warn(`Portal sheets use the plain look for new walls: {problem}`)
-			for anchor, panel in panels do
+			for _, panel in panels do
 				if not panel.far and not panel.plain then
-					panel.plain = Plain.new(anchor, panel.frame.ZVector, panel.variant * 2.1, panel.folder)
+					panel.plain = plainLook(panel)
 				end
 			end
 		end
 	end)
 end
 
-local function addPanel(anchor: Instance)
-	if not anchor:IsA("BasePart") or panels[anchor] or not anchor:IsDescendantOf(Workspace) then
-		return
+local function removePanel(panel: Panel)
+	panels[panel.anchor] = nil
+	if panel.slot then
+		release(panel.slot)
 	end
-	local front = anchor:GetAttribute("Front")
-	local out: Vector3 = if typeof(front) == "Vector3" and front.Magnitude > 0.5
-		then front.Unit
-		else anchor.CFrame.LookVector
-	-- A face that looks up or down (a shuttle's underside) takes its "up" from the part.
-	local lean = if math.abs(out.Y) > 0.7 then anchor.CFrame.ZVector else Vector3.yAxis
-	local up = (lean - out * out:Dot(lean)).Unit
-	local right = up:Cross(out)
-	local function extent(axis: Vector3): number
-		local at = anchor.CFrame:VectorToObjectSpace(axis)
-		return math.abs(at.X) * anchor.Size.X
-			+ math.abs(at.Y) * anchor.Size.Y
-			+ math.abs(at.Z) * anchor.Size.Z
+	if panel.far then
+		panel.far:Destroy()
 	end
-	local width = (anchor:GetAttribute("Width") :: number?) or extent(right)
-	local height = (anchor:GetAttribute("Height") :: number?) or extent(up)
+	for index, piece in panel.pieces do
+		byPart[piece.part] = nil
+		piece.part.Color = panel.wallColors[index]
+	end
+	panel.folder:Destroy()
+	if aimed == panel then
+		aimed = nil
+	end
+end
+
+-- Puts up the sheet of the pad that `part` belongs to, over any it had.
+local function makePanel(part: BasePart)
+	local pieces = PortalPad.pieces(part)
+	for _, piece in pieces do
+		local old = byPart[piece.part]
+		if old then
+			removePanel(old)
+		end
+	end
+	local shape = PortalPad.shape(pieces)
+	local anchor = pieces[1].part
+	local width, height = shape.width, shape.height
 	if width < Portals.Size.X or height < Portals.Size.Y - Portals.FloorSnap then
 		return -- no portal fits, so nothing invites one
 	end
-	local frame = CFrame.fromMatrix(anchor.Position + out * extent(out) / 2, right, up, out)
+	local frame = shape.frame
 	local holder = Instance.new("Folder")
 	holder.Name = "PortalSheet"
 	holder.Archivable = false
 	holder.Parent = folder
 	panelCount += 1
-	local clear = anchor:GetAttribute("ClearDepth")
+	local blocked = false
+	for _, piece in pieces do
+		local clear = piece.part:GetAttribute("ClearDepth")
+		blocked = blocked or (type(clear) == "number" and clear < Portals.Clearance)
+	end
 	local panel: Panel = {
 		anchor = anchor,
-		wallColor = anchor.Color,
+		pieces = pieces,
+		wallColors = {},
+		shape = shape,
+		focus = frame,
+		focusGoal = frame,
 		frame = frame,
 		offset = anchor.CFrame:ToObjectSpace(frame),
 		anchorAt = anchor.CFrame,
 		lines = {},
 		width = width,
 		height = height,
-		size = `{math.round(width * 10)}x{math.round(height * 10)}`,
+		size = shape.key,
 		variant = (panelCount - 1) % Config.VARIANTS,
-		blocked = type(clear) == "number" and clear < Portals.Clearance,
+		blocked = blocked,
 		folder = holder,
 		far = nil,
 		plain = nil,
@@ -403,51 +465,89 @@ local function addPanel(anchor: Instance)
 		slot = nil,
 	}
 	panels[anchor] = panel
-	anchor.Color = Config.PLAIN_WALL
 
 	-- One thin pale line round the sheet, and a small mark off each corner.
 	local thick, long = Config.EDGE_LINE, Config.MARK_LENGTH
-	local function line(x: number, y: number, size: Vector3)
+	local function line(piece: PortalPad.Piece, x: number, y: number, size: Vector3)
 		local edge = cosmetic("Edge")
 		edge.Material = Enum.Material.Neon
 		edge.Color = Config.EDGE_COLOR
 		edge.Size = size
-		local offset = CFrame.new(x, y, Config.EDGE_LINE_OFFSET - thick / 2)
-		edge.CFrame = frame * offset
+		local at = piece.frame * CFrame.new(x, y, Config.EDGE_LINE_OFFSET - thick / 2)
+		edge.CFrame = at
 		edge.Parent = holder
-		table.insert(panel.lines, { part = edge, offset = offset })
+		table.insert(panel.lines, { part = edge, offset = frame:ToObjectSpace(at) })
 	end
-	local outX, outY = width / 2 + Config.MARK_GAP, height / 2 + Config.MARK_GAP
-	for _, side in { -1, 1 } do
-		line(0, side * (height + thick) / 2, Vector3.new(width + 2 * thick, thick, thick))
-		line(side * (width + thick) / 2, 0, Vector3.new(thick, height, thick))
-		for _, other in { -1, 1 } do
-			line(side * (outX - long / 2), other * outY, Vector3.new(long, thick, thick))
-			line(side * outX, other * (outY - long / 2), Vector3.new(thick, long, thick))
+	for index, piece in pieces do
+		byPart[piece.part] = panel
+		panel.wallColors[index] = piece.part.Color
+		piece.part.Color = Config.PLAIN_WALL
+		local half = piece.width / 2
+		-- At a joint the two lines end on each other; at the pad's own ends they cover the corner.
+		local left = if index == 1 then thick else 0
+		local right = if index == #pieces then thick else 0
+		for _, side in { -1, 1 } do
+			line(
+				piece,
+				(right - left) / 2,
+				side * (height + thick) / 2,
+				Vector3.new(piece.width + left + right, thick, thick)
+			)
+		end
+		for _, side in { -1, 1 } do
+			if (side == -1 and index > 1) or (side == 1 and index < #pieces) then
+				continue
+			end
+			line(piece, side * (half + thick / 2), 0, Vector3.new(thick, height, thick))
+			local outX, outY = half + Config.MARK_GAP, height / 2 + Config.MARK_GAP
+			for _, other in { -1, 1 } do
+				line(piece, side * (outX - long / 2), other * outY, Vector3.new(long, thick, thick))
+				line(piece, side * outX, other * (outY - long / 2), Vector3.new(thick, long, thick))
+			end
 		end
 	end
 	if plainOnly then
-		panel.plain = Plain.new(anchor, out, panel.variant * 2.1, holder)
+		panel.plain = plainLook(panel)
 	end
 	pickTimer = math.huge
 end
 
-local function removePanel(anchor: Instance)
-	local panel = panels[anchor :: BasePart]
+local function addPanel(anchor: Instance)
+	if not anchor:IsA("BasePart") or byPart[anchor] or not anchor:IsDescendantOf(Workspace) then
+		return
+	end
+	if anchor:GetAttribute("Pad") == nil then
+		makePanel(anchor)
+	else
+		waiting[anchor] = true
+	end
+end
+
+local function removePart(anchor: Instance)
+	waiting[anchor :: BasePart] = nil
+	local panel = byPart[anchor :: BasePart]
 	if not panel then
 		return
 	end
-	panels[panel.anchor] = nil
-	if panel.slot then
-		release(panel.slot)
+	removePanel(panel)
+	-- The rest of a bent pad goes up again without this piece.
+	for _, piece in panel.pieces do
+		if piece.part ~= anchor then
+			waiting[piece.part] = true
+		end
 	end
-	if panel.far then
-		panel.far:Destroy()
-	end
-	panel.anchor.Color = panel.wallColor
-	panel.folder:Destroy()
-	if aimed == panel then
-		aimed = nil
+end
+
+local function gather()
+	while next(waiting) do
+		local part = next(waiting) :: BasePart
+		if part:IsDescendantOf(Workspace) and CollectionService:HasTag(part, Portals.WallTag) then
+			for _, piece in PortalPad.pieces(part) do
+				waiting[piece.part] = nil
+			end
+			makePanel(part)
+		end
+		waiting[part] = nil
 	end
 end
 
@@ -460,6 +560,10 @@ local function follow()
 		end
 		panel.anchorAt = at
 		panel.frame = at * panel.offset
+		panel.focus, panel.focusGoal = panel.frame, panel.frame
+		for _, piece in panel.pieces do
+			piece.frame = PortalPad.frameOf(piece.part)
+		end
 		if panel.far then
 			panel.far.CFrame = panel.frame * BASE
 		end
@@ -527,13 +631,21 @@ local function findHoles()
 	for _, panel in panels do
 		local found: { [Mark]: boolean } = {}
 		for _, portal in placed do
-			local at = panel.frame:PointToObjectSpace(portal.cframe.Position)
-			if
-				math.abs(at.Z) < 0.3
-				and math.abs(at.X) < panel.width / 2
-				and math.abs(at.Y) < panel.height / 2
-				and portal.cframe.LookVector:Dot(panel.frame.ZVector) > 0.99
-			then
+			-- Where on the flat sheet: along the pad to the piece the portal is on, and up.
+			local at: Vector3? = nil
+			for _, piece in panel.pieces do
+				local on = piece.frame:PointToObjectSpace(portal.cframe.Position)
+				if
+					math.abs(on.Z) < 0.3
+					and math.abs(on.X) < piece.width / 2
+					and math.abs(on.Y) < piece.height / 2
+					and portal.cframe.LookVector:Dot(piece.frame.ZVector) > 0.99
+				then
+					at = Vector3.new(piece.s + piece.width / 2 + on.X - panel.width / 2, on.Y, 0)
+					break
+				end
+			end
+			if at then
 				local count = portal.part:GetAttribute("PlacedCount")
 				local mark: Mark? = nil
 				for _, other in panel.marks do
@@ -560,6 +672,10 @@ local function findHoles()
 						fullA = portal.size.X / 2 + Config.HOLE_MARGIN,
 						fullB = portal.size.Y / 2 + Config.HOLE_MARGIN,
 						reach = math.sqrt(farX * farX + farY * farY),
+						waveTime = math.max(
+							Config.WAVE_TIME,
+							math.sqrt(farX * farX + farY * farY) / Config.WAVE_SPEED
+						),
 						closed = nil,
 						from = 1,
 					}
@@ -601,10 +717,10 @@ local function findHoles()
 			local hole = mark.hole
 			hole.a, hole.b, hole.strength = mark.fullA * wide, mark.fullB * wide, wide
 			table.insert(panel.holes, hole)
-			if closed or age < math.max(PortalView.OpenTime, Config.WAVE_TIME * 1.3) then
+			if closed or age < math.max(PortalView.OpenTime, mark.waveTime * 1.3) then
 				panel.busy = true
 			end
-			local run = age / Config.WAVE_TIME
+			local run = age / mark.waveTime
 			if not closed and run > 0 and run < 1.3 then
 				table.insert(panel.pulses, {
 					x = hole.x,
@@ -650,7 +766,7 @@ local function findAim(camera: Camera)
 	params.FilterDescendantsInstances = characters
 	params.RespectCanCollide = true
 	local hit = Workspace:Raycast(origin, direction * Portals.PlaceRange, params)
-	local panel = if hit then panels[hit.Instance :: BasePart] else nil
+	local panel = if hit then byPart[hit.Instance :: BasePart] else nil
 	if not panel then
 		return
 	end
@@ -671,10 +787,21 @@ end
 local function pickSlots(eye: Vector3)
 	local detailed: { Panel } = {}
 	for _, panel in panels do
-		local toEye = eye - panel.frame.Position
-		panel.distance = toEye.Magnitude
+		local s, y, distance = PortalPad.nearest(panel.pieces, eye)
+		panel.distance = distance
 		-- Never spend one on a sheet seen from behind the wall.
-		local inFront = toEye:Dot(panel.frame.ZVector) > -1
+		local inFront = false
+		for _, piece in panel.pieces do
+			inFront = inFront or (eye - piece.frame.Position):Dot(piece.frame.ZVector) > -1
+		end
+		if panel.width > Config.FOCUS_LENGTH then
+			local inset = Config.FOCUS_LENGTH / 2
+			local x, z, nx, nz = PortalPad.at(panel.shape, math.clamp(s, inset, panel.width - inset))
+			local out = Vector3.new(nx, 0, nz).Unit
+			local up = Vector3.new(0, 1, 0)
+			local point = Vector3.new(x, math.clamp(y, -panel.height / 4, panel.height / 4), z)
+			panel.focusGoal = panel.frame * CFrame.fromMatrix(point, up:Cross(out), up, out)
+		end
 		if inFront and (panel.distance < Config.DETAIL_DISTANCE or #panel.marks > 0 or panel == aimed) then
 			table.insert(detailed, panel)
 		end
@@ -771,11 +898,14 @@ local function placeSpills()
 	end)
 	for index, spill in spills do
 		local panel = if low then nil else near[index]
+		spill.panel = panel
 		if panel then
-			spill.home.CFrame = panel.frame * CFrame.new(Config.SPILL_OFFSET)
+			spill.home.CFrame = panel.focus * CFrame.new(Config.SPILL_OFFSET)
 		end
 		spill.light.Enabled = panel ~= nil
 		spill.panel = panel
+		local broad = panel ~= nil and Grid.scale(panel.height) > 1
+		spill.light.Brightness = Config.SPILL_BRIGHTNESS * (if broad then Config.BROAD_SPILL else 1)
 	end
 end
 
@@ -825,6 +955,7 @@ local function step(dt: number)
 	pickTimer += dt
 	aimTimer += dt
 
+	gather()
 	follow()
 	findHoles()
 	if aimTimer >= 1 / Config.AIM_RATE then
@@ -846,6 +977,20 @@ local function step(dt: number)
 	end
 	local blend = 1 - math.exp(-dt * Config.AIM_RESPONSE)
 	for _, panel in panels do
+		if panel.focus ~= panel.focusGoal then
+			panel.focus = panel.focus:Lerp(panel.focusGoal, blend)
+			if (panel.focus.Position - panel.focusGoal.Position).Magnitude < 0.05 then
+				panel.focus = panel.focusGoal
+			end
+			if panel.slot then
+				place(panel.slot, panel)
+			end
+			for _, spill in spills do
+				if spill.panel == panel then
+					spill.home.CFrame = panel.focus * CFrame.new(Config.SPILL_OFFSET)
+				end
+			end
+		end
 		if panel.aim ~= panel.goal then
 			panel.aim += (panel.goal - panel.aim) * blend
 			if math.abs(panel.aim - panel.goal) < 0.01 then
@@ -870,7 +1015,9 @@ local function step(dt: number)
 			plainTimer = 0
 			for _, panel in panels do
 				if panel.plain and panel.distance < Config.PLAIN_DISTANCE then
-					panel.plain.move(clock + panel.ahead)
+					for _, look in panel.plain do
+						look.move(clock + panel.ahead)
+					end
 				end
 			end
 		end
@@ -883,9 +1030,24 @@ local function step(dt: number)
 	if maps and nearest < math.huge and frameCount % (if low then 2 else often) == 0 then
 		-- A quarter of one picture a frame; the aimed one takes turns with the calm one.
 		local lively = aimed ~= nil and aimed.aim > 0
-		local map = if drawingLive then maps.live else maps.calm
-		if map.step(clock + (if drawingLive and aimed then aimed.ahead else 0)) then
-			drawingLive = lively and not drawingLive
+		local map = drawing or maps.calm
+		local broad = map == maps.broad or map == maps.broadLive
+		local ahead = if (map == maps.live or map == maps.broadLive) and aimed then aimed.ahead else 0
+		drawing = map
+		if map.step((clock + ahead) * (if broad then Config.BROAD_SPEED else 1)) then
+			-- The next one in turn, of those a sheet on screen shows now.
+			local wanted = { maps.calm }
+			if lively and aimed then
+				table.insert(wanted, if Grid.scale(aimed.height) > 1 then maps.broadLive else maps.live)
+			end
+			for _, panel in panels do
+				if panel.seen and Grid.scale(panel.height) > 1 then
+					table.insert(wanted, maps.broad)
+					break
+				end
+			end
+			drawingAt = drawingAt % #wanted + 1
+			drawing = wanted[drawingAt]
 		end
 	end
 
@@ -897,7 +1059,9 @@ local function step(dt: number)
 	end
 	-- One other mesh a frame, in turn, so the cost does not grow with the number of panels: the near sheets every
 	-- other frame, and between them a sheet with portals or one of the shared ones.
-	if frameCount % 2 == 0 then
+	if owed > 0 then
+		owed -= 1
+	elseif frameCount % 2 == 0 then
 		if not low or frameCount % 4 == 0 then
 			local slot, index = nextSlot(detailTurn, true)
 			detailTurn = index
@@ -908,6 +1072,7 @@ local function step(dt: number)
 				and (slot.panel.distance < Config.FULL_RATE_DISTANCE or frameCount % 4 == 0)
 			then
 				draw(slot, slot.panel)
+				owed = #slot.grid.vertices // Config.POINTS_PER_TURN
 			end
 		end
 	else
@@ -916,13 +1081,19 @@ local function step(dt: number)
 			occupiedTurn = index
 			if not slot.panel.busy then
 				draw(slot, slot.panel)
+				owed = #slot.grid.vertices // Config.POINTS_PER_TURN
 			end
 		elseif #sizeList > 0 and sharedSeen then
 			farTurn = (farTurn + 1) % (#sizeList * Config.VARIANTS)
 			local variants = sizeList[farTurn // Config.VARIANTS + 1]
 			local variant = farTurn % Config.VARIANTS
-			local relief = Config.RELIEF_FAR * (if calm then Config.CALM_RELIEF else 1)
-			Grid.flow(variants.grids[variant + 1], clock, relief, variant)
+			local grid = variants.grids[variant + 1]
+			-- A large size has fewer variants than that.
+			if grid then
+				local relief = Config.RELIEF_FAR * (if calm then Config.CALM_RELIEF else 1)
+				Grid.flow(grid, clock, relief, variant)
+				owed = #grid.vertices // Config.POINTS_PER_TURN
+			end
 		end
 	end
 	build()
@@ -946,7 +1117,7 @@ function PortalSheets.start()
 		light.Shadows = false
 		light.Enabled = false
 		light.Parent = home
-		spills[index] = { home = home, light = light }
+		spills[index] = { home = home, light = light, panel = nil }
 	end
 
 	local ok, problem = pcall(function()
@@ -955,8 +1126,13 @@ function PortalSheets.start()
 		local try = AssetService:CreateEditableMesh()
 		assert(try, "no memory left for a portal mesh")
 		try:Destroy()
-		textures = { calm = Liquid.new(), live = Liquid.new() }
-		for _, map in { textures.calm, textures.live } do
+		textures = {
+			calm = Liquid.new(),
+			live = Liquid.new(),
+			broad = Liquid.new(true),
+			broadLive = Liquid.new(true),
+		}
+		for _, map in { textures.calm, textures.live, textures.broad, textures.broadLive } do
 			repeat
 				local whole = map.step(0)
 				task.wait()
@@ -974,7 +1150,7 @@ function PortalSheets.start()
 	end
 
 	CollectionService:GetInstanceAddedSignal(Portals.WallTag):Connect(addPanel)
-	CollectionService:GetInstanceRemovedSignal(Portals.WallTag):Connect(removePanel)
+	CollectionService:GetInstanceRemovedSignal(Portals.WallTag):Connect(removePart)
 	for _, anchor in CollectionService:GetTagged(Portals.WallTag) do
 		addPanel(anchor)
 	end

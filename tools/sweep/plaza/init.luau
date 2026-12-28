@@ -1,30 +1,36 @@
 --!strict
--- Team a: the plaza and its ring, within radius 264, and the whole under layer. GREYBOX until team a replaces it.
+-- Team a: the plaza and its ring, within radius 264, and the whole under layer. The middle and the under layer are
+-- today's (Reuse), with block A; the ground, walkway and the six ring buildings are new.
 local r = require("@lune/roblox")
 
 local Frame = require("./frame")
-local Greybox = require("./parts/Greybox")
+local Ground = require("./plaza/Ground")
 local Pad = require("./parts/Pad")
-local RunWall = require("./parts/RunWall")
+local Reuse = require("./plaza/Reuse")
+local Ring = require("./plaza/Ring")
+local Sign = require("./plaza/Sign")
+
+local CF = r.CFrame
+
+-- Two company names over the plaza.
+local SIGNS = {
+	{ lot = "R2", word = "TESSUM", rgb = { 255, 156, 40 }, y = 80 },
+	{ lot = "R3t", word = "ORVANE", rgb = { 60, 205, 240 }, y = 80 },
+}
 
 return function(k: any, lots: { any }, layout: any)
-	Greybox.plaza(k)
-	Greybox.lots(k, lots)
+	Reuse(k)
+	Ground.build(k)
+	for seed, lot in lots do
+		Ring.build(k, lot, layout, seed)
+		for _, sign in SIGNS do
+			if sign.lot == lot.id then
+				-- Stands a little off the wall: on a hollow front the neighbouring pieces come forward.
+				Sign(k, Frame.piece(lot, 3, "in", 0) * CF.new(0, 0, -0.9), sign.word, sign.y, 1, sign.rgb)
+			end
+		end
+	end
 	for _, pad in layout.pads("a") do
 		Pad.build(k, pad)
-	end
-	-- The long slanted end of R1 at its gap, as a first run wall: the face of the head on its last piece.
-	for _, lot in lots do
-		if lot.id:sub(1, 2) == "R1" then
-			local frame = Frame.at(lot.c, lot.a0 + (lot.n - 0.5) * lot.step)
-			local w1 = Frame.chord(lot.r1, lot.step) / 2
-			local outer = r.Vector3.new(-w1, 0, lot.r1)
-			local inner = r.Vector3.new(-w1 - lot.head1.w, 0, lot.r0)
-			local along = (outer - inner).Unit
-			local normal = r.Vector3.new(-along.Z, 0, along.X)
-			local middle = (inner + outer) / 2
-			local face = r.CFrame.lookAt(middle, middle + normal)
-			RunWall.mark(k, frame * face, (outer - inner).Magnitude - 8, 28)
-		end
 	end
 end

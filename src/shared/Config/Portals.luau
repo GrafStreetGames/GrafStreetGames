@@ -35,6 +35,8 @@ return table.freeze({
 	-- How far a portal may slide from the aim point to find room. It has to reach a corner
 	-- of the box: 5.6 for 6.5 by 9.
 	MaxSlide = 6,
+	-- The same on a pad, measured from the aim point: enough to go round a portal or over a joint to the next piece.
+	PadSlide = 10,
 	-- On marked walls, an opening this close above the floor is lowered onto it, so it can be walked into. A gate
 	-- panel aimed at its middle would otherwise leave a step of about 2 studs. 0 turns it off. Open for the team.
 	FloorSnap = 2.5,
