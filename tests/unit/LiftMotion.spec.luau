@@ -57,6 +57,19 @@ return function(LiftMotion)
 		["the roof is within 14 seconds of the street"] = function()
 			assert(LiftMotion.travelTime(stops[4] - stops[2], rule) + 1.5 + 1.4 < 11)
 		end,
+		["down goes home, and from there to the lowest stop"] = function()
+			assert(LiftMotion.down(4, 2) == 2 and LiftMotion.down(3, 2) == 2)
+			assert(LiftMotion.down(2, 2) == 1 and LiftMotion.down(1, 2) == 1)
+			assert(LiftMotion.down(3, 1) == 1 and LiftMotion.down(2, 1) == 1)
+		end,
+		["up passes the stops between home and the top that lie ahead"] = function()
+			-- The towers: the gallery, from under the hall and from the street, not from the gallery or above.
+			for at, expected in { "3", "3", "", "" } do
+				assert(table.concat(LiftMotion.passes(at, 2, 4), ",") == expected, `from {at}`)
+			end
+			assert(table.concat(LiftMotion.passes(1, 1, 4), ",") == "2,3")
+			assert(#LiftMotion.passes(1, 1, 2) == 0)
+		end,
 		["a call that has waited too long goes first"] = function()
 			assert(LiftMotion.choose(3, 1, { [4] = 30, [1] = 0 }, 31, rule) == 1)
 			assert(LiftMotion.choose(3, 1, { [4] = 30, [1] = 29 }, 31, rule) == 4)

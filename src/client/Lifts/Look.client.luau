@@ -16,6 +16,8 @@ local INK = Color3.fromRGB(255, 232, 200)
 
 type Lift = {
 	stops: { number },
+	names: { string },
+	home: number,
 	floor: BasePart?,
 	displays: { [BasePart]: TextLabel },
 	stood: number?,
@@ -117,7 +119,7 @@ local function update(lift: Lift, root: BasePart?, sole: number)
 		end
 	end
 	local arrow = if pose.arrived or from == to then "" elseif to > from then "\u{25B2} " else "\u{25BC} "
-	local where = arrow .. string.upper(Config.names[if pose.stop then pose.stop else nearest])
+	local where = arrow .. string.upper(lift.names[if pose.stop then pose.stop else nearest])
 
 	local arrived = pose.stop ~= nil and pose.arrived
 	if arrived and lift.stood == nil then
@@ -140,8 +142,8 @@ local function update(lift: Lift, root: BasePart?, sole: number)
 			if host:IsA("Attachment") then
 				local up = (host.Parent :: Instance):GetAttribute("LiftButton") == "up"
 				local at = to :: number
-				local goal = if up then #lift.stops elseif at > Config.street then Config.street else 1
-				set(item, riding and goal ~= at, "to " .. string.lower(Config.names[goal]))
+				local goal = if up then #lift.stops else LiftMotion.down(at, lift.home)
+				set(item, riding and goal ~= at, "to " .. string.lower(lift.names[goal]))
 				if riding and root and camera then
 					local look = camera.CFrame.LookVector * Vector3.new(1, 0, 1)
 					if look.Magnitude > 0.1 then
@@ -190,15 +192,17 @@ local function update(lift: Lift, root: BasePart?, sole: number)
 end
 
 local function add(model: Instance)
-	local name = model:GetAttribute("Lift")
-	if type(name) ~= "string" or lifts[model] then
+	if type(model:GetAttribute("Lift")) ~= "string" or lifts[model] then
 		return
 	end
+	local stops, names, home = Config.read(model)
 	local made: Lift = {
-		stops = Config.stops(name),
+		stops = stops,
+		names = names,
+		home = home,
 		floor = nil :: BasePart?,
 		displays = {},
-		stood = Config.street :: number?,
+		stood = home :: number?,
 		flashed = -10,
 		items = {},
 	}
