@@ -837,22 +837,34 @@ function DestructionService.Scar(part: BasePart, at: Vector3, from: Vector3)
 			end
 		end
 	end
-	-- Stepped cracks running up and out from the blast: square blocks, as the voxels are.
+	-- Stepped cracks running out from where the blast struck, a few studs up: square blocks, as the voxels are.
 	local random = Random.new(nextSeed + math.floor(u * 7))
-	for _, lean in { -1.2, -0.3, 0.6, 1.4 } do
-		local cu, cy = u, y
-		for _ = 1, 3 do
-			local nu = cu + math.round((lean + random:NextNumber(-0.4, 0.4)) * 2) / 2
-			local ny = cy + math.round(random:NextNumber(0.5, look.height / 2.5) * 2) / 2
-			strip(cu, cy, cu, ny)
-			strip(cu, ny, nu, ny)
-			cu, cy = nu, ny
+	local cy = y + look.up
+	local turn = random:NextNumber(0, math.pi * 2)
+	local function step(length: number, part: number): number
+		return math.round(length * part * 2) / 2
+	end
+	for ray = 1, look.rays do
+		local angle = turn + ray * math.pi * 2 / look.rays + random:NextNumber(-0.3, 0.3)
+		local du, dy = math.cos(angle), math.sin(angle)
+		local u0, y0 = u, cy
+		for _ = 1, 2 do
+			local long = random:NextNumber(0.8, 1.7)
+			local u1, y1 = u0 + step(long, du), y0 + step(long, dy)
+			-- Along the longer way first, then the shorter: a step.
+			if math.abs(du) > math.abs(dy) then
+				strip(u0, y0, u1, y0)
+				strip(u1, y0, u1, y1)
+			else
+				strip(u0, y0, u0, y1)
+				strip(u0, y1, u1, y1)
+			end
+			u0, y0 = u1, y1
 		end
 	end
-	strip(u - 1, y, u + 1, y)
-	-- A scorched chip at the middle.
-	strip(u - 0.5, y - 0.5, u + 0.5, y - 0.5)
-	strip(u - 0.5, y + 0.5, u + 0.5, y + 0.5)
+	-- The chip at the middle.
+	strip(u - 0.5, cy, u + 0.5, cy)
+	strip(u, cy - 0.5, u, cy + 0.5)
 end
 
 -- The doorway a rocket at `position` opens in the wall that `part` belongs to, if it is one and was hit low.

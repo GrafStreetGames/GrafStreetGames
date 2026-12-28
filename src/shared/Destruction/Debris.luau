@@ -110,7 +110,8 @@ function Debris.spot(size: Size, halfWidth: number, rules: Rules, random: Random
 	if Debris.solid(size, rules) then
 		u = side * (halfWidth + reach + rules.margin + random() * rules.spread)
 	else
-		u = side * random() * (halfWidth + rules.spread)
+		-- Out of the middle of the way, so that the opening reads as open.
+		u = side * (halfWidth / 2 + random() * (halfWidth / 2 + rules.spread))
 	end
 	return { u = u, v = v }
 end

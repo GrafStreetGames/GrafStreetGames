@@ -218,15 +218,15 @@ local Destruction = {
 	-- Rubble a blast throws out of a wall (Destruction/Debris, server/DestructionRubble). No piece is big
 	-- enough to hurt anybody: only what a building loses in sections does.
 	debris = {
-		share = 0.6, -- of the volume a blast takes out comes back as pieces
+		share = 0.75, -- of the volume a blast takes out comes back as pieces
 		minVolume = 8, -- cubic studs; a smaller bite leaves only chips
 		bigFrom = 16, -- with at least this much to give, big pieces are thrown
 		maxBig = 2,
 		maxSmall = 3,
-		bigSizes = { { 3, 2, 2 }, { 2.5, 2, 2 }, { 3, 1.5, 2 } },
-		smallSizes = { { 1.5, 1, 1 }, { 1, 1, 1 }, { 2, 1, 1.5 } },
+		bigSizes = { { 4, 2, 2 }, { 3, 2.5, 2 }, { 3.5, 2, 2 } },
+		smallSizes = { { 1.5, 1, 1 }, { 1, 1, 1 }, { 1.5, 1, 1.5 } },
 		solidVolume = 4, -- pieces from this size on block players; smaller ones are walked through
-		awayShare = 0.65, -- of the pieces fly on, away from the blast; the rest drop on the shooter's side
+		awayShare = 0.55, -- of the pieces fly on, away from the blast; the rest drop on the shooter's side
 		near = 2.5, -- studs from the wall where pieces land ...
 		far = 7,
 		spread = 4, -- ... and how far beside the opening
@@ -243,7 +243,7 @@ local Destruction = {
 	},
 
 	-- What a grenade leaves on a wall it has not opened yet: dark cracks on the face, gone with the wall
-	scar = { width = 0.35, proud = 0.15, shade = 0.3, height = 4, reach = 3 },
+	scar = { width = 0.25, proud = 0.15, shade = 0.45, up = 2.5, rays = 5, reach = 3 },
 
 	-- Client effects
 	maxDebris = 250, -- parts in the pool; the oldest are used again
