@@ -9,6 +9,7 @@ local DestructionPanes = require(script.Parent.DestructionPanes)
 local DestructionService = require(script.Parent.DestructionService)
 local SignPower = require(script.Parent.Signs.SignPower)
 local StructureHits = require(ReplicatedStorage.Simulation.Combat.StructureHits)
+local TowerCollapse = require(script.Parent.TowerCollapse)
 local Wear = require(ReplicatedStorage.Shared.Destruction.Wear)
 
 type Bite = { position: Vector3, strength: number, attacker: Player }
@@ -34,6 +35,10 @@ local function take(hit: StructureHits.Hit)
 	local points = Config.points[hit.weapon]
 	local part = hit.part
 	if not points or not part.Parent then
+		return
+	end
+	if part:GetAttribute("TowerUpright") then -- only the tower test place tags any
+		TowerCollapse.Hit(part, points, hit.attacker)
 		return
 	end
 	if part:HasTag("BreakablePane") then
