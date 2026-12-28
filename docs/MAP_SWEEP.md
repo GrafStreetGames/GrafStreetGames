@@ -163,7 +163,7 @@ they look, cut at the frame behind them. Two sorts:
   opens a view of 420 along the ring street). Upstairs there is mostly no floor behind them: the hole looks into the
   dark gap beside the hall, down to its ground floor.
 
-**After a blast** (`server/DestructionTidy`, `Config/Destruction`): what it leaves narrower or lower than `leastBlock`
+**After a blast** (`server/DestructionTidy`, `Config/Destruction`): a doorway is one width from the floor to the hit (never undercut); what it leaves narrower or lower than `leastBlock`
 (3.5 studs) goes with it; posts and floor edges stay. A sign that is broken into, or that has less than `signHold` (80%)
 of the wall behind it left, comes off as one piece and is dark; a reset puts it back.
 
