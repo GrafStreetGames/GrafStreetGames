@@ -58,6 +58,11 @@ function Pose.advance(phase: number?, age: number, cycles: number, dt: number): 
 	return (phase + math.min(dt, 0.1) * cycles) % 1
 end
 
+-- Blend in one coordinate frame even when the controller turns under a steady aim.
+function Pose.rebaseRoot(pose: CFrame, from: CFrame, to: CFrame): CFrame
+	return to.Rotation:ToObjectSpace(from.Rotation) * pose
+end
+
 function Pose.body(s: Sample): { [string]: CFrame }
 	local look = s.root:VectorToObjectSpace(s.aim)
 	local yaw = if math.abs(look.X) + math.abs(look.Z) > 0.001 then math.atan2(-look.X, -look.Z) else 0
