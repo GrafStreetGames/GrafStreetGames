@@ -1,3 +1,4 @@
+--!strict
 -- Animated neon signs in voxels for the city kit. One call places one sign: dark board, frame, brackets into the
 -- wall, glowing strokes and the colour it throws on the wall. Everything of it goes into one Folder <unit>/LiveSigns
 -- /<id>, outside the SLIM cells, so that it is one electrical unit (src/server/Signs/SignPower).
@@ -24,6 +25,7 @@ export type Options = {
 	wide: number?,
 	high: number?,
 	thick: number?, -- and the width of its tubes, for one seen from far
+	street: boolean?, -- a sign of the lower street
 }
 
 local BOARD = { 16, 15, 22 }

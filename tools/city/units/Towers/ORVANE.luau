@@ -54,6 +54,7 @@ return function(k: Kit.Kit, t: Layout.Tower)
 	end
 	local lower = Family.inset(shaft, { 5, 0, 5, 0 })
 	Signs.build(k, (Common.face(k, lower, "+z")), t.name, 0, 214)
+	Signs.front(k, shaft, t.name)
 	-- A large picture sign over the lobby, on the front towards the plaza.
 	do
 		local b = t.box

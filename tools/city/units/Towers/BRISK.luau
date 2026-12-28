@@ -132,6 +132,7 @@ return function(k: Kit.Kit, t: Layout.Tower)
 		)
 	end
 	Signs.build(k, (Common.face(k, core, "-z")), t.name, 0, 140)
+	Signs.front(k, core, t.name)
 	-- A large picture sign over the lobby, on the front towards the plaza.
 	do
 		local b = t.box

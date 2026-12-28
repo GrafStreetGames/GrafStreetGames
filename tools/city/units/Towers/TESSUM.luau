@@ -163,6 +163,7 @@ return function(k: Kit.Kit, t: Layout.Tower)
 	-- The one picture sign, on the higher blade towards the plaza (towards the south for the north tower).
 	local frame = Common.face(k, { rect[1], rect[2], g0, rect[4] }, "+z")
 	Signs.build(k, frame, t.name, 0, 250)
+	Signs.front(k, rect, t.name)
 	-- A large picture sign over the lobby, on the front towards the plaza.
 	do
 		local b = t.box

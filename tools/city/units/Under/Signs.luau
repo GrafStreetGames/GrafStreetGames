@@ -42,6 +42,7 @@ return function(k: Kit.Kit)
 			colour = COLOURS[i % #COLOURS + 1],
 			name = if kind == "shop" then SHOPS[i % #SHOPS + 1] else nil,
 			light = rank <= LIT,
+			street = true,
 		})
 		-- Short, so that no light comes through the floor of the upper city.
 		for _, item in circuit:GetDescendants() do

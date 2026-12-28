@@ -24,21 +24,16 @@ Glow.tubes = {
 
 Glow.thin = 0.15 -- a tube
 Glow.wide = 0.22 -- a tube seen from far: high up, or very long
-Glow.far = 0.45 -- the outline of a tower, seen from across the map
+Glow.far = 0.6 -- the outline of a tower, seen from across the map
 local PLATE = 1.6 -- a part wider than this is a face, not a line
 local PRINT = 72 -- the brightest channel of dim print
 local FILL = 120 -- goods and furniture painted with Neon
 
--- Removed: lines on floors and columns, random dashes and marks that lead nowhere.
+-- Removed: random dashes and marks that lead nowhere.
 local GONE: { [string]: boolean } = {
-	["kerb line"] = true,
-	["column line"] = true,
 	["tunnel stripe"] = true,
 	["thrust haze"] = true,
 	meter = true,
-	-- Parallel floor lines that lead nowhere; the way lines and the ring mark the point.
-	["channel light"] = true,
-	arrow = true,
 }
 -- Kept, but plain unlit material: a blind, a painted hazard and a crate's tag are not light.
 local PAINT: { [string]: boolean } = { blind = true, ["rift hazard"] = true, ["crate tag"] = true }
@@ -211,6 +206,13 @@ function Glow.apply(p: any, unit: string, piece: string)
 		return
 	end
 
+	-- A band round a column: thin in height, as long as the column's face.
+	if name == "column line" then
+		p.Size = r.Vector3.new(p.Size.X, math.min(p.Size.Y, 0.22), p.Size.Z)
+		p:SetAttribute("GlowClass", "band")
+		return
+	end
+
 	local class: string
 	if piece == "Inside" or piece == "Rooms" then
 		if name == "light strip" or name == "marquee light" then
@@ -278,33 +280,29 @@ function Glow.apply(p: any, unit: string, piece: string)
 		-- A sign's tube keeps the width it was drawn with (some go right through their board).
 		paint(p, Glow.tubes[hueName(rgb)])
 	else
-		local lies = name == "pad line" or name == "light line" or name == "way line"
+		local lies = name == "pad line" or name == "light line" or name == "way line" or name == "arrow"
 		local far = unit == "Towers" and y > 60
 		slim(
 			p,
 			if far
 				then Glow.far
 				elseif name == "way line" then 0.12
+				elseif name == "arrow" then 0.2
 				elseif y > 50 or long > 20 then Glow.wide
 				else Glow.thin,
 			if name == "way line" then 0.12 elseif lies then 0.19 else nil,
 			lies
 		)
-		local tone = hueName(rgb)
-		local pale = Glow.tubes[tone]
+		-- A sign's tube is pale, so that it blooms thin. A line that traces an edge or a route keeps its own colour:
+		-- thinner, never fewer or duller. Pink and violet become red (they belong to portals).
+		local hue, saturation = C.fromRGB(rgb[1], rgb[2], rgb[3]):ToHSV()
+		local violet = saturation > 0.25 and hue * 360 >= 245
 		-- Room strips light a room, they are no sign: warm and calm.
 		if piece == "Inside" or piece == "Rooms" then
-			pale = { 130, 108, 82 }
-		-- A line that only traces an edge stays quieter than a sign's tube.
-		elseif
-			name ~= "tube"
-			and name ~= "stroke"
-			and (tone == "amber" or tone == "orange" or tone == "white")
-		then
-			pale = { 150, 130, 100 }
+			paint(p, { 130, 108, 82 })
+		elseif name == "tube" or name == "stroke" or violet then
+			paint(p, Glow.tubes[hueName(rgb)])
 		end
-		-- A line in the floor stays under the signs.
-		paint(p, if name == "way line" then { 84, 128, 136 } else pale)
 	end
 	p:SetAttribute("GlowClass", class)
 end

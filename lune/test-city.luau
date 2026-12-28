@@ -394,7 +394,12 @@ for _, item in model:GetDescendants() do
 		-- A tower's outline is seen from across the map and may be wider.
 		local most = THIN[class]
 		if most and class == "tube" and item.CFrame.Position.Y > 60 then
-			most = 0.5
+			-- A tower's name is read from across the map.
+			most = 1
+		end
+		-- A band round a column is thin in height only.
+		if class == "band" then
+			most, s[2] = 0.26, s[1]
 		end
 		-- A tube that goes through a sign's board is as wide as its smallest size.
 		if item:GetAttribute("Through") then
@@ -406,7 +411,7 @@ for _, item in model:GetDescendants() do
 			fault = `bright {class} {top}`
 		elseif class ~= "fill" and saturation > 0.25 and hue * 360 >= 245 and hue * 360 <= 330 then
 			fault = "violet or pink"
-		elseif class == "tube" and saturation > 0.55 then
+		elseif class == "tube" and saturation > 0.85 then
 			fault = "pure tube colour"
 		end
 	end
