@@ -456,7 +456,7 @@ function Rooms.build(k: Kit.Kit, room: Room, look: Look, seed: number)
 	)
 	Inside.ceiling(k, roof, kind, a1 - a0, deep, alongX)
 	box(
-		"shop lamp",
+		"ceiling lamp",
 		mid - 2.5,
 		mid + 2.5,
 		top - 0.32 - j,
@@ -469,9 +469,11 @@ function Rooms.build(k: Kit.Kit, room: Room, look: Look, seed: number)
 
 	Inside.furnish(k, { place = place, face = face, y = y, seed = seed }, kind, spans)
 
-	-- The doorway, marked for the people who come and go and for the checks. Not seen, not solid.
+	-- The doorway, marked for the people who come and go and for the checks. Not seen, not solid. It stands just
+	-- outside and is named "shop lamp", which is where the city's light (client/CityLight/Spill) puts the soft light
+	-- that falls out of an open shop onto the pavement and the front.
 	local mark =
-		box("doorway", d0, d1, y, y + 8, -0.4, -0.2, look.trim, { clear = 1, solid = false, shadow = false })
+		box("shop lamp", d0, d1, y, y + 8, 1.2, 1.4, look.trim, { clear = 1, solid = false, shadow = false })
 	mark:AddTag("ShopRoom")
 	local V = k.V
 	local ox, oz = world(front, (d0 + d1) / 2, 3)
