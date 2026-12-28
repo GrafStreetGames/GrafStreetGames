@@ -122,6 +122,7 @@ shared.Config.Combat = {}
 shared.Config.Projectile = load("src/shared/Config/Projectile.luau")
 shared.Config.Portals = load("src/shared/Config/Portals.luau")
 shared.Config.HitRewind = load("src/shared/Config/HitRewind.luau")
+shared.LoadoutInfo = load("src/shared/LoadoutInfo.luau")
 shared.PortalMath = load("src/shared/PortalMath.luau")
 shared.RewindMath = load("src/shared/RewindMath.luau")
 local trips = 0
