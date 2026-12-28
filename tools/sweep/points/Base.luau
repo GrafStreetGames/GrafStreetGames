@@ -19,7 +19,7 @@ local LIGHT: { Rgb } = { { 90, 180, 255 }, { 255, 160, 70 } }
 local TONE = { "slate", "rust" }
 local WALL: Rgb, DEEP: Rgb, BOARD: Rgb, STEEL: Rgb =
 	{ 84, 88, 100 }, { 40, 44, 54 }, { 16, 18, 24 }, { 120, 126, 136 }
-local COOL: Rgb, PALE: Rgb = { 224, 234, 255 }, { 190, 215, 255 }
+local COOL: Rgb, PALE: Rgb = { 224, 234, 255 }, { 160, 190, 235 }
 local FLOOR: Rgb, STONE: Rgb, METAL: Rgb = { 92, 98, 108 }, { 98, 106, 118 }, { 150, 156, 166 }
 -- The doorways through the lobby wall, in the base's own x, and the points each way out leads to (from +x to -x).
 local DOORS = { 34, 0, -34 }
@@ -153,26 +153,27 @@ return function(k: any)
 			-- Light on the way beyond.
 			local glow = put("lamp", x - 4, 39.6, -578, x + 4, 40, -577, COOL, NEON)
 			put("lamp tray", x - 4.4, 40, -578.4, x + 4.4, 40.4, -576.6, STEEL, SMOOTH)
-			k.light(glow, COOL, 20, 1.1)
+			k.light(glow, COOL, 22, 2)
 		end
 		for _, run in { { -57, -22 }, { -14, 14 }, { 22, 57 } } do
 			local mid = (run[1] + run[2]) / 2
 			put("screen", run[1], 28, -575, run[2], 46, -573, STONE)
-			-- Towards the pads: chevrons pointing the way round.
-			local face = frame * CF.new(0, 0, -575)
-			local ways = if mid == 0 then { -1, 1 } else { if mid > 0 then 1 else -1 }
-			for _, way in ways do
-				local at = mid + way * 4
-				for _, up in { -1, 1 } do
-					local arm = frame
-						* CF.new(at, 33 + up * 1, -575.15)
-						* CF.Angles(0, 0, way * up * math.rad(45))
-					Frame.part(k, group, "light", r.Vector3.new(0.18, 2.8, 0.1), arm, PALE, NEON, face)
-				end
-			end
 			-- The team's mark on the screen's far side, towards the forecourt.
 			local hall = frame * CF.new(mid, 0, -573) * CF.Angles(0, math.pi, 0)
 			mark(k, hall, group, half, 40, 6, -0.3)
+		end
+
+		-- Behind each doorway a pale lit panel on the screen, with chevrons pointing the way round it.
+		local face = frame * CF.new(0, 0, -575.2)
+		for _, x in DOORS do
+			put("way panel", x - 7, 29, -575.2, x + 7, 40, -575, { 132, 142, 160 }, SMOOTH)
+			for _, way in if x == 0 then { -1, 1 } else { math.sign(x) } do
+				for _, up in { -1, 1 } do
+					local turn = CF.Angles(0, 0, way * up * math.rad(45))
+					local arm = frame * CF.new(x + way * 3, 33.5 + up, -575.3) * turn
+					Frame.part(k, group, "light", r.Vector3.new(0.2, 2.8, 0.1), arm, PALE, NEON, face)
+				end
+			end
 		end
 
 		-- The garage: a wall of lockers at the back, long benches at the sides, great beams with white lamps.
