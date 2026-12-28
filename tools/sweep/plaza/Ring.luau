@@ -41,6 +41,13 @@ local COMPANY =
 	{ R1 = "ORVANE", R2 = "TESSUM", R3 = "ORVANE", R1t = "TESSUM", R2t = "ORVANE", R3t = "TESSUM" }
 local CENTRE = { R1 = "ring", R2 = "stack", R3 = "blade", R1t = "stack", R2t = "blade", R3t = "ring" }
 
+-- The sketch's dark tones are black where the low sun does not reach: these keep their edges in the shade.
+local TONES: { [string]: Draw.Tone } = {
+	slate = { wall = { 98, 104, 118 }, deep = { 40, 46, 58 }, trim = { 132, 136, 146 } },
+	coal = { wall = { 90, 90, 100 }, deep = { 36, 38, 46 }, trim = { 120, 120, 130 } },
+	teal = { wall = { 102, 128, 136 }, deep = { 38, 52, 62 }, trim = { 136, 160, 166 } },
+}
+
 -- The HQ styles a little brighter, so that a player in dark clothes reads against the walls.
 local function style(name: string): any
 	local s = table.clone(Headquarters.styles[name]) :: any
@@ -64,7 +71,8 @@ local function builder(k: any, lot: any, seed: number)
 	local n = lot.n
 	local w1 = Frame.chord(lot.r1, lot.step) / 2
 	local next01 = random(seed)
-	local tone = Draw.TONES[if lot.up then lot.up.tone else "sand"]
+	local name = if lot.up then lot.up.tone else "sand"
+	local tone = TONES[name] or Draw.TONES[name]
 
 	-- Half the width of a piece at depth z behind a front.
 	local function half(side: string, z: number): number
