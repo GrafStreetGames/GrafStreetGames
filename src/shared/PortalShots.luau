@@ -53,8 +53,20 @@ end
 
 -- The camera turns only on the next drawn frame, so just after a trip the aim can still be the one from before.
 -- `seen` is the last aim taken as current and `turned` how far portals have turned the player since, in radians.
+-- After a trip with an end facing down the camera is set to `face` instead of turned, so that is the other choice.
 -- Returns the aim to use, and whether it was still the old one.
-function PortalShots.freshLook(look: Vector3, seen: Vector3, turned: number): (Vector3, boolean)
+function PortalShots.freshLook(
+	look: Vector3,
+	seen: Vector3,
+	turned: number,
+	face: Vector3?
+): (Vector3, boolean)
+	if face and face ~= Vector3.zero then
+		if look:Dot(seen) <= look:Dot(face) then
+			return look, false
+		end
+		return face, true
+	end
 	local turn = CFrame.Angles(0, turned, 0)
 	-- Closer to the old aim than to the old aim turned: the camera has not turned yet. The mouse may have moved.
 	if look:Dot(seen) <= look:Dot(turn * seen) then
@@ -73,8 +85,11 @@ function PortalShots.fromEye(
 ): (Vector3, Vector3)
 	for _, portal in portals do
 		local exit = portal.exit
+		-- A pair with an end facing down does not carry a body or an eye straight through.
 		if
 			not exit
+			or math.abs(portal.cframe.LookVector.Y) > 0.9
+			or math.abs(exit.cframe.LookVector.Y) > 0.9
 			or PortalMath.signedDistance(portal, body) <= -PAST_PLANE
 			or PortalMath.signedDistance(portal, eye) >= 0
 			or PortalMath.signedDistance(portal, body) >= NEAR_BODY

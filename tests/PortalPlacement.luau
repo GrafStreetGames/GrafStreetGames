@@ -65,6 +65,7 @@ end
 
 local rules
 local shared = { Config = {} }
+local modules = {}
 local function load(path)
 	return luau.load(fs.readFile(path), {
 		debugName = path,
@@ -76,6 +77,7 @@ local function load(path)
 				end,
 			},
 			workspace = workspace,
+			script = { Parent = modules },
 			require = function(module)
 				return module
 			end,
@@ -93,6 +95,16 @@ end
 rules = table.clone(load("src/shared/Config/Portals.luau"))
 shared.Config.Portals = rules
 shared.PortalMath = load("src/shared/PortalMath.luau")
+modules.Flat = load("src/simulation/Portals/Flat.luau")
+local underside = { on = false, panel = nil }
+shared.PortalHosts = {
+	isEnabled = function()
+		return underside.on
+	end,
+	get = function()
+		return underside.panel
+	end,
+}
 local Placement = load("src/simulation/Portals/Placement.luau")
 
 local function box(min, max, material, pane)
@@ -160,4 +172,31 @@ for _, kind in { { "concrete", false }, { nil, true } } do
 	assert(not Placement.find(from, (at - from).Unit, {}, {}, true), "a breakable wall took a portal")
 end
 boxes = flat
+
+-- Under a moving panel: two fixed places, the nearer first, then a refusal. Nothing on the sides or the top.
+boxes = {}
+box(Vector3.new(-7, 20, -7), Vector3.new(7, 20.3, 7))
+local panel = boxes[1].instance
+panel.Name = "Panel under test"
+panel.CFrame = CFrame.new(0, 20.15, 0)
+underside.on, underside.panel = true, panel
+local function under(others, x)
+	local from = Vector3.new(x, 0, 0)
+	return Placement.find(from, Vector3.yAxis, others, {}, true)
+end
+local first, walls, _, host, offset = under({}, 1)
+assert(first and next(walls) == nil and host == panel and offset, "no portal under the panel")
+near(first.Position.X, 3.5, "the nearer place")
+near(first.Position.Y, 20, "on the bottom face")
+near(first.LookVector.Y, -1, "faces down")
+near(first.UpVector.Z, -1, "up along the nose")
+local second = under({ { cframe = first, size = rules.Size } }, 1)
+near(second.Position.X, -3.5, "the other place")
+local third, _, why =
+	under({ { cframe = first, size = rules.Size }, { cframe = second, size = rules.Size } }, 1)
+assert(not third and why == Placement.Reason.Taken, "a third portal under one panel")
+assert(not Placement.find(Vector3.new(0, 30, 0), -Vector3.yAxis, {}, {}, true), "a portal on the top")
+assert(not Placement.find(Vector3.new(20, 20.15, 0), -Vector3.xAxis, {}, {}, true), "a portal on the side")
+underside.on = false
+assert(not under({}, 1), "switched off, and it still took one")
 print("Portal placement checks passed")
