@@ -314,7 +314,9 @@ for _, part in parts do
 		local street, middle = item:GetAttribute("Street"), item:GetAttribute("Middle")
 		local exit, level = item:GetAttribute("Exit"), item:GetAttribute("Level")
 		rooms[level] = (rooms[level] or 0) + 1
-		local p = part.cf.Position
+		-- The marker stands 1.6 out from the glass line of the doorway.
+		local out = item:GetAttribute("Out")
+		local p = { X = part.cf.Position.X - out.X * 1.6, Z = part.cf.Position.Z - out.Z * 1.6 }
 		local rx, _, rz = Space.reach(part)
 		local function door(x: number, z: number): boolean
 			return math.abs(x - p.X) <= rx + 1 and math.abs(z - p.Z) <= rz + 1
