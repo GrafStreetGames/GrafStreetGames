@@ -249,6 +249,19 @@ local function endRoom(k: any, b: any, lot: any, i: number)
 	for _, side in { "in", "out" } do
 		local at = if side == "in" then -3 * s else s
 		b.holed(i, side, LOW, MID, at, DOOR, 0, 10, tone.wall, 2)
+		-- A lit head inside the opening, so that the way in is seen from across the plaza.
+		local lintel = b.putter(i, side)(
+			"door light",
+			at - DOOR / 2 + 0.6,
+			LOW + 9.6,
+			0.4,
+			at + DOOR / 2 - 0.6,
+			LOW + 10,
+			0.9,
+			WARM,
+			{ material = "Neon", solid = false, shadow = false }
+		)
+		k.light(lintel, WARM, 20, 1.2)
 		b.bay(i, side, MID, HIGH, tone.wall, true, side == "in")
 		b.bay(i, side, HIGH, ROOF, tone.wall, b.next01() < 0.5, false)
 	end
@@ -603,6 +616,12 @@ local function tower(k: any, b: any, lot: any)
 				if h == 1 and i == 1 then
 					x1 = b.w1
 				end
+				-- A hair inside the tier's end wall.
+				if i == 1 then
+					x1 -= 0.1
+				elseif i == lot.n then
+					x0 += 0.1
+				end
 				put("core", x0, from + 0.1, range[1], x1, to - 1, range[2], tone.deep)
 			end
 			-- The open ends of a tier.
@@ -669,6 +688,34 @@ local function heads(k: any, b: any, lot: any)
 		-- The run wall on the slanted face.
 		local inner = V.new(if h.wide == "in" then x + e.s * h.w else x, 0, lot.r0)
 		local outer = V.new(if h.wide == "out" then x + e.s * h.w else x, 0, lot.r1)
+		if h.gap then
+			-- A second, stepped block on that face, up to the roof: a triangle from the inner corner to `gap` out at the
+			-- far end, made of two wedges. Its own name, so that a front kit which redraws the head keeps it.
+			assert(
+				h.wide == "in" and h.gap > h.w,
+				"a gap block stands on a head that is wide at the inner end"
+			)
+			local far = x + e.s * h.w
+			local mid = (lot.r0 + lot.r1) / 2
+			local function fill(wide: number, centre: number, towards: number)
+				local up = V.new(towards, 0, 0)
+				local back = V.new(0, 0, 1)
+				for _, part in
+					{
+						{ LOW, ROOF - 2, tone.wall, "gap block" },
+						{ ROOF - 2, ROOF, tone.trim, "gap block cap" },
+					}
+				do
+					local at =
+						CF.fromMatrix(V.new(centre, (part[1] + part[2]) / 2, mid), up:Cross(back), up, back)
+					local size = V.new(part[2] - part[1], wide, DEPTH)
+					Frame.wedge(k, frame, `{lot.id}/{e.i}`, part[4], size, at, part[3])
+				end
+			end
+			fill(h.w, x + e.s * h.w / 2, -e.s)
+			fill(h.gap - h.w, far + e.s * (h.gap - h.w) / 2, e.s)
+			outer = V.new(x + e.s * h.gap, 0, lot.r1)
+		end
 		local along = (outer - inner).Unit
 		local normal = V.new(-along.Z, 0, along.X)
 		if normal.X * e.s < 0 then

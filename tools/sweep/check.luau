@@ -6,6 +6,7 @@ local r = require("@lune/roblox")
 local Budget = require("./budget")
 local Geometry = require("../city/geometry")
 local Layout = require("./layout")
+local Views = require("./views")
 
 local V, CF = r.Vector3, r.CFrame
 
@@ -400,6 +401,32 @@ function Check.run(models: { any }): ({ string }, { string })
 	if holes > 0 then
 		fail(`{holes} spots to fall out of the map, for example {first}`)
 	end
+
+	-- Long views from the open promenade, at eye height. The plaza itself is 330 from front to front, so a line into a
+	-- hall across it may be a little over 300; nothing may see further than 360.
+	local longest, over = 0, 0
+	local spots = Views.sample(Views.field(models, 32.5), 104, 163, 16.5, 1)
+	local worst: Views.Sight? = nil
+	for _, sight in spots do
+		if sight.length > 300 then
+			over += 1
+		end
+		if sight.length > longest then
+			longest, worst = sight.length, sight
+		end
+	end
+	if longest > 360 and worst then
+		fail(
+			`a view of {math.round(longest)} from the promenade at {math.round(worst.x)}, {math.round(worst.z)} towards {worst.degrees} degrees, the most is 360`
+		)
+	end
+	if over > #spots * 0.25 then
+		fail(`{over} of {#spots} promenade spots see over 300, the most is a quarter`)
+	end
+	table.insert(
+		notes,
+		`promenade: longest view {math.round(longest)}, {over} of {#spots} spots see over 300`
+	)
 
 	table.insert(notes, `{total} parts, {count} pads, {#runs} run walls, {#spawns} spawns`)
 	return failures, notes

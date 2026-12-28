@@ -9,6 +9,7 @@ local Layout = require("../layout")
 local V, CF = r.Vector3, r.CFrame
 
 local PAVE, STREET, PAINT = { 146, 142, 134 }, { 70, 72, 80 }, { 196, 160, 84 }
+local GROUND, ROAD = 27.95, 27.98
 local DECK, TRIM, DARK = { 92, 96, 104 }, { 150, 148, 142 }, { 58, 62, 72 }
 
 local function inWell(list: { any }, x: number, z: number): boolean
@@ -27,14 +28,20 @@ end
 return function(k: any)
 	local holes = Layout.wells()
 	local edge = Layout.edge + 4
+	-- Three heights, so that each curved edge is drawn by the upper part alone: this square grid lies lowest and runs
+	-- in under the ring street, whose round outer edge covers its steps; the streets lie on it, under the ring street.
 	k.cells(4, -656, -656, 328, 328, function(x, z)
 		local far = math.sqrt(x * x + z * z)
-		return far > 262 and far < edge and not inWell(holes, x, z) and "ground"
+		return far > 259 and far < edge and not inWell(holes, x, z) and "ground"
 	end, function(_, x0, z0, x1, z1)
-		k.box("ground", "ground", x0, 25, z0, x1, 28, z1, PAVE)
+		k.box("ground", "ground", x0, 25.12, z0, x1, GROUND, z1, PAVE)
 	end)
 
 	for _, street in Layout.streets() do
+		-- The ring street is the plaza team's.
+		if street.own == "a" then
+			continue
+		end
 		local n = math.ceil((street.a1 - street.a0) / 5)
 		local step = (street.a1 - street.a0) / n
 		local mid = (street.r0 + street.r1) / 2
@@ -43,7 +50,8 @@ return function(k: any)
 			local x = street.c[1] + mid * math.cos(math.rad(a))
 			local z = street.c[2] + mid * math.sin(math.rad(a))
 			local far = math.sqrt(x * x + z * z)
-			if far < 264 or far >= Layout.edge - 8 or inWell(holes, x, z) then
+			-- A street that meets the ring street runs in under it.
+			if far < 250 or far >= Layout.edge - 8 or inWell(holes, x, z) then
 				continue
 			end
 			local put = Frame.put(k, Frame.at(street.c, a), "street")
@@ -54,15 +62,18 @@ return function(k: any)
 				27.8,
 				street.r0,
 				w,
-				28.03,
+				ROAD,
 				street.r1,
 				STREET,
 				{ material = "Concrete", shine = 0.04 }
 			)
-			-- One painted line each side.
+			-- One painted line each side, ending before the ring street.
+			if far < 264 + w then
+				continue
+			end
 			for _, at in { street.r0 + 2.5, street.r1 - 3.1 } do
 				local half = Frame.chord(at, step) / 2
-				put("paint", -half, 28.03, at, half, 28.05, at + 0.6, PAINT, { solid = false })
+				put("paint", -half, ROAD, at, half, ROAD + 0.02, at + 0.6, PAINT, { solid = false })
 			end
 		end
 	end
