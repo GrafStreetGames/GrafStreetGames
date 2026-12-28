@@ -32,6 +32,15 @@ return function(seed: number): (string, { [string]: any })
 	-- rails, posts and cables would hold slabs up in mid-air: the heap crushes them, so they do not collide here
 	for _, part in workspace.City:GetDescendants() do
 		if part:IsA("BasePart") and part.CanCollide and not part:IsDescendantOf(tower) then
+			-- a lift is gone when the heap lands, so nothing may rest on it
+			local model = part:FindFirstAncestorWhichIsA("Model")
+			while model and model ~= workspace.City and not model:GetAttribute("Lift") do
+				model = model:FindFirstAncestorWhichIsA("Model")
+			end
+			if model and model:GetAttribute("Lift") then
+				set(part, "CanCollide", false)
+				continue
+			end
 			local s = part.Size
 			local thin = (if s.X < 2.5 then 1 else 0)
 				+ (if s.Y < 2.5 then 1 else 0)
@@ -58,6 +67,7 @@ return function(seed: number): (string, { [string]: any })
 		end
 	end
 
+	local own = (tower:GetAttribute("Frame") :: CFrame?) or CFrame.identity
 	local moving: { any } = {}
 	local time = 0
 	local physical = PhysicalProperties.new(2.4, 0.8, 0)
@@ -71,20 +81,22 @@ return function(seed: number): (string, { [string]: any })
 				-- the shard's real shape, welded: it rests on what is seen, with no air under it
 				local pose = bandCFrame * w.shard.offset
 				local part: BasePart? = nil
+				local pieces: { BasePart } = {}
 				local from = CFrame.identity
 				for _, piece in TowerModel.solids(Config, w.band, w.shard) do
-					local own = Instance.new("Part")
-					own.Name = w.shard.name
-					own.Size = (piece.size - Vector3.one * 0.35):Max(Vector3.one * 0.2)
-					own.CFrame = pose * piece.at
-					own.CustomPhysicalProperties = physical
-					own.Parent = folder
+					local made = Instance.new("Part")
+					made.Name = w.shard.name
+					made.Size = (piece.size - Vector3.one * 0.35):Max(Vector3.one * 0.2)
+					made.CFrame = pose * piece.at
+					made.CustomPhysicalProperties = physical
+					made.Parent = folder
+					table.insert(pieces, made)
 					if part then
 						local weld = Instance.new("WeldConstraint")
-						weld.Part0, weld.Part1 = part, own
-						weld.Parent = own
+						weld.Part0, weld.Part1 = part, made
+						weld.Parent = made
 					else
-						part, from = own, piece.at:Inverse()
+						part, from = made, piece.at:Inverse()
 					end
 				end
 				if not part then
@@ -111,6 +123,8 @@ return function(seed: number): (string, { [string]: any })
 					from = from,
 					name = w.shard.name,
 					reach = reach,
+					pieces = pieces,
+					wide = reach,
 					start = w.start,
 					samples = {},
 					still = 0,
@@ -119,6 +133,22 @@ return function(seed: number): (string, { [string]: any })
 		end
 		time += RunService.Heartbeat:Wait()
 		for _, m in moving do
+			if not m.done then
+				-- how far the shard as it now lies reaches to either side, in the building's frame
+				local wide = 0
+				local x = own:PointToObjectSpace((m.part.CFrame * m.from).Position).X
+				for _, piece in m.pieces do
+					local box = own:ToObjectSpace(piece.CFrame)
+					local size = piece.Size
+					local half = (
+						math.abs(box.RightVector.X) * size.X
+						+ math.abs(box.UpVector.X) * size.Y
+						+ math.abs(box.LookVector.X) * size.Z
+					) / 2
+					wide = math.max(wide, math.abs(box.Position.X - x) + half)
+				end
+				m.wide = wide
+			end
 			local part = m.part
 			local due = m.start + #m.samples * Config.recordStep
 			local kept = false
@@ -128,7 +158,7 @@ return function(seed: number): (string, { [string]: any })
 					part.AssemblyAngularVelocity *= 0.975
 				end
 				-- nothing may come to rest in the way through or on the way over
-				local at = (part.CFrame * m.from).Position
+				local at = own:PointToObjectSpace((part.CFrame * m.from).Position)
 				for _, way in
 					{
 						{ x = Config.lane.x, half = Config.lane.half, high = Config.lane.high },
@@ -137,14 +167,15 @@ return function(seed: number): (string, { [string]: any })
 				do
 					local off = at.X - way.x
 					if
-						math.abs(off) < way.half + m.reach * 0.7
+						math.abs(off) < way.half + m.wide
 						and at.Y - m.reach * 0.5 < Config.ground + way.high
 					then
 						kept = true
-						local v = part.AssemblyLinearVelocity
+						local v = own:VectorToObjectSpace(part.AssemblyLinearVelocity)
 						local side = if off < 0 then -1 else 1
-						part.AssemblyLinearVelocity =
+						part.AssemblyLinearVelocity = own:VectorToWorldSpace(
 							Vector3.new(side * math.max(side * v.X, 18), math.max(v.Y, 3), v.Z)
+						)
 					end
 				end
 			end
@@ -157,6 +188,52 @@ return function(seed: number): (string, { [string]: any })
 					m.done = true
 					part.Anchored = true
 				end
+			end
+		end
+	end
+
+	-- Anything stopped with air under it (timed out, or caught on something) is let down onto what is below,
+	-- lowest first, so the heap holds itself up.
+	for _, m in moving do
+		for _, piece in m.pieces do
+			piece.Anchored = true
+			piece.CanCollide = true
+		end
+	end
+	table.sort(moving, function(a, b)
+		return (a.part.CFrame * a.from).Position.Y < (b.part.CFrame * b.from).Position.Y
+	end)
+	local dropped = 0
+	for _, m in moving do
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = m.pieces
+		params.RespectCanCollide = true
+		local fall = 400
+		for _, piece in m.pieces do
+			local hit = workspace:Blockcast(piece.CFrame, piece.Size, Vector3.new(0, -400, 0), params)
+			if hit then
+				fall = math.min(fall, hit.Distance)
+			end
+			local over = OverlapParams.new()
+			over.FilterType = Enum.RaycastFilterType.Exclude
+			over.FilterDescendantsInstances = m.pieces
+			over.RespectCanCollide = true
+			if #workspace:GetPartBoundsInBox(piece.CFrame, piece.Size + Vector3.one * 0.8, over) > 0 then
+				fall = 0
+			end
+		end
+		if fall > 0.5 and fall < 400 then
+			dropped += 1
+			local down = Vector3.new(0, -fall, 0)
+			for _, piece in m.pieces do
+				piece.CFrame += down
+			end
+			-- the last samples ease down to where it now lies
+			local count = #m.samples
+			local over = math.min(count, 4)
+			for i = 1, over do
+				m.samples[count - over + i] += down * (i / over) ^ 2
 			end
 		end
 	end
@@ -181,6 +258,19 @@ return function(seed: number): (string, { [string]: any })
 			end
 			last = now
 		end
+		-- samples at rest say nothing
+		while #numbers > 6 do
+			local moved = false
+			for k = #numbers - 5, #numbers do
+				moved = moved or numbers[k] ~= 0
+			end
+			if moved then
+				break
+			end
+			for _ = 1, 6 do
+				table.remove(numbers)
+			end
+		end
 		table.insert(lines, string.format('\t\t["%s"] = "%s",', m.name, table.concat(numbers, ",")))
 		local at = (m.part.CFrame * m.from).Position
 		heap.count += 1
@@ -201,5 +291,6 @@ return function(seed: number): (string, { [string]: any })
 		.. table.concat(lines, "\n")
 		.. "\n\t},\n}\n"
 	heap.bytes = #text
+	heap.dropped = dropped
 	return text, heap
 end

@@ -1,11 +1,13 @@
 --!strict
 -- Shows a tower coming down: copies of its parts are posed from the clock and the recorded shatter, the parts the
 -- server owns are only hidden. Nothing here runs unless a script starts it (today only the tower test place).
+local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config.TowerCollapse)
 local Dust = require(script.Dust)
+local LiftConfig = require(ReplicatedStorage.Shared.Config.Lifts)
 local Rubble = require(script.Rubble)
 local Shock = require(script.Shock)
 local TowerFall = require(ReplicatedStorage.Shared.Destruction.TowerFall)
@@ -22,7 +24,6 @@ type Piece = {
 	offset: CFrame,
 	dark: number?,
 	flicker: number?,
-	caked: number?, -- when it takes the dust colour
 	light: PointLight?,
 	bit: boolean,
 }
@@ -33,6 +34,8 @@ type Shard = {
 	track: TowerPlayback.Track?,
 	settled: boolean,
 }
+-- A look that changes once, at its time.
+type Change = { at: number, piece: Piece, caked: boolean }
 type Band = { data: TowerModel.Band, strike: number, shards: { Shard }, struck: boolean }
 
 local TowerCollapse = {}
@@ -48,10 +51,12 @@ function TowerCollapse.start(tower: Model)
 
 	local bands: { Band } = {}
 	local made, lamps, lights = 0, 0, 0
+	local changes: { Change } = {}
+	local lamped: { Piece } = {} -- the few that flicker, looked at every frame
 	local strikeOfLights = Config.west[#Config.west].strike + 5
 	for _, data in TowerModel.read(tower) do
 		local strike = TowerFall.strikeTime(Config, data.fall)
-		local base = CFrame.new(data.fall.x, data.fall.y, data.z)
+		local base = TowerModel.base(data)
 		local tear = if data.fall.side == "W" then Config.west[data.fall.index].tear else strike - 0.9
 		local band: Band = { data = data, strike = strike, shards = {}, struck = false }
 		for _, shard in data.shards do
@@ -81,6 +86,12 @@ function TowerCollapse.start(tower: Model)
 				copy.Massless = true
 				-- studs would snap copies of different shards together and hold them in the air
 				copy.TopSurface, copy.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
+				-- a joint the engine snapped onto the original comes along and would hold the copy where it was
+				for _, child in copy:GetChildren() do
+					if child:IsA("JointInstance") or child:IsA("WeldConstraint") then
+						child:Destroy()
+					end
+				end
 				-- unseen until the fall, so nothing has to be parented at the drop
 				copy.LocalTransparencyModifier = 1
 				-- a Weld with its own offset: a WeldConstraint stayed inactive on some of the copies
@@ -127,16 +138,26 @@ function TowerCollapse.start(tower: Model)
 					lamp.Parent = copy
 					light = lamp
 				end
-				table.insert(entry.pieces, {
+				local piece: Piece = {
 					light = light,
-					caked = caked,
 					flicker = flicker,
 					original = part,
 					copy = copy,
 					offset = base:ToObjectSpace(part.CFrame),
 					dark = dark,
 					bit = part:GetAttribute("Bit") == true,
-				})
+				}
+				table.insert(entry.pieces, piece)
+				if caked then
+					table.insert(changes, { at = caked, piece = piece, caked = true })
+				end
+				if dark then
+					if flicker then
+						table.insert(lamped, piece)
+					else
+						table.insert(changes, { at = dark, piece = piece, caked = false })
+					end
+				end
 				made += 1
 				if made % 60 == 0 then
 					task.wait()
@@ -147,6 +168,10 @@ function TowerCollapse.start(tower: Model)
 		table.insert(bands, band)
 	end
 
+	table.sort(changes, function(a: Change, b: Change)
+		return a.at < b.at
+	end)
+	local due = 1
 	copies.Parent = workspace
 	local function show(shown: boolean)
 		for _, band in bands do
@@ -167,12 +192,16 @@ function TowerCollapse.start(tower: Model)
 			instance[property] = old
 		end)
 	end
+	local hidden: { BasePart } = {}
 	local function hide(part: Instance)
 		if not part:IsA("BasePart") then
 			return
 		end
-		set(part, "Transparency", 1)
-		set(part, "CastShadow", false)
+		part.LocalTransparencyModifier = 1
+		table.insert(hidden, part)
+		if part.CastShadow then
+			set(part, "CastShadow", false)
+		end
 		for _, child in part:GetDescendants() do
 			if child:IsA("Decal") then
 				set(child, "Transparency", 1)
@@ -206,7 +235,7 @@ function TowerCollapse.start(tower: Model)
 	-- where every visible piece will lie, for the rubble to rest on
 	local lying = {}
 	for _, band in bands do
-		local base = CFrame.new(band.data.fall.x, band.data.fall.y, band.data.z)
+		local base = TowerModel.base(band.data)
 		for _, shard in band.data.shards do
 			local text = recording.shards[shard.name]
 			if text and shard.size.Y > 0 then
@@ -231,6 +260,10 @@ function TowerCollapse.start(tower: Model)
 		table.insert(lying, { cframe = part.CFrame, size = part.Size })
 	end
 	local ignore: { Instance } = { tower, copies }
+	-- the lift is gone with the tower, so no lump may rest on it
+	for _, model in CollectionService:GetTagged(LiftConfig.tag) do
+		table.insert(ignore, model)
+	end
 	local serverHeap = workspace:FindFirstChild("TowerHeap")
 	if serverHeap then
 		table.insert(ignore, serverHeap)
@@ -247,21 +280,21 @@ function TowerCollapse.start(tower: Model)
 			undo[i]()
 		end
 		table.clear(undo)
+		for _, part in hidden do
+			part.LocalTransparencyModifier = 0
+		end
+		table.clear(hidden)
+		due = 1
 		dust.clear()
 		rubble.clear()
 		shock.clear()
 		for _, band in bands do
 			band.struck = false
-			local base = CFrame.new(band.data.fall.x, band.data.fall.y, band.data.z)
+			local base = TowerModel.base(band.data)
 			for _, shard in band.shards do
 				shard.settled = false
 				shard.root.CFrame = base * shard.offset
 				for _, piece in shard.pieces do
-					if piece.dark == nil and not SIGN[piece.original.Name] then
-						piece.caked = if band.data.fall.side == "W"
-							then Config.west[band.data.fall.index].tear
-							else band.strike - 0.9
-					end
 					piece.copy.Transparency = piece.original.Transparency
 					piece.copy.Material = piece.original.Material
 					piece.copy.Color = piece.original.Color
@@ -304,33 +337,37 @@ function TowerCollapse.start(tower: Model)
 				else
 					table.insert(poses, bandCFrame * shard.offset)
 				end
-				for _, piece in shard.pieces do
-					local caked = piece.caked
-					if caked and clock >= caked then
-						piece.caked = nil
-						piece.copy.Color = piece.original.Color:Lerp(CAKED, 0.45)
-					end
-					local dark = piece.dark
-					if dark and clock >= dark then
-						-- a dead window stays readable against the wall; a few lamps flicker on
-						local lit = piece.flicker ~= nil
-							and math.noise(clock * 9, piece.flicker :: number * 0.37) > 0.1
-						local material = if lit then Enum.Material.Neon else Enum.Material.SmoothPlastic
-						if piece.copy.Material ~= material then
-							piece.copy.Material = material
-							-- the company colour stays on its bands, unlit
-							piece.copy.Color = if lit or piece.original.Name == "amber band"
-								then piece.original.Color
-								else piece.original.Color:Lerp(DEAD_GLASS, 0.75)
-							local light = piece.light
-							if light then
-								light.Enabled = lit
-							end
-						end
-						if piece.light and clock > strikeOfLights then
-							piece.light.Enabled = false
-						end
-					end
+			end
+		end
+		while changes[due] and clock >= changes[due].at do
+			local change = changes[due]
+			due += 1
+			local piece = change.piece
+			if change.caked then
+				piece.copy.Color = piece.original.Color:Lerp(CAKED, 0.55)
+			else
+				piece.copy.Material = Enum.Material.SmoothPlastic
+				-- the company colour stays on its bands, unlit; a dead window stays readable against the wall
+				piece.copy.Color = if piece.original.Name == "amber band"
+					then piece.original.Color
+					else piece.original.Color:Lerp(DEAD_GLASS, 0.75)
+			end
+		end
+		for _, piece in lamped do
+			local dark = piece.dark :: number
+			if clock < dark then
+				continue
+			end
+			local lit = clock <= strikeOfLights
+				and math.noise(clock * 9, piece.flicker :: number * 0.37) > 0.1
+			local material = if lit then Enum.Material.Neon else Enum.Material.SmoothPlastic
+			if piece.copy.Material ~= material then
+				piece.copy.Material = material
+				piece.copy.Color = if lit
+					then piece.original.Color
+					else piece.original.Color:Lerp(DEAD_GLASS, 0.75)
+				if piece.light then
+					piece.light.Enabled = lit
 				end
 			end
 		end
