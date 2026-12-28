@@ -135,17 +135,27 @@ local function roofed(point: any): boolean
 	return false
 end
 
+-- The clock stepped as the server steps it, so each shard is swept along its recorded way, not from end to end.
+local posed: { [any]: { [number]: any } } = {}
+local function poseAt(track: any, step: number, time: number): any
+	posed[track] = posed[track] or {}
+	local pose = posed[track][time]
+	if not pose then
+		pose = TowerPlayback.at(track, step, time)
+		posed[track][time] = pose
+	end
+	return pose
+end
 local function killedAt(point: any): boolean
-	return TowerKill.hit(
-		falling,
-		TowerPlayback.at,
-		Recording.step,
-		0,
-		Config.recordEnd,
-		point,
-		V.yAxis,
-		Config
-	)
+	local from = 0
+	while from < Config.recordEnd do
+		local to = from + 1 / 30
+		if TowerKill.hit(falling, poseAt, Recording.step, from, to, point, V.yAxis, Config) then
+			return true
+		end
+		from = to
+	end
+	return false
 end
 
 local under, open = 0, 0
@@ -161,6 +171,19 @@ for x = -50, 110, 8 do
 	end
 end
 check(under > 40, `only {under} grid points lie under the heap`)
+-- Where a piece is half way down and nothing comes to rest overhead, only the sweep can kill.
+local passed = 0
+for _, shard in falling do
+	local track = shard.track
+	local half = track.start + Recording.step * math.floor(#track.poses / 2)
+	local point = (TowerPlayback.at(track, Recording.step, half) * shard.boxes[1].at).Position
+	if passed < 20 and not roofed(point) then
+		passed += 1
+		check(killedAt(point), `a body in a piece's way at {point.X}, {point.Y}, {point.Z} lives`)
+	end
+end
+check(passed >= 10, `only {passed} points on the way down with nothing resting overhead`)
+
 for _, far in { V.new(-200, 31, -168), V.new(20, 31, -20), V.new(20, 31, -330) } do
 	check(not killedAt(far), `a body far off at {far.X}, {far.Z} dies`)
 end
