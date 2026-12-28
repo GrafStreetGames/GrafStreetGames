@@ -21,6 +21,7 @@ local STEPS = {
 	{ "portal placement", "lune", { "run", "tests/PortalPlacement.luau" } },
 	{ "flat portals", "lune", { "run", "tests/FlatPortals.luau" } },
 	{ "destruction tests", "lune", { "run", "test-destruction" } },
+	{ "strength tests", "lune", { "run", "test-strength" } },
 	{ "rubble damage tests", "lune", { "run", "test-rubble-damage" } },
 	{ "city", "lune", { "run", "test-city" } },
 	{ "clip rules", "lune", { "run", "test-clip" } },

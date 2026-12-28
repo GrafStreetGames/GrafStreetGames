@@ -1,6 +1,6 @@
 --!strict
 -- The damage bullets have done to each spot that has not broken yet. Pure, for the Lune tests.
-export type Spot = { x: number, y: number, z: number, points: number, at: number }
+export type Spot = { x: number, y: number, z: number, points: number, at: number, forget: number }
 export type Wear = { spots: { Spot } }
 
 local Wear = {}
@@ -24,7 +24,7 @@ function Wear.add(
 	local found: number? = nil
 	for i = #wear.spots, 1, -1 do
 		local s = wear.spots[i]
-		if now - s.at > forget then
+		if now - s.at > s.forget then
 			table.remove(wear.spots, i)
 			if found then
 				found -= 1
@@ -34,7 +34,7 @@ function Wear.add(
 		end
 	end
 	if not found then
-		table.insert(wear.spots, { x = x, y = y, z = z, points = 0, at = now })
+		table.insert(wear.spots, { x = x, y = y, z = z, points = 0, at = now, forget = forget })
 		found = #wear.spots
 	end
 	local spot = wear.spots[found :: number]

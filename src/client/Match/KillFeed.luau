@@ -45,11 +45,21 @@ function KillFeed.new()
 			elseif message.killer then "PUSHED"
 			else "FELL"
 		order += 1
-		local frame = Style.box(list, "Row", 330, 22)
+		local frame = Style.box(list, "Row", 330, 24)
 		frame.LayoutOrder = order
-		if message.killer == mine or message.victim == mine then
-			Style.edge(frame, Style.white)
-		end
+		local mineInvolved = message.killer == mine or message.victim == mine
+		Style.edge(frame, if mineInvolved then Style.cyan else nil, if mineInvolved then 1.8 else 1)
+		local accent = Style.box(
+			frame,
+			"Accent",
+			3,
+			24,
+			if message.killer == mine
+				then Style.lime
+				elseif message.victim == mine then Style.coral
+				else killerColour
+		)
+		Style.at(accent, 0, 0)
 		local function cell(
 			text: string,
 			x: number,
@@ -58,15 +68,15 @@ function KillFeed.new()
 			align: Enum.TextXAlignment
 		)
 			local label = Style.text(frame, "Cell", 12)
-			label.Size = UDim2.fromOffset(width, 22)
+			label.Size = UDim2.fromOffset(width, 24)
 			Style.at(label, x, 0)
 			label.TextXAlignment = align
 			label.TextColor3 = colour
 			label.Text = text
 		end
-		cell(killer, 6, 98, killerColour, Enum.TextXAlignment.Right)
+		cell(killer, 8, 96, killerColour, Enum.TextXAlignment.Right)
 		cell(how, 108, 130, Style.muted, Enum.TextXAlignment.Center)
-		cell(victim, 242, 84, victimColour, Enum.TextXAlignment.Left)
+		cell(victim, 242, 82, victimColour, Enum.TextXAlignment.Left)
 		table.insert(rows, { frame = frame, ends = os.clock() + Config.Feed.seconds })
 		while #rows > Config.Feed.rows do
 			(table.remove(rows, 1) :: any).frame:Destroy()

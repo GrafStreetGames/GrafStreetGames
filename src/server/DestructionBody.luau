@@ -19,7 +19,13 @@ export type Item = {
 	solid: boolean, -- an axis-aligned block that can be cut; other shapes are removed whole
 }
 export type Budget = { original: number, parts: number }
-export type Cut = { centre: Vector3, radius: number, power: number, seed: number }
+export type Cut = {
+	centre: Vector3,
+	radius: number,
+	power: number,
+	seed: number,
+	allow: ((part: BasePart) -> boolean)?, -- parts this cut may touch; nil: all of them
+}
 
 local DestructionBody = {}
 
@@ -179,6 +185,9 @@ local function cutItem(
 	cut: Cut,
 	made: { [BasePart]: boolean }
 ): boolean
+	if cut.allow and not cut.allow(item.part) then
+		return false
+	end
 	local mat = DestructionBody.matOf(item.part)
 	local radius = DestructionBody.radiusFor(mat, cut.radius, cut.power)
 	local c = cut.centre
