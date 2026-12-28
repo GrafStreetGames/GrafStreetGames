@@ -376,7 +376,10 @@ return function(k: Kit.Kit, site: Site.Site)
 					elseif (kind == "drip" or kind == "lamp") and not roomy(spot, -way, 7.4) then
 						kind = if kind == "drip" then "fan" else "screen"
 					end
-					build(kind, CF.lookAlong(spot, -way), next, scale)
+					-- The middle block carries its own signs at the point: counted, so that the rest stays, but not built.
+					if not (abs(spot.X) < 16 and abs(spot.Z) < 16) then
+						build(kind, CF.lookAlong(spot, -way), next, scale)
+					end
 					break
 				end
 			end

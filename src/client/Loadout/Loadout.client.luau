@@ -62,12 +62,16 @@ local block = action(blocking, "Block", {
 	Enum.KeyCode.Four,
 	Enum.KeyCode.Five,
 	Enum.KeyCode.Six,
+	Enum.KeyCode.Seven,
+	Enum.KeyCode.Eight,
 	Enum.KeyCode.KeypadOne,
 	Enum.KeyCode.KeypadTwo,
 	Enum.KeyCode.KeypadThree,
 	Enum.KeyCode.KeypadFour,
 	Enum.KeyCode.KeypadFive,
 	Enum.KeyCode.KeypadSix,
+	Enum.KeyCode.KeypadSeven,
+	Enum.KeyCode.KeypadEight,
 })
 local back = action(blocking, "Back", { Enum.KeyCode.ButtonB })
 local previous = action(blocking, "Previous", { Enum.KeyCode.ButtonL1 })
@@ -88,7 +92,7 @@ open.Parent = hint
 open.BorderSizePixel = 0
 open.BackgroundColor3 = UiTheme.Colors.Ink
 open.BackgroundTransparency = 0.43
--- Reminds a locked player what they have already chosen.
+-- Only kit edits have a cooldown. Equipped weapons remain usable throughout.
 local pendingLine = Instance.new("TextLabel")
 pendingLine.BackgroundTransparency = 1
 pendingLine.Size = UDim2.fromOffset(300, 18)
@@ -180,17 +184,8 @@ following.Pressed:Connect(function()
 end)
 
 local function reminder(): string
-	if Menu.appliesNow() then
-		return ""
-	end
-	local names = {}
-	for _, slot in { "Primary", "Sidearm", "Gadget" } :: { "Primary" | "Sidearm" | "Gadget" } do
-		local held = Menu.carried(slot)
-		if held and Menu.next(slot) ~= held then
-			table.insert(names, string.upper(Menu.next(slot)))
-		end
-	end
-	return if #names > 0 then "NEXT: " .. table.concat(names, ", ") else ""
+	local remaining = Menu.cooldown()
+	return if remaining > 0 then `CHANGE KIT IN {remaining}s` else ""
 end
 
 RunService:BindToRenderStep("LoadoutMenu", Enum.RenderPriority.Camera.Value + 3, function(dt: number)

@@ -14,24 +14,22 @@ local Preview = {}
 -- How far the preview turns either side of the side view, in radians.
 Preview.SWING = math.rad(35)
 
-export type Preview = { camera: Camera, center: Vector3, distance: number, turn: number }
+export type Preview = { camera: Camera, center: Vector3, distance: number, turn: number, angle: number }
 
 -- Side on at angle 0. `angle` turns the camera around the weapon, in radians.
 function Preview.aim(preview: Preview, angle: number)
+	preview.angle = angle
 	local around = angle + preview.turn
 	local offset = Vector3.new(math.cos(around), ELEVATION, math.sin(around)).Unit
 	preview.camera.CFrame = CFrame.lookAt(preview.center + offset * preview.distance, preview.center)
 end
 
-function Preview.mount(viewport: ViewportFrame, name: string): Preview?
+function Preview.mount(viewport: ViewportFrame, name: string, still: boolean?): Preview?
 	viewport:ClearAllChildren()
 	local template = ReplicatedStorage.Assets.weapons:FindFirstChild(name)
 	local model: Model
 	if template and template:IsA("Model") then
 		model = template:Clone()
-		-- Attach does nothing for a template that was never prepared.
-		Sculta.prepare(template)
-		Sculta.attach(template, model)
 	else
 		local gadget = Gadgets.model(name)
 		if not gadget then
@@ -39,26 +37,34 @@ function Preview.mount(viewport: ViewportFrame, name: string): Preview?
 		end
 		model = gadget
 	end
-	local box, size = model:GetBoundingBox()
 	local camera = Instance.new("Camera")
 	camera.FieldOfView = FIELD_OF_VIEW
 	model.Parent = viewport
 	camera.Parent = viewport
 	viewport.CurrentCamera = camera
-	local aspect = viewport.Size.X.Offset / viewport.Size.Y.Offset
-	-- The whole box has to fit at every angle of the swing.
-	local sine, cosine = math.sin(Preview.SWING), math.cos(Preview.SWING)
-	-- A gun lies along Z; anything wider along X is looked at from the front.
-	local turn = if size.X > size.Z then math.pi / 2 else 0
-	local long, deep = math.max(size.X, size.Z), math.min(size.X, size.Z)
-	local width = math.max(long, long * cosine + deep * sine)
-	local height = size.Y + width * ELEVATION / 2
-	local depth = math.max(deep, deep * cosine + long * sine)
-	local half = math.tan(math.rad(FIELD_OF_VIEW / 2))
-	local fit = math.max(height, width / aspect) * MARGIN
-	local preview =
-		{ camera = camera, center = box.Position, distance = fit / 2 / half + depth / 2, turn = turn }
-	Preview.aim(preview, 0)
+	local preview: Preview = { camera = camera, center = Vector3.zero, distance = 1, turn = 0, angle = 0 }
+	local function frame()
+		local box, size = model:GetBoundingBox()
+		local aspect = math.max(1, viewport.Size.X.Offset) / math.max(1, viewport.Size.Y.Offset)
+		-- Fit the swept box, including the vertical travel of a long blade's tip.
+		local long, deep = math.max(size.X, size.Z), math.min(size.X, size.Z)
+		-- Static cards can fill the frame without reserving space for the orbit.
+		local width = if still then long else math.sqrt(long * long + deep * deep)
+		local depth = if still then deep else deep * math.cos(Preview.SWING) + long * math.sin(Preview.SWING)
+		local height = size.Y + depth * ELEVATION
+		local half = math.tan(math.rad(FIELD_OF_VIEW / 2))
+		local fit = math.max(height, width / aspect) * MARGIN
+		preview.turn = if size.X > size.Z then math.pi / 2 else 0
+		preview.center = box.Position
+		preview.distance = fit / (2 * half) + (depth + size.Y * ELEVATION) / 2
+		Preview.aim(preview, preview.angle)
+	end
+	if template and template:IsA("Model") then
+		-- The first visit may start on the proxy. Refit when the mesh takes its place.
+		Sculta.prepare(template)
+		Sculta.attach(template, model, frame)
+	end
+	frame()
 	return preview
 end
 
