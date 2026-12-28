@@ -122,6 +122,9 @@ end
 -- The old end walls of the rifts stop about 2 studs short of the last piece of the parapet beside them, a slot one can
 -- fall through. Each grows by CLOSE towards that piece.
 local CLOSE = 2.4
+-- The longer walls end at the foot of a street stair, where one walked from the second stud of the stair onto their top
+-- and from there off the parapet into the rift. Higher by this, they take a jump.
+local RAISE = 1.2
 
 local function closeRifts(city: any)
 	for _, part in city:GetDescendants() do
@@ -131,8 +134,8 @@ local function closeRifts(city: any)
 			-- The parapet goes on at smaller angles from the walls at 34 and 214 degrees, at larger ones from the others.
 			local side = if math.round(math.deg(a)) % 180 == 34 then -1 else 1
 			local along = r.Vector3.new(-math.sin(a), 0, math.cos(a)) * side
-			part.Size = part.Size + r.Vector3.new(0, 0, CLOSE)
-			part.CFrame += along * (CLOSE / 2)
+			part.Size = part.Size + r.Vector3.new(0, RAISE, CLOSE)
+			part.CFrame += along * (CLOSE / 2) + r.Vector3.new(0, RAISE / 2, 0)
 		end
 	end
 end
