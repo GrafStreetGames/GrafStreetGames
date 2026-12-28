@@ -3,7 +3,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Layout = require(ReplicatedStorage.Shared.Config.Maps.CityMatch)
+local Layout = require(ReplicatedStorage.Shared.Config.Maps.Current).Match
 local MatchRules = require(ReplicatedStorage.Shared.MatchRules)
 local Style = require(script.Parent.Style)
 

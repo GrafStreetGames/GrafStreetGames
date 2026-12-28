@@ -7,7 +7,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local shared = ReplicatedStorage:WaitForChild("Shared")
-local Map = require(shared.Config.Maps.City)
+local Map = require(shared.Config.Maps.Current).Bounds
 local city = Workspace:FindFirstChild(Map.Model)
 if not city then
 	return
