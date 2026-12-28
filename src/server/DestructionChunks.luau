@@ -470,6 +470,15 @@ local function passable(chunk: Chunk): boolean
 	return chunk.root:GetAttribute("Passable") == true
 end
 
+-- A sign comes down across the doorway it hung over: it must not shut it. Shots still hit it.
+local function letPass(chunk: Chunk)
+	if passable(chunk) then
+		for _, item in chunk.items do
+			item.part.CanCollide = false
+		end
+	end
+end
+
 local function wake(chunk: Chunk)
 	if passable(chunk) and chunk.phase == "resting" then
 		return
@@ -1322,12 +1331,7 @@ local function rest(chunk: Chunk)
 			part.CanCollide, part.CanQuery = true, true
 		end
 	end
-	-- A sign comes down across the doorway it hung over: it must not shut it. Shots still hit it.
-	if passable(chunk) then
-		for _, item in chunk.items do
-			item.part.CanCollide = false
-		end
-	end
+	letPass(chunk)
 	if clearGuards(chunk) then
 		send(
 			"impact",
@@ -1830,6 +1834,7 @@ function DestructionChunks.Step(delta: number, deadline: number)
 		end
 		if chunk.times > 0 and chunk.welded and embedded(chunk) then
 			chunk.phase = "resting"
+			letPass(chunk)
 		else
 			release(chunk, chunk.breakUp)
 		end
