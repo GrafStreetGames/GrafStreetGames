@@ -94,14 +94,14 @@ Inside.kinds = {
 		name = "arcade",
 		floor = { 34, 40, 72 },
 		material = "Fabric",
-		joint = { 190, 90, 110 },
+		joint = { 112, 158, 80 },
 		tiles = 3.5,
 		wall = { 36, 46, 96 },
 		foot = { 24, 28, 58 },
 		ceiling = { 34, 40, 76 },
-		lamp = { 160, 70, 100 },
+		lamp = { 112, 160, 70 },
 		light = { 110, 150, 255 },
-		goods = { { 240, 196, 60 }, { 60, 210, 220 }, { 244, 90, 140 }, { 160, 220, 80 } },
+		goods = { { 240, 196, 60 }, { 60, 210, 220 }, { 240, 112, 60 }, { 160, 220, 80 } },
 	},
 	{
 		name = "clothes",
@@ -202,6 +202,13 @@ function Inside.wall(k: Kit.Kit, part: any, face: string, kind: Kind, wide: numb
 	end
 end
 
+-- The wall over a way through: the foot's darker colour, and a lit line along its lower edge.
+function Inside.lintel(k: Kit.Kit, part: any, face: string, kind: Kind, wide: number, high: number)
+	local gui = Inside.paint(k, part, face, wide, high, 0)
+	Inside.rect(k, gui, 0, 0, 1, 1, mix(kind.foot, { 14, 16, 24 }, 0.15))
+	Inside.rect(k, gui, 0, 1 - 0.22 / high, 1, 0.22 / high, mix(kind.wall, kind.light, 0.5))
+end
+
 -- The floor, with the pool of the lamp in the middle.
 function Inside.floor(k: Kit.Kit, part: any, kind: Kind, wide: number, deep: number, alongX: boolean)
 	local w, h = if alongX then wide else deep, if alongX then deep else wide
@@ -228,13 +235,18 @@ function Inside.ceiling(k: Kit.Kit, part: any, kind: Kind, wide: number, deep: n
 	for _, size in { 0.96, 0.82, 0.68, 0.54, 0.4, 0.28 } do
 		round(k, Inside.rect(k, gui, (1 - size) / 2, (1 - size) / 2, size, size, kind.light, 0.955))
 	end
+	-- The lamp itself, painted: a long thin light down the middle.
+	local long, thin = math.min(5 / w, 0.6), 0.6 / h
+	Inside.rect(k, gui, (1 - long) / 2, (1 - thin) / 2, long, thin, mix(kind.light, { 255, 255, 255 }, 0.5))
 end
 
 -- Props. Each gets a wall and the free stretch of it; what does not fit is left out.
 
 -- A thin glowing strip.
 local function strip(room: Room, wall: Wall, u0: number, u1: number, y: number, t: number, rgb: Rgb)
-	room.place("light strip", wall, u0, u1, y, y + 0.18, t, t + 0.12, rgb, GLOW)
+	-- One that is meant for the wall reaches back to it.
+	local back = if t < 0.3 then 0.07 else t
+	room.place("light strip", wall, u0, u1, y, y + 0.18, back, t + 0.12, rgb, GLOW)
 end
 
 -- A dark board with a picture on it, small and lit.
@@ -450,7 +462,7 @@ local parts: { Draw } = {
 			end
 		end)
 		room.place("cabinet", wall, u0 + 0.1, u1 - 0.1, y, y + 6.3, 0.1, 0.75, { 46, 56, 70 }, SOLID)
-		strip(room, wall, u0, u1, y + 6.6, 0.5, kind.lamp)
+		strip(room, wall, u0, u1, y + 6.4, 0.75, kind.lamp)
 	end,
 }
 
@@ -579,7 +591,7 @@ local function cabinet(k: Kit.Kit, room: Room, kind: Kind, wall: Wall, u: number
 		Inside.rect(k, gui, 0.25 + n % 3 * 0.15, 0.55, 0.12, 0.12, b)
 		Inside.rect(k, gui, 0.35, 0.74, 0.3, 0.07, { 236, 240, 244 })
 	end)
-	room.place(
+	local marquee = room.place(
 		"marquee",
 		wall,
 		u,
@@ -591,18 +603,10 @@ local function cabinet(k: Kit.Kit, room: Room, kind: Kind, wall: Wall, u: number
 		mix(side, { 20, 20, 40 }, 0.45),
 		DECOR
 	)
-	room.place(
-		"marquee light",
-		wall,
-		u + 0.2,
-		u + 2,
-		y + 6,
-		y + 6.3,
-		1.5,
-		1.58,
-		mix(side, { 0, 0, 0 }, 0.35),
-		GLOW
-	)
+	-- Its light is painted on: parts are few.
+	local lit = Inside.paint(k, marquee, room.face(wall), 2.2, 0.7, 0)
+	Inside.rect(k, lit, 0, 0, 1, 1, mix(side, { 20, 20, 40 }, 0.45))
+	Inside.rect(k, lit, 0.09, 0.28, 0.82, 0.44, mix(side, { 255, 255, 255 }, 0.35))
 end
 
 local arcade: { Draw } = {
@@ -655,7 +659,7 @@ local clothes: { Draw } = {
 			local x = u0 + 0.3 + n * 1.25
 			local rgb = kind.goods[(room.seed + n * 2) % #kind.goods + 1]
 			local low = y + 2 + (n + room.seed) % 3 * 0.55
-			room.place("garment", wall, x, x + 0.9, low, y + 5.2, 0.5, 1.4, rgb, DECOR)
+			room.place("garment", wall, x, x + 0.9, low, y + 5.2, 0.08, 1.4, rgb, DECOR) -- against the wall: rail and clothes hang on it
 		end
 		shelf(room, kind, wall, u0, u1, y + 6.2, 1, math.max(2, math.floor((u1 - u0) / 2.4)), room.seed)
 	end,
@@ -667,17 +671,18 @@ local clothes: { Draw } = {
 			return
 		end
 		local mid = (u0 + u1) / 2
-		board(k, room, wall, mid - 1.2, mid + 1.2, y + 0.8, y + 6.6, 0.14, { 170, 200, 208 }, function(gui)
-			for n, x in { 0.2, 0.55 } do
+		board(k, room, wall, mid - 1.45, mid + 1.45, y + 0.8, y + 6.8, 0.14, { 170, 200, 208 }, function(gui)
+			-- Gold frame with a lit edge, painted: parts are few.
+			for _, x in { 0, 0.91 } do
+				Inside.rect(k, gui, x, 0, 0.09, 1, { 214, 176, 90 })
+				Inside.rect(k, gui, x + 0.02, 0, 0.05, 1, mix(kind.lamp, { 255, 255, 255 }, 0.5))
+			end
+			for n, x in { 0.24, 0.55 } do
 				local glint = Inside.rect(k, gui, x, 0.1, 0.1 / n, 0.8, { 236, 250, 255 }, 0.3)
 				glint.Rotation = 8
 			end
 		end)
-		for _, x in { mid - 1.45, mid + 1.2 } do
-			strip(room, wall, x, x + 0.22, y + 6.6, 0.14, kind.lamp)
-			room.place("mirror frame", wall, x, x + 0.25, y + 0.6, y + 6.6, 0.1, 0.5, { 214, 176, 90 }, METAL)
-		end
-		room.place("bench", wall, u0, u1, y + 1.3, y + 1.8, 0.6, 1.9, { 126, 80, 88 }, SOLID)
+		room.place("bench", wall, u0, u1, y + 1.3, y + 1.8, 0.38, 1.9, { 126, 80, 88 }, SOLID)
 	end,
 	-- Folded stacks and shoes.
 	function(_, room, kind, wall, span)
@@ -724,7 +729,7 @@ local repair: { Draw } = {
 			room.place("bench leg", wall, x, x + 0.5, y, y + 2.3, 0.3, 1.6, { 60, 62, 70 }, METAL)
 		end
 		local mid = (u0 + u1) / 2
-		room.place("drone", wall, mid - 0.7, mid + 0.7, y + 2.95, y + 3.55, 0.5, 1.6, { 80, 96, 110 }, METAL)
+		room.place("drone", wall, mid - 0.7, mid + 0.7, y + 2.65, y + 3.55, 0.5, 1.6, { 80, 96, 110 }, METAL)
 		room.place(
 			"drone arm",
 			wall,
