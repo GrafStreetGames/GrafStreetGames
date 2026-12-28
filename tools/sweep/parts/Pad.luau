@@ -1,7 +1,7 @@
 --!strict
--- The only way to make a portal pad on the curved city. Format of branch portals/large-pads (PortalPad.layout): one
--- thin part per flat piece, all with one parent, face flush with the wall. Until that branch is merged the pads are
--- pink greybox faces without the PortalWall tag, so no portal takes on them.
+-- The only way to make a portal pad on the curved city. Format of PortalPad.layout (src/shared/PortalPad.luau): one
+-- thin part per flat piece, all with one parent, face flush with the wall. The tag PortalWall lets portals take on it
+-- and puts the liquid sheet on it (src/client/Effects/PortalSheets).
 local r = require("@lune/roblox")
 
 local V, CF = r.Vector3, r.CFrame
@@ -16,7 +16,7 @@ local Pad = {}
 -- `pad`: an entry of Layout.pads(). Returns the pieces, left to right as seen from the front.
 function Pad.build(k: any, pad: any): { any }
 	local parent = k.I.new("Model")
-	parent.Name = `{pad.id}_greybox`
+	parent.Name = pad.id
 	parent.Parent = k.unit
 	local up = V.new(0, 1, 0)
 	local pieces = {}
@@ -30,7 +30,7 @@ function Pad.build(k: any, pad: any): { any }
 		local face = CF.fromMatrix(middle + front * (PROUD - THICK / 2), right, up, front)
 		local part = k.part(
 			"pads",
-			`{pad.id}_greybox`,
+			`{pad.id} piece {i}`,
 			{ width, pad.high, THICK },
 			face,
 			PINK,
@@ -38,6 +38,7 @@ function Pad.build(k: any, pad: any): { any }
 		)
 		part.Parent = parent
 		part:AddTag("PortalSurface")
+		part:AddTag("PortalWall")
 		for name, value in
 			{
 				Pad = pad.id,

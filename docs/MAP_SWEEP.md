@@ -13,9 +13,9 @@ first. Today it is a **greybox**: nothing in it is finished art.
 - **One frame:** origin = middle of a front at its foot, z into the building, +x to the left of someone facing it.
   Build turned things with `tools/sweep/frame.luau` only, never `kit.box`, `kit.stair`, `kit.cells` or `kit.look`.
 - **Which map runs:** the `Map` attribute on Workspace, read by `src/shared/Config/Maps/Current.luau`.
-- **Off on this map:** holographic fish, sky craft, drones, crossing shuttles. No lift is placed yet (`Lift.put` below). Destruction: glass only.
-- **Pads** come from `tools/sweep/parts/Pad.luau`. Until `portals/large-pads` merges they are pink faces **without** the
-  `PortalWall` tag, so no portal takes on them.
+- **Off on this map:** holographic fish, sky craft, drones, crossing shuttles. Destruction: glass only.
+- **Pads** come from `tools/sweep/parts/Pad.luau`: the pad format of `docs/MAP.md`, so portals take on them and the
+  liquid sheet lies over them.
 
 ## Teams
 
@@ -42,7 +42,9 @@ under-street pads.
 | Ring floor at 42, views over 300 | 1.0 % | 1 or less |
 | Streets, longest 1 % of views | over 278 | under 300 |
 
-The plan's hole finder (unbuilt spots) is not ported.
+The plan's hole finder (unbuilt spots) is not ported. `lune run tools/sweep/measure/walk` instead walks the baked
+map from the north spawn (no jumps, no wall runs), says which points and halls it reached and where one can walk off
+into nothing.
 
 ## Lifts
 
