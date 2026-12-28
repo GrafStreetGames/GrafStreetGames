@@ -9,6 +9,22 @@ function Motion.ease(a: number, b: number, t: number): number
 end
 local ease = Motion.ease
 
+-- Bound very fast sidearms so even at 30 Hz the animation keeps intermediate poses.
+function Motion.raiseFrequency(speed: number, gain: number, weight: number): number
+	-- Keep the original response of light weapons that already clear the cap.
+	local limit = math.max(1.72 * speed, 40 / math.sqrt(weight + 0.4))
+	return math.min(speed * gain, limit)
+end
+
+function Motion.bankFrequency(weight: number, gain: number): number
+	return gain / math.sqrt(weight)
+end
+
+function Motion.firePriority(ready: number, age: number, response: number, dt: number): number
+	local firing = 1 - ease(0.10, 0.28, age)
+	return math.max(firing, ready + (firing - ready) * (1 - math.exp(-response * dt)))
+end
+
 -- Exact critically damped step for a fixed target. Retain velocity through reversals.
 function Motion.follow(
 	x: number,
@@ -21,6 +37,29 @@ function Motion.follow(
 	local c = velocity + frequency * gap
 	local decay = math.exp(-frequency * dt)
 	return target + (gap + c * dt) * decay, (velocity - frequency * c * dt) * decay
+end
+
+-- Hit the ready pose at the actual equip deadline, regardless of render rate.
+-- The last small follow-through never locks out input. Spawn has no equip lock.
+function Motion.drawPhase(
+	previous: number,
+	swap: number?,
+	dt: number,
+	equipTime: number,
+	ready: number,
+	spawnTime: number,
+	interrupted: boolean
+): number
+	if interrupted or previous >= 1 then
+		return 1
+	end
+	if swap == nil then
+		return math.min(1, previous + dt / spawnTime)
+	end
+	if swap < 1 then
+		return math.max(previous, swap * ready)
+	end
+	return math.min(1, math.max(ready, previous + dt * ready / equipTime))
 end
 
 function Motion.reload(t: number, sidearm: boolean, bullpup: boolean, empty: boolean)
@@ -39,7 +78,7 @@ function Motion.reload(t: number, sidearm: boolean, bullpup: boolean, empty: boo
 	-- screen without the barrel crossing far above the crosshair.
 	local lift = if sidearm then 0.3 elseif bullpup then 0.57 else 0.33
 	local roll = if sidearm then 0.47 elseif bullpup then 0.76 else 0.62
-	local exposure = if bullpup then -1.2 else -0.9
+	local exposure = if bullpup then -0.73 else -0.82
 	local depth = if sidearm then 0.38 else 0.34
 	local weapon = CFrame.new(
 		-0.16 * present,
@@ -52,7 +91,7 @@ function Motion.reload(t: number, sidearm: boolean, bullpup: boolean, empty: boo
 	)
 	local mag = CFrame.new(
 		-0.24 * sweep - 0.10 * load,
-		-depth * clear - 0.02 * sweep,
+		-depth * clear - 0.135 * sweep,
 		0.24 * sweep - 0.25 * load
 	) * CFrame.Angles(-0.28 * turn + 0.18 * load, 0.27 * turn, -0.19 * turn)
 	return weapon, mag, reach, rack
