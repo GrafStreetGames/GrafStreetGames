@@ -242,21 +242,26 @@ local function isReached(lamp: Lamp, part: BasePart, offset: Vector3, reach: num
 		or hit.Instance.Transparency > 0
 end
 
--- The colour a copy needs to look like its source does in the scene, seen from `eye`.
+-- The colour a copy needs to look like its source does in the scene, seen from `eye`, and what does the same for the
+-- colours painted on it. Those can need less light than the part: see SurfaceGui.LightInfluence.
 -- ponytail: one colour per part, so a lamp lights a whole wall evenly. Set when copied:
 -- lamps that move or flicker need a new bake.
-function ViewLighting.bake(part: BasePart, lamps: { Lamp }, eye: Vector3, entry: Vector3): Color3
-	local color = linear(part.Color)
+function ViewLighting.bake(
+	part: BasePart,
+	lamps: { Lamp },
+	eye: Vector3,
+	entry: Vector3
+): (Color3, (color: Color3, lightInfluence: number) -> Color3)
 	local position, size = part.Position, part.Size
 	local look = lookAt(eye)
 	-- Of something large, such as a street, the near part is most of what is seen.
 	local reach = size.Magnitude / 2
 	local hazy = haze(look, math.max(0, (position - eye).Magnitude - reach * 0.6))
-	local base = level(look)
-	if part.Material == Enum.Material.Neon then
-		base = 1 -- shines by itself
-	else
-		local light = ambient(look)
+	-- Neon shines by itself.
+	local isNeon = part.Material == Enum.Material.Neon
+	local base = if isNeon then 1 else level(look)
+	local light = if isNeon then Vector3.one else ambient(look)
+	if not isNeon then
 		local isFlat = size.Y < math.min(size.X, size.Z)
 		for _, lamp in lamps do
 			local offset = position - lamp.position
@@ -275,12 +280,16 @@ function ViewLighting.bake(part: BasePart, lamps: { Lamp }, eye: Vector3, entry:
 				light += lamp.light * strength
 			end
 		end
-		color *= light
 	end
-	if hazy > 0 then
-		color = color:Lerp(linear(look.fogColor), hazy)
+	local seenBy = lookAt(entry).grade
+	local function shade(color: Color3, lightInfluence: number): Color3
+		local shown = linear(color) * (Vector3.one + (light - Vector3.one) * lightInfluence)
+		if hazy > 0 then
+			shown = shown:Lerp(linear(look.fogColor), hazy)
+		end
+		return toColor(regrade(shown, seenBy, look.grade) / base)
 	end
-	return toColor(regrade(color, lookAt(entry).grade, look.grade) / base)
+	return shade(part.Color, 1), shade
 end
 
 -- The pool of light on the ground in front of an exit, from its gate and its own ring. It fills the lower half of the
