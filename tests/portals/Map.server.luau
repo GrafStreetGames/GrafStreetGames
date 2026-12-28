@@ -28,7 +28,7 @@ end
 
 local GREY = Color3.fromRGB(150, 155, 165)
 -- Each wall has its own colour so a screenshot shows which way a portal looks.
-block("Floor", Vector3.new(200, 2, 200), CFrame.new(0, -1, 0), GREY)
+block("Floor", Vector3.new(208, 2, 208), CFrame.new(0, -1, 0), GREY)
 block("North_red", Vector3.new(200, 60, 4), CFrame.new(0, 30, -102), Color3.fromRGB(200, 80, 80), true)
 block("South_blue", Vector3.new(200, 60, 4), CFrame.new(0, 30, 102), Color3.fromRGB(80, 110, 200), true)
 block("East_green", Vector3.new(4, 60, 200), CFrame.new(102, 30, 0), Color3.fromRGB(80, 170, 100), true)
@@ -75,7 +75,7 @@ for _, player in Players:GetPlayers() do
 end
 
 -- Clients can't see ServerScriptService, so copy what they need. A client script starts running once it is there.
-local forClients = { KeyChecks = true, ViewChecks = true, SeamChecks = true, Drive = true }
+local forClients = { KeyChecks = true, MoveChecks = true, ViewChecks = true, SeamChecks = true, Drive = true }
 for _, child in script.Parent:GetChildren() do
 	if forClients[child.Name] or (child:IsA("Script") and child.RunContext == Enum.RunContext.Client) then
 		child:Clone().Parent = ReplicatedStorage
