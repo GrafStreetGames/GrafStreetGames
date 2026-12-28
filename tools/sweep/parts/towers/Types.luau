@@ -138,17 +138,13 @@ function Types.SPLIT(p: Plan)
 	end
 	add(p, slot, { y0 = 84, y1 = T - 0.3 * U, d = -20, colour = "deep" })
 	for _, i in right do
-		local shaft = add(
-			p,
-			i,
-			{
-				y0 = 84,
-				y1 = high,
-				d = 0,
-				colour = if i == n and #right > 1 then "copper" else "steel",
-				slots = WIDE,
-			}
-		)
+		local shaft = add(p, i, {
+			y0 = 84,
+			y1 = high,
+			d = 0,
+			colour = if i == n and #right > 1 then "copper" else "steel",
+			slots = WIDE,
+		})
 		if i == right[1] then
 			groove(shaft, 1, 92, high - 6)
 		end
