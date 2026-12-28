@@ -406,6 +406,17 @@ function Greybox.bases(k: any)
 			put("lobby wall", side * 44, 28, -588.5, side * 69, 56, -586.5, WALL)
 		end
 		put("roof", -72, 56, -630, 72, 59, -550, WALL)
+		-- Lamps under the roof: without them the two storeys are black.
+		for _, x in { -40, 0, 40 } do
+			for _, z in { -610, -566 } do
+				local lamp = put("lamp", x - 3, 55.5, z - 1, x + 3, 56, z + 1, { 255, 226, 180 }, {
+					material = "Neon",
+					solid = false,
+					shadow = false,
+				})
+				k.light(lamp, { 255, 226, 180 }, 44, 1.4)
+			end
+		end
 		put("team band", -60, 50, -550, 60, 54, -549.6, team, { material = "SmoothPlastic", solid = false })
 		for _, x in { -40, -20, 0, 20, 40 } do
 			for _, z in { -618, -606, -594 } do
