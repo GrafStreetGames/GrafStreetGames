@@ -475,8 +475,8 @@ local function crowded(rig: Rig, view: CFrame, pivot: CFrame): (number, Vector3?
 	local muzzle = rig.model:GetPivot():ToObjectSpace(rig.muzzle.WorldCFrame).Position
 	local exclude: { Instance } = { rig.root.Parent :: Instance, rig.camera :: Instance }
 	local least = 1
-	-- The face of the wall trim in the way, if that is what is nearest.
-	local trim: Vector3? = nil
+	-- The face of whatever is nearest in the way.
+	local face: Vector3? = nil
 	for _, target in { pivot:PointToWorldSpace(muzzle), view:PointToWorldSpace(rig.arms.arm.elbow) } do
 		local line = target - view.Position
 		if line.Magnitude > 0.01 then
@@ -484,11 +484,11 @@ local function crowded(rig: Rig, view: CFrame, pivot: CFrame): (number, Vector3?
 			local hit = Traversal.Surface(view.Position, line.Unit * long, exclude)
 			if hit and hit.Distance / long < least then
 				least = hit.Distance / long
-				trim = if hit.Instance:HasTag(Traversal.ReliefTag) then hit.Normal else nil
+				face = hit.Normal
 			end
 		end
 	end
-	return math.clamp((1 - least) / 0.6, 0, 1), trim
+	return math.clamp((1 - least) / 0.6, 0, 1), face
 end
 
 function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: Weapon, now: number): Vector3?
@@ -675,17 +675,17 @@ function Viewmodel.update(dt: number, camera: Camera, root: BasePart, weapon: We
 		pivot *= CFrame.new(correction * rig.aim ^ 2)
 	end
 	-- Near a run wall the gun comes back and turns off it. Shots start at the head, so they do not move.
-	local near, trim = crowded(rig, view, pivot)
+	local near, face = crowded(rig, view, pivot)
 	if mode == "WallRun" then
 		rig.tuckUntil = now + 0.3
 		if math.abs(side) > 0.2 then
 			rig.tuckSide = math.sign(side)
 		end
-	elseif trim and math.abs(trim.Y) < 0.5 then
-		-- Wall trim is not solid, so walking or landing into it needs the same care as a run.
+	elseif face and math.abs(face.Y) < 0.5 then
+		-- Walking or landing into a wall or its trim needs the same care as a run.
 		rig.tuckUntil = now + 0.15
-		rig.wallNormal = (trim * Vector3.new(1, 0, 1)).Unit
-		local across = view:VectorToObjectSpace(trim).X
+		rig.wallNormal = (face * Vector3.new(1, 0, 1)).Unit
+		local across = view:VectorToObjectSpace(face).X
 		if math.abs(across) > 0.2 then
 			rig.tuckSide = math.sign(across)
 		end
