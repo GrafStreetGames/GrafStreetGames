@@ -6,6 +6,7 @@ local TweenService = game:GetService("TweenService")
 
 local PortalRegistry = require(game:GetService("ReplicatedStorage").Shared.PortalRegistry)
 local PortalView = require(game:GetService("ReplicatedStorage").Shared.Config.PortalView)
+local UiTheme = require(script.Parent.Parent.UiTheme)
 local portalState = require(game:GetService("ReplicatedStorage").Shared.PortalState)
 
 local RefusedCue = {}
@@ -30,9 +31,10 @@ for _, angle in { 45, -45 } do
 	bar.Size = UDim2.fromOffset(40, 5)
 	bar.Rotation = angle
 	bar.BorderSizePixel = 0
-	bar.BackgroundColor3 = PortalView.RefusedColor
+	bar.BackgroundColor3 = UiTheme.Colors.Coral
+	UiTheme.corner(bar, 2)
 	local outline = Instance.new("UIStroke")
-	outline.Color = PortalView.RefusedOutline
+	outline.Color = UiTheme.Colors.Ink
 	outline.Parent = bar
 	bar.Parent = group
 end
@@ -41,13 +43,13 @@ local reason = Instance.new("TextLabel")
 reason.Name = "Reason"
 reason.AnchorPoint = Vector2.new(0.5, 0)
 reason.Position = UDim2.new(0.5, 0, 0.5, PortalView.RefusedTextOffset)
-reason.Size = UDim2.fromOffset(420, 24)
-reason.BackgroundTransparency = 1
-reason.Font = Enum.Font.GothamMedium
-reason.TextSize = 18
-reason.TextColor3 = PortalView.RefusedTextColor
-reason.TextStrokeColor3 = PortalView.RefusedOutline
-reason.TextStrokeTransparency = 0.2
+reason.Size = UDim2.fromOffset(380, 28)
+reason.Font = UiTheme.Fonts.Header
+reason.TextSize = 14
+reason.TextColor3 = UiTheme.Colors.Coral
+reason.TextStrokeColor3 = UiTheme.Colors.Ink
+reason.TextStrokeTransparency = 0.3
+UiTheme.stylePanel(reason, UiTheme.Colors.Coral, 0.18, 5, 1.5)
 reason.Parent = gui
 gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 
