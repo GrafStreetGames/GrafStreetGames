@@ -29,7 +29,7 @@ local east: { East } = {
 
 return {
 	-- What of the city belongs to the tower
-	footprint = { x0 = 112, x1 = 224, z0 = -226, z1 = -110 },
+	footprint = { x0 = 107, x1 = 229, z0 = -229, z1 = -107 }, -- balconies and fins stand proud of the walls
 	stumpTop = 43, -- all below this stays: one storey, so the heap lies low
 	bandFoot = 86, -- the blades fall from here; between stumpTop and this the storeys are crushed
 	westEdge = 159, -- parts centred west of this go with the west blade

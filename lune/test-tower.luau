@@ -169,10 +169,25 @@ end
 -- or to a part of the city that stayed. The lift itself is taken out of sight at the drop.
 local TowerSupport = require("../src/shared/Destruction/TowerSupport")
 local heap, standing = {}, {}
+local left = 0 -- how many of `heap` are parts of the city that stayed where the tower was
 for _, part in city:GetDescendants() do
-	if part:IsA("BasePart") and not part:IsDescendantOf(tower) and part.CanCollide then
-		local at = part:FindFirstAncestorWhichIsA("Model")
-		if not (at and at:GetAttribute("Lift")) then
+	if part:IsA("BasePart") and not part:IsDescendantOf(tower) then
+		local model = part:FindFirstAncestorWhichIsA("Model")
+		if model and model:GetAttribute("Lift") then
+			continue
+		end
+		-- what was built round the tower's walls must hold on its own now, like the heap
+		local at, f = part.CFrame.Position, Config.footprint
+		local beside = at.Y > Config.stumpTop + 4
+			and at.X > f.x0 - 12
+			and at.X < f.x1 + 12
+			and at.Z > f.z0 - 12
+			and at.Z < f.z1 + 12
+			and (part:IsDescendantOf(city.Towers) or part:IsDescendantOf(city.Lifts))
+		if beside and part.Transparency < 0.9 then
+			table.insert(heap, TowerSupport.box(part.CFrame, part.Size))
+			left += 1
+		elseif not beside and part.CanCollide then
 			table.insert(standing, TowerSupport.box(part.CFrame, part.Size))
 		end
 	end
@@ -220,6 +235,21 @@ do
 		math.abs(counts.shards - built.shards) <= built.shards * 0.03,
 		`turned tower cuts into {counts.shards} shards, straight into {built.shards}`
 	)
+end
+
+-- Nothing of the lift's shaft, gallery or street sign is left up where the tower was.
+for _, part in city.Lifts:GetDescendants() do
+	local model = part:FindFirstAncestorWhichIsA("Model")
+	if
+		part:IsA("BasePart")
+		and not (model and model:GetAttribute("Lift"))
+		and not part:IsDescendantOf(tower)
+	then
+		local at, f = part.CFrame.Position, Config.footprint
+		if at.X > f.x0 - 4 and at.X < f.x1 + 4 and at.Z > f.z0 and at.Z < f.z1 then
+			check(at.Y < Config.stumpTop + 4, `{part.Name} of the lift stays up at {at.X}, {at.Y}, {at.Z}`)
+		end
+	end
 end
 
 if failed > 0 then
