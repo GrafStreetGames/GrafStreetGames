@@ -13,6 +13,7 @@ local Wall = {}
 -- y 28 to 70 is the street zone. Below run height the wall is one plane; it meets the towers at TOP.
 Wall.LOW, Wall.FOOT, Wall.RUN_TOP, Wall.COURSE_TOP, Wall.TOP = 28, 29.2, 46, 48, 70
 Wall.THICK = 2
+Wall.BAND = 37.6
 Wall.ROOM = 6
 
 export type Colour = { rgb: { number }, material: string, shine: number, clear: number? }
@@ -28,6 +29,9 @@ Wall.colours = {
 	run = colour({ 44, 68, 80 }, SMOOTH, 0.02),
 	-- The same walls on a face the sun never reaches: much lighter, or a figure in dark clothes is lost there.
 	runShade = colour({ 186, 212, 220 }, SMOOTH, 0.02),
+	-- Above the seam at BAND the shade needs no light backdrop, and a whole pale wall reads as plaster.
+	runHigh = colour({ 44, 68, 80 }, SMOOTH, 0.02),
+	runHighShade = colour({ 62, 92, 104 }, SMOOTH, 0.02),
 	shutterShade = colour({ 112, 142, 156 }, "Metal", 0.03),
 	fieldShade = colour({ 120, 150, 162 }, SMOOTH, 0),
 	coal = colour({ 46, 68, 76 }, "Metal", 0.04),
@@ -75,6 +79,8 @@ function Wall.sided(lit: boolean, tone: Colour): Colour
 		return tone
 	elseif tone == colours.run then
 		return colours.runShade
+	elseif tone == colours.runHigh then
+		return colours.runHighShade
 	elseif tone == colours.shutter then
 		return colours.shutterShade
 	elseif tone == colours.field then
@@ -174,7 +180,8 @@ function Wall.shell(c: Ctx, holes: { Rect }, paints: { Paint })
 	local colours = Wall.colours
 	local bands = {
 		{ Wall.LOW, Wall.FOOT, colours.coal },
-		{ Wall.FOOT, Wall.RUN_TOP, colours.run },
+		{ Wall.FOOT, Wall.BAND, colours.run },
+		{ Wall.BAND, Wall.RUN_TOP, colours.runHigh },
 		{ Wall.RUN_TOP, Wall.COURSE_TOP, colours.deep },
 		{ Wall.COURSE_TOP, Wall.TOP, colours.coal },
 	}

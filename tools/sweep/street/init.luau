@@ -309,7 +309,8 @@ function Street.head(k: any, lot: any, which: number): number
 	local colours = Wall.colours
 	local bands = {
 		{ Wall.LOW, Wall.FOOT, colours.coal },
-		{ Wall.FOOT, Wall.RUN_TOP, colours.run },
+		{ Wall.FOOT, Wall.BAND, colours.run },
+		{ Wall.BAND, Wall.RUN_TOP, colours.runHigh },
 		{ Wall.RUN_TOP, Wall.COURSE_TOP, colours.deep },
 		{ Wall.COURSE_TOP, Wall.TOP, colours.coal },
 	}
