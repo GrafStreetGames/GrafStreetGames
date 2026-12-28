@@ -70,7 +70,10 @@ function TeamMarkers.new()
 			if other == player then
 				continue
 			end
-			local head = character and character:FindFirstChild("Head")
+			-- The drawn body (src/client/RemoteBody), which the marker has to stay over.
+			local shown = character and character:FindFirstChild("VisibleAvatar")
+			local head = shown and shown:FindFirstChild("Head")
+				or character and character:FindFirstChild("Head")
 			local alive = humanoid ~= nil and humanoid.Health > 0 and head ~= nil and head:IsA("BasePart")
 			if not alive then
 				drop(other)
