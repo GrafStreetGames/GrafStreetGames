@@ -109,8 +109,8 @@ function PortalPad.shape(pieces: { Piece }): Shape
 	local base = CFrame.fromMatrix(first * Vector3.new(-pieces[1].width / 2, 0, 0), up:Cross(out), up, out)
 
 	local segments: { Segment } = {}
-	local lowX, highX, lowZ, highZ = 0, 0, 0, 0
-	local x, z, s = 0, 0, 0
+	local lowX: number, highX: number, lowZ: number, highZ: number = 0, 0, 0, 0
+	local x: number, z: number, s: number = 0, 0, 0
 	for _, piece in pieces do
 		local right = base:VectorToObjectSpace(piece.frame.RightVector)
 		local flat = math.sqrt(right.X * right.X + right.Z * right.Z)

@@ -365,7 +365,7 @@ local function build()
 		building = false
 		if not ok then
 			warn(`Portal sheets use the plain look for new walls: {problem}`)
-			for anchor, panel in panels do
+			for _, panel in panels do
 				if not panel.far and not panel.plain then
 					panel.plain = plainLook(panel)
 				end
@@ -776,9 +776,9 @@ local function pickSlots(eye: Vector3)
 			local inset = Config.FOCUS_LENGTH / 2
 			local x, z, nx, nz = PortalPad.at(panel.shape, math.clamp(s, inset, panel.width - inset))
 			local out = Vector3.new(nx, 0, nz).Unit
+			local up = Vector3.new(0, 1, 0)
 			local point = Vector3.new(x, math.clamp(y, -panel.height / 4, panel.height / 4), z)
-			panel.focusGoal = panel.frame
-				* CFrame.fromMatrix(point, Vector3.yAxis:Cross(out), Vector3.yAxis, out)
+			panel.focusGoal = panel.frame * CFrame.fromMatrix(point, up:Cross(out), up, out)
 		end
 		if inFront and (panel.distance < Config.DETAIL_DISTANCE or #panel.marks > 0 or panel == aimed) then
 			table.insert(detailed, panel)
