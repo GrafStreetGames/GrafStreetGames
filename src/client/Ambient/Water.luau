@@ -1,7 +1,7 @@
 --!strict
 -- Rain water standing on the plaza. Terrain water is the one surface on which the engine mirrors the real scene
 -- (graphics level 8 and up; below that it mirrors the sky). Client only and a hand deep: nobody swims in it.
--- Its look (colour, waves, mirror strength) is set on Workspace.Terrain in default.project.json.
+-- Its look (colour, waves, mirror strength) is set on Workspace.Terrain in the project files.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 

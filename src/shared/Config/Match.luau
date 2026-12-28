@@ -9,7 +9,7 @@ return {
 	Warmup = 30,
 	Live = 900,
 	End = 15,
-	-- Open question to the user: does the match start with everyone back at base and no portals left over?
+	-- Decided: when the warm-up ends everyone goes back to their base, and no portals are left over.
 	ReloadAtLive = true,
 
 	Score = { target = 600, every = 2 }, -- one point per held objective every `every` seconds

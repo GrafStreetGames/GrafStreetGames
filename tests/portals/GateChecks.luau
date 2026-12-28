@@ -1,6 +1,6 @@
 --!strict
 -- Which parts of the city take a portal: every gate panel, and nothing else.
--- In a playtest of the city place (lune run place), paste this whole file into the server's command bar.
+-- In a playtest of the city place (lune run place old-city), paste this whole file into the server's command bar.
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
