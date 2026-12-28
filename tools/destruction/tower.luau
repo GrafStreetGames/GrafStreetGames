@@ -1,6 +1,7 @@
 --!strict
 -- Cuts the tower's blades of the baked city into bands and shards (boxes only), as Lune instances.
 local Config = require("../../src/shared/Config/TowerCollapse")
+local TowerSupport = require("../../src/shared/Destruction/TowerSupport")
 local roblox = require("@lune/roblox") :: any
 
 local Vector3, CFrame, Instance = roblox.Vector3, roblox.CFrame, roblox.Instance
@@ -94,7 +95,6 @@ local ROOMS = {
 -- Thin detail that is too much to carry down: only every nth of it stays on a shard.
 local THIN = {
 	fin = 2,
-	["amber band"] = 3,
 	["floor band"] = 2,
 	["bridge post"] = 99,
 	["weight cable"] = 99,
@@ -248,19 +248,81 @@ local function merge(list: { any }): { any }
 	return list
 end
 
--- Takes the tower out of `city` into a new model and returns it.
-function Tower.build(city: any): (any, { [string]: number })
-	local f = Config.footprint
-	local taken = {}
-	for _, part in city:FindFirstChild("Towers"):GetDescendants() do
-		if not part:IsA("BasePart") then
-			continue
+-- What a lift moves or lights up stays with its lift, which vanishes at the drop; its shaft, gallery and roof
+-- are part of the building and come down with it.
+local function ofLift(part: any): boolean
+	local at = part.Parent
+	while at do
+		if at:GetAttribute("Lift") then
+			return true
 		end
+		at = at.Parent
+	end
+	return false
+end
+
+-- A chunk longer than `most` is broken in two again and again, along a stepped line, into pieces a person can see
+-- over. It all rides its band as one until the strike, so this is the break on impact.
+local function breakUp(list: { any }, most: number, out: { { any } })
+	local lo, hi = { math.huge, math.huge, math.huge }, { -math.huge, -math.huge, -math.huge }
+	for _, part in list do
 		local at = part.CFrame.Position
+		for a, axis in AXES do
+			lo[a] = math.min(lo[a], at[axis])
+			hi[a] = math.max(hi[a], at[axis])
+		end
+	end
+	local long = 1
+	for a = 2, 3 do
+		if hi[a] - lo[a] > hi[long] - lo[long] then
+			long = a
+		end
+	end
+	if #list < 2 or hi[long] - lo[long] <= most then
+		table.insert(out, list)
+		return
+	end
+	local axis, other = AXES[long], AXES[long % 3 + 1]
+	local mid = (lo[long] + hi[long]) / 2
+	local near, far = {}, {}
+	for _, part in list do
+		local at = part.CFrame.Position
+		local tooth = if math.floor(at[other] / Config.tooth) % 2 == 0 then 3 else -3
+		table.insert(if at[axis] < mid + tooth then near else far, part)
+	end
+	if #near == 0 or #far == 0 then
+		table.insert(out, list)
+		return
+	end
+	breakUp(near, most, out)
+	breakUp(far, most, out)
+end
+
+-- Takes the tower out of `city` into a new model and returns it. `frame` is the building's own frame: the numbers
+-- of the config are in it, so a turned building is cut along its own walls.
+function Tower.build(city: any, frame: any?): (any, { [string]: number })
+	local f = Config.footprint
+	local own = frame or CFrame.new()
+	local taken, sources = {}, {}
+	for _, name in { "Towers", "Lifts" } do
+		local folder = city:FindFirstChild(name)
+		if folder then
+			for _, part in folder:GetDescendants() do
+				if part:IsA("BasePart") and not ofLift(part) then
+					table.insert(sources, part)
+				end
+			end
+		end
+	end
+	for _, part in sources do
+		local at = own:PointToObjectSpace(part.CFrame.Position)
 		if at.X < f.x0 or at.X > f.x1 or at.Z < f.z0 or at.Z > f.z1 then
 			continue
 		end
-		if at.Y + extent(part).Y / 2 > Config.stumpTop + 0.3 then
+		part.CFrame = own:ToObjectSpace(part.CFrame)
+		if at.Y + extent(part).Y / 2 <= Config.stumpTop + 0.3 then
+			part.CFrame = own * part.CFrame
+		else
 			table.insert(taken, part)
 		end
 	end
@@ -462,9 +524,12 @@ function Tower.build(city: any): (any, { [string]: number })
 					table.insert(keys, key)
 				end
 				table.sort(keys)
+				local broken: { { any } } = {}
 				for _, key in keys do
-					local mine = grouped[key]
-					mine = merge(mine)
+					breakUp(grouped[key], Config.maxPiece, broken)
+				end
+				for key, chunk in broken do
+					local mine = merge(chunk)
 					local lo, hi = { math.huge, math.huge, math.huge }, { -math.huge, -math.huge, -math.huge }
 					local solidParts = 0
 					for _, part in mine do
@@ -476,7 +541,10 @@ function Tower.build(city: any): (any, { [string]: number })
 							seen[part.Name] = (seen[part.Name] or 0) + 1
 							thinned = every == 99 or seen[part.Name] % every ~= 0
 						end
-						if thinned or size.X * size.Y * size.Z < Config.solidVolume then
+						if
+							thinned
+							or (size.X * size.Y * size.Z < Config.solidVolume and part.Name ~= "amber band")
+						then
 							counts.bits += 1
 							part:SetAttribute("Bit", true)
 							continue
@@ -494,6 +562,26 @@ function Tower.build(city: any): (any, { [string]: number })
 						for a, axis in AXES do
 							lo[a] = math.min(lo[a], at[axis] - size[axis] / 2)
 							hi[a] = math.max(hi[a], at[axis] + size[axis] / 2)
+						end
+					end
+					-- what does not touch the rest of its chunk would hang beside it in the heap: it goes into the dust
+					local boxes, seenParts = {}, {}
+					local biggest, most = nil, 0
+					for _, part in mine do
+						if part:GetAttribute("Bit") ~= true then
+							local own = TowerSupport.box(part.CFrame, part.Size)
+							table.insert(boxes, own)
+							table.insert(seenParts, part)
+							local volume = part.Size.X * part.Size.Y * part.Size.Z
+							if volume > most then
+								biggest, most = own, volume
+							end
+						end
+					end
+					if biggest then
+						for _, i in TowerSupport.loose(boxes, { biggest }, 0.3) do
+							seenParts[i]:SetAttribute("Bit", true)
+							counts.bits += 1
 						end
 					end
 					local shard = group(string.format("%s%d_%d%02d", side, index, face, key), mine, bandModel)
@@ -597,7 +685,7 @@ function Tower.build(city: any): (any, { [string]: number })
 	local uprights = 0
 	for _, part in city:GetDescendants() do
 		if part:IsA("BasePart") and (part.Name == "lobby pier" or part.Name == "column") then
-			local at = part.CFrame.Position
+			local at = own:PointToObjectSpace(part.CFrame.Position)
 			local side = if math.abs(at.X - 145.5) < 1.5
 				then "W"
 				elseif math.abs(at.X - 190.5) < 1.5 then "E"
@@ -610,6 +698,13 @@ function Tower.build(city: any): (any, { [string]: number })
 	end
 	assert(uprights == 8, `expected 8 uprights, found {uprights}`)
 	tower.ModelStreamingMode = roblox.Enum.ModelStreamingMode.Persistent
+	-- back out of the building's frame: pieces cut off a part copy its place, so every one is moved once here
+	for _, part in tower:GetDescendants() do
+		if part:IsA("BasePart") then
+			part.CFrame = own * part.CFrame
+		end
+	end
+	tower:SetAttribute("Frame", own)
 	tower.Parent = city
 	return tower, counts
 end
