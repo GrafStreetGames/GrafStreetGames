@@ -54,7 +54,7 @@ Two voxel fish with long soft fins swim over the plaza, at the height of the tow
 
 `lune run map-check` tests these on the baked file.
 
-**Portals today.** Only parts tagged `PortalWall` take them (`RequireMarkedWalls` in `src/shared/Config/Portals.luau`), and in the city those are the 24 gate panels. `lune run map-check` checks that nothing else carries the tag, and none inside a base; `tests/portals/GateChecks.luau` tries the placement code on all panels, base walls, gate frames, ordinary walls and the map walls. An opening aimed low drops onto the floor in front, by up to `FloorSnap` studs. The server puts the wall behind each panel into the portals' collision group. Floor and ceiling surfaces take no portals, except the shuttle undersides when switched on (see Portals on shuttles). The portal code's note on streaming maps (arrival areas must be loaded) is not handled: two players were only tried as simulated clients, up to about 100 ms of lag, also shooting each other through a pair (`tests/portals/ShotChecks`). Where the floor ends at a gate panel, `MapRules` carries it on under the panel, or whoever comes out has nothing to stand on for a step.
+**Portals today.** Only parts tagged `PortalWall` take them (`RequireMarkedWalls` in `src/shared/Config/Portals.luau`), and in the city those are the 24 gate panels. `lune run map-check` checks that nothing else carries the tag, and none inside a base; `tests/portals/GateChecks.luau` tries the placement code on all panels, base walls, gate frames, ordinary walls and the map walls. An opening aimed low drops onto the floor in front, by up to `FloorSnap` studs. The server puts the wall behind each panel into the portals' collision group. Floors take no portals; ceilings only where a pad was built on them (see Portal pads) and under the shuttles when switched on (see Portals on shuttles). The portal code's note on streaming maps (arrival areas must be loaded) is not handled: two players were only tried as simulated clients, up to about 100 ms of lag, also shooting each other through a pair (`tests/portals/ShotChecks`). Where the floor ends at a gate panel, `MapRules` carries it on under the panel, or whoever comes out has nothing to stand on for a step.
 
 **What a new bake needs on each gate panel:** tags `PortalSurface` and `PortalWall`, collision and queries on, anchored, and the attributes `Front`, `Width`, `Height` (12.5), `Pair`, `Moving = false` and `ClearDepth`. Without them that city has no working gates. Room walls tagged `PortalWall` will take portals too; the count of 24 in `map-check` then has to change on purpose.
 
@@ -70,6 +70,37 @@ Two voxel fish with long soft fins swim over the plaza, at the height of the tow
 - `Moving = true` is set under the shuttles, which fly (see below). Nothing in the air marks their routes (owner's decision): the shuttles and their boarding places show where they go.
 - Gate panels collide. Shuttle panels do not collide but can be queried: bullets hit them, rays that respect collision (the portal code's) pass through.
 - `WallRun` markers and the two yellow strips on each run are only markers: the building behind is what stops bodies, shots and portals. Probe for that face.
+
+## Portal pads
+
+A pad is one surface that takes portals: a single flat part, or flat pieces joined along a bent front. The sheet, placing, travel and `map-check` treat the pieces as one.
+
+**Data.** One thin part per flat piece, with the usual gate panel tags and attributes (`PortalSurface`, `PortalWall`, `Front`, `Width`, `Height`, `Pair`, `Moving = false`, `ClearDepth`) plus:
+
+- `Pad`: the pad's name, unique under its parent. All its pieces share that parent.
+- `Piece`: 1, 2, 3... from left to right, seen from the front.
+
+A flat pad is one part; it needs `Pad` and `Piece = 1` only if it leans over (a ceiling or an underside). Build pads with `tools/city/pads.luau`, which takes the bottom corners of the face at its ends and joints, left to right:
+
+```lua
+local Pads = require("../../pads")
+Pads.build(k, "PortalGates", "north arc", { p1, p2, p3, p4 }, 22, nil, { Pair = 3, Facing = "south" })
+```
+
+The fourth argument is the height, the fifth the direction up the surface (nil for a wall; a slanted vector for a ceiling).
+
+**Rules** (`map-check` checks the first three):
+
+- Pieces of a bent pad are at least 14 wide, turn at most 10 degrees from one to the next (outward or inward), and meet edge to edge with one height and one up direction.
+- A straight stretch is one part, not several.
+- Every piece needs something solid behind it, in the portals' collision group at run time (`MapRules` does this for a map's panels), and 6 free studs in front.
+- Sizes from about 14 x 12 to 80 x 28. Flush with the wall, never on breakable walls.
+- A pad taller than 14.5 gets a larger, slower, softer pattern (`NORMAL_HEIGHT` and `BROAD_*` in `src/shared/Config/PortalSurface.luau`).
+- Ceilings and ramp undersides take portals only as pads. Reaching one is a single step, as under a shuttle. Surfaces facing up more than 15 degrees take none.
+
+**Placing.** A portal lies flat on one piece. Near a joint or an edge it slides to the nearest place that fits, on the piece aimed at, else a neighbour, at most `PadSlide` studs from the aim. Two fit side by side on a 14 wide piece only when the first is near an edge.
+
+`lune run place pads-test.project.json` builds a test range with every size and shape.
 
 ## Shots and players
 

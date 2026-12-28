@@ -2,6 +2,7 @@
 -- Usage: lune run map-check [model file]. Run it on every new bake. See docs/MAP.md.
 local Geometry = require("../tools/city/geometry")
 local Relief = require("../tools/city/relief")
+local checkPads = require("../tools/city/check/Pads")
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local r = require("@lune/roblox")
@@ -49,16 +50,28 @@ for _, item in model:GetDescendants() do
 end
 
 -- Something solid right behind the whole face.
+local function thickness(part, front): number
+	local size = part.Size
+	if part:GetAttribute("Pad") ~= nil then
+		return math.abs(front:Dot(part.CFrame.LookVector)) * size.Z
+	end
+	return math.abs(front.X) * size.X + math.abs(front.Y) * size.Y + math.abs(front.Z) * size.Z
+end
+
 local function backed(part, step: number): number
 	local front = part:GetAttribute("Front")
 	local size = part.Size
-	local across = V.new(0, 1, 0):Cross(front)
-	local wide = math.abs(across.X) * size.X + math.abs(across.Z) * size.Z
-	local thin = math.abs(front.X) * size.X + math.abs(front.Z) * size.Z
+	local pad = part:GetAttribute("Pad") ~= nil
+	local up = if pad then part.CFrame.UpVector else V.new(0, 1, 0)
+	local across = up:Cross(front)
+	local wide = if pad
+		then part:GetAttribute("Width")
+		else math.abs(across.X) * size.X + math.abs(across.Z) * size.Z
+	local thin = thickness(part, front)
 	local holes = 0
 	for u = -wide / 2 + 0.5, wide / 2 - 0.5, step do
 		for v = -size.Y / 2 + 0.5, size.Y / 2 - 0.5, step do
-			local at = part.CFrame.Position + across * u + V.new(0, v, 0) - front * (thin / 2 + 0.25)
+			local at = part.CFrame.Position + across * u + up * v - front * (thin / 2 + 0.25)
 			if not Geometry.hits(solids, Geometry.box(at, V.new(0.2, 0.2, 0.2)), part) then
 				holes += 1
 			end
@@ -75,7 +88,7 @@ for _, p in portals do
 		continue
 	end
 	local size = p.Size
-	local thin = math.abs(front.X) * size.X + math.abs(front.Y) * size.Y + math.abs(front.Z) * size.Z
+	local thin = thickness(p, front)
 	if math.abs(front.Magnitude - 1) > 0.01 or thin > 0.5 then
 		fail(p, "Front does not point out of the flat side")
 	end
@@ -101,11 +114,16 @@ for _, p in portals do
 		end
 	end
 	for _, other in portals do
-		if other ~= p and Geometry.overlaps(Geometry.solid(p), Geometry.solid(other)) then
+		local samePad = p:GetAttribute("Pad") ~= nil
+			and other:GetAttribute("Pad") == p:GetAttribute("Pad")
+			and other.Parent == p.Parent
+		if other ~= p and not samePad and Geometry.overlaps(Geometry.solid(p), Geometry.solid(other)) then
 			fail(p, "overlaps another portal surface")
 		end
 	end
 end
+
+checkPads(model, fail)
 
 local shortest, longest = math.huge, 0
 for _, w in runs do
@@ -205,7 +223,10 @@ for _, p in portals do
 	if p:GetAttribute("Moving") == true then
 		found["shuttle panels"] += 1
 	else
-		found["gate panels"] += 1
+		-- A bent pad counts once.
+		if (p:GetAttribute("Piece") or 1) == 1 then
+			found["gate panels"] += 1
+		end
 		-- The tag the portal code reads once only marked walls take portals.
 		if not p:HasTag("PortalWall") then
 			fail(p, "a gate panel without the PortalWall tag")
