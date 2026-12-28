@@ -42,4 +42,6 @@ under-street pads.
 | Ring floor at 42, views over 300 | 1.0 % | 1 or less |
 | Streets, longest 1 % of views | over 278 | under 300 |
 
-The plan's hole finder (unbuilt spots) is not ported.
+The plan's hole finder (unbuilt spots) is not ported. `lune run tools/sweep/measure/walk` instead walks the baked
+map from the north spawn (no jumps, no wall runs), says which points and halls it reached and where one can walk off
+into nothing.

@@ -7,6 +7,49 @@ local function radius(x: number, z: number): number
 	return math.sqrt(x * x + z * z)
 end
 
+-- How far out the under layer reaches: just into the closing wall (radius 310 to 314).
+local UNDER = 312
+local STRIP = 8 -- width of the strips a slab is cut into along the round edge
+
+local function upright(cf: any): boolean
+	local x, y = cf.RightVector, cf.UpVector
+	return math.abs(y.Y) > 0.999 and (math.abs(x.X) > 0.999 or math.abs(x.Z) > 0.999)
+end
+
+-- A slab of the under layer whose middle lies outside the round edge: the part of it inside stays. Returns whether
+-- `part` itself stays; otherwise its pieces have been put beside it.
+local function trim(part: any): boolean
+	local cf, size = part.CFrame, part.Size
+	local at = cf.Position
+	if not upright(cf) then
+		return radius(at.X, at.Z) <= 300
+	end
+	local turned = math.abs(cf.RightVector.Z) > 0.5
+	local hx, hz = (if turned then size.Z else size.X) / 2, (if turned then size.X else size.Z) / 2
+	if radius(math.abs(at.X) + hx, math.abs(at.Z) + hz) <= UNDER then
+		return true
+	end
+	local x = at.X - hx
+	while x < at.X + hx - 0.01 do
+		local to = math.min(x + STRIP, at.X + hx)
+		local near = if x > 0 then x elseif to < 0 then -to else 0
+		if near < UNDER then
+			local reach = math.sqrt(UNDER * UNDER - near * near)
+			local z0, z1 = math.max(at.Z - hz, -reach), math.min(at.Z + hz, reach)
+			if z1 - z0 > 0.5 then
+				local piece = part:Clone()
+				piece.Size = if turned
+					then r.Vector3.new(z1 - z0, size.Y, to - x)
+					else r.Vector3.new(to - x, size.Y, z1 - z0)
+				piece.CFrame = cf + r.Vector3.new((x + to) / 2 - at.X, 0, (z0 + z1) / 2 - at.Z)
+				piece.Parent = part.Parent
+			end
+		end
+		x = to
+	end
+	return false
+end
+
 local function strip(folder: any, keep: (part: any) -> boolean)
 	for _, item in folder:GetChildren() do
 		if item:IsA("BasePart") then
@@ -67,7 +110,10 @@ return function(k: any)
 			-- Nothing that stands on the old rim path.
 			return at.Y - half < 27.9 and at.Y + half <= 28.02
 		end
-		return far <= 300 and at.Y < 26 and at.Y + half <= 28.5
+		if at.Y >= 26 or at.Y + half > 28.5 then
+			return false
+		end
+		return far <= 300 or trim(part)
 	end)
 	for _, child in city:GetChildren() do
 		child.Parent = k.unit
