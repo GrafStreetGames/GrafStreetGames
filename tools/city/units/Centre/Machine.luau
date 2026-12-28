@@ -1,7 +1,7 @@
 --!strict
 -- The column as the machine that projects the little world: on its two faces without gates a glowing core behind
 -- louvres, deep cheeks with cooling fins and lenses; cable trunks in the corners; a stepped foot at the plaza and at
--- the ring. Also the dusk the gates of the plaza have taken on, the light that falls in through the glass roof and the
+-- the ring. Also the dusk the plaza has taken on, the light that falls in through the glass roof and the
 -- steam at the foot. The fronts of the four gates stay untouched and clear.
 local Kit = require("../../kit")
 local Layout = require("../../layout")
@@ -10,7 +10,6 @@ local Palette = require("../../palette")
 local FIN = { 122, 130, 146 }
 local CHEEK = { 76, 82, 98 }
 local CORE = { 70, 200, 222 }
-local STAIN = { 38, 40, 48 }
 local WASH = { 62, 128, 146 }
 local COOL, WARM = { 110, 220, 240 }, { 255, 160, 86 }
 
@@ -165,46 +164,6 @@ return function(k: Kit.Kit)
 				CF.lookAt((from + to) / 2, to),
 				Palette.DARK2,
 				thin
-			)
-		end
-	end
-
-	local stain = { material = "SmoothPlastic", solid = false, shadow = false, shine = 0.12, clear = 0.3 }
-	-- The gates at the foot are stained and wet: a dark skin with a ragged top over the lower half of each frame.
-	for _, gate in Layout.gates do
-		if gate.lower ~= PLAZA then
-			continue
-		end
-		local face = Layout.WAY[gate.face][2]
-		local front = gate.z + face * 3
-		for _, s in { -1, 1 } do
-			local heights = { 7.6, 5.8, 8.8, 6.4 }
-			for n, high in heights do
-				local x = s * (8.05 + (n - 1) * 0.74)
-				box(
-					"PlazaWall",
-					"stain",
-					gate.x + x,
-					PLAZA,
-					front,
-					gate.x + x + s * 0.74,
-					PLAZA + high + (s + 1) * 0.35,
-					front + face * 0.16,
-					STAIN,
-					stain
-				)
-			end
-			box(
-				"PlazaWall",
-				"stain",
-				gate.x + s * 11,
-				PLAZA,
-				gate.z,
-				gate.x + s * 11.16,
-				PLAZA + 7,
-				front,
-				STAIN,
-				stain
 			)
 		end
 	end
