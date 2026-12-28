@@ -25,6 +25,24 @@ local APART = 11
 
 local Lift = {}
 
+-- Takes away what a building kit put in the front of the shaft: the kit's own door wall, 2 deep, which the car would
+-- otherwise drive through. The lift brings its own front and doors.
+function Lift.clear(k: Kit.Kit, frame: any)
+	local found = {}
+	for _, item in k.unit:GetDescendants() do
+		if item:IsA("BasePart") and item.Name == "wall" then
+			local at = frame:PointToObjectSpace(item.CFrame.Position)
+			if math.abs(at.X) < Config.hole and at.Z > 0 and at.Z < 2.5 then
+				table.insert(found, item)
+			end
+		end
+	end
+	assert(#found > 0, "no core wall in front of this shaft")
+	for _, item in found do
+		item:Destroy()
+	end
+end
+
 -- A working lift. Returns its model. The building leaves the shaft free: nothing is cut here.
 function Lift.put(k: Kit.Kit, frame: any, o: Options): any
 	assert(frame.UpVector.Y > 0.999, "a lift shaft stands upright")
