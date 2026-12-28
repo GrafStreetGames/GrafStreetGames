@@ -67,13 +67,17 @@ return table.freeze({
 	LightRange = 18,
 	LightBrightness = 1.8,
 
+	-- Out of a pair with an end under a shuttle the look is set, not turned: it gets there in this time. At once with
+	-- reduced motion on.
+	LookEaseTime = 0.15,
+
 	RefusedTime = 0.35,
 	RefusedColor = Color3.fromRGB(255, 90, 80),
 	RefusedOutline = Color3.fromRGB(20, 22, 28),
 	-- The line under the cross, by Placement.Reason: too far, not a gate, taken, no room.
 	RefusedText = table.freeze({
 		"Too far away",
-		"Portals only open on gates",
+		"Portals only go on pink surfaces",
 		"Another portal is in the way",
 		"Not enough room",
 	}),

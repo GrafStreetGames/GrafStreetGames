@@ -106,7 +106,7 @@ local panelCount = 0
 local sizes: { [string]: Variants } = {}
 local sizeList: { Variants } = {}
 local slots: { Slot } = {}
-local spills: { { home: Part, light: PointLight } } = {}
+local spills: { { home: Part, light: PointLight, panel: Panel? } } = {}
 
 local clock = 0
 local pickTimer, aimTimer, plainTimer = math.huge, 0, 0
@@ -469,6 +469,11 @@ local function follow()
 		if panel.slot then
 			place(panel.slot, panel)
 		end
+		for _, spill in spills do
+			if spill.panel == panel then
+				spill.home.CFrame = panel.frame * CFrame.new(Config.SPILL_OFFSET)
+			end
+		end
 	end
 end
 
@@ -770,6 +775,7 @@ local function placeSpills()
 			spill.home.CFrame = panel.frame * CFrame.new(Config.SPILL_OFFSET)
 		end
 		spill.light.Enabled = panel ~= nil
+		spill.panel = panel
 	end
 end
 
