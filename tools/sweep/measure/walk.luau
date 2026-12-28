@@ -15,9 +15,11 @@ local STEP, UP, BODY, CELL = 2, 2.4, 5, 8
 local columns: { [string]: { any } } = {}
 for _, name in { "Plaza", "Avenue", "Points" } do
 	local model = r.deserializeModel(fs.readFile(`assets/maps/sweep/{name}.rbxm`))[1]
-	for _, s in Geometry.collect(model, function(p)
-		return p.CanCollide
-	end) do
+	for _, s in
+		Geometry.collect(model, function(p)
+			return p.CanCollide
+		end)
+	do
 		for i = math.floor((s.at.X - s.reach.X) / CELL), math.floor((s.at.X + s.reach.X) / CELL) do
 			for j = math.floor((s.at.Z - s.reach.Z) / CELL), math.floor((s.at.Z + s.reach.Z) / CELL) do
 				local key = `{i},{j}`
