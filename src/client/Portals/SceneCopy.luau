@@ -263,7 +263,7 @@ local function isInSight(item: Scenery, exit: CFrame): boolean
 			return true
 		end
 	end
-	for _ = 1, 2 + PortalView.LargeLooks // (1 + (remoteness(item, exit) or 0)) do
+	for _ = 1, PortalView.LargeLooks // (1 + (remoteness(item, exit) or 0)) do
 		local eye = Vector3.new(random:NextNumber(-2.5, 2.5), random:NextNumber(-3.5, 3.5), -0.5)
 		local spot = Vector3.new(random:NextNumber(), random:NextNumber(), random:NextNumber()) - HALF
 		if reaches(exit * eye, at * (spot * size * 0.96)) then
@@ -586,16 +586,19 @@ function SceneCopy._choose(self: SceneCopy, index: number)
 		end
 	end
 	local queue: { Scenery } = {}
+	local first: { Scenery } = {} -- what shows through the opening now
+	local cone = coneOf(view)
 	local chosen: { [Scenery]: true } = {}
 	view.chosen = chosen
 	for bucket = PortalView.Detail, 0, -1 do
 		for _, item in buckets[bucket] or {} do
 			chosen[item] = true
 			if not item.copies[index] then
-				table.insert(queue, item)
+				table.insert(if shows(item, cone) then first else queue, item)
 			end
 		end
 	end
+	table.move(first, 1, #first, #queue + 1, queue)
 	view.enough = math.max(0, #queue - PortalView.ReadyChecks)
 	-- What is there already comes first: it gets the new light, or goes and makes room.
 	view.copied = {}
