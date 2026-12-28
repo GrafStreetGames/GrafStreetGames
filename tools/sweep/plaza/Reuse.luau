@@ -65,6 +65,53 @@ local function strip(folder: any, keep: (part: any) -> boolean)
 	end
 end
 
+-- The old rail round the inner ring runs across the mouths of the four new bridges (45, 135, 225 and 315 degrees),
+-- where it caught whoever walked through. Each piece of it is cut back to what lies outside the bridge.
+local MOUTH = 5 -- half the width of the opening
+
+local function openMouths(city: any)
+	for _, part in city:GetDescendants() do
+		if not part:IsA("BasePart") or part.Parent.Name ~= "Rails" then
+			continue
+		end
+		local cf, size = part.CFrame, part.Size
+		local at = cf.Position
+		if at.Y < 36 or at.Y > 41 or math.abs(radius(at.X, at.Z) - 62) > 4 then
+			continue
+		end
+		for _, degrees in { 45, 135, 225, 315 } do
+			local a = math.rad(degrees)
+			local out = r.Vector3.new(math.cos(a), 0, math.sin(a))
+			local across = r.Vector3.new(-math.sin(a), 0, math.cos(a))
+			-- The piece's long side is its local x or z.
+			local long = if size.X > size.Z then cf.RightVector else cf.LookVector
+			local length = math.max(size.X, size.Z)
+			local middle, rate = at:Dot(across), long:Dot(across)
+			if at:Dot(out) < 0 or math.abs(middle) - math.abs(rate) * length / 2 >= MOUTH then
+				continue
+			end
+			-- Keep the run from the mouth's side to the far end.
+			local side = if middle >= 0 then 1 else -1
+			local cut = (side * MOUTH - middle) / rate
+			local from, to = -length / 2, length / 2
+			if side * rate > 0 then
+				from = math.max(from, cut)
+			else
+				to = math.min(to, cut)
+			end
+			if to - from < 0.3 then
+				part:Destroy()
+			else
+				part.Size = if size.X > size.Z
+					then r.Vector3.new(to - from, size.Y, size.Z)
+					else r.Vector3.new(size.X, size.Y, to - from)
+				part.CFrame = cf + long * ((from + to) / 2)
+			end
+			break
+		end
+	end
+end
+
 -- Today's middle block, roof, inner ring, sunken floor and under layer, out of the baked City.
 return function(k: any)
 	local city = r.deserializeModel(fs.readFile("assets/maps/City.rbxm"))[1] :: any
@@ -125,6 +172,7 @@ return function(k: any)
 		end
 		return far <= 300 or trim(part)
 	end)
+	openMouths(city)
 	for _, child in city:GetChildren() do
 		child.Parent = k.unit
 	end

@@ -122,6 +122,8 @@ function Shape.ends(lot: any, za: number?, zb: number?): { any }
 		local cos = math.cos(math.rad(lot.step / 2))
 		z0, z1 = z0 / cos, z1 / cos - 0.25
 	end
+	-- A hair short of the fronts, so that the two walls of a corner never share a plane.
+	z0, z1 = z0 + 0.06, z1 - 0.06
 	for e = 0, 1 do
 		local at: any, into: any, out: any
 		if lot.kind == "arc" then

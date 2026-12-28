@@ -23,7 +23,20 @@ for _, word in process.args do
 	end
 end
 local started = os.clock()
-local model = (roblox.deserializeModel(fs.readFile(path)) :: any)[1]
+-- `sweep`: the curved city's three files checked as one map.
+local model: any
+if path == "sweep" then
+	model = roblox.Instance.new("Model")
+	for _, name in { "Plaza", "Avenue", "Points" } do
+		for _, child in
+			(roblox.deserializeModel(fs.readFile(`assets/maps/sweep/{name}.rbxm`)) :: any)[1]:GetChildren()
+		do
+			child.Parent = model
+		end
+	end
+else
+	model = (roblox.deserializeModel(fs.readFile(path)) :: any)[1]
+end
 
 local parts: { Clip.P } = {}
 local groups: { Clip.Group } = {}
@@ -96,6 +109,9 @@ local function read(folder: string)
 	end
 end
 read("tools/city")
+if path == "sweep" then
+	read("tools/sweep")
+end
 local function line(unit: string, name: string): string
 	local word = `"{name}"`
 	local found = {}
@@ -162,6 +178,87 @@ run("moving", function()
 	unknown = missed
 	return found
 end)
+
+-- Findings of the curved city that were looked at and are nothing one can see or reach.
+local proven: { { kind: string, why: string, is: (Clip.Finding) -> boolean } } = {}
+if path == "sweep" then
+	local function far(f: Clip.Finding): number
+		return math.sqrt(f.at[1] ^ 2 + f.at[3] ^ 2)
+	end
+	proven = {
+		{
+			kind = "flicker",
+			why = "a part's underside resting on the street's slab",
+			is = function(f)
+				return f.out[2] < -0.99 and math.abs(f.at[2] - 28) < 0.05
+			end,
+		},
+		{
+			kind = "flicker",
+			why = "an underside outside the closing wall of the under layer",
+			is = function(f)
+				return f.out[2] < -0.99 and f.at[2] < 28 and far(f) > 310
+			end,
+		},
+		{
+			kind = "floating",
+			why = "skyline outside the edge of the map",
+			is = function(f)
+				return far(f) > 655
+			end,
+		},
+		{
+			kind = "holes",
+			why = "a sealed room behind a window",
+			is = function(f)
+				return f.name == "room wall" or f.name == "room ceiling"
+			end,
+		},
+		{
+			kind = "holes",
+			why = "the open inner edge of the raised walk, as designed",
+			is = function(f)
+				return f.name == "crescent top"
+			end,
+		},
+		{
+			kind = "holes",
+			why = "under layer outside the closing wall",
+			is = function(f)
+				return f.at[2] < 20 and far(f) > 312
+			end,
+		},
+		{
+			kind = "gaps",
+			why = "between sealed rooms behind windows",
+			is = function(f)
+				return f.name == "room wall" and string.find(f.other, "room wall", 1, true) ~= nil
+			end,
+		},
+	}
+	local dropped: { [string]: number } = {}
+	for kind, list in results do
+		local kept = {}
+		for _, item in list do
+			local why: string? = nil
+			for _, rule in proven do
+				if rule.kind == kind and rule.is(item) then
+					why = `{kind}: {rule.why}`
+					break
+				end
+			end
+			if why then
+				dropped[why] = (dropped[why] or 0) + 1
+			else
+				table.insert(kept, item)
+			end
+		end
+		results[kind] = kept
+	end
+	for why, count in dropped do
+		print(`not counted, {count} x {why}`)
+	end
+end
 
 local out = {}
 local summary = {}

@@ -46,6 +46,17 @@ The plan's hole finder (unbuilt spots) is not ported. `lune run tools/sweep/meas
 map from the north spawn (no jumps, no wall runs), says which points and halls it reached and where one can walk off
 into nothing.
 
+## Streets
+
+- **Long views.** Nothing on the promenade sees over 360, and at most a quarter of its spots see over 300 (`sweep-check`,
+  exact, `tools/sweep/views.luau`). `lune run tools/sweep/measure/long` lists them; `measure/plan` and `plan.py` draw them.
+  A head with `gap` in `layout.luau` carries the stepped block that closes a line through its gap.
+- **Light.** This map has its own cool fill (`Config/CityLight`, the same values in `sweep.project.json`). Warm light is for
+  shops and doors; `avenue/lamps.luau` puts slim cool lamps and company tubes just above run height.
+- **Heights of the ground:** the avenue team's square grid lies at 27.95, side streets at 27.98, the ring street at 28, so
+  that each round edge is drawn by the part on top.
+- **Clip report:** `lune run clip-check sweep` checks the three files as one map and leaves out the proven false alarms.
+
 ## Lifts
 
 `tools/sweep/parts/Lift.luau` places a working lift in a building turned by any angle. The six ring halls' cores, the four avenue halls (V1, S3)
