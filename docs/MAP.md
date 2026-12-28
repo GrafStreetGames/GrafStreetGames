@@ -188,7 +188,7 @@ Portals under the shuttles ride along with them. On (`UndersidePortals` in `src/
 
 Both ends show the live view. Out of a pair with an end under a shuttle the look eases to its new direction in 0.15 s (at once with reduced motion). At most one view from a flying exit is live at a time.
 
-Seen in Studio with the switch on, one player, on the city: the panel stays fixed to the hull in flight; F/G onto all four shuttles and onto one while it flies; gate to shuttle, shuttle to gate and shuttle to shuttle, by walking and jetpack keys at 0 and about 100 ms (and scripted upward throws for the crossing shuttles); shots through a shuttle pair both ways (the projectile code against a test body, not two players); death closes both. Median frame time unchanged (60 a second); the sheets cost about 0.3 ms more with a shuttle overhead. Not tried: two players, 200 ms.
+Seen in Studio with the switch on, one player, on the city: the panel, its sheet and a placed portal stay fixed to the hull in flight; F/G onto all four shuttles and onto one while it flies; walking and jetpack keys into parked loop shuttles and between gate and shuttle, at 0 and about 100 ms (moving and crossing shuttles only by scripted upward throws); shots through a shuttle pair both ways (the projectile code against a test body, not two players); death closes both. Median frame time stayed at 60 a second, with no portals (switch off and on) and with a shuttle-gate pair in view; with that pair one frame in a hundred took about 39 ms (20 without). The sheets cost about 0.3 ms more with a shuttle overhead. Not tried: two players, 200 ms, reduced motion.
 
 Coming out under a shuttle, you fall (owner's decision: it's a portal). No landing check, refusal or exit on the deck.
 
