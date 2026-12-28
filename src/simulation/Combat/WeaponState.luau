@@ -35,10 +35,18 @@ export type Carry = {
 type Input = {
 	fire: boolean,
 	ads: boolean,
+	read sprinting: boolean?,
 	reload: boolean,
 	read slot: number?,
 	read slotMask: number?,
 	nextWeapon: boolean,
+}
+
+type Katana = {
+	read interval: number,
+	read comboTimeout: number,
+	read parryWindow: number,
+	read parryCooldown: number,
 }
 
 local function edge(root: Attributes, key: string, down: boolean): boolean
@@ -181,13 +189,61 @@ local function resupply(
 	return reserve
 end
 
+-- Windup and recovery are committed. A rising guard cannot overlap a cut,
+-- refresh while held, or refund a parry cooldown by swapping weapons.
+local function bladeStep(
+	root: Attributes,
+	tuning: Katana,
+	now: number,
+	equipUntil: number,
+	nextFire: number,
+	buffer: number,
+	queuedAt: number,
+	pressed: boolean,
+	guarding: boolean,
+	parryPressed: boolean
+): (boolean, number, number)
+	local ready = math.max(equipUntil, nextFire)
+	local untilTime: number = root:GetAttribute("CombatParryUntil") or 0
+	local cooldown: number = root:GetAttribute("CombatParryReady") or 0
+	if parryPressed and now >= ready and now >= cooldown then
+		untilTime = now + tuning.parryWindow
+		root:SetAttribute("CombatParryUntil", untilTime)
+		root:SetAttribute("CombatParryReady", now + tuning.parryCooldown)
+	end
+	local active = now < untilTime
+	local guard = active or (guarding and now >= ready)
+	if root:GetAttribute("CombatGuard") ~= guard then
+		root:SetAttribute("CombatGuard", guard)
+	end
+	if active or guarding then
+		return false, nextFire, 0
+	end
+	if now < ready then
+		if pressed and ready - now <= buffer then
+			queuedAt = ready
+		end
+		return false, nextFire, queuedAt
+	end
+	if not pressed and (queuedAt == 0 or now > queuedAt + buffer) then
+		return false, nextFire, 0
+	end
+	local combo: number = root:GetAttribute("CombatCombo") or 0
+	if now >= nextFire - tuning.interval + tuning.comboTimeout then
+		combo = 0
+	end
+	root:SetAttribute("CombatCombo", combo % 3 + 1)
+	return true, now + tuning.interval, 0
+end
+
 function WeaponState.step(
 	root: Attributes,
 	weapons: { read [number]: Weapon },
 	input: Input,
 	now: number,
 	inventory: Attributes,
-	carry: Carry?
+	carry: Carry?,
+	katana: Katana
 ): (boolean, boolean)
 	local slots = if carry then carry.slots else nil
 	local index: number = root:GetAttribute("CombatWeapon") or 1
@@ -199,6 +255,7 @@ function WeaponState.step(
 	local nextFire: number = root:GetAttribute("CombatNextFire") or 0
 	local burstLeft: number = root:GetAttribute("CombatBurstLeft") or 0
 	local burstAt: number = root:GetAttribute("CombatBurstAt") or 0
+	local parryPressed = edge(inventory, "CombatGuardHeld", input.ads == true)
 	local firePressed = edge(root, "CombatFireHeld", input.fire == true)
 	local reloadPressed = edge(root, "CombatReloadHeld", input.reload == true)
 
@@ -216,6 +273,11 @@ function WeaponState.step(
 	-- Only inactive slots need saved copies. Switching interrupts unfinished actions.
 	local target = switchTarget(root, input, index, #weapons, slots, if carry then carry.replacement else nil)
 	if target ~= index then
+		if weapon.name == "Katana" then
+			root:SetAttribute("CombatCombo", nil)
+			root:SetAttribute("CombatGuard", nil)
+			root:SetAttribute("CombatParryUntil", nil)
+		end
 		inventory:SetAttribute(`CombatAmmo{index}`, ammo)
 		inventory:SetAttribute(`CombatReserve{index}`, reserve)
 		inventory:SetAttribute(`CombatReady{index}`, nextFire)
@@ -232,10 +294,8 @@ function WeaponState.step(
 	-- A blade uses the same input, cooldown and prediction as a gun. Keep a
 	-- single ready charge so a swing cannot run dry or start a reload.
 	local blade = weapon.name == "Katana"
-	if blade then
-		ammo, reloadUntil = 1, 0
-	end
-	local aims = not blade and input.ads == true
+	-- Keep the raw secondary input for parries, but never grant scoped spread while sprinting.
+	local aims = not blade and not input.sprinting and input.ads == true
 
 	-- Between bursts, a positive burstAt can hold one early trigger tap.
 	-- Switches clear it above. Do not carry taps through a reload or long stall.
@@ -246,14 +306,22 @@ function WeaponState.step(
 	end
 	local fired = false
 	local equipped = now >= equipUntil
-	if equipped and reloadUntil == 0 then
-		if
-			not blade
-			and reloadPressed
-			and burstLeft == 0
-			and ammo < weapon.magazine
-			and (infinite or reserve > 0)
-		then
+	if blade then
+		ammo, reloadUntil, burstLeft = 1, 0, 0
+		fired, nextFire, burstAt = bladeStep(
+			root,
+			katana,
+			now,
+			equipUntil,
+			nextFire,
+			buffer,
+			burstAt,
+			firePressed,
+			input.ads == true,
+			parryPressed
+		)
+	elseif equipped and reloadUntil == 0 then
+		if reloadPressed and burstLeft == 0 and ammo < weapon.magazine and (infinite or reserve > 0) then
 			burstAt = 0
 			reloadUntil = now + weapon.reloadTime
 		elseif ammo > 0 then
@@ -273,9 +341,7 @@ function WeaponState.step(
 				fired = true
 			end
 			if fired then
-				if not blade then
-					ammo -= 1
-				end
+				ammo -= 1
 				burstLeft -= 1
 				local burstStart = if now - burstAt >= weapon.burstDelay then now else burstAt
 				burstAt = if burstLeft > 0 then burstStart + weapon.burstDelay else 0

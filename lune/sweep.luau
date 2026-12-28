@@ -41,6 +41,19 @@ for _, team in TEAMS do
 end
 assert(#built > 0, `unknown team {wanted}`)
 
+-- What the front kits put before a pad goes again.
+local joined = {}
+for _, model in models do
+	local kit: any = nil
+	for _, team in built do
+		if team.model == model then
+			kit = Kit.new(`{team.name}_cyber`, model)
+		end
+	end
+	table.insert(joined, { model = model, k = kit })
+end
+Cyber.clearPads(joined)
+
 -- Free space in front of every portal pad, measured on the whole map.
 local solids = {}
 for _, model in models do

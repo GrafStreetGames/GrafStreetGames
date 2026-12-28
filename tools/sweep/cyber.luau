@@ -6,6 +6,7 @@
 -- street fronts of the avenue and points lots.
 local r = require("@lune/roblox")
 
+local Check = require("./check")
 local Frame = require("./frame")
 local Look = require("./look")
 local Picture = require("./street/Picture")
@@ -399,17 +400,91 @@ local function takes(layout: any, lot: any): boolean
 	if not lot.up or lot.kind == "round" or lot.capture or (lot.floors and lot.own == "c") then
 		return false
 	end
-	for _, pad in layout.pads(lot.own) do
-		if pad.on == lot.id and pad.y + pad.high > ROOF then
-			return false
+	return (Look.lots[lot.id] or Look.lots[(lot.id:gsub("t$", ""))]) ~= nil
+end
+
+local CLEAR = 12
+
+-- Portal pads and the air in front of them stay free: what the kits put there is cut back to the pad's back face (a
+-- whole mass of a tower) or taken off (a tube, a sign, a canopy). A dark slab stands behind each pad. Run once all
+-- teams are joined, since a pad and the building it is on may belong to different teams. `teams`: the finished models,
+-- with a kit for each one that was built now.
+local added: { any } = {}
+
+function Cyber.clearPads(teams: { { model: any, k: any? } })
+	local pads = {}
+	for _, team in teams do
+		for _, part in team.model:GetDescendants() do
+			if part:IsA("BasePart") and part:HasTag("PortalSurface") then
+				table.insert(pads, { part = part, k = team.k })
+			end
 		end
 	end
-	return (Look.lots[lot.id] or Look.lots[(lot.id:gsub("t$", ""))]) ~= nil
+	for i = #added, 1, -1 do
+		if not added[i].Parent then
+			table.remove(added, i)
+		end
+	end
+	for _, pad in pads do
+		local face, wide, high, thick = Check.face(pad.part)
+		for i = #added, 1, -1 do
+			local part = added[i]
+			local cf, size = face:ToObjectSpace(part.CFrame), part.Size
+			local axes = { cf.RightVector, cf.UpVector, cf.LookVector }
+			local half = { size.X / 2, size.Y / 2, size.Z / 2 }
+			local function reach(n: string): number
+				return math.abs(axes[1][n]) * half[1]
+					+ math.abs(axes[2][n]) * half[2]
+					+ math.abs(axes[3][n]) * half[3]
+			end
+			local at = cf.Position
+			-- `out` grows towards the air in front of the pad.
+			local out, deep = -at.Z, reach("Z")
+			if
+				math.abs(at.X) - reach("X") > wide / 2 + 0.3
+				or math.abs(at.Y) - reach("Y") > high / 2 + 0.3
+				or out + deep <= -thick + 0.02
+				or out - deep >= CLEAR
+			then
+				continue
+			end
+			local axis = nil
+			for n, v in axes do
+				if math.abs(v.Z) > 0.96 then
+					axis = n
+				end
+			end
+			local cut = out + deep + thick + 0.05
+			if part.ClassName == "Part" and axis and out - deep < -thick - 1 then
+				local sizes = { size.X, size.Y, size.Z }
+				sizes[axis] -= cut
+				if sizes[axis] > 0.1 then
+					local towards = face:VectorToWorldSpace(V.new(0, 0, 1))
+					part.Size = V.new(sizes[1], sizes[2], sizes[3])
+					part.CFrame = part.CFrame + towards * (cut / 2)
+					continue
+				end
+			end
+			part:Destroy()
+			table.remove(added, i)
+		end
+		local slab = face * CF.new(0, 0, thick + 0.55)
+		local deepTone = Look.colours.deep
+		local kit: any = pad.k
+		if kit then
+			local tone = { material = deepTone.material }
+			kit.part("pad backing", "pad backing", { wide, high, 1 }, slab, deepTone.rgb, tone)
+		end
+	end
 end
 
 -- `k` is a kit on the team's own model, which `team.build` has filled.
 function Cyber.join(k: any, model: any, layout: any, own: string)
 	local lots = layout.lots(own)
+	local old: { [any]: boolean } = {}
+	for _, part in model:GetDescendants() do
+		old[part] = true
+	end
 	-- The plaza's own two names hang where the tower kit puts its names: they give way.
 	local boards = {}
 	for _, item in model:GetDescendants() do
@@ -475,6 +550,11 @@ function Cyber.join(k: any, model: any, layout: any, own: string)
 				kind = "closed",
 				tint = Look.companies[b[6] :: string].tube,
 			})
+		end
+	end
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") and not old[part] then
+			table.insert(added, part)
 		end
 	end
 	Cyber.retone(model)
