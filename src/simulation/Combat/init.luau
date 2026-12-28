@@ -556,6 +556,7 @@ function Combat.Setup()
 			clock = folder
 		end
 		Gadgets.start()
+		require(script.PracticeBots).start()
 		if RunService:IsStudio() then
 			Range.Start()
 		end

@@ -156,6 +156,10 @@ local function parry(target, angle, now, shown)
 	)
 end
 local half = cfg.Specials.Katana.parryArc / 2
+-- Solo practice pulses have no attacking Player.
+assert(special.parry(nil, direct, V.zAxis, direct.Position, 1, true), "front practice pulse")
+assert(not special.parry(nil, direct, -V.zAxis, direct.Position, 1, true), "rear practice pulse")
+assert(not special.parry(nil, direct, V.zAxis, direct.Position, 2, true), "expired practice guard")
 assert(parry(direct, half - 0.1, 1))
 assert(parry(direct, 0, h.CombatParryUntil - 0.001, true))
 assert(not parry(direct, half + 0.1, 1) and not parry(direct, 180, 1))

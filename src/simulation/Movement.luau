@@ -496,10 +496,9 @@ local function stepPlayer(player: Player, now: number, dt: number)
 
 	-- Keep facing deterministic across client prediction and server authority without CurrentCamera.
 	if result.next.State == "WallRun" then
-		local tangent = UP:Cross(result.next.RunNormal)
-		if tangent.Magnitude > 1e-4 then
-			local direction = if wish.Magnitude > config.MoveDeadzone then wish else velocity
-			manager.FacingDirection = if tangent:Dot(direction) < 0 then -tangent.Unit else tangent.Unit
+		local tangent = result.next.RunDir
+		if tangent and tangent.Magnitude > 1e-4 then
+			manager.FacingDirection = tangent
 		end
 	elseif result.next.State ~= "Slide" and wish.Magnitude > config.MoveDeadzone then
 		manager.FacingDirection = wish.Unit

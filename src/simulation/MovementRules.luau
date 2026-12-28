@@ -525,6 +525,13 @@ local function wallDrive(s: Snapshot, n: Snapshot, f: Frame, wish: Vector3, c: C
 			else math.min(keep * flat.Magnitude, c.WallRunChainMax)
 		local out = side(want)
 		turn = dir * math.max(0, want - speed) + h * math.max(0, out - velocity:Dot(h))
+	elseif same and s.RunDir and dir:Dot(s.RunDir) >= c.SameWallDot and speed > 0 then
+		-- Carry both components around a bend. Re-projecting the old world
+		-- velocity loses pace and makes the hover controller fight the turn.
+		local alongSpeed = flat:Dot(s.RunDir)
+		if alongSpeed > 0 and (h - s.RunNormal).Magnitude > 1e-5 then
+			turn = dir * alongSpeed + h * flat:Dot(s.RunNormal) - flat
+		end
 	end
 	if turn then
 		velocity += turn

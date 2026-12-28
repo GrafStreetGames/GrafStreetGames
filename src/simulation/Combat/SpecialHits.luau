@@ -21,7 +21,7 @@ type Contact = {
 	position: Vector3,
 	target: Model,
 	combo: number,
-	attacker: Player,
+	attacker: Player?,
 }
 -- Only the server writes this cosmetic queue. Remotes run after simulation.
 local contacts: { Contact } = {}
@@ -33,7 +33,7 @@ end
 
 -- Check each pellet against its incoming path, including the final leg of a portal shot.
 function SpecialHits.parry(
-	attacker: Player,
+	attacker: Player?,
 	target: BasePart,
 	incoming: Vector3,
 	position: Vector3,
@@ -63,7 +63,7 @@ function SpecialHits.parry(
 		or Combat.Weapons[slot].name ~= Katana.name
 		or typeof(facing) ~= "Vector3"
 		or facing:Dot(incoming) < parryCosine
-		or not Health.target(attacker, target)
+		or (attacker ~= nil and not Health.target(attacker, target))
 	then
 		return false
 	end

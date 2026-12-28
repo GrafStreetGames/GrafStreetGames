@@ -4,6 +4,7 @@ local Common = require("./common")
 local Family = require("./family")
 local Kit = require("../../kit")
 local Layout = require("../../layout")
+local LiveSigns = require("../../parts/LiveSigns")
 local Marks = require("./marks")
 local Palette = require("../../palette")
 local Signs = require("./signs")
@@ -162,4 +163,11 @@ return function(k: Kit.Kit, t: Layout.Tower)
 	-- The one picture sign, on the higher blade towards the plaza (towards the south for the north tower).
 	local frame = Common.face(k, { rect[1], rect[2], g0, rect[4] }, "+z")
 	Signs.build(k, frame, t.name, 0, 250)
+	Signs.front(k, rect, t.name)
+	-- A large picture sign over the lobby, on the front towards the plaza.
+	do
+		local b = t.box
+		local at = { face = "+z" :: "+z", x = (b[1] + b[3]) / 2 + 24, y = Layout.UP + 22, z = b[4] + 1 }
+		LiveSigns.place(k, "panel", at, { colour = "amber", wide = 24, high = 14, thick = 0.26 })
+	end
 end

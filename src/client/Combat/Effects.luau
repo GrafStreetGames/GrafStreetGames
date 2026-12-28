@@ -9,11 +9,11 @@ local Ballistics = require(ReplicatedStorage.Simulation.Combat.Ballistics)
 local Combat = require(ReplicatedStorage.Shared.Config.Combat)
 local PortalRegistry = require(ReplicatedStorage.Shared.PortalRegistry)
 local PortalShots = require(ReplicatedStorage.Shared.PortalShots)
-local Pose = require(ReplicatedStorage.Shared.AvatarPose)
 local RemoteBody = require(script.Parent.Parent.RemoteBody)
 local SoloView = require(script.Parent.Parent.SoloView)
 local WeaponMotion = require(script.Parent.WeaponMotion)
-local avatar = require(ReplicatedStorage.Shared.Config.Avatar)
+local holdPose = require(script.Parent.HoldPose)
+
 local motionConfig = require(ReplicatedStorage.Shared.Config.WeaponMotion)
 local movement = require(ReplicatedStorage.Shared.Config.MovementConfig)
 type Weapon = Combat.Weapon
@@ -709,13 +709,7 @@ local function observe(
 		local facing = if typeof(aim) == "Vector3" and aim.Magnitude > 0.5
 			then aim
 			else root.CFrame.LookVector
-		local clock = ReplicatedStorage:FindFirstChild("CombatClock")
-		local now: number = if clock then (clock:GetAttribute("Time") :: number?) or time() else time()
-		local reload = ((weaponAttribute(root, "CombatReloadUntil") or 0) - now) / weapon.reloadTime
-		local drawing = ((weaponAttribute(root, "CombatEquipUntil") or 0) - now) / weapon.equipTime
-		local firedAt = (weaponAttribute(root, "CombatNextFire") or 0) - 60 / weapon.rpm
-		local kick = if shot > 0 then 1 - (now - firedAt) / avatar.kickDuration else 0
-		local hold = Pose.hold(reload, drawing, kick, weaponAttribute(root, "CombatADS") == true)
+		local hold, free, intensity, reload, drawing = holdPose(root, weapon)
 		local kind, since, hitCombo = Special.reaction(root.Parent)
 		local visible = if player == Players.LocalPlayer
 			then camera:FindFirstChild("VisibleAvatar")
@@ -743,7 +737,7 @@ local function observe(
 			root.AssemblyLinearVelocity.Y,
 			normal:Dot(frame.RightVector),
 			if weaponAttribute(root, "CombatADS") then 1 else 0,
-			math.clamp(math.max(drawing, reload, kick, state.guard), 0, 1),
+			math.max(intensity, state.guard),
 			1
 		)
 		local sway = CFrame.new(gait.x, gait.y, gait.z)
@@ -783,11 +777,6 @@ local function observe(
 					(weaponAttribute(root, "CombatAmmo") or 0) > 0
 				)
 			end
-			local free = weapon.name ~= "Katana"
-				and not weaponAttribute(root, "CombatADS")
-				and reload <= 0
-				and drawing <= 0
-				and kick <= 0
 			if free and mode == "Slide" then
 				-- Brace the free arm behind the sliding hip until the weapon is needed.
 				RemoteBody.reach(
