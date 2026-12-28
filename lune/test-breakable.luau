@@ -362,7 +362,7 @@ do
 		low, high = math.min(low, lying), math.max(high, lying)
 	end
 	print(`rubble per doorway: {low} to {high} lying pieces`)
-	check(low >= 8 and high <= 10, "8 to 10 pieces a doorway")
+	check(low >= 9 and high <= 11, "9 to 11 pieces a doorway")
 	check(clearDoor, "nothing solid lies in the doorway, after the break either")
 	check(solidBig, "only small pieces are walked through")
 	check(#Debris.pieces(2, rules, next01) == 0, "a scratch throws nothing")

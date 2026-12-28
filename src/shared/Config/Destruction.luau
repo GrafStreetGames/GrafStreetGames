@@ -223,11 +223,11 @@ local Destruction = {
 		twoBigFrom = 40, -- ... and with this much, two: one each way through the wall
 		-- Big ones break in two where they land; medium and small ones come down whole.
 		maxMedium = 2,
-		minSmall = 3,
-		maxSmall = 4,
+		minSmall = 4,
+		maxSmall = 5,
 		bigSizes = { { 5, 3, 2 }, { 4, 3, 2.5 }, { 4.5, 2.5, 2 } },
 		mediumSizes = { { 2, 1.5, 1.5 }, { 2.5, 1.5, 1.5 }, { 2, 2, 1.5 } },
-		smallSizes = { { 1, 1, 1 }, { 1, 0.5, 1 }, { 1.5, 1, 0.5 }, { 0.5, 0.5, 1 } },
+		smallSizes = { { 1, 1, 1 }, { 1.5, 1, 1 }, { 1.5, 1.5, 1 }, { 1, 1, 1 } },
 		solidVolume = 4, -- pieces from this size on block players; smaller ones are walked through
 		awayShare = 0.55, -- of the pieces fly on, away from the blast; the rest drop on the shooter's side
 		near = 2, -- studs from the wall where pieces land ...
