@@ -24,6 +24,12 @@ Taken from Roblox's best practices (December 2026). Change one through a PR that
 | Audio | `AudioPlayer`, `AudioEmitter`, `Wire` | `Sound` |
 | Joints | `AnimationConstraint` | `Motor6D` |
 
+## A tower coming down (test place only, off in the match)
+
+`lune run tower-place` builds `build/tower-city.rbxl`: TESSUM cut into 8 bands and 189 shards, G drops it, R rebuilds it (the lobby uprights can also be shot). The server writes `FallAt` and `TowerState` (Standing, Falling, Fallen) on the tower model; every machine poses the bands from the clock (`Destruction/TowerFall`), and the break into shards is a recording made once on a playtest server (`tests/tower/record/Recorder`, output `Destruction/TowerRecording`). Record again after any change to the cut or the timings. `City.rbxm` is not changed, and nothing starts `TowerCollapse` in the match.
+
+Not yet done: it moves 1512 parts and the heap is far too high and chunky; no holes in the uprights, no roof riding, no under-layer breach, no shake or sound; the killer's team rule is untested; no two-player test.
+
 ## Biggest risks: prototype these first
 
 1. **Seeing through portals.** Roblox has no confirmed way to render a second camera view straight onto a surface. The usual approach is a `ViewportFrame` holding copies of the map, which has limited lighting and costs performance. Find out what looks good at a steady frame rate before designing maps around it. Fallback: a stylised, opaque portal surface.

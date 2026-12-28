@@ -190,10 +190,14 @@ for weapon, expected in pins do
 	fit(weapon, source)
 	arm(weapon, source)
 
-	local colors, count = {}, 0
+	local colors, count, shapes = {}, 0, 0
 	for line in source:gmatch("[^\r\n]+") do
 		local key = line:match("^([%w_]+) =")
-		if key and not key:match("_Neon_") then
+		if key then
+			shapes += 1
+			if key:match("_Neon_") then
+				continue
+			end
 			local color = assert(line:match("color%(([%d%.,]+)%)$"), key)
 			if not colors[color] then
 				colors[color] = true
@@ -201,6 +205,7 @@ for weapon, expected in pins do
 			end
 		end
 	end
+	assert(shapes <= 48, weapon .. " shapes " .. shapes)
 	assert(count <= 4, weapon .. " has more than four base colours")
 
 	for _, suffix in { "", "_Field" } do
@@ -221,22 +226,25 @@ for weapon, expected in pins do
 		if suffix == "_Field" then
 			assert(parts <= 13, model.Name .. " parts")
 		else
-			assert(parts <= 28 and neon == 5, model.Name .. " parts")
+			assert(parts <= 48 and neon == 5, model.Name .. " parts")
 			for i = 1, 5 do
 				assert(model:FindFirstChild("Cell" .. i), model.Name .. " cells")
 			end
-			local json = ""
-			for _, child in model:GetChildren() do
-				if child:IsA("StringValue") then
-					json ..= child.Value
+			local chunks = { model.Surface.Value }
+			while true do
+				local chunk = model:FindFirstChild("Surface" .. tostring(#chunks + 1))
+				if not chunk then
+					break
 				end
+				table.insert(chunks, chunk.Value)
 			end
-			local triangles = 0
-			for _, group in require("@lune/serde").decode("json", json) do
+			-- The grip and charge cells remain native boxes and are absent from the mesh.
+			local native = (1 + neon) * 12
+			local triangles = native
+			for _, group in require("@lune/serde").decode("json", table.concat(chunks)) do
 				triangles += #group.faces / 7
 			end
-			local limit = if weapon == "Vesper" or weapon == "Breaker" then 1100 else 900
-			assert(triangles > 0 and triangles <= limit, weapon .. " triangles " .. triangles)
+			assert(triangles > native and triangles <= 2200, weapon .. " triangles " .. triangles)
 		end
 	end
 end

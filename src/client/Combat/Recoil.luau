@@ -11,6 +11,8 @@ export type State = {
 	rise: Vector3,
 	stock: Vector3,
 	snap: Vector3,
+	travel: number,
+	drive: number,
 }
 
 function Recoil.new(shot: number): State
@@ -22,6 +24,8 @@ function Recoil.new(shot: number): State
 		rise = Vector3.zero,
 		stock = Vector3.zero,
 		snap = Vector3.zero,
+		travel = 0,
+		drive = 0,
 	}
 end
 
@@ -35,13 +39,14 @@ function Recoil.step(
 	ads: boolean,
 	now: number,
 	dt: number
-): (Vector3, Vector3)
+): (Vector3, Vector3, number)
 	if shot < state.shot then
 		-- Prediction rejected a shot. Discard the pending offsets.
 		state.round = 0
 		state.firedAt = -math.huge
 		state.climb, state.rise = Vector3.zero, Vector3.zero
 		state.stock, state.snap = Vector3.zero, Vector3.zero
+		state.travel, state.drive = 0, 0
 	elseif shot > state.shot then
 		if now - state.firedAt > tuning.resetDelay then
 			state.round = 0
@@ -56,6 +61,11 @@ function Recoil.step(
 			state.rise += cameraImpulse
 			state.stock += impulse
 			state.snap += impulse
+			-- Shoulder compression starts ahead of muzzle lift and lingers
+			-- after it. Bracing affects only the incoming impulse.
+			local travel = profile.travel * (if ads then tuning.adsTravel else 1)
+			state.travel += travel
+			state.drive += travel
 		end
 		state.firedAt = now
 	end
@@ -64,7 +74,9 @@ function Recoil.step(
 	state.rise *= math.exp(-tuning.cameraAttack * dt)
 	state.stock *= math.exp(-tuning.modelRecovery / profile.weight * dt)
 	state.snap *= math.exp(-tuning.modelAttack * dt)
-	return state.climb - state.rise, state.stock - state.snap
+	state.travel *= math.exp(-profile.travelRecovery * dt)
+	state.drive *= math.exp(-tuning.travelAttack * dt)
+	return state.climb - state.rise, state.stock - state.snap, state.travel - state.drive
 end
 
 return Recoil
