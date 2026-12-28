@@ -576,7 +576,15 @@ local Layout = {
 			y = 44,
 			high = 16,
 		},
-		{ id = "P8", own = "a", on = "under", points = { { -224, -202 }, { -224, -154 } }, y = 0, high = 16 },
+		{
+			id = "P8",
+			field = true,
+			own = "a",
+			on = "under",
+			points = { { -224, -194 }, { -224, -158 } },
+			y = 0,
+			high = 16,
+		},
 		-- High on the building sides (P9 to P14), each on a flat stretch: see the table in docs/MAP_SWEEP.md.
 		{
 			id = "P9",

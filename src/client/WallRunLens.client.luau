@@ -10,6 +10,10 @@ local TAGS = { "WallRelief", "WallDeep" }
 local CELL = 16
 -- Room the camera keeps, and the gun and arms keep from their own bounds.
 local ROOM, GAP = 0.6, 0.1
+-- Only what is this close to the eye counts as the gun or the arms. Other things are drawn under the camera too
+-- (practice bots, effects), some of them hundreds of studs off: taken in, the box round all of it covered
+-- thousands of parts and cost 40 ms a frame.
+local ARMS = 12
 type Box = { at: CFrame, half: Vector3, room: number }
 -- A hidden piece stays hidden this long after it was last in the way, so that its edge never flickers.
 local LINGER = 0.2
@@ -89,6 +93,7 @@ local function reachOf(box: CFrame, half: Vector3): Vector3
 end
 
 local function update()
+	debug.profilebegin("WallRunLens")
 	local camera = workspace.CurrentCamera
 	local now = os.clock()
 	if camera then
@@ -99,6 +104,7 @@ local function update()
 				item:IsA("BasePart")
 				and item.Transparency < 0.99
 				and item.LocalTransparencyModifier < 0.99
+				and (item.Position - boxes[1].at.Position).Magnitude < ARMS
 			then
 				table.insert(boxes, { at = item.CFrame, half = item.Size / 2, room = GAP })
 			end
@@ -140,6 +146,7 @@ local function update()
 			hidden[part] = nil
 		end
 	end
+	debug.profileend()
 end
 
 for _, tag in TAGS do
