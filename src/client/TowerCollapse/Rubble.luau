@@ -6,8 +6,16 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config.TowerCollapse)
 local TowerModel = require(ReplicatedStorage.Shared.Destruction.TowerModel)
 
-type Bit =
-	{ part: Part, at: number, from: Vector3, speed: Vector3, spin: Vector3, lands: number, rest: CFrame }
+type Bit = {
+	part: Part,
+	at: number,
+	from: Vector3,
+	speed: Vector3,
+	spin: Vector3,
+	lands: number,
+	rest: CFrame,
+	step: CFrame?, -- the second box of a stepped chunk, from the first
+}
 
 local Rubble = {}
 
@@ -67,23 +75,41 @@ function Rubble.new(
 	local gravity = Config.rubbleGravity
 	local bits: { Bit } = {}
 	local tones = {
-		Color3.fromRGB(128, 122, 114), -- broken slab
-		Color3.fromRGB(96, 92, 90),
-		Color3.fromRGB(56, 58, 68), -- facade
-		Color3.fromRGB(42, 44, 52),
-		Color3.fromRGB(140, 86, 66), -- a room
+		Color3.fromRGB(150, 143, 134), -- broken slab
+		Color3.fromRGB(116, 112, 108),
+		Color3.fromRGB(172, 166, 160), -- caked facade
+		Color3.fromRGB(88, 90, 102),
+		Color3.fromRGB(150, 122, 92), -- rooms
+		Color3.fromRGB(84, 112, 112),
+		Color3.fromRGB(196, 118, 52), -- the company's orange
 	}
-	local function throw(from: Vector3, speed: Vector3, at: number, i: number)
+	-- nothing is left lying in the way through or on the way over
+	local function clear(x: number): number
+		for _, way in { Config.lane, Config.ramp } do
+			local off = x - way.x
+			if math.abs(off) < way.half + 2 then
+				return way.x + (if off < 0 then -1 else 1) * (way.half + 2)
+			end
+		end
+		return x
+	end
+	local function throw(from: Vector3, speed: Vector3, at: number, i: number, given: Vector3?)
 		-- chunky lumps, and every seventh a slab
 		local slab = i % 7 == 0
-		local size = if slab
-			then Vector3.new(random:NextNumber(4, 6), random:NextNumber(1.2, 1.8), random:NextNumber(3, 5))
+		local size = if given
+			then given
+			elseif slab then Vector3.new(
+				random:NextNumber(4, 6),
+				random:NextNumber(1.2, 1.8),
+				random:NextNumber(3, 5)
+			)
 			else Vector3.new(random:NextNumber(2, 4), random:NextNumber(1.6, 3), random:NextNumber(2, 4))
 		local part = Instance.new("Part")
 		part.Anchored = true
 		part.CanCollide = false
 		part.CanQuery = false
 		part.CanTouch = false
+		part.CastShadow = size.X * size.Y * size.Z > 60
 		part.Size = size
 		part.Material = Enum.Material.Concrete
 		part.Color = tones[random:NextInteger(1, #tones)]
@@ -104,7 +130,7 @@ function Rubble.new(
 		end
 		local down = cast(point + Vector3.yAxis, Vector3.new(0, -600, 0))
 		local floor = if down then down.Position.Y else 0
-		local land = Vector3.new(point.X, floor, point.Z)
+		local land = Vector3.new(clear(point.X), floor, point.Z)
 		local rest = CFrame.new(land.X, floor + size.Y * 0.42, land.Z)
 			* CFrame.Angles(
 				random:NextNumber(-0.1, 0.1),
@@ -112,12 +138,29 @@ function Rubble.new(
 				random:NextNumber(-0.15, 0.15)
 			)
 		part.Parent = folder
+		local spin = Vector3.new(random:NextNumber(-5, 5), random:NextNumber(-5, 5), random:NextNumber(-5, 5))
+		if i % 3 == 0 and not given then
+			local top = part:Clone()
+			top.Size = size * Vector3.new(0.55, 0.7, 0.6)
+			top.Color = tones[random:NextInteger(1, #tones)]
+			top.Parent = folder
+			table.insert(bits, {
+				part = top,
+				at = at,
+				from = from,
+				speed = speed,
+				spin = spin,
+				lands = lands,
+				rest = rest,
+				step = CFrame.new(size.X * 0.2, size.Y * 0.8, -size.Z * 0.15),
+			})
+		end
 		table.insert(bits, {
 			part = part,
 			at = at,
 			from = from,
 			speed = speed,
-			spin = Vector3.new(random:NextNumber(-5, 5), random:NextNumber(-5, 5), random:NextNumber(-5, 5)),
+			spin = spin,
 			lands = lands,
 			rest = rest,
 		})
@@ -138,6 +181,49 @@ function Rubble.new(
 				Vector3.new(random:NextNumber(-40, 30), random:NextNumber(4, 30), random:NextNumber(-42, 42))
 			throw(from, speed, at, i)
 		end
+	end
+	-- what trails from each tear: strips of facade, columns and pieces of floor
+	local shapes = { Vector3.new(1, 1.6, 14), Vector3.new(2.4, 11, 2.4), Vector3.new(9, 1.4, 7) }
+	for _, band in bands do
+		local plan = if band.fall.side == "W" then Config.west[band.fall.index] else nil
+		local at = if plan then plan.tear else Config.eastStart + 0.6
+		local torn = TowerModel.bandCFrame(Config, band, at)
+		for i = 1, Config.rubbleAtTear do
+			local from = torn:PointToWorldSpace(
+				Vector3.new(
+					random:NextNumber(-1, 1) * band.fall.halfX,
+					-band.fall.halfY,
+					random:NextNumber(-40, 40)
+				)
+			)
+			local speed =
+				Vector3.new(random:NextNumber(-26, 6), random:NextNumber(-6, 8), random:NextNumber(-10, 10))
+			throw(from, speed, at + random:NextNumber(0, 0.7), i, shapes[i % #shapes + 1])
+		end
+	end
+	-- the foot of the heap and its gaps: medium and small chunks round where each big piece lies
+	for i = 1, Config.rubbleAtFoot do
+		local box = heap[random:NextInteger(1, math.max(#heap, 1))]
+		if not box then
+			break
+		end
+		local off = Vector3.new(random:NextNumber(-9, 9), 0, random:NextNumber(-9, 9))
+		local from = box.cframe.Position + off + Vector3.new(0, 5, 0)
+		local big = i % 3 == 0
+		local size = if big
+			then Vector3.new(random:NextNumber(4, 6.5), random:NextNumber(2.5, 4), random:NextNumber(3.5, 6))
+			else Vector3.new(
+				random:NextNumber(1.6, 3),
+				random:NextNumber(1.2, 2.2),
+				random:NextNumber(1.6, 3)
+			)
+		throw(
+			from,
+			Vector3.new(off.X * 0.5, 0, off.Z * 0.5),
+			Config.west[1].strike + random:NextNumber(0, 2),
+			i,
+			size
+		)
 	end
 	-- the storeys crushed under the blades
 	for i = 1, Config.rubbleAtCrush do
@@ -172,11 +258,12 @@ function Rubble.new(
 				table.insert(parts, bit.part)
 				if s >= bit.lands then
 					landed[bit] = true
-					table.insert(poses, bit.rest)
+					table.insert(poses, if bit.step then bit.rest * bit.step else bit.rest)
 				else
 					local at = bit.from + bit.speed * s - Vector3.new(0, Config.rubbleGravity * s * s / 2, 0)
 					local turn = bit.spin * s
-					table.insert(poses, CFrame.new(at) * CFrame.Angles(turn.X, turn.Y, turn.Z))
+					local pose = CFrame.new(at) * CFrame.Angles(turn.X, turn.Y, turn.Z)
+					table.insert(poses, if bit.step then pose * bit.step else pose)
 				end
 			end
 			if #parts > 0 then
