@@ -221,15 +221,16 @@ The city is rich in neon. It is drawn with thin glowing blocks, and each one has
 
 | Class | What it is | Rule |
 |---|---|---|
-| Tube | Signs, edges, routes, door marks | About 0.15 square (0.22 high up or very long, 0.45 on a tower above y 60). A pale colour: it shows a white core, a coloured rim and a narrow halo |
+| Tube | Signs, edges, routes, door marks | About 0.15 square (0.22 high up or very long, up to 1 on a tower above y 60). A sign's tube has a pale colour: white core, coloured rim, narrow halo. A line on an edge or route keeps its own strong colour |
 | Print | Panels, screens, billboards, pictures | Greyed and dim (brightest channel 72). Never blooms |
 | Window | Lit rooms | Warm, at most 130. On towers about one pane in five; the rest is dark glass |
 | Lens | Lamps | Warm, at most 190, with a real light where it matters |
 | Objective, wall run, exit | Gameplay marks | Thin; wall-run strips without a halo |
 | Fill | Goods in shops | At most 120: colour, not light |
 
-- A tube colour is never pure. **Pink and violet (hue 245 to 330) belong to portals.**
-- No glow lines on floors, columns or kerbs without a route or an edge to mark. No floor arrows.
+- Thinner, never fewer or duller. A tube colour is never fully pure. **Pink and violet (hue 245 to 330) belong to portals.**
+- Lines on floors, columns and kerbs follow a route or an edge.
+- Each tower shows its name in tall tubes, a blade with our diamond mark and a few lit floors (glazed bays with furniture, never a glowing plate) towards the plaza.
 - Bloom is small: size 12, strength 0.6 below and 0.4 above.
 - Mood comes from real light on walls and floor, not from more tubes. A sign's board carries the tag `GlowSource` and its colour, and `src/client/CityLight/Spill.luau` puts a soft light in front of it.
 
