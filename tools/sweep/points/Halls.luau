@@ -376,7 +376,7 @@ local function arc(k: any, lot: any, name: string, seed: number)
 			local face = Frame.piece(lot, i, side, 0)
 			local wide = Frame.chord(if side == "in" then r0 else r1, step)
 			local door = if side == "in" then i % 2 == 0 else i % 2 == 1
-			local windows = row({ 0 }, 46, 53, row({ 0 }, 61, 69, row({ 0 }, 73, 80)))
+			local windows = row({ 0 }, 46, 53, row({ 0 }, 61, 79))
 			if not door then
 				table.insert(windows, { 0, 29.5, 40 })
 			end
@@ -466,8 +466,9 @@ local function arc(k: any, lot: any, name: string, seed: number)
 				slab(k, frame, group, a, h1 - 11, b, h1, 42)
 			end
 			for _, z in { h0 + 4, h1 - 22 } do
-				put("column", -3, 28, z - 3, 3, 84, z + 3, STONE, SMOOTH, "reinforced")
-				put("column band", -3.2, 55, z - 3.2, 3.2, 55.4, z + 3.2, accent, NEON)
+				local x = if i == 2 then -10 else 10
+				put("column", x - 3, 28, z - 3, x + 3, 84, z + 3, STONE, SMOOTH, "reinforced")
+				put("column band", x - 3.2, 55, z - 3.2, x + 3.2, 55.4, z + 3.2, accent, NEON)
 			end
 		end
 		if i == 3 then
@@ -501,7 +502,7 @@ local function arc(k: any, lot: any, name: string, seed: number)
 		local turn = if side == 1 then -math.pi / 2 else math.pi / 2
 		local face = Frame.at(lot.c, angle) * CF.new(0, 0, (r0 + r1) / 2) * CF.Angles(0, turn, 0)
 		local group = `{lot.id}/{if side == 1 then 1 else n}`
-		local windows = row({ -26, 0, 26 }, 61, 69, row({ -26, 0, 26 }, 73, 80))
+		local windows = row({ -26, 0, 26 }, 61, 79)
 		front(k, face, group, r1 - r0 - 4, 28, 84, t.trim, t.wall, {}, windows, accent)
 		RunWall.mark(k, face, r1 - r0 - 12, 28)
 	end
