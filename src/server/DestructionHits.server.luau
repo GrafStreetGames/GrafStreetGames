@@ -11,6 +11,7 @@ local Rules = require(ReplicatedStorage.Shared.Config.Strength)
 local SignPower = require(script.Parent.Signs.SignPower)
 local Strength = require(ReplicatedStorage.Shared.Destruction.Strength)
 local StructureHits = require(ReplicatedStorage.Simulation.Combat.StructureHits)
+local TowerCollapse = require(script.Parent.TowerCollapse)
 local Wear = require(ReplicatedStorage.Shared.Destruction.Wear)
 
 type Bite = { position: Vector3, radius: number, strength: number, attacker: Player, class: string }
@@ -69,6 +70,10 @@ local function take(hit: StructureHits.Hit)
 	local points = Config.points[hit.weapon]
 	local part = hit.part
 	if not points or not part.Parent then
+		return
+	end
+	if part:GetAttribute("TowerUpright") then -- only the tower test place tags any
+		TowerCollapse.Hit(part, points, hit.attacker)
 		return
 	end
 	if part:HasTag("BreakablePane") then
