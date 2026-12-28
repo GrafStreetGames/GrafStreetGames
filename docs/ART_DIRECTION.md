@@ -244,6 +244,10 @@ Few kinds: shop sign, blade, billboard, and hung signs on a lattice gantry over 
 | Billboard | 16 x 12 and up | 18 |
 
 - A dark board with a **line picture in thin tubes** just in front of it, a rim and visible brackets. Never a whole glowing plate.
+- Signs are few and large rather than many and small: a picture or a word that reads at 60 studs, at most two colours.
+- Under the city each sign lays a long, narrow, broken streak of its colour on the wet floor, which goes out with it.
+- One warm lit front per long street view (a canopy with lamps), so that the eye has somewhere to go.
+- A flat lit pane at street height is a closed shutter until a real room stands behind it.
 - Original abstract patterns and simple pictures of our own. No real words, brands or known symbols. Sector letters for finding your way are allowed.
 - Signs move: strokes light up in sequence, light runs round, a tube buzzes, a screen changes its picture. A few stay calm. *Rule:* never a strobe: under three flashes a second, and reduced motion is respected.
 - *Rule:* when any part of a sign is broken, the **whole sign** goes dark, tubes, light on the wall and real light together, and stays dead until the round resets.
