@@ -53,7 +53,8 @@ return {
 	FriendlyFire = false,
 
 	-- Degrees added per round, then recovered per second between shots.
-	Bloom = { hip = 0.19, aimed = 0.14, recovery = 1.2, limit = 0.85 },
+	-- Keep the ramp during sustained fire, but let short bursts settle faster.
+	Bloom = { hip = 0.22, aimed = 0.18, recovery = 1.6, limit = 0.68 },
 
 	Effects = {
 		impactTime = 0.14,
@@ -90,7 +91,19 @@ return {
 		aimSpeed = 19,
 		swaySpeed = 10,
 		recovery = 20,
-		kickTravel = 0.055,
+		readyPhase = 0.78,
+		spawnDrawTime = 0.46,
+		turnResponse = 46,
+		maxTurn = 0.24,
+		sprintReturn = 32,
+		actionStroke = {
+			Relay = 0.048,
+			Zip = 0.035,
+			Breaker = 0,
+			Vesper = 0.10,
+			Cadence = 0.055,
+			Beacon = 0.085,
+		} :: { [string]: number },
 		boltTravel = 0.14,
 		pumpTravel = 0.35,
 	},
