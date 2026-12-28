@@ -9,6 +9,7 @@ local RunService = game:GetService("RunService")
 local CameraTurn = require(script.CameraTurn)
 local PortalEnergy = require(script.PortalEnergy)
 local PortalLook = require(script.PortalLook)
+local PortalMath = require(ReplicatedStorage.Shared.PortalMath)
 local PortalRegistry = require(ReplicatedStorage.Shared.PortalRegistry)
 local PortalSurface = require(ReplicatedStorage.Shared.Config.PortalSurface)
 local PortalView = require(ReplicatedStorage.Shared.Config.PortalView)
@@ -271,7 +272,15 @@ local function updateWindows(portals: { PortalRegistry.PlacedPortal }, deltaTime
 				candidate.exit.host ~= nil,
 				candidate.portal.host ~= nil
 			)
-			scene:setSeen(index, candidate.sight ~= nil, candidate.distance)
+			local camera = workspace.CurrentCamera
+			local through = PortalMath.transform(candidate.portal.cframe, candidate.exit.cframe)
+			scene:setSeen(
+				index,
+				candidate.sight ~= nil,
+				through * camera.CFrame.Position,
+				candidate.portal.size,
+				camera.ViewportSize.Y / 2 / math.tan(math.rad(camera.FieldOfView / 2))
+			)
 			local isReady = scene:isReady(index)
 			clear[part] = isReady and candidate.distance < PortalView.MaxLiveDistance
 			if isReady and candidate.sight then
