@@ -10,9 +10,9 @@ return table.freeze({
 	-- Pixels across each view. It covers only the visible part of the opening, so it stays sharp up close.
 	Resolution = 1024,
 	-- Each view copies the part of the map its exit looks out on.
-	Detail = 60, -- things further away than this many times their own width are left out
+	Detail = 200, -- things further away than this many times their own width are left out
 	LitWidth = 5, -- neon parts count as this much wider: the strokes of sign letters are small and stand out
-	MaxCopies = 3000, -- parts per view, the most noticeable first
+	MaxCopies = 8000, -- parts per view, the most noticeable first
 	SpareCopies = 300, -- of those, kept free for things that appear later, such as rubble
 	ReadyCopies = 700, -- a view is shown once it has this many, and the rest follow
 	ReadyChecks = 2500, -- or once this many of the most noticeable parts were looked at, seen or not
@@ -20,8 +20,13 @@ return table.freeze({
 	LooksPerFrame = 6, -- of the parts looked at again, how many get the slower test for what hides them
 	CopyTime = 0.12, -- share of each frame spent copying: 2 ms at 60 a second
 	CopyTimeWaiting = 0.3, -- the same while a view can't be shown yet
-	FullDistance = 6, -- closer than this a view shows all its copies; twice as far away, a quarter, as it is that much smaller on the screen
-	FittedPerFrame = 600, -- copies per view and frame that are put in or taken out as the player comes closer or leaves
+	SmallestPixels = 1.5, -- things that look smaller than this on the screen are left out
+	EyeMargin = 4, -- studs the player can move before what shows through the opening must be worked out again
+	FittedPerFrame = 1500, -- copies per view and frame that are looked at for that
+	-- What SurfaceGuis show is copied as pictures.
+	PaintDetail = 0.5, -- of the SurfaceGui's own pixels, how many a picture has at the most
+	PaintPixels = 700, -- and how many for a stud, one stud from the exit; half as many twice as far away
+	LargeLooks = 24, -- extra looks for whether something is hidden, shared out by how large it looks
 	CheckedPerFrame = 150, -- parts looked at again per frame, to catch what has moved
 
 	-- A view whose exit is under a flying shuttle.
