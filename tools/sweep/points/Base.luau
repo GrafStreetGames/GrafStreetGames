@@ -93,7 +93,13 @@ return function(k: any)
 			end
 		end
 		Facade.tube(k, street, group, -11.5, 40.4, 11.5, 40.7, 0.3, light)
-		mark(k, street, group, half, 48.5, 9, -0.55)
+		-- The great door in a pale frame, a panel in the team's colour over it.
+		for _, x in { -12, 8 } do
+			put("door frame", x, 28, -550.05, x + 4, 45, -549.95, t.trim)
+		end
+		put("door frame", -12, 41, -550.05, 12, 45, -549.95, t.trim)
+		put("team panel", -8, 45.5, -550.05, 8, 53, -549.95, team, SMOOTH)
+		put("cap", -72, 56, -550, 72, 59.2, -549.7, t.trim)
 
 		-- The lobby wall in front of the pads, and a second one behind each way through it.
 		put("lobby wall", -56, 28, -581, 56, 56, -579, t.trim)

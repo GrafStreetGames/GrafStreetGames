@@ -16,7 +16,7 @@ local Halls = {}
 type Rgb = { number }
 
 local INNER: Rgb, FLOOR: Rgb, INLAY: Rgb = { 92, 96, 108 }, { 128, 124, 116 }, { 92, 88, 84 }
-local STONE: Rgb, METAL: Rgb, CEIL: Rgb = { 58, 60, 70 }, { 152, 158, 168 }, { 78, 68, 62 }
+local STONE: Rgb, METAL: Rgb, CEIL: Rgb = { 92, 94, 106 }, { 152, 158, 168 }, { 78, 68, 62 }
 local SMOOTH = { material = "SmoothPlastic" }
 local NEON = { material = "Neon", solid = false, shadow = false }
 local DOOR_HIGH = 11
@@ -55,8 +55,8 @@ local function lamp(
 	k.light(face, Facade.WARM, range, bright)
 end
 
--- A front `wide` across from `low` to `high`, 2 thick: doors on the floor, tall windows above the shoulder.
--- `doors` and `windows` are middles along x. A window is 12 wide from `sill` to `head`.
+-- A front `wide` across from `low` to `high`, 2 thick, with a darker cap: doors on the floor and windows 12 wide.
+-- `doors` are middles along x; a window is { x, sill, head }.
 local function front(
 	k: any,
 	face: any,
@@ -67,8 +67,7 @@ local function front(
 	rgb: Rgb,
 	trim: Rgb,
 	doors: { number },
-	windows: { number },
-	sills: { { number } },
+	windows: { { number } },
 	accent: Rgb
 )
 	local put = Facade.put(k, face, group)
@@ -76,11 +75,11 @@ local function front(
 	for _, x in doors do
 		table.insert(holes, { x - 7, low, x + 7, low + DOOR_HIGH })
 	end
-	for _, x in windows do
-		for _, s in sills do
-			table.insert(holes, { x - 6, s[1], x + 6, s[2] })
-		end
+	for _, w in windows do
+		table.insert(holes, { w[1] - 6, w[2], w[1] + 6, w[3] })
 	end
+	put("cap", -wide / 2, high - 2.5, 0, wide / 2, high, 2, trim)
+	high -= 2.5
 	-- Cut the wall into columns between the holes' edges, and each column into the pieces left over.
 	local edges = { -wide / 2, wide / 2 }
 	for _, h in holes do
@@ -110,12 +109,11 @@ local function front(
 		end
 		put("wall", x0, y, 0, x1, high, 2, rgb)
 	end
-	for _, x in windows do
-		for _, s in sills do
-			-- Set back into the wall, so the front stays one plane.
-			Glass.pane(k, face * CF.new(0, 0, 0.8), x - 6, s[1], x + 6, s[2])
-			put("frame", x - 6, s[1] - 0.6, -0.05, x + 6, s[1], 0.8, trim)
-		end
+	for _, w in windows do
+		local x, y0, y1 = w[1], w[2], w[3]
+		-- Set back into the wall, so the front stays one plane.
+		Glass.pane(k, face * CF.new(0, 0, 0.8), x - 6, y0, x + 6, y1)
+		put("frame", x - 6, y0 - 0.6, -0.05, x + 6, y0, 0.8, trim)
 	end
 	for _, x in doors do
 		-- A dark surround inside the opening and a thin line of light that finds the door from afar.
@@ -157,11 +155,20 @@ end
 
 -- Stairs 10 wide, 14 up over 28, from (x, y, z) going the way of `turn` (degrees: 0 = +z, 90 = +x, -90 = -x).
 local function stair(k: any, frame: any, group: string, x, y, z, turn: number)
-	Frame.stair(k, frame * CF.new(x, y, z) * CF.Angles(0, math.rad(turn), 0), group, 14, 28, 10, STONE)
+	Frame.stair(k, frame * CF.new(x, y, z) * CF.Angles(0, math.rad(turn), 0), group, 14, 28, 10, FLOOR)
 end
 
 ----------------------------------------------------------------------------------------------------------------------
 -- C and A
+
+-- One window at each of `xs`, from `sill` to `head`; `more` is added to the list.
+local function row(xs: { number }, sill: number, head: number, more: { { number } }?): { { number } }
+	local list = if more then table.clone(more) else {}
+	for _, x in xs do
+		table.insert(list, { x, sill, head })
+	end
+	return list
+end
 
 local function straight(k: any, lot: any, name: string, seed: number)
 	local group = `{lot.id}/1`
@@ -174,9 +181,8 @@ local function straight(k: any, lot: any, name: string, seed: number)
 	local mid = Frame.at(lot.c, lot.a) * CF.new(0, 0, lot.r0 + hl)
 	local put = Facade.put(k, mid, group)
 	local faces = Facade.faces(mid, w, l)
-	local sills = { { 45, 53 } }
-
-	-- Front and sides have a door and windows; the far side is one clean wall to run on.
+	-- Front and sides have doors and windows; the far side is one clean wall to run on.
+	local lobby = row({ -14, 0, 14 }, 29.5, 40)
 	front(
 		k,
 		faces[1][1],
@@ -184,27 +190,26 @@ local function straight(k: any, lot: any, name: string, seed: number)
 		w,
 		28,
 		57,
-		t.wall,
 		t.trim,
+		t.wall,
 		{ -30, 30 },
-		{ -46, -14, 0, 14, 46 },
-		sills,
+		row({ -46, -14, 0, 14, 46 }, 45, 52, lobby),
 		accent
 	)
-	front(k, faces[2][1], group, w, 28, 57, t.wall, t.trim, {}, { -42, -14, 14, 42 }, { { 47, 53 } }, accent)
+	front(k, faces[2][1], group, w, 28, 57, t.trim, t.wall, {}, row({ -42, -14, 14, 42 }, 47, 52), accent)
 	for i = 3, 4 do
+		local ground = row({ -20, 20 }, 29.5, 40)
 		front(
 			k,
-			faces[i][1] * CF.new(0, 0, 0),
+			faces[i][1],
 			group,
 			l - 4,
 			28,
 			57,
-			t.wall,
 			t.trim,
+			t.wall,
 			{ 0 },
-			{ -28, 28 },
-			sills,
+			row({ -28, 0, 28 }, 45, 52, ground),
 			accent
 		)
 	end
@@ -322,7 +327,18 @@ local function straight(k: any, lot: any, name: string, seed: number)
 	put("roof", hx - 5, 54, -hz + 5, hx + 5, 57, hl - 2, CEIL, SMOOTH)
 	for _, x in { -36, 0, 36 } do
 		for _, z in { -20, 20 } do
-			lamp(k, mid, group, x, 54, z, 46, 1.3)
+			put(
+				"lamp rod",
+				x - 0.2,
+				50,
+				z - 0.2,
+				x + 0.2,
+				54,
+				z + 0.2,
+				METAL,
+				{ material = "Metal", solid = false }
+			)
+			lamp(k, mid, group, x, 50, z, 46, 1.3)
 		end
 	end
 	for _, x in { -40, 40 } do
@@ -360,11 +376,11 @@ local function arc(k: any, lot: any, name: string, seed: number)
 			local face = Frame.piece(lot, i, side, 0)
 			local wide = Frame.chord(if side == "in" then r0 else r1, step)
 			local door = if side == "in" then i % 2 == 0 else i % 2 == 1
-			front(k, face, group, wide, 28, 84, t.wall, t.trim, if door then { 0 } else {}, { 0 }, {
-				{ 46, 53 },
-				{ 61, 69 },
-				{ 73, 80 },
-			}, accent)
+			local windows = row({ 0 }, 46, 53, row({ 0 }, 61, 69, row({ 0 }, 73, 80)))
+			if not door then
+				table.insert(windows, { 0, 29.5, 40 })
+			end
+			front(k, face, group, wide, 28, 84, t.trim, t.wall, if door then { 0 } else {}, windows, accent)
 			if door then
 				Facade.letter(k, face, group, name, 0, 42.5, 6, -0.55)
 			end
@@ -395,6 +411,11 @@ local function arc(k: any, lot: any, name: string, seed: number)
 			else
 				parapet(k, frame, group, -half, a, half, b, y)
 			end
+		end
+		for j = 1, 5 do
+			local a, b = r0 + 2 + (r1 - r0 - 4) * (j - 1) / 5, r0 + 2 + (r1 - r0 - 4) * j / 5
+			local half = Frame.chord(a, step) / 2
+			put("floor finish", -half, 28, a, half, 28.04, b, FLOOR, SMOOTH)
 		end
 		local ending = i == 1 or i == n
 		for _, y in { 42, 56 } do
@@ -480,20 +501,8 @@ local function arc(k: any, lot: any, name: string, seed: number)
 		local turn = if side == 1 then -math.pi / 2 else math.pi / 2
 		local face = Frame.at(lot.c, angle) * CF.new(0, 0, (r0 + r1) / 2) * CF.Angles(0, turn, 0)
 		local group = `{lot.id}/{if side == 1 then 1 else n}`
-		front(
-			k,
-			face,
-			group,
-			r1 - r0 - 4,
-			28,
-			84,
-			t.wall,
-			t.trim,
-			{},
-			{ -26, 0, 26 },
-			{ { 61, 69 }, { 73, 80 } },
-			accent
-		)
+		local windows = row({ -26, 0, 26 }, 61, 69, row({ -26, 0, 26 }, 73, 80))
+		front(k, face, group, r1 - r0 - 4, 28, 84, t.trim, t.wall, {}, windows, accent)
 		RunWall.mark(k, face, r1 - r0 - 12, 28)
 	end
 
