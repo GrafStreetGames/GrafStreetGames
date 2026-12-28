@@ -4,12 +4,14 @@
 local r = require("@lune/roblox")
 
 local Attach = require("../../../src/shared/Destruction/Attach")
+local ChunkPlan = require("../../../src/shared/Destruction/ChunkPlan")
 local Config = require("../../../src/shared/Config/Destruction")
 local Contract = require("../../destruction/check")
 local Frame = require("../frame")
 local Geometry = require("../../city/geometry")
 local Hole = require("../../../src/shared/Destruction/Hole")
 local Plan = require("./plan")
+local Rules = require("../../../src/shared/Config/Strength")
 local Sweep = require("../check")
 local Views = require("../views")
 local VoxelCut = require("../../../src/shared/Destruction/VoxelCut")
@@ -96,6 +98,21 @@ local function held(models: { any }, fail: (string) -> ())
 							`{model.Name}/{child.Name}: the static part {found.part.Name} ({found.part.Parent.Name}, {found.at}) stands inside {part.Name}`
 						)
 					end
+				end
+			end
+			-- What a rocket needs to open a doorway (Destruction/Breach), on the floor below.
+			if child:GetAttribute("Role") == "wall" then
+				local bounds = ChunkPlan.bounds(boxes)
+				local door = Rules.rocket.door
+				local thick, wide = math.min(bounds.sx, bounds.sz), math.max(bounds.sx, bounds.sz)
+				local floor = (bounds.y + origin.Position.Y - 28) % 14
+				if
+					thick > door.maxThickness
+					or wide < door.width
+					or bounds.sy < door.height
+					or floor ~= 0
+				then
+					fail(`{model.Name}/{child.Name}: a rocket makes no doorway here`)
 				end
 			end
 			local rests = {}

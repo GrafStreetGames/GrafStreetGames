@@ -270,7 +270,7 @@ local function piece(k: any, lot: any, i: number)
 				end
 				local put = new(`{side}{n}{c}`, "wall", n, "f")
 				local mid = half((x0 + x1) / 2)
-				-- One deep bay a piece, on the third floor: on the plaza front, or piece 2's street front.
+				-- One deep bay a piece (the whole field stays 4 thick, so a rocket still opens a doorway), on the third floor: on the plaza front, or piece 2's street front.
 				local bay = n == 3 and (side == "in" or (s == 0 and c == 2))
 				if bay then
 					local wide = math.floor(math.min(12, x1 - x0 - 1))
@@ -278,33 +278,23 @@ local function piece(k: any, lot: any, i: number)
 					local o1 = mid + wide / 2
 					local p0, p1 = 58, 66
 					around(put, "wall", x0, x1, y0, y1, o0, o1, p0, p1)
-					put("reveal", o0 - 0.5, p0, z(THICK), o0, p1, z(4), deep, "concrete")
-					put("reveal", o1, p0, z(THICK), o1 + 0.5, p1, z(4), deep, "concrete")
-					put("reveal", o0, p1, z(THICK), o1, p1 + 0.5, z(4), deep, "concrete")
-					put("reveal", o0, p0 - 0.5, z(THICK), o1, p0, z(4), deep, "concrete")
+					put("reveal", o0 - 0.5, p0, z(THICK), o0, p1, z(3), deep, "concrete")
+					put("reveal", o1, p0, z(THICK), o1 + 0.5, p1, z(3), deep, "concrete")
+					put("reveal", o0, p1, z(THICK), o1, p1 + 0.5, z(3), deep, "concrete")
+					put("reveal", o0, p0 - 0.5, z(THICK), o1, p0, z(3), deep, "concrete")
 					put(
 						"bay back",
 						o0 - 0.5,
 						p0 - 0.5,
-						z(4),
+						z(3),
 						o1 + 0.5,
 						p1 + 0.5,
-						z(5),
+						z(4),
 						tone(colours.fieldShade.rgb, "SmoothPlastic"),
 						"concrete"
 					)
-					local lamp = put(
-						"bay lamp",
-						mid - 2,
-						p1 - 0.5,
-						z(2.5),
-						mid + 2,
-						p1,
-						z(3.5),
-						neon,
-						"cladding",
-						true
-					)
+					local lamp =
+						put("bay lamp", mid - 2, p1 - 0.5, z(2), mid + 2, p1, z(3), neon, "cladding", true)
 					k.light(lamp, LAMP, 16, 1.4)
 				elseif (n == 2 and (side == "in" or c == 2)) or (n == 3 and c == 2) then
 					local wide = if side == "in" then 6 else 7

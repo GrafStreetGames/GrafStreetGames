@@ -145,4 +145,4 @@ The partitions beside the hall and the hall's own walls are not breakable yet.
 `lune run sweep-check` also checks the destruction contract on all three map files, that every piece is held by what
 it names, that no static part stands in a field, 200 seeded holes, and the map's views with every field gone.
 **Target missed, to decide before stage 1 is switched on:** with the plaza fronts broken, all 40 sample spots on floors
-42 and 56 see over 360 studs (28 whole); the target was at most 4 more.
+42 and 56 see over 360 studs (23 whole); the target was at most 4 more.
