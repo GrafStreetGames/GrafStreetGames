@@ -66,7 +66,7 @@ A see-through voxel fish, 84 studs long, swims round the plaza on an 80 s lap: h
 
 | Part of the map | Stops players | Stops shots |
 |---|---|---|
-| Walls, floors, parapets, stair flanks, gate frames, planters, columns | yes | yes |
+| Walls, floors, parapets, stair flanks, planters, columns | yes | yes |
 | Glass roof panes and floor grates (`Breakable` marks the panes for later) | yes | yes |
 | Visible stair steps (players and shots meet the smooth slope just above) | the slope | the slope |
 | Lamps, neon, signs, shop glass, trees, the holographic fish, markers (wall-run markers too) | no | no |
@@ -156,7 +156,9 @@ Portals under the shuttles ride along with them. **Off** (`UndersidePortals` in 
 - You face out of the exit: level at a gate, along the nose and 60 degrees down under a shuttle. Upright pairs behave as before.
 - The portal part gets `Rides` (the panel's name) and `RideOffset`; `PortalRegistry` puts it where the panel is now.
 
-Not built: the live view through a pair with an end facing down (both show the disc), the 0.15 s camera ease (the look changes at once), and upright side panels.
+Looking into the upright end of a pair shows the live view from under the shuttle (straight down when you look level). A portal under a shuttle shows only its disc. At most one view from a flying exit is live at a time.
+
+Not built: the live view into a portal under a shuttle, the 0.15 s camera ease (the look changes at once), and upright side panels.
 
 ## Still unfinished
 

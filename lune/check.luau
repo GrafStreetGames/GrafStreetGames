@@ -14,7 +14,11 @@ if not fs.isFile(TYPES_PATH) then
 end
 
 local STEPS = {
-	{ "format", "stylua", { "--check", "src", "lune", "tests", "tools/destruction", "tools/city" } },
+	{
+		"format",
+		"stylua",
+		{ "--check", "src", "lune", "tests", "tools/destruction", "tools/city", "tools/sweep" },
+	},
 	{ "lint", "selene", { "src" } },
 	{ "unit tests", "lune", { "run", "test" } },
 	{ "weapon art", "lune", { "run", "tests/WeaponArt.luau" } },
@@ -28,6 +32,7 @@ local STEPS = {
 	{ "sky traffic", "lune", { "run", "test-sky" } },
 	{ "map", "lune", { "run", "map-check" } },
 	{ "wall relief rules", "lune", { "run", "test-relief" } },
+	{ "curved city", "lune", { "run", "sweep-check" } },
 	{ "destruction map contract", "lune", { "run", "destruction-check" } },
 	{ "destruction contract tests", "lune", { "run", "test-destruction-check" } },
 	{ "simulation services", "lune", { "run", "test-services" } },

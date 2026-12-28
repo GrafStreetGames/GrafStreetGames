@@ -6,7 +6,7 @@ local Workspace = game:GetService("Workspace")
 
 local shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(shared.Config.Match)
-local Layout = require(shared.Config.Maps.CityMatch)
+local Layout = require(shared.Config.Maps.Current).Match
 local PortalState = require(shared.PortalState)
 local Roster = require(script.Parent.Roster)
 local TeamRules = require(shared.TeamRules)
