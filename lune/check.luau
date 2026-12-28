@@ -45,7 +45,11 @@ local STEPS = {
 	{ "signs and rails", "lune", { "run", "test-signs" } },
 	{ "falling tower", "lune", { "run", "test-tower" } },
 	{ "build", "rojo", { "build", "--output", "build/check.rbxl" } },
-	{ "build old city", "rojo", { "build", "old-city.project.json", "--output", "build/check-old-city.rbxl" } },
+	{
+		"build old city",
+		"rojo",
+		{ "build", "old-city.project.json", "--output", "build/check-old-city.rbxl" },
+	},
 	{ "sourcemap", "rojo", { "sourcemap", "--include-non-scripts", "--output", "sourcemap.json" } },
 	{
 		"types",

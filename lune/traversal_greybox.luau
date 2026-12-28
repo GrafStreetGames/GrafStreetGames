@@ -7,7 +7,11 @@ if not fs.isDir("build") then
 	fs.writeDir("build")
 end
 assert(
-	process.exec("rojo", { "build", "old-city.project.json", "--output", "build/traversal-base.rbxl" }, { stdio = "forward" }).ok,
+	process.exec(
+		"rojo",
+		{ "build", "old-city.project.json", "--output", "build/traversal-base.rbxl" },
+		{ stdio = "forward" }
+	).ok,
 	"Rojo build failed"
 )
 local dm = r.deserializePlace(fs.readFile("build/traversal-base.rbxl"))

@@ -364,7 +364,9 @@ local function pose(ahead: number)
 	local noses = {}
 	table.clear(spines)
 	for i, fish in fishes do
-		fish.path = if (calm or not Current.FishDive) and fish.name == "rime" then calmPath else paths[fish.name]
+		fish.path = if (calm or not Current.FishDive) and fish.name == "rime"
+			then calmPath
+			else paths[fish.name]
 		local period = if fish.path == calmPath then Config.calmPath.period else fish.def.path.period
 		noses[i] = Path.distance(fish.path, (now + fish.def.lead) % period)
 		Body.spine(Config, fish.def, fish.path, noses[i], now, wave, fish.frames)
