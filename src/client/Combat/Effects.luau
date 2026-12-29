@@ -321,7 +321,7 @@ end
 
 local function fire(state: Shooter, start: Vector3, direction: Vector3, aimed: boolean, camera: Camera)
 	local profile = style.profiles[state.weapon.name]
-	local scale = profile.flash * (if aimed then style.flashADS else 1)
+	local scale = if aimed then math.max(profile.flash, 1) * style.flashADS else profile.flash
 	if state.burst and state.burst.Parent then
 		state.burst:Destroy()
 	end
@@ -347,9 +347,12 @@ local function fire(state: Shooter, start: Vector3, direction: Vector3, aimed: b
 		end
 	end
 	local side = if state.shot % 2 == 0 then 1 else -1
-	local vent = style.ventReach
-	jet(Vector3.new(side * vent.X, vent.Y, vent.Z), style.ventWidth)
-	jet(Vector3.new(-side * vent.X, vent.Y, vent.Z) * style.ventShortScale, style.ventWidth)
+	-- Aiming, the barrel is behind the sight: both ports reach out past it, low and to the sides.
+	local vent = if aimed then style.ventReachADS else style.ventReach
+	local short = if aimed then style.ventShortADS else style.ventShortScale
+	local width = if aimed then style.ventWidthADS else style.ventWidth
+	jet(Vector3.new(side * vent.X, vent.Y, vent.Z), width)
+	jet(Vector3.new(-side * vent.X, vent.Y, vent.Z) * short, width)
 	local light = Instance.new("PointLight")
 	light.Color = style.flashColor
 	light.Range = style.flashRange
