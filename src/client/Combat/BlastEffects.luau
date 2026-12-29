@@ -69,7 +69,7 @@ local function newSmoke(): Smoke
 	emitter.Color = ColorSequence.new(colors.smoke, colors.soot)
 	emitter.Transparency = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 0),
-		NumberSequenceKeypoint.new(0.6, 0.2),
+		NumberSequenceKeypoint.new(0.6, 0.1),
 		NumberSequenceKeypoint.new(1, 1),
 	})
 	emitter.Lifetime = NumberRange.new(style.smoke.life * 0.75, style.smoke.life)
@@ -206,6 +206,11 @@ function BlastEffects.spawn(kind: "rocket" | "grenade", position: Vector3, norma
 			local out = if layer == 1 and index == 1 then 0 else ring.out * random:NextNumber(0.82, 1.18)
 			local way = (side * math.cos(angle) + rise * math.sin(angle)) * out
 				+ toward * (ring.front + random:NextNumber(-0.06, 0.06))
+			-- One small glowing block, set back among the lit ones, so their faces break up its outline.
+			local glows = ring.glow and index == 1 and near >= 0.35
+			if glows then
+				way = toward * ring.front * 0.4
+			end
 			-- Nothing sinks far into what was hit.
 			local sunk = way:Dot(axis) + 0.12
 			if sunk < 0 then
@@ -216,7 +221,7 @@ function BlastEffects.spawn(kind: "rocket" | "grenade", position: Vector3, norma
 				"Fire",
 				center,
 				way * reach * near,
-				reach * ring.size * near * random:NextNumber(0.66, 1.34),
+				reach * ring.size * near * (if glows then 0.75 else random:NextNumber(0.66, 1.34)),
 				ring.life * random:NextNumber(0.85, 1.12),
 				tone[1]
 			)
@@ -230,8 +235,7 @@ function BlastEffects.spawn(kind: "rocket" | "grenade", position: Vector3, norma
 					random:NextNumber(-0.22, 0.22),
 					random:NextNumber(-0.22, 0.22)
 				)
-			-- Only the first two hot blocks glow, and none up close: the rest are lit, so their faces show.
-			if not ring.glow or index > 2 or near < 0.8 then
+			if not glows then
 				piece.part.Material = Enum.Material.SmoothPlastic
 			end
 		end
@@ -297,7 +301,7 @@ local function draw(piece: Piece, age: number)
 		local tone = piece.tone :: { Color3 }
 		-- Out fast and slowing, then the block shrinks to nothing: solid all the way, never a see-through pile.
 		local burst = 1 - (1 - t) ^ 4
-		local shrink = math.clamp((t - 0.6) / 0.4, 0, 1)
+		local shrink = math.clamp((t - 0.4) / 0.6, 0, 1)
 		part.Size = Vector3.one * piece.size * (0.4 + 0.6 * burst) * (1 - shrink * shrink)
 		part.CFrame = CFrame.new(piece.from + piece.move * (0.25 + 0.75 * burst)) * piece.turn
 		part.Color = if t < 0.45

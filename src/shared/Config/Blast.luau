@@ -85,7 +85,7 @@ return table.freeze({
 	spark = table.freeze({ length = 0.13, width = 0.2, speed = 4.2, drag = 4, gravity = 55, life = 0.5 }),
 	chip = table.freeze({ size = 0.5, speed = 2.6, drag = 1.5, gravity = 90, life = 0.75 }),
 	-- `life` is also the longest the smoke can stand in a player's view.
-	smoke = table.freeze({ size = 0.3, speed = 0.9, delay = 0.12, life = 0.82 }),
+	smoke = table.freeze({ size = 0.36, speed = 0.9, delay = 0.12, life = 1.1 }),
 	light = table.freeze({ range = 2, brightness = 7, life = 0.3 }),
 
 	colors = table.freeze({
@@ -105,7 +105,7 @@ return table.freeze({
 	-- A camera closer than `closeFrom` studs plus `closeShare` of the radius sees a smaller fireball, never a
 	-- screen of one colour. Below `closeVeil` of full size its blocks turn see-through as well.
 	closeFrom = 3,
-	closeShare = 1.1,
+	closeShare = 0.8,
 	closeLeast = 0.18,
 	closeVeil = 0.6,
 	closeSeeThrough = 0.55, -- the least transparency right on top of it
