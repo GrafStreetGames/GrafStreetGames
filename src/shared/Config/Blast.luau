@@ -6,30 +6,35 @@ return table.freeze({
 		scale = 1.15,
 		blocks = table.freeze({ 4, 7, 9 }), -- hot inside, orange round it, dark at the rim
 		flames = 14,
+		blazes = 12,
 		sparks = 16,
 		chips = 8,
-		puffs = 10,
+		puffs = 11,
 	}),
 	-- Smaller and thinner, so the two read apart at the same radius.
 	grenade = table.freeze({
 		scale = 0.72,
 		blocks = table.freeze({ 3, 5, 7 }),
 		flames = 8,
+		blazes = 8,
 		sparks = 10,
 		chips = 8,
-		puffs = 7,
+		puffs = 8,
 	}),
 
-	core = table.freeze({ size = 0.15, life = 0.08 }),
+	core = table.freeze({ size = 0.13, life = 0.08 }),
+	-- Small blocks over the core in the first instant.
+	pop = table.freeze({ count = 6, size = 0.075, out = 0.13, front = 0.3, life = 0.1 }),
 	-- The fireball, inside to rim: block size, distance from the middle, how far towards the viewer, seconds, and
-	-- the colour at the start, half way and at the end. A glowing block turns into a lit one at `dull`.
+	-- the colour at the start, half way and at the end of `life`. `shrink` is when it starts to shrink and when it
+	-- is gone, in seconds: the rim goes first.
 	fire = table.freeze({
 		table.freeze({
 			size = 0.155,
 			out = 0.13,
 			front = 0.17,
 			life = 0.6,
-			dull = 0.64,
+			shrink = table.freeze({ 0.18, 0.3 }),
 			glow = true,
 			tones = table.freeze({
 				table.freeze({
@@ -44,7 +49,7 @@ return table.freeze({
 			out = 0.23,
 			front = 0.05,
 			life = 0.66,
-			dull = 0,
+			shrink = table.freeze({ 0.155, 0.27 }),
 			glow = false,
 			tones = table.freeze({
 				table.freeze({
@@ -64,7 +69,7 @@ return table.freeze({
 			out = 0.36,
 			front = -0.07,
 			life = 0.68,
-			dull = 0,
+			shrink = table.freeze({ 0.135, 0.235 }),
 			glow = false,
 			tones = table.freeze({
 				table.freeze({
@@ -82,20 +87,25 @@ return table.freeze({
 	}),
 	-- Soft fire between the blocks.
 	flame = table.freeze({ size = 0.24, speed = 1.5, life = 0.26 }),
+	-- The soft fire that takes over from the blocks.
+	blaze = table.freeze({ size = 0.3, speed = 1.3, delay = 0.08, life = 0.36 }),
 	spark = table.freeze({ length = 0.13, width = 0.2, speed = 4.2, drag = 4, gravity = 55, life = 0.5 }),
 	chip = table.freeze({ size = 0.5, speed = 2.6, drag = 1.5, gravity = 90, life = 0.75 }),
-	-- `life` is also the longest the smoke can stand in a player's view.
-	smoke = table.freeze({ size = 0.36, speed = 0.9, delay = 0.12, life = 1.1 }),
-	light = table.freeze({ range = 2, brightness = 7, life = 0.3 }),
+	-- `delay + life` is the longest the smoke can stand in a player's view.
+	smoke = table.freeze({ size = 0.27, speed = 1.1, rise = 1.4, delay = 0.11, life = 0.9 }),
+	light = table.freeze({ range = 2, brightness = 7, rise = 0.07, life = 0.3 }),
 
 	colors = table.freeze({
 		core = Color3.fromRGB(255, 244, 226),
-		flame = Color3.fromRGB(255, 150, 58),
+		flame = Color3.fromRGB(255, 128, 34),
+		pop = Color3.fromRGB(230, 122, 34),
+		popDeep = Color3.fromRGB(216, 100, 34),
+		ember = Color3.fromRGB(172, 76, 34),
 		light = Color3.fromRGB(255, 140, 52),
 		spark = Color3.fromRGB(255, 122, 62),
 		chip = Color3.fromRGB(52, 46, 46),
-		smoke = Color3.fromRGB(190, 168, 150),
-		soot = Color3.fromRGB(112, 106, 112),
+		smoke = Color3.fromRGB(184, 154, 128),
+		soot = Color3.fromRGB(136, 118, 104),
 	}),
 
 	-- Caps. The oldest blast makes way for a new one.

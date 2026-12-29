@@ -1,6 +1,7 @@
 --!strict
--- The picture of a rocket or grenade blast: a hot core, a blocky fireball, sparks, chips, a short light and
--- a soft puff of smoke. Cosmetic only. Parts and emitters are pooled.
+-- The picture of a rocket or grenade blast: a hot core and a blocky fireball for the punch, then soft fire
+-- that turns into rising smoke, with sparks, chips and a short light. Cosmetic only. Parts and emitters are
+-- pooled.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -9,7 +10,7 @@ local colors = style.colors
 
 local BlastEffects = {}
 
-type Kind = "Core" | "Fire" | "Spark" | "Chip"
+type Kind = "Core" | "Pop" | "Fire" | "Spark" | "Chip"
 type Piece = {
 	part: Part,
 	kind: Kind,
@@ -20,13 +21,14 @@ type Piece = {
 	life: number,
 	color: Color3,
 	tone: { Color3 }?, -- a fireball block's colours as it cools
-	dull: number, -- when a glowing block becomes a lit one
+	shrink: { number }?, -- when a fireball block starts to shrink and when it is gone
 	veil: number, -- its least transparency
 }
 type Smoke = {
 	anchor: Part,
 	emitter: ParticleEmitter,
 	flame: ParticleEmitter,
+	blaze: ParticleEmitter,
 	lamp: Attachment,
 	light: PointLight,
 }
@@ -35,6 +37,7 @@ type Blast = {
 	pieces: { Piece },
 	smoke: Smoke,
 	puffs: number,
+	blazes: number,
 	bright: number,
 }
 
@@ -67,18 +70,20 @@ local function newSmoke(): Smoke
 	emitter.Enabled = false
 	emitter.Texture = "rbxasset://textures/particles/smoke_main.dds"
 	emitter.Color = ColorSequence.new(colors.smoke, colors.soot)
+	-- Thickest just after the fire, then thinning, so it never stands as a screen.
 	emitter.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0),
-		NumberSequenceKeypoint.new(0.6, 0.1),
+		NumberSequenceKeypoint.new(0, 0.45),
+		NumberSequenceKeypoint.new(0.2, 0.12),
+		NumberSequenceKeypoint.new(0.7, 0.4),
 		NumberSequenceKeypoint.new(1, 1),
 	})
-	emitter.Lifetime = NumberRange.new(style.smoke.life * 0.75, style.smoke.life)
+	emitter.Lifetime = NumberRange.new(style.smoke.life * 0.9, style.smoke.life)
 	emitter.Rotation = NumberRange.new(0, 360)
 	emitter.RotSpeed = NumberRange.new(-40, 40)
 	emitter.SpreadAngle = Vector2.new(180, 180)
 	emitter.Drag = 4
-	emitter.LightInfluence = 0.1
-	emitter.LightEmission = 0.05
+	emitter.LightInfluence = 0.15
+	emitter.LightEmission = 0
 	emitter.Parent = anchor
 	local flame = Instance.new("ParticleEmitter")
 	flame.Enabled = false
@@ -96,6 +101,28 @@ local function newSmoke(): Smoke
 	flame.LightInfluence = 0
 	flame.LightEmission = 0.6
 	flame.Parent = anchor
+	-- The soft fire that takes over from the blocks.
+	local blaze = Instance.new("ParticleEmitter")
+	blaze.Enabled = false
+	blaze.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	blaze.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, colors.flame),
+		ColorSequenceKeypoint.new(0.5, colors.ember),
+		ColorSequenceKeypoint.new(1, colors.soot),
+	})
+	blaze.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.35),
+		NumberSequenceKeypoint.new(0.25, 0.1),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	blaze.Lifetime = NumberRange.new(style.blaze.life * 0.75, style.blaze.life)
+	blaze.Rotation = NumberRange.new(0, 360)
+	blaze.RotSpeed = NumberRange.new(-60, 60)
+	blaze.SpreadAngle = Vector2.new(180, 180)
+	blaze.Drag = 5
+	blaze.LightInfluence = 0
+	blaze.LightEmission = 0.5
+	blaze.Parent = anchor
 	-- The light stands between the fireball and the viewer, so the faces they see are shaded by it.
 	local lamp = Instance.new("Attachment")
 	lamp.Parent = anchor
@@ -105,7 +132,7 @@ local function newSmoke(): Smoke
 	light.Brightness = 0
 	light.Parent = lamp
 	anchor.Parent = smokeFolder
-	return { anchor = anchor, emitter = emitter, flame = flame, lamp = lamp, light = light }
+	return { anchor = anchor, emitter = emitter, flame = flame, blaze = blaze, lamp = lamp, light = light }
 end
 
 local function release(blast: Blast)
@@ -140,6 +167,7 @@ function BlastEffects.spawn(kind: "rocket" | "grenade", position: Vector3, norma
 		local old = table.remove(live, 1) :: Blast
 		old.smoke.emitter:Clear()
 		old.smoke.flame:Clear()
+		old.smoke.blaze:Clear()
 		release(old)
 	end
 	local look = if kind == "rocket" then style.rocket else style.grenade
@@ -181,7 +209,7 @@ function BlastEffects.spawn(kind: "rocket" | "grenade", position: Vector3, norma
 			life = life,
 			color = color,
 			tone = nil,
-			dull = 0,
+			shrink = nil,
 			veil = 0,
 		})
 	end
@@ -195,6 +223,20 @@ function BlastEffects.spawn(kind: "rocket" | "grenade", position: Vector3, norma
 			reach * style.core.size * near * (if index == 2 then 1 else 0.72),
 			style.core.life,
 			colors.core
+		)
+	end
+	-- Small orange blocks over the white of the first instant, so it never reads as one flat shape.
+	local popTurn = random:NextNumber(0, 2 * math.pi)
+	for index = 1, style.pop.count do
+		local angle = popTurn + index / style.pop.count * 2 * math.pi
+		local way = side * math.cos(angle) + rise * math.sin(angle)
+		add(
+			"Pop",
+			center + (way * style.pop.out + toward * style.pop.front) * reach * near,
+			way * reach * near * style.pop.out,
+			reach * style.pop.size * near * random:NextNumber(0.7, 1.3),
+			style.pop.life,
+			if index % 2 == 0 then colors.pop else colors.popDeep
 		)
 	end
 	for layer, ring in style.fire do
@@ -227,7 +269,7 @@ function BlastEffects.spawn(kind: "rocket" | "grenade", position: Vector3, norma
 			)
 			local piece = pieces[#pieces]
 			piece.tone = tone
-			piece.dull = ring.dull
+			piece.shrink = ring.shrink
 			piece.veil = veil
 			piece.turn = lean
 				* CFrame.Angles(
@@ -264,9 +306,15 @@ function BlastEffects.spawn(kind: "rocket" | "grenade", position: Vector3, norma
 	local smoke = table.remove(freeSmoke) or newSmoke()
 	smoke.anchor.CFrame = CFrame.new(center)
 	local size = reach * style.smoke.size * near
-	smoke.emitter.Size = NumberSequence.new(size * 0.9, size * 1.9)
+	smoke.emitter.Size = NumberSequence.new(size, size * 2.4)
+	smoke.emitter.ZOffset = reach * 0.1 * near
+	local blaze = reach * style.blaze.size * near
+	smoke.blaze.Size = NumberSequence.new(blaze, blaze * 1.7)
+	smoke.blaze.Speed = NumberRange.new(reach * style.blaze.speed * 0.3, reach * style.blaze.speed * near)
+	smoke.blaze.Acceleration = Vector3.yAxis * reach * 0.6
+	smoke.blaze.ZOffset = reach * 0.1 * near
 	smoke.emitter.Speed = NumberRange.new(reach * style.smoke.speed * 0.25, reach * style.smoke.speed)
-	smoke.emitter.Acceleration = Vector3.yAxis * reach * 0.4
+	smoke.emitter.Acceleration = Vector3.yAxis * reach * style.smoke.rise
 	local flame = reach * style.flame.size * near
 	smoke.flame.Size = NumberSequence.new(flame, flame * 1.5)
 	smoke.flame.Speed =
@@ -274,12 +322,13 @@ function BlastEffects.spawn(kind: "rocket" | "grenade", position: Vector3, norma
 	smoke.flame.ZOffset = reach * 0.12 * near
 	smoke.lamp.Position = (toward * 0.5 + rise * 0.25) * reach * near
 	smoke.light.Range = math.min(60, reach * style.light.range)
-	smoke.light.Brightness = style.light.brightness
+	smoke.light.Brightness = 0
 	table.insert(live, {
 		age = 0,
 		pieces = pieces,
 		smoke = smoke,
 		puffs = math.ceil(look.puffs * share),
+		blazes = math.ceil(look.blazes * share),
 		bright = style.light.brightness,
 	})
 	smoke.flame:Emit(math.ceil(look.flames * share))
@@ -297,20 +346,21 @@ local function draw(piece: Piece, age: number)
 		part.Size = Vector3.one * piece.size * (0.7 + 0.6 * ease)
 		part.CFrame = CFrame.new(piece.from + piece.move * ease) * piece.turn
 		part.Transparency = t * t
+	elseif piece.kind == "Pop" then
+		part.Size = Vector3.one * piece.size * (1 - t * t)
+		part.CFrame = CFrame.new(piece.from + piece.move * ease) * piece.turn
 	elseif piece.kind == "Fire" then
 		local tone = piece.tone :: { Color3 }
-		-- Out fast and slowing, then the block shrinks to nothing: solid all the way, never a see-through pile.
+		-- Out fast and slowing, then quickly shrunk to nothing: the blocks are only the punch.
 		local burst = 1 - (1 - t) ^ 4
-		local shrink = math.clamp((t - 0.4) / 0.6, 0, 1)
-		part.Size = Vector3.one * piece.size * (0.4 + 0.6 * burst) * (1 - shrink * shrink)
+		local window = piece.shrink :: { number }
+		local gone = math.clamp((age - window[1]) / (window[2] - window[1]), 0, 1)
+		part.Size = Vector3.one * piece.size * (0.4 + 0.6 * burst) * (1 - gone * gone * (3 - 2 * gone))
 		part.CFrame = CFrame.new(piece.from + piece.move * (0.25 + 0.75 * burst)) * piece.turn
 		part.Color = if t < 0.45
 			then tone[1]:Lerp(tone[2], t / 0.45)
 			else tone[2]:Lerp(tone[3], math.min(1, (t - 0.45) / 0.45))
-		if t >= piece.dull then
-			part.Material = Enum.Material.SmoothPlastic
-		end
-		part.Transparency = piece.veil
+		part.Transparency = if gone >= 1 then 1 else piece.veil
 	else
 		local spark = piece.kind == "Spark"
 		local drag = if spark then style.spark.drag else style.chip.drag
@@ -338,12 +388,17 @@ RunService.RenderStepped:Connect(function(dt: number)
 		for _, piece in blast.pieces do
 			draw(piece, age)
 		end
+		if blast.blazes > 0 and age >= style.blaze.delay then
+			blast.smoke.blaze:Emit(blast.blazes)
+			blast.blazes = 0
+		end
 		if blast.puffs > 0 and age >= style.smoke.delay then
 			blast.smoke.emitter:Emit(blast.puffs)
 			blast.puffs = 0
 		end
 		local left = math.max(0, 1 - age / style.light.life)
-		blast.smoke.light.Brightness = blast.bright * left * left
+		local ramp = math.min(1, age / style.light.rise)
+		blast.smoke.light.Brightness = blast.bright * ramp * left * left
 		if age >= style.smoke.delay + style.smoke.life + 0.05 and age >= style.chip.life then
 			table.remove(live, index)
 			release(blast)
