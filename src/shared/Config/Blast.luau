@@ -102,8 +102,11 @@ return table.freeze({
 	maxBlasts = 6,
 	maxDistance = 600,
 	thinDistance = 180, -- beyond this a blast draws half its pieces
-	-- A camera closer than this share of the radius sees a smaller fireball, never a screen of one colour.
-	closeShare = 1.8,
+	-- A camera closer than `closeFrom` studs plus `closeShare` of the radius sees a smaller fireball, never a
+	-- screen of one colour. Below `closeVeil` of full size its blocks turn see-through as well.
+	closeFrom = 3,
+	closeShare = 1.1,
 	closeLeast = 0.18,
-	closeSeeThrough = 0.55, -- the fireball's least transparency when the camera is right on it
+	closeVeil = 0.6,
+	closeSeeThrough = 0.55, -- the least transparency right on top of it
 })

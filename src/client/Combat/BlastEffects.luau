@@ -144,7 +144,7 @@ function BlastEffects.spawn(kind: "rocket" | "grenade", position: Vector3, norma
 	end
 	local look = if kind == "rocket" then style.rocket else style.grenade
 	local reach = radius * look.scale
-	local near = math.clamp(distance / (radius * style.closeShare), style.closeLeast, 1)
+	local near = math.clamp((distance - style.closeFrom) / (radius * style.closeShare), style.closeLeast, 1)
 	local share = if distance > style.thinDistance then 0.5 else 1
 	local axis = if normal.Magnitude > 0.01 then normal.Unit else Vector3.yAxis
 	local center = position + axis * reach * 0.2 * near
@@ -157,7 +157,8 @@ function BlastEffects.spawn(kind: "rocket" | "grenade", position: Vector3, norma
 	-- One lean for the whole blast, with a little give per block, so it reads as one mass rather than dice.
 	local lean =
 		CFrame.Angles(random:NextNumber(-0.7, 0.7), random:NextNumber(-3, 3), random:NextNumber(-0.7, 0.7))
-	local veil = style.closeSeeThrough * math.clamp((1 - near) / (1 - style.closeLeast), 0, 1)
+	local close = math.clamp((style.closeVeil - near) / (style.closeVeil - style.closeLeast), 0, 1)
+	local veil = style.closeSeeThrough * close
 
 	local pieces: { Piece } = {}
 	local function add(what: Kind, from: Vector3, move: Vector3, size: number, life: number, color: Color3)
@@ -229,8 +230,8 @@ function BlastEffects.spawn(kind: "rocket" | "grenade", position: Vector3, norma
 					random:NextNumber(-0.22, 0.22),
 					random:NextNumber(-0.22, 0.22)
 				)
-			-- Only the first two hot blocks glow. The rest are lit, so the middle keeps its faces.
-			if not ring.glow or index > 2 then
+			-- Only the first two hot blocks glow, and none up close: the rest are lit, so their faces show.
+			if not ring.glow or index > 2 or near < 0.8 then
 				piece.part.Material = Enum.Material.SmoothPlastic
 			end
 		end
