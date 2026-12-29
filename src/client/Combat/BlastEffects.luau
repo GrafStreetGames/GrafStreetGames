@@ -19,8 +19,17 @@ type Piece = {
 	size: number,
 	life: number,
 	color: Color3,
+	tone: { Color3 }?, -- a fireball block's colours as it cools
+	dull: number, -- when a glowing block becomes a lit one
+	veil: number, -- its least transparency
 }
-type Smoke = { anchor: Part, emitter: ParticleEmitter, light: PointLight }
+type Smoke = {
+	anchor: Part,
+	emitter: ParticleEmitter,
+	flame: ParticleEmitter,
+	lamp: Attachment,
+	light: PointLight,
+}
 type Blast = {
 	age: number,
 	pieces: { Piece },
@@ -71,13 +80,32 @@ local function newSmoke(): Smoke
 	emitter.LightInfluence = 0.1
 	emitter.LightEmission = 0.05
 	emitter.Parent = anchor
+	local flame = Instance.new("ParticleEmitter")
+	flame.Enabled = false
+	flame.Texture = "rbxasset://textures/particles/fire_main.dds"
+	flame.Color = ColorSequence.new(colors.flame)
+	flame.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.25),
+		NumberSequenceKeypoint.new(0.5, 0.45),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	flame.Lifetime = NumberRange.new(style.flame.life * 0.6, style.flame.life)
+	flame.Rotation = NumberRange.new(0, 360)
+	flame.SpreadAngle = Vector2.new(180, 180)
+	flame.Drag = 6
+	flame.LightInfluence = 0
+	flame.LightEmission = 0.6
+	flame.Parent = anchor
+	-- The light stands between the fireball and the viewer, so the faces they see are shaded by it.
+	local lamp = Instance.new("Attachment")
+	lamp.Parent = anchor
 	local light = Instance.new("PointLight")
-	light.Color = colors.heat[3]
+	light.Color = colors.light
 	light.Shadows = false
-	light.Parent = anchor
 	light.Brightness = 0
+	light.Parent = lamp
 	anchor.Parent = smokeFolder
-	return { anchor = anchor, emitter = emitter, light = light }
+	return { anchor = anchor, emitter = emitter, flame = flame, lamp = lamp, light = light }
 end
 
 local function release(blast: Blast)
@@ -111,6 +139,7 @@ function BlastEffects.spawn(kind: "rocket" | "grenade", position: Vector3, norma
 	while #live >= style.maxBlasts do
 		local old = table.remove(live, 1) :: Blast
 		old.smoke.emitter:Clear()
+		old.smoke.flame:Clear()
 		release(old)
 	end
 	local look = if kind == "rocket" then style.rocket else style.grenade
@@ -118,7 +147,17 @@ function BlastEffects.spawn(kind: "rocket" | "grenade", position: Vector3, norma
 	local near = math.clamp(distance / (radius * style.closeShare), style.closeLeast, 1)
 	local share = if distance > style.thinDistance then 0.5 else 1
 	local axis = if normal.Magnitude > 0.01 then normal.Unit else Vector3.yAxis
-	local center = position + axis * reach * 0.14
+	local center = position + axis * reach * 0.2 * near
+	-- The cloud is laid out as this viewer sees it: hot in front, dark round the edge.
+	local toward = camera.CFrame.Position - center
+	toward = if toward.Magnitude > 0.01 then toward.Unit else axis
+	local side = toward:Cross(Vector3.yAxis)
+	side = if side.Magnitude > 0.01 then side.Unit else camera.CFrame.RightVector
+	local rise = side:Cross(toward).Unit
+	-- One lean for the whole blast, with a little give per block, so it reads as one mass rather than dice.
+	local lean =
+		CFrame.Angles(random:NextNumber(-0.7, 0.7), random:NextNumber(-3, 3), random:NextNumber(-0.7, 0.7))
+	local veil = style.closeSeeThrough * math.clamp((1 - near) / (1 - style.closeLeast), 0, 1)
 
 	local pieces: { Piece } = {}
 	local function add(what: Kind, from: Vector3, move: Vector3, size: number, life: number, color: Color3)
@@ -140,30 +179,68 @@ function BlastEffects.spawn(kind: "rocket" | "grenade", position: Vector3, norma
 			size = size,
 			life = life,
 			color = color,
+			tone = nil,
+			dull = 0,
+			veil = 0,
 		})
 	end
 
-	for _ = 1, 2 do
-		add("Core", center, Vector3.zero, reach * style.core.size * near, style.core.life, colors.core)
-	end
-	for index = 1, look.lobes do
-		-- One in the middle and the rest round it: a few big shapes.
-		local way = if index == 1 then Vector3.zero else upward(axis, 0.15)
+	for index = 1, 3 do
+		local spread = (side * (index - 2) + rise * random:NextNumber(-0.6, 0.6)) * reach * 0.07 * near
 		add(
-			"Fire",
-			center,
-			way * reach * style.fire.spread * near,
-			reach * style.fire.size * near * (if index == 1 then 1.15 else random:NextNumber(0.6, 0.95)),
-			style.fire.life * random:NextNumber(0.8, 1.15),
-			colors.heat[(index - 1) % #colors.heat + 1]
+			"Core",
+			center + toward * reach * 0.14 * near,
+			spread,
+			reach * style.core.size * near * (if index == 2 then 1 else 0.72),
+			style.core.life,
+			colors.core
 		)
+	end
+	for layer, ring in style.fire do
+		local count = math.ceil(look.blocks[layer] * share)
+		local turned = random:NextNumber(0, 2 * math.pi)
+		for index = 1, count do
+			local angle = turned + (index + random:NextNumber(-0.22, 0.22)) / count * 2 * math.pi
+			-- The first hot block sits in the middle.
+			local out = if layer == 1 and index == 1 then 0 else ring.out * random:NextNumber(0.82, 1.18)
+			local way = (side * math.cos(angle) + rise * math.sin(angle)) * out
+				+ toward * (ring.front + random:NextNumber(-0.06, 0.06))
+			-- Nothing sinks far into what was hit.
+			local sunk = way:Dot(axis) + 0.12
+			if sunk < 0 then
+				way -= axis * sunk
+			end
+			local tone = ring.tones[(index - 1) % #ring.tones + 1]
+			add(
+				"Fire",
+				center,
+				way * reach * near,
+				reach * ring.size * near * random:NextNumber(0.66, 1.34),
+				ring.life * random:NextNumber(0.85, 1.12),
+				tone[1]
+			)
+			local piece = pieces[#pieces]
+			piece.tone = tone
+			piece.dull = ring.dull
+			piece.veil = veil
+			piece.turn = lean
+				* CFrame.Angles(
+					random:NextNumber(-0.22, 0.22),
+					random:NextNumber(-0.22, 0.22),
+					random:NextNumber(-0.22, 0.22)
+				)
+			-- Only the first two hot blocks glow. The rest are lit, so the middle keeps its faces.
+			if not ring.glow or index > 2 then
+				piece.part.Material = Enum.Material.SmoothPlastic
+			end
+		end
 	end
 	for _ = 1, math.ceil(look.sparks * share) do
 		add(
 			"Spark",
 			center,
-			upward(axis, 0.05) * reach * style.spark.speed * random:NextNumber(0.6, 1.15),
-			reach * style.spark.length * random:NextNumber(0.6, 1.2),
+			upward(axis, 0.05) * reach * near * style.spark.speed * random:NextNumber(0.6, 1.15),
+			reach * near * style.spark.length * random:NextNumber(0.6, 1.2),
 			style.spark.life * random:NextNumber(0.5, 1),
 			colors.spark
 		)
@@ -172,8 +249,8 @@ function BlastEffects.spawn(kind: "rocket" | "grenade", position: Vector3, norma
 		add(
 			"Chip",
 			center,
-			upward(axis, 0.3) * reach * style.chip.speed * random:NextNumber(0.6, 1.2),
-			style.chip.size * look.scale * random:NextNumber(0.6, 1.4),
+			upward(axis, 0.3) * reach * near * style.chip.speed * random:NextNumber(0.6, 1.2),
+			style.chip.size * look.scale * near * random:NextNumber(0.6, 1.4),
 			style.chip.life * random:NextNumber(0.6, 1),
 			colors.chip
 		)
@@ -185,6 +262,12 @@ function BlastEffects.spawn(kind: "rocket" | "grenade", position: Vector3, norma
 	smoke.emitter.Size = NumberSequence.new(size * 0.9, size * 1.9)
 	smoke.emitter.Speed = NumberRange.new(reach * style.smoke.speed * 0.25, reach * style.smoke.speed)
 	smoke.emitter.Acceleration = Vector3.yAxis * reach * 0.4
+	local flame = reach * style.flame.size * near
+	smoke.flame.Size = NumberSequence.new(flame, flame * 1.5)
+	smoke.flame.Speed =
+		NumberRange.new(reach * style.flame.speed * 0.4 * near, reach * style.flame.speed * near)
+	smoke.flame.ZOffset = reach * 0.12 * near
+	smoke.lamp.Position = (toward * 0.5 + rise * 0.25) * reach * near
 	smoke.light.Range = math.min(60, reach * style.light.range)
 	smoke.light.Brightness = style.light.brightness
 	table.insert(live, {
@@ -194,6 +277,7 @@ function BlastEffects.spawn(kind: "rocket" | "grenade", position: Vector3, norma
 		puffs = math.ceil(look.puffs * share),
 		bright = style.light.brightness,
 	})
+	smoke.flame:Emit(math.ceil(look.flames * share))
 end
 
 local function draw(piece: Piece, age: number)
@@ -206,14 +290,22 @@ local function draw(piece: Piece, age: number)
 	local ease = 1 - (1 - t) ^ 3
 	if piece.kind == "Core" then
 		part.Size = Vector3.one * piece.size * (0.7 + 0.6 * ease)
-		part.CFrame = CFrame.new(piece.from) * piece.turn
+		part.CFrame = CFrame.new(piece.from + piece.move * ease) * piece.turn
 		part.Transparency = t * t
 	elseif piece.kind == "Fire" then
-		-- Out fast, then the block shrinks to nothing: solid all the way, never a see-through pile.
-		local shrink = math.clamp((t - 0.45) / 0.55, 0, 1)
-		part.Size = Vector3.one * piece.size * (0.5 + 0.5 * ease) * (1 - shrink * shrink)
-		part.CFrame = CFrame.new(piece.from + piece.move * ease) * piece.turn
-		part.Color = piece.color:Lerp(colors.char, math.clamp((t - 0.35) / 0.65, 0, 1))
+		local tone = piece.tone :: { Color3 }
+		-- Out fast and slowing, then the block shrinks to nothing: solid all the way, never a see-through pile.
+		local burst = 1 - (1 - t) ^ 4
+		local shrink = math.clamp((t - 0.6) / 0.4, 0, 1)
+		part.Size = Vector3.one * piece.size * (0.4 + 0.6 * burst) * (1 - shrink * shrink)
+		part.CFrame = CFrame.new(piece.from + piece.move * (0.25 + 0.75 * burst)) * piece.turn
+		part.Color = if t < 0.45
+			then tone[1]:Lerp(tone[2], t / 0.45)
+			else tone[2]:Lerp(tone[3], math.min(1, (t - 0.45) / 0.45))
+		if t >= piece.dull then
+			part.Material = Enum.Material.SmoothPlastic
+		end
+		part.Transparency = piece.veil
 	else
 		local spark = piece.kind == "Spark"
 		local drag = if spark then style.spark.drag else style.chip.drag
@@ -222,7 +314,7 @@ local function draw(piece: Piece, age: number)
 		local position = piece.from + piece.move * travelled - Vector3.yAxis * 0.5 * gravity * age * age
 		if spark then
 			local way = piece.move * math.exp(-drag * age) - Vector3.yAxis * gravity * age
-			local width = style.spark.width * (1 - t)
+			local width = math.min(style.spark.width, piece.size * 0.12) * (1 - t)
 			part.Size = Vector3.new(width, width, math.max(0.05, piece.size * (1 - t * t)))
 			part.CFrame = CFrame.lookAt(position, position + way)
 		else
